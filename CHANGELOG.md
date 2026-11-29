@@ -2,17 +2,6 @@
 
 All notable changes to ModelLens (core) are listed here. Plugins keep their own changelogs under `plugins/`.
 
-## [Unreleased]
-
-<!-- DRAFT from upstream v0.41.1: review before release -->
-## [0.41.1] - 2026-11-29
-One read-only plugin_api addition for images and audio in the GUI's Chat tab. Released with mll-gui 0.14.0; other plugins unchanged.
-### Added
-- `plugin_api.media_sniff(data)`: a file's kind from its first bytes only, exactly as `mll chat --attach` decides it (`{"kind", "type", "ext"}` or None).
-- `plugin_api.MEDIA_MAX_FILE`, `MEDIA_MAX_ATTACH` and `MEDIA_KINDS`: the chat media limits, read-only copies of the core's own (one source). `PLUGIN_API` stays 2.
-### Notes
-- No new request kind and no change to `mll chat`, its plans or what it sends.
-
 ## [0.41.0] - 2026-11-29
 
 First public community release, under the Apache License 2.0.

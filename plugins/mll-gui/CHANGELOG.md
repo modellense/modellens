@@ -2,7 +2,6 @@
 
 ## [Unreleased]
 
-<!-- DRAFT from upstream v0.41.1: review before release -->
 ## [0.14.0] - 2026-11-29
 Images and audio in the Chat tab. Requires modellens 0.41.1.
 ### Added
