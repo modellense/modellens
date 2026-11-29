@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.13.1: list values are printed in full, never cut (plan v0.13.1 §2, tests 7-9)."""
+"""v0.13.1: list values are printed in full, never cut."""
 from __future__ import annotations
 
 import pytest

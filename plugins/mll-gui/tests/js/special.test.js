@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
-// mll-gui 0.10.0 (plan v0.37.0 G1-G3, AT7): the Special view's page side. parseHash for #/special and its tabs, #/free
+// mll-gui 0.10.0: the Special view's page side. parseHash for #/special and its tabs, #/free
 // unchanged; okHref; the tab strip's key moves; watchlistRows filters keeping the server's order; renderWatchlist and
 // renderRules over the escaping corpus (text nodes only, links only #/model/<hex12> and #/map/<hex12>, a report URL never an
 // href); the palette's VIEWS order and hashes.
@@ -171,7 +171,7 @@ test("AT7: palette VIEWS: Map, Workbench, Special and its tabs, Advanced with th
   assert.strictEqual(shown.findIndex((i) => i.kind === "action"), 7);
 });
 
-// ---------------------------------------------------------------- 0.11.0 (plan v0.38.0 G1, AT7): listing rows
+// ---------------------------------------------------------------- 0.11.0: listing rows
 const OFFER = { source: "openrouter", model: "stub/cyber-helper:free", provider: "Nvidia", endpoint: "openrouter",
                 target: "openrouter", basis: "free_id", pin: "nvidia", status: "current", last_seen: "2026-11-27",
                 price_in: "0", price_out: "0", first_seen: "2026-11-27T00:00:00+00:00" };   // a `free list` offer

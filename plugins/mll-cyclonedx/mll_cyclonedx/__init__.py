@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
 """mll-cyclonedx: a CycloneDX 1.7 JSON BOM of a stored ModelLens profile (`mll show MODEL_ID --format cyclonedx
-[-o FILE]`, plan v0.24.0). Standard library only; built only on `modellens.plugin_api` 2 (the exporter hook). The
+[-o FILE]`). Standard library only; built only on `modellens.plugin_api` 2 (the exporter hook). The
 export is local: it reads the profile, its history and its lineage neighbours from the catalogue, sends nothing and
 writes nothing (the core writes `-o`)."""
 from __future__ import annotations

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""mll-gui 0.10.0 (plan v0.37.0 G1-G4, lite): the "Special" view (Free and Watchlist tabs), server and static side. AT6:
+"""mll-gui 0.10.0 (lite): the "Special" view (Free and Watchlist tabs), server and static side. AT6:
 `special.js` and `watchlist.js` allow-listed, served with the headers, loaded after `free.js` and before `workspace.js`;
 `#/special` in the nav and no `href="#/free"`; analysis kind `watchlist` runs exactly `watchlist --json` (fake mll), takes
 no model ID, is cached until a profile changes and re-run on `refresh`; the version floor; the static bans. The page's
@@ -34,7 +34,7 @@ WL_DOC = {"watchlist_version": 1,
                                                      "text": "token 'abliterated' in identity.name 'x-abliterated'",
                                                      "source": "model_card:title", "confidence": 0.7, "date": "2026-11-21"}]}],
           "profiles": 1, "unlisted": 0, "warnings": []}
-KEYS_JS_SHA256 = "3763b0aacd9967aacce9584d6b432dad30af4aa31ddf64dfb0807795e33d000c"   # keys.js with its licence header (tabs 1-6)
+KEYS_JS_SHA256 = "4bee3fcd32f51aa34c21121f287daa2cf585b61e09d7c3f237fd9b1d283260e4"   # keys.js with its licence header (tabs 1-6)
 
 
 @pytest.fixture
@@ -99,7 +99,7 @@ def test_at6_static_bans_hold_for_both_scripts():
         assert "href=" not in js.replace(" ", ""), name
         assert re.search(r"\beval\b", js) is None, name
         assert "\n// mll-gui 0.10.0" in js[:200], name
-    wl = (STATIC / "watchlist.js").read_text()                        # work review m1: the slot is long-polled, never spun
+    wl = (STATIC / "watchlist.js").read_text()                        # the slot is long-polled, never spun
     assert "wait=25" in wl and "wait=0" not in wl and 'wait=" +' not in wl
     assert "\n// mll-gui 0.4.0" in (STATIC / "free.js").read_text()[:200]
     assert "0.10.0" in (STATIC / "free.js").read_text().split('"use strict"')[0]      # only its header comment changed
@@ -150,6 +150,6 @@ def test_at6_watchlist_is_cached_until_a_profile_changes_and_rerun_on_refresh(sl
     assert all(a == ["watchlist", "--json"] for a in launches(slot))
     # free-list keeps 0.4.0's rule: no stamp, cached until an explicit refresh
     assert analysis.stamps_for("free-list", slot["app"].wb) == ()
-    from modellens import plugin_api                                   # 0.11.0 (plan v0.38.0 G2, AT0): + the free store
+    from modellens import plugin_api                                   # 0.11.0: + the free store
     assert analysis.stamps_for("watchlist", slot["app"].wb) == (("catalogue", slot["app"].wb.catalogue()["version"]),
                                                                 ("free", plugin_api.watchlist_stamp()))

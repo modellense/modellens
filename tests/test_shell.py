@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.9.0 interactive shell (plan-v0.9.0 incl. revisions after review). Core only: plugins are off here;
+"""v0.9.0 interactive shell (after review). Core only: plugins are off here;
 the mll-modify rows are tested in plugins/mll-modify/tests/test_shell_plugin.py."""
 import io
 import json
@@ -772,7 +772,7 @@ def test_AT15_cli_import_does_not_load_prompt_toolkit():
     assert r.stdout.strip() == "False", r.stderr
 
 
-# ---------------------------------------------------------------- work review v0.9.0 (R1-R10)
+# ---------------------------------------------------------------- R1-R10
 @pytest.mark.quiet
 @pytest.mark.skipif(os.name != "posix", reason="SIGINT to self")
 def test_R1_ctrl_c_during_use_scan_keeps_the_shell(env, monkeypatch, tmp_path):

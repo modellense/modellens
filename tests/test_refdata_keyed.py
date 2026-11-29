@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""Core 0.31.1 (plan mll-aa 0.1.0 §2 and revisions M1-M6): the refdata interface patch, with a toy keyed,
+"""Core 0.31.1: the refdata interface patch, with a toy keyed,
 non-redistributable source (tests/toyplugins/keyedref.py). mll-aa's own acceptance tests (A1-A5) live in
 plugins/mll-aa/tests; A6 (0.31.0's bytes without it) in tests/test_refdata_golden.py.
 

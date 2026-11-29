@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""Free models across providers (v0.33.0, plan v0.33.0).
+"""Free models across providers (v0.33.0).
 
 `free update` reads four keyless listings (openrouter with its per-model endpoint lists and providers list, hf-router,
 deepinfra, sambanova) and mll's own `tiers.yaml` (documented free tiers, 0 requests) into tables of their own in
@@ -13,7 +13,7 @@ the CLI and REST print), link.py (profile evidence and the pin context of a firs
 """
 from __future__ import annotations
 
-FREE_ENDPOINTS_MAX = 250        # owner change of S3: endpoint GETs of one openrouter update (a guard, not a budget)
+FREE_ENDPOINTS_MAX = 250        # of S3: endpoint GETs of one openrouter update (a guard, not a budget)
 FREE_CHECK_CAP = 5              # chat requests of one `free check`
 STALE_DAYS = 60                 # a tiers row read longer ago than this is said to be stale
 RECORDED_OPENROUTER = 13        # GETs the R0 recording needed (1 listing + 1 providers + 11 endpoint lists)
@@ -32,7 +32,7 @@ NOT_CHECKED = "not checked"
 WARNING = "free tiers change and may log or train on prompts (see data policy)"
 
 
-# revision M3: key shapes (secrets.SHAPES forms) that name a vendor; a key of one vendor is never sent to another's
+# key shapes (secrets.SHAPES forms) that name a vendor; a key of one vendor is never sent to another's
 # endpoint by `free check` (the user never typed that URL). A shape that names no vendor (a plain `sk-…`) passes.
 KEY_VENDORS = (("sk-ant-", "anthropic"), ("sk-or-", "openrouter"), ("sk-proj-", "openai"), ("hf_", "hf-router"),
                ("ghp_", "github"), ("github_pat_", "github"), ("AIza", "gemini"))
@@ -56,7 +56,7 @@ def foreign_key(key: str | None, endpoints: set) -> str | None:
 
 
 def usable_of(status: int | None, data, note: str | None, key: str | None, at: str) -> dict:
-    """`usable = {status, at, note}` (plan §4c): "answered" is any HTTP 200 (whatever the one token is); the note is a
+    """`usable = {status, at, note}` (c): "answered" is any HTTP 200 (whatever the one token is); the note is a
     scrubbed error excerpt of at most NOTE_CHARS; the reply text is never kept (another 2xx: only `HTTP <status>`,
     fix round m1). A 404 is `not_found` (listed, but not served upstream; fix round m2)."""
     from ..detectors.endpoint import canonical_text, escape_control

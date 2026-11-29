@@ -1,11 +1,10 @@
 Dependencies:
   yes  numpy          2.5.5
-       array maths: weight inspect and diff (safetensors and checkpoints),
-         answer fingerprints
+       array maths: weight inspect and diff (safetensors and checkpoints)
   no   torch
-       PyTorch tensor library: local generation in the worker (evaluate and
-         fingerprint build on model folders), mll-modify workers
-       missing: evaluate and fingerprint build on local model folders stop
+       PyTorch tensor library: local generation in the worker (evaluate on
+         model folders)
+       missing: evaluate on local model folders stops
          (endpoints and weight forensics do not need it); add it with `uv sync
          --extra train` (together with the extras you already use, e.g. `--extra
          modify`: uv removes the ones you leave out), or point MODELLENS_PYTHON
@@ -13,7 +12,7 @@ Dependencies:
   no   transformers
        Hugging Face model and tokenizer loading: local generation in the worker,
          with torch
-       missing: evaluate and fingerprint build on local model folders stop; add
+       missing: evaluate on local model folders stops; add
          it with `uv sync --extra train` (together with the extras you already
          use, e.g. `--extra modify`: uv removes the ones you leave out), or
          point MODELLENS_PYTHON at an environment that has it

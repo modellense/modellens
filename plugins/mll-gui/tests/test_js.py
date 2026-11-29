@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""G6-G9 (plan mll-gui 0.2.0 §3.2, §3.8, owner D2, revision m8): the page's DOM-free functions (router, keys,
+"""G6-G9: the page's DOM-free functions (router, keys,
 catalogue tree, N2 reloads, renderers on the adversarial corpus) under `node --test`, with the node already on this
-machine (nothing installed). Without node the test is skipped, unless MLL_GUI_REQUIRE_NODE=1 (FLD and release runs),
+machine (nothing installed). Without node the test is skipped, unless MLL_GUI_REQUIRE_NODE=1 (release runs),
 which turns the skip into a failure."""
 import os
 import shutil

@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""The local monthly usage ledger (`mll_home()/cost/ledger.sqlite`, mode 0600). One row per HTTP request, with the
+"""The local monthly usage ledger (`mll_home/cost/ledger.sqlite`, mode 0600). One row per HTTP request, with the
 tokens the API reported; never the key, base URL, prompts or replies. One connection per write, WAL, a short busy
-timeout (plan v0.18.0 M5). Months are UTC (m8)."""
+timeout. Months are UTC (m8)."""
 from __future__ import annotations
 
 import datetime as _dt
@@ -61,7 +61,7 @@ def append(path: Path, row: dict) -> None:
 
 
 def rows(path: Path, month: str) -> list[dict]:
-    """0.1.2 (core plan v0.23.0 revision m6): read-only (`mode=ro`): no pragma, no DDL, no chmod, nothing created; a
+    """0.1.2 (core): read-only (`mode=ro`): no pragma, no DDL, no chmod, nothing created; a
     missing file or a file without the table has no rows."""
     if path.is_symlink():
         raise OSError(f"{path} is a symlink: refused")

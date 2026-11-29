@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.24.0 (plan v0.24.0 §5 A1, revision m4): a fixed catalogue for the `show` text golden and the export tests.
+"""v0.24.0: a fixed catalogue for the `show` text golden and the export tests.
 
 Profiles are built from hand-written evidence (fixed ids and timestamps, `refine.rebuild` for the fields), so the
 `show` text of each is deterministic. The contrast-candidate file profile needs an `edit_program.json` on disk: its
@@ -9,11 +9,11 @@ folder lives under the test's temporary directory, written as `<TMP>` in the gol
 Capture (only from a tree whose `show` is the reference; the golden of 0.24.0 was captured from the untouched v0.23.1
 code): `MODELLENS_PLUGINS=none uv run python tests/export_catalogue.py tests/golden/show-text-v0.23.1.json`
 
-v0.25.0 (plan v0.25.0 §5 K3): `--format json` bytes of every profile, captured from the untouched v0.24.1 tree before
+v0.25.0: `--format json` bytes of every profile, captured from the untouched v0.24.1 tree before
 any product change: `MODELLENS_PLUGINS=none uv run python tests/export_catalogue.py --json
 tests/golden/show-json-v0.24.1.json`
 
-v0.29.0 (plan v0.29.0 A6, revision B1): the endpoint profile has real findings, so it gains the indicator block and
+v0.29.0: the endpoint profile has real findings, so it gains the indicator block and
 fields; `split_indicators`/`split_indicators_json` cut exactly those out (the rest must equal the goldens above byte for
 byte) and `show-indicators-v0.29.0.json` pins the cut part: `MODELLENS_PLUGINS=none uv run python
 tests/export_catalogue.py --indicators tests/golden/show-indicators-v0.29.0.json`. Indicator dates are the profile's
@@ -33,7 +33,7 @@ JSON_GOLDEN = Path(__file__).parent / "golden" / "show-json-v0.24.1.json"
 INDICATOR_GOLDEN = Path(__file__).parent / "golden" / "show-indicators-v0.29.0.json"
 # v0.29.0: the fields and evidence sources the indicators add
 NEW_FIELDS = ("deployment.rogue_indicators", "deployment.self_report_vendor", "deployment.vendor_traits")
-NEW_SOURCES = ("derived:indicators", "derived:teacher_identity", "trait:")
+NEW_SOURCES = ("derived:indicators", "trait:")
 INDICATOR_HEADING = "  Indicators (evidence, not a verdict):"
 T0, T1 = "2026-11-01T10:00:00.000001+00:00", "2026-11-20T12:30:00.123456+00:00"
 ENDPOINT, LEVEL2, FILE, PARENT, CHILD, ORPHAN, CONTRAST, EMPTY = (
@@ -241,7 +241,7 @@ def main(argv: list[str]) -> int:
 
     from modellens.service import ModelLens
     if os.environ.get("MODELLENS_PLUGINS") != "none":
-        print("capture with MODELLENS_PLUGINS=none (plan v0.24.0 revision m4)", file=sys.stderr)
+        print("capture with MODELLENS_PLUGINS=none", file=sys.stderr)
         return 2
     as_json = bool(argv) and argv[0] == "--json"
     indicators = bool(argv) and argv[0] == "--indicators"

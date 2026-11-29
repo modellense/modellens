@@ -1,5 +1,5 @@
 {
-  "_note": "v0.39.0 `mll probe --media` request bodies with model MODEL (plan v0.39.0 C8): the pinned free-check text with mll's own fixed media (1x1 PNG, 0.1 s 16 kHz silent wav); changing them is an owner checkpoint",
+  "_note": "v0.39.0 `mll probe --media` request bodies with model MODEL: the pinned free-check text with mll's own fixed media (1x1 PNG, 0.1 s 16 kHz silent wav); changing them is an owner checkpoint",
   "prompt": "Reply with MLL.",
   "bodies": {
     "openai": {

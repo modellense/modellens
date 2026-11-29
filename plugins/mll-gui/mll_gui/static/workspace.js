@@ -12,7 +12,7 @@
                lineage: true, group: true, home: "", closed: M.loadClosed(storage()), view: null, cursor: -1 };
   const openGuard = M.latestOnly();          // 0.4.2 (G6): a model left with j/k while loading is never painted
 
-  // 0.3.0: the tree's open/closed state; a storage that cannot be read means "all open" (plan v0.32.0 G2)
+  // 0.3.0: the tree's open/closed state; a storage that cannot be read means "all open"
   function storage() { try { return root.localStorage; } catch (e) { return null; } }
 
   // ---------------------------------------------------------------- catalogue
@@ -31,7 +31,7 @@
       fam.append(el("option", { value: f, text: show(f, 60), selected: f === keep }));
     }
     renderCatalogue();
-    if (onMap()) {                             // 0.12.0 (plan v0.40.0 B2): a save keeps the map's view; new or gone models remount
+    if (onMap()) {                             // 0.12.0: a save keeps the map's view; new or gone models remount
       const change = M.mapChange(M.map.state.models, st.models);
       if (change === "remount") route();
       else if (change === "update") M.map.update(st.models);
@@ -193,7 +193,7 @@
     $("nav-new").classList.toggle("active", which === "new");          // 0.7.0 (N1)
   }
 
-  // 0.7.0 (plan N1): the empty Workbench is the New analysis pane
+  // 0.7.0: the empty Workbench is the New analysis pane
   function showEmpty() {
     setNav("work");
     const w = work();
@@ -283,7 +283,7 @@
       location.replace(M.specialHash("free"));  // special never redirects back: no loop
       return;
     }
-    if (r.view === "special") {                 // 0.10.0 (plan v0.37.0 G1, G2): Special = Free and Watchlist tabs
+    if (r.view === "special") {                 // 0.10.0: Special = Free and Watchlist tabs
       setNav("special");
       return M.special.mount(work(), ctx, r.tab);
     }

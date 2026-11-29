@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.24.1 (plan v0.24.1): the ModeLLens banner and the brand assets.
+"""v0.24.1: the ModeLLens banner and the brand assets.
 
 brand.py is the one source of the banner; the files in assets/brand/ are the reference the owner approved. The test
 reads the files; brand.py never does."""

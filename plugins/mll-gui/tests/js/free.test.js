@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
-// mll-gui 0.4.0 (plan v0.33.0 §7, A10): the Free models view's DOM-free parts: filter, sort, the prefilled values of
+// mll-gui 0.4.0: the Free models view's DOM-free parts: filter, sort, the prefilled values of
 // "Probe this" and "Check", and the #/free link.
 "use strict";
 const test = require("node:test");

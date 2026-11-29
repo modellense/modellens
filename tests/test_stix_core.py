@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.25.0 core part of the STIX train (plan v0.25.0 §1, §5 K1, K2, K5 and the revisions): the `stix` extra, the
+"""v0.25.0 core part of the STIX train: the `stix` extra, the
 core-version accessor, and the help texts. mll-stix's own tests live in plugins/mll-stix."""
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ def test_k1_pyproject_has_the_stix_extra_and_workspace_source():
     meta = tomllib.loads((ROOT / "pyproject.toml").read_text())
     assert meta["project"]["optional-dependencies"]["stix"] == ["mll-stix"]
     assert meta["tool"]["uv"]["sources"]["mll-stix"] == {"workspace": True}
-    assert "exclude" not in meta["tool"]["uv"]["workspace"]          # plan revision B3: the line is gone
+    assert "exclude" not in meta["tool"]["uv"]["workspace"]          # the line is gone
     assert (ROOT / "plugins" / "mll-stix" / "pyproject.toml").is_file()
 
 
@@ -38,7 +38,7 @@ def test_k2_core_version_is_the_package_version():
     assert plugin_api.PLUGIN_API == 2 and plugin_api.SUPPORTED_APIS == (1, 2)
 
 
-# ---------------------------------------------------------------- §1.4: help texts name stix
+# ----------------------------------------------------------------: help texts name stix
 def test_help_texts_mention_a_stix_bundle():
     assert "stix" in cli.EVIDENCE_TEXT_ONLY and "cyclonedx" in cli.EVIDENCE_TEXT_ONLY
     assert "a cyclonedx BOM or a stix bundle" in cli.JSON_NOTE

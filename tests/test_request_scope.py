@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.18.0: plugin_api.request_scope lets plugin commands open a guarded, attributed scope (owner request 2026-11-21)."""
+"""v0.18.0: plugin_api.request_scope lets plugin commands open a guarded, attributed scope."""
 import pytest
 
 from modellens import hooks, plugin_api, plugins

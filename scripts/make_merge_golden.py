@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""Merged profile fields of every scan fixture (and a FakeAPI endpoint), as JSON (v0.12.0, plan review #7).
+"""Merged profile fields of every scan fixture (and a FakeAPI endpoint), as JSON (v0.12.0).
 
     uv run python scripts/make_merge_golden.py [--root <checkout>] [--out tests/golden/merge-v0.11.0.json]
 

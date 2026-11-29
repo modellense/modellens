@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.16.0 work-review fixes F1-F11 and notes N1, N2, N5 (work review v0.16.0)."""
+"""v0.16.0 work-review fixes F1-F11 and notes N1, N2, N5."""
 from __future__ import annotations
 
 import contextvars

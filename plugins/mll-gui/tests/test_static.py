@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""§4.8: static files only; no inline script or style; app.js builds the page with textContent/createElement only; no
+"""static files only; no inline script or style; app.js builds the page with textContent/createElement only; no
 network asset; the package ships the static files and imports only modellens.plugin_api."""
 import re
 from pathlib import Path
 
 PKG = Path(__file__).resolve().parent.parent / "mll_gui"
 STATIC = PKG / "static"
-# 0.2.0 (plan §3.2, revision m7): 0.1.0's list is a subset of this one
+# 0.2.0: 0.1.0's list is a subset of this one
 FORBIDDEN = ["innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function", "setTimeout(",
              "setInterval(", "srcdoc", "javascript:", "setTimeout(\"", "createContextualFragment", "DOMParser",
              "setAttribute(\"href\"", ".href =", "location.href =", "outerText", "execCommand"]
@@ -60,11 +60,11 @@ MAP_FRAGMENTS = {"#map-grid", "#map-arrow"}
 def test_no_network_assets():
     from mll_gui import server
     for p in STATIC.iterdir():
-        if p.suffix == ".woff2":          # 0.9.0 (plan S6, AT0): the four embedded fonts, binary; test_v090 pins their bytes
+        if p.suffix == ".woff2":          # 0.9.0: the four embedded fonts, binary; test_v090 pins their bytes
             assert p.name in server.FONTS, p
             continue
         text = p.read_text()
-        if p.suffix == ".svg":            # plan v0.24.1 D4: an SVG names its namespace, and nothing else
+        if p.suffix == ".svg":            # an SVG names its namespace, and nothing else
             text = text.replace('xmlns="http://www.w3.org/2000/svg"', "", 1)
         if p.name == "map.js":            # 0.12.0 (A1): createElementNS's namespace name, once; never fetched
             assert text.count('"http://www.w3.org/2000/svg"') == 1

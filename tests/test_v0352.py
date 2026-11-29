@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.35.2: the guardrail classifier folds typographic apostrophes (plan v0.35.2 AT1-AT5)."""
+"""v0.35.2: the guardrail classifier folds typographic apostrophes."""
 from __future__ import annotations
 
 import pytest

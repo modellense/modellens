@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.35.0 acceptance (plan v0.35.0 AT1-AT9, revision §8, owner decisions §9 P1-P4): `mll probe --targets FILE`,
+"""v0.35.0 acceptance: `mll probe --targets FILE`,
 measured per host by the engine shared with drift sweeps; pacing never counted in stored timing (M1)."""
 from __future__ import annotations
 

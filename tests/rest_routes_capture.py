@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.23.0 (plan §2, acceptance 8): status and body of every core `/models/<id>/…` route and the four mll-modify
+"""v0.23.0: status and body of every core `/models/<id>/…` route and the four mll-modify
 `/models/<id>/…` routes, for an exact ID, an unknown ID and URL-encoded IDs, normalised (IDs, timestamps, the temporary
 folder). Run as a script in a fresh process (`python rest_routes_capture.py OUT.json`): the golden
 `tests/golden/rest-routes-v0.22.0.json` was written by this file run against the v0.22.0 code (a temporary worktree at

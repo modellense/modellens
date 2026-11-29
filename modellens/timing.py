@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.32.0 (plan v0.32.0 §2, D1-D3): how fast an endpoint answered, from the chat replies a probe already gets.
+"""v0.32.0: how fast an endpoint answered, from the chat replies a probe already gets.
 
 Pure stdlib arithmetic over `{ms, output_tokens}` samples (`ChatClient.timings`). Replies are non-streamed, so each
 sample is the whole reply's wall time on this machine's network path: there is no time to first token here. The fit

@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""The fixed profile set of the golden (plan v0.24.0 §5 C1): fixed ids, timestamps and history rows.
+"""The fixed profile set of the golden: fixed ids, timestamps and history rows.
 
 Regenerate the golden (only when the mapping changes on purpose; review the diff):
 `cd plugins/mll-cyclonedx && MODELLENS_PLUGINS=none uv run python tests/catalogue.py tests/golden/cyclonedx-v0.1.1.json`
-(0.1.1, plan v0.25.0 X1-X3: both tool versions normalised; `cyclonedx-v0.1.0.json` is kept unchanged for X3.)
+(0.1.1: both tool versions normalised; `cyclonedx-v0.1.0.json` is kept unchanged for X3.)
 """
 from __future__ import annotations
 
@@ -154,8 +154,7 @@ def context(lens, p) -> ExportContext:
 
 
 def normalised(text: str, drop_core: bool = False) -> str:
-    """M7: the tool versions and the serial replaced by placeholders (the golden survives a version bump); plan
-    v0.25.0 X2: the core's version too. `drop_core` (X3): the ModelLens tools entry left out, to compare with 0.1.0."""
+    """M7: the tool versions and the serial replaced by placeholders (the golden survives a version bump): the core's version too. `drop_core` (X3): the ModelLens tools entry left out, to compare with 0.1.0."""
     doc = json.loads(text)
     doc["serialNumber"] = SERIAL_PLACEHOLDER
     tools = doc["metadata"]["tools"]["components"]
@@ -174,9 +173,8 @@ def exports(lens) -> dict:
     return {case: mll_cyclonedx.export(lens.get(pid), context(lens, lens.get(pid))) for case, pid in CASES.items()}
 
 
-# ---------------------------------------------------------------- RULES 18 (plan v0.26.1 §2, revision M4)
 class UnmappedCoreField(UserWarning):
-    """A core field without a mapping row: exported presence-only. Exporters never block a core release (RULES 18),
+    """A core field without a mapping row: exported presence-only. Exporters never block a core release,
     so the tests warn with this instead of failing; mapping the field is a later plugin patch."""
 
 
@@ -223,8 +221,7 @@ def main(argv) -> int:
         out = {case: normalised(text) for case, text in exports(lens).items()}
         lens.close()
     Path(argv[0]).write_text(json.dumps({"note": "mll-cyclonedx BOMs of tests/catalogue.py, tool versions (mll-cyclonedx "
-                                                 "and the core) and serial replaced by placeholders (plan v0.24.0 "
-                                                 "revision M7, plan v0.25.0 X2)",
+                                                 "and the core) and serial replaced by placeholders",
                                          "cases": out}, indent=2, sort_keys=True, ensure_ascii=True) + "\n")
     return 0
 

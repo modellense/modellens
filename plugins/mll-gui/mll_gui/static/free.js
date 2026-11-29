@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
-// mll-gui 0.4.0 (plan v0.33.0 §7, revisions M2, M9): the "Free models" view (#/free). Rows come from `mll free list
+// mll-gui 0.4.0: the "Free models" view (#/free). Rows come from `mll free list
 // --all --json`, run in the analysis slot (kind free-list, no model ID) only on an explicit Refresh and after an Update
 // job ends; nothing is read or sent when the view opens but the cached result. "Probe this" and "Check" open the
 // Advanced form prefilled (Plan → Confirm with a one-time token); "Update" opens `free update` the same way. Every
-// element through `h`/`el` and textContent. 0.10.0 (plan v0.37.0 G2): mounted as the Free tab of the Special view
+// element through `h`/`el` and textContent. 0.10.0: mounted as the Free tab of the Special view
 // (#/special/free; #/free redirects there); nothing below this comment changed.
 "use strict";
 (function (root) {

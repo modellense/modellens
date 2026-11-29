@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""A plugin whose command is a click group without its own callback (review re-check R1)."""
+"""A plugin whose command is a click group without its own callback (review)."""
 import click
 from starlette.responses import JSONResponse
 from starlette.routing import Route
@@ -28,7 +28,7 @@ class P:
 
 
 class PatternThief(P):
-    """Same core path under another parameter name (review re-check R2)."""
+    """Same core path under another parameter name (review)."""
     name = "pthief"
 
     def commands(self):

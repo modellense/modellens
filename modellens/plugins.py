@@ -4,29 +4,29 @@
 
 A plugin is an object with:
   name (str), version (str), api (int == plugin_api.PLUGIN_API)
-  commands() -> list[click.Command]          optional: CLI commands
+  commands -> list[click.Command]          optional: CLI commands
   setup(lens) -> object                      optional: stored as lens.ext[name]; runs startup sweeps
   routes(lens, api) -> list[Route]           optional: REST routes (mounted inside the auth middleware)
-  doctor() -> dict                           optional: dependency report
+  doctor -> dict                           optional: dependency report
   path_keys: set[str]                        optional: request parameters the API must root-check
   path_exception(key, value, lens) -> bool   optional: allow a path outside the scan roots (e.g. own outputs)
 v0.16.0, plugin_api 2 (called only for plugins declaring api = 2; see hooks.py):
   before_requests(plan)                      optional: price or refuse (raise plugin_api.Veto) a command's requests
   after_request(record)                      optional: usage and status of every HTTP request
-  request_options() -> list[click.Option]    optional: options added to every request-sending core command
+  request_options -> list[click.Option]    optional: options added to every request-sending core command
   source_prefixes: set[str]                  optional: evidence namespaces for ModelLens.add_evidence
 v0.24.0 (still plugin_api 2):
-  exporters() -> dict[str, plugin_api.Exporter]   optional: `mll show --format NAME` outputs (validated at discovery)
-v0.28.0 (still plugin_api 2; plan v0.28.0 §2.2, revision M3):
-  secret_token_forms() -> list[dict]          optional: token forms as data ({name, prefix, alphabet, length, suffix});
+  exporters -> dict[str, plugin_api.Exporter]   optional: `mll show --format NAME` outputs (validated at discovery)
+v0.28.0 (still plugin_api 2):
+  secret_token_forms -> list[dict]          optional: token forms as data ({name, prefix, alphabet, length, suffix});
                                               the core builds the pattern (secrets.form_pattern) and masks matches
-  secret_literals() -> list[str]              optional: exact strings to mask (e.g. a canary's AWS secret)
-  secret_literal_hashes() -> list[dict]       optional: {name, sha256, length, alphabet}: runs of that length and
+  secret_literals -> list[str]              optional: exact strings to mask (e.g. a canary's AWS secret)
+  secret_literal_hashes -> list[dict]       optional: {name, sha256, length, alphabet}: runs of that length and
                                               alphabet whose sha256 is listed are masked (the secret is never kept)
   Both are read on every scrub of a loaded plugin; checked once at discovery (a failure or an invalid form refuses
   the plugin). Marked subcommands of a plugin's group (`mll canary seed`) get the request options too.
-v0.31.0 (still plugin_api 2; plan v0.31.0 §2):
-  refdata_sources() -> list[plugin_api.RefSource]   optional: reference data sources for `mll refdata` (validated at
+v0.31.0 (still plugin_api 2):
+  refdata_sources -> list[plugin_api.RefSource]   optional: reference data sources for `mll refdata` (validated at
                                               discovery; a name two plugins claim is withdrawn from both)
 
 Discovery: entry points in group "modellens.plugins" from installed distributions, plus
@@ -34,7 +34,7 @@ MODELLENS_PLUGINS="pkg.module[:attr],..." (dotted names only, never paths; attr 
 MODELLENS_PLUGINS=none disables all plugins. Environment variables are trusted input (like MODELLENS_PYTHON).
 
 Loading is all-or-nothing per plugin: an import error, an API mismatch, a name/command/route collision
-or a failing setup() refuses the whole plugin; the core keeps running and `mll doctor` says why.
+or a failing setup refuses the whole plugin; the core keeps running and `mll doctor` says why.
 Command names may not repeat a core command or a RESERVED_NAMES entry (the interactive shell's verbs, v0.9.0);
 a plugin that uses one is refused even when the shell is never opened.
 MODELLENS_PLUGINS_STRICT=1 turns any failure into an error (tests, releases).
@@ -66,7 +66,7 @@ PREFIX_RE = re.compile(r"^[a-z][a-z0-9-]{1,23}$")
 V2_HOOKS = ("before_requests", "after_request", "request_options", "source_prefixes", "exporters",
             "secret_token_forms", "secret_literals", "secret_literal_hashes",         # v0.28.0
             "refdata_sources")                                                        # v0.31.0
-# v0.24.0 (plan v0.24.0 §1.1): exporters. The core's own formats; a plugin exporting one of these is refused
+# v0.24.0: exporters. The core's own formats; a plugin exporting one of these is refused
 BUILTIN_FORMATS = ("text", "json")
 EXPORTER_NAME_RE = re.compile(r"^[a-z][a-z0-9-]{1,23}$")
 MEDIA_TYPE_RE = re.compile(r"^[a-z]+/[A-Za-z0-9.+-]{1,64}$")
@@ -236,7 +236,7 @@ def _bad_prefixes(obj, taken: dict[str, str]) -> str | None:
 
 
 def _bad_secrets(obj) -> str | None:
-    """v0.28.0 (revision M3): `secret_token_forms()` must give valid forms (data, never a regex) and `secret_literals()`
+    """v0.28.0: `secret_token_forms` must give valid forms (data, never a regex) and `secret_literals`
     a list of strings; called once here, then on every scrub (`_secret_source`)."""
     from .secrets import form_problem, hashed_problem
     for hook in ("secret_token_forms", "secret_literals", "secret_literal_hashes"):
@@ -279,7 +279,7 @@ def _secret_source() -> tuple[list, list, list]:
 
 
 def _validated_exporters(obj) -> tuple[dict, str | None]:
-    """v0.24.0 (plan §1.1): ({name: Exporter}, None), or ({}, the reason the whole plugin is refused)."""
+    """v0.24.0: ({name: Exporter}, None), or ({}, the reason the whole plugin is refused)."""
     from .hooks import Exporter
     try:
         got = obj.exporters()
@@ -306,7 +306,7 @@ def _validated_exporters(obj) -> tuple[dict, str | None]:
 
 
 def _exporter_claims() -> dict[str, list[tuple[str, object]]]:
-    """name -> [(plugin name, Exporter)] over the plugins active now (revision M5), in loader order."""
+    """name -> [(plugin name, Exporter)] over the plugins active now, in loader order."""
     claims: dict[str, list] = {}
     for p in active():
         if getattr(p, "api", None) != 2:
@@ -317,7 +317,7 @@ def _exporter_claims() -> dict[str, list[tuple[str, object]]]:
 
 
 def exporters() -> dict[str, tuple[str, object]]:
-    """v0.24.0 (plan §1.1, D1, revision M5): name -> (plugin name, Exporter), computed from the plugins active at use
+    """v0.24.0: name -> (plugin name, Exporter), computed from the plugins active at use
     time. A name two plugins claim is withdrawn from both (see `withdrawn_exporters`); a plugin refused after discovery
     (commands, request options, setup, routes) loses its exporters, and another claimant then gets the name back. The
     only source for help, doctor and the unknown-format message."""
@@ -360,7 +360,7 @@ PLAN_JSON_HELP = "with --plan-only: print the plan as one JSON document"
 
 
 def _core_plan_options(cmd) -> None:
-    """v0.23.0 (plan §1.1, revisions m1, m4): `--plan-only` on every request command and, where the command has no
+    """v0.23.0: `--plan-only` on every request command and, where the command has no
     `--json` of its own, a plan `--json` (valid only with --plan-only). Marked, so copies are never given them twice."""
     import click
     if not any(getattr(q, "mll_core_plan", False) and q.name == "plan_only" for q in cmd.params):
@@ -398,12 +398,12 @@ def _refuse_with_commands(info, reason: str, group) -> None:
 
 
 def install_request_options(commands: list, plugins_: list, group=None) -> None:
-    """v0.16.0 (plan §2.3, review m3): add each api-2 plugin's request options to every request-sending command,
+    """v0.16.0 (review m3): add each api-2 plugin's request options to every request-sending command,
     all or nothing per plugin. A long or short flag or a destination name that a command (or an earlier plugin)
     already has refuses the plugin. Plugin values are stripped before the core callback and handed to
     hooks.cli_scope, from where they reach `RequestPlan.options[plugin]`.
 
-    v0.23.0 (revisions m1, m4): the core's `--plan-only` (and a plan `--json`) go on first, so a plugin request option
+    v0.23.0: the core's `--plan-only` (and a plan `--json`) go on first, so a plugin request option
     with either name is refused by the same check; a marked plugin command that has its own `--plan-only` refuses its
     plugin (its commands leave `group`)."""
     import click
@@ -530,7 +530,7 @@ def install_cli(group, plugins_: list) -> None:
 
 def _guard(cmd, info) -> None:
     """A plugin command (or group) runs only while its plugin is loaded: after a failed setup it refuses
-    (review m2). Wraps `invoke`, so groups without a callback of their own work too (re-check R1)."""
+    (review m2). Wraps `invoke`, so groups without a callback of their own work too."""
     import click
     inner = cmd.invoke
 
@@ -701,7 +701,7 @@ def version_lines() -> list[str]:
 
 
 def report() -> list[dict]:
-    """v0.24.0 (plan §1.5): each entry also has `exporters` (a loaded plugin's exporters in use: name, media type,
+    """v0.24.0: each entry also has `exporters` (a loaded plugin's exporters in use: name, media type,
     suffix; empty otherwise) and, computed now, a note per exporter name withdrawn by D1 (existing keys unchanged)."""
     if _STATE["key"] is None:
         discover()
@@ -729,4 +729,4 @@ def report() -> list[dict]:
 
 
 from . import secrets as _secrets  # noqa: E402
-_secrets.register_source(_secret_source)      # v0.28.0 (revision M3)
+_secrets.register_source(_secret_source)      # v0.28.0

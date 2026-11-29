@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""A standard-library validator for the JSON Schema draft-07 keywords the CycloneDX 1.7 schema uses (plan v0.24.0
-revision O2). Test code only; not shipped, no dependency.
+"""A standard-library validator for the JSON Schema draft-07 keywords the CycloneDX 1.7 schema uses. Test code only; not shipped, no dependency.
 
 Implemented: type, enum, const, required, properties, additionalProperties, patternProperties, items (schema or
 list), minItems, maxItems, uniqueItems, pattern, minLength, maxLength, minimum, maximum, exclusiveMinimum,

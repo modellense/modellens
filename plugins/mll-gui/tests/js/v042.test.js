@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
-// mll-gui 0.4.2 (plan v0.35.1 G1-G4, G6, G7; acceptance 1, 2, 3, 5): group toggles during a search, the newest closed
+// mll-gui 0.4.2 (2, 3, 5): group toggles during a search, the newest closed
 // keys kept, aria-setsize/posinset in one pass, the theme back to Auto, stale tab replies dropped, evTable results.
 "use strict";
 const test = require("node:test");
@@ -18,7 +18,7 @@ function store(init) {
 }
 const stored = (s) => JSON.parse(s.getItem(M.CLOSED_KEY) || "[]");
 
-// ---------------------------------------------------------------- acceptance 1: G1 + G2
+// ----------------------------------------------------------------: G1 + G2
 test("G1: toggles and Collapse all during a search leave the stored state; clearing the search shows it again", () => {
   const s = store({ [M.CLOSED_KEY]: JSON.stringify(["e:api.example.com/v1"]) });
   const models = [m(1, "endpoint", "https://api.example.com/v1"), m(2, "endpoint", "http://127.0.0.1:8080/v1"),
@@ -66,7 +66,7 @@ test("G2: the newest MAX_CLOSED keys are kept; re-closing moves a key to the end
   M.saveClosed(null, new Set(["x"]));                                           // no storage: no throw
 });
 
-// ---------------------------------------------------------------- acceptance 2: G3
+// ----------------------------------------------------------------: G3
 function checkPositions(rows) {
   // the reference rule, quadratic on purpose (small trees only): siblings = same depth, same nearest shallower row
   const parent = (i) => { for (let j = i - 1; j >= 0; j--) if (rows[j].depth < rows[i].depth) return j; return -1; };
@@ -125,7 +125,7 @@ test("G3: a 5 000-deep folder chain builds in linear time (counts and positions 
   checkPositions(M.catalogueRows(models.slice(0, 60), {}));                    // the reference rule on a shorter chain
 });
 
-// ---------------------------------------------------------------- acceptance 3: G4
+// ----------------------------------------------------------------: G4
 test("G4: toggling to the system's own theme removes the choice (Auto); away from it stores light/dark", () => {
   // system dark
   assert.strictEqual(M.toggledTheme("auto", true), "light");
@@ -143,7 +143,7 @@ test("G4: toggling to the system's own theme removes the choice (Auto); away fro
   assert.deepStrictEqual(calls, [["set", M.THEME_KEY, "light"], ["remove", M.THEME_KEY]]);
 });
 
-// ---------------------------------------------------------------- acceptance 5: G6, G7
+// ----------------------------------------------------------------: G6, G7
 test("G6: j during a pending tab load selects the next model once; the stale reply is dropped", async () => {
   const rows = [0, 1, 2].map((i) => ({ model: m(i + 1, "file", "/x/" + i) }));
   const guard = M.latestOnly();

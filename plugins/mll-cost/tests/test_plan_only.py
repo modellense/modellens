@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""mll-cost 0.1.2 (core plan v0.23.0 §3 + revision m6): plan-only estimates, the structured result, read-only paths.
+"""mll-cost 0.1.2 (core): plan-only estimates, the structured result, read-only paths.
 Prices here are fictional fixture values for `test-model` (never real prices)."""
 from __future__ import annotations
 

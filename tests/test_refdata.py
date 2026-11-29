@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.31.0: own reference data and the price check (plan v0.31.0, acceptance A1-A9 and the revisions M1-M8, m).
+"""v0.31.0: own reference data and the price check (M1-M8, m).
 
 Offline: models.dev replies come from `scripts/test_server.py`'s REFDATA_MODES (a trimmed copy of the owner-approved
 record tests/fixtures/fld/records/modelsdev-2026-11-26, in process or over a socket on 127.0.0.1). Every test has its own
@@ -282,7 +282,7 @@ def test_a4_name_match_map_unmap_and_vanished(shipped, lens):
     run(lens, "refdata", "unmap", p.id)
     assert lens.get(p.id).get("deployment.reference_model")["method"] == "name-match"
     run(lens, "refdata", "map", p.id, "anthropic/claude-opus-4-8")
-    # the mapped ref_id vanishes from models.dev: no reference fields, no indicator (revision M2)
+    # the mapped ref_id vanishes from models.dev: no reference fields, no indicator
     lens.refdata_update(transport=ref_transport("refdata-modelsdev"))
     p = lens.get(p.id)
     for f in rm.FIELDS:
@@ -340,7 +340,7 @@ def test_a5_unit_not_stated_and_listed_free_are_skipped_with_a_note(shipped, len
 
 
 def test_w1_open_weight_models_are_not_price_checked(shipped, lens):
-    """Work review W1 (CON decision): anyone may host open weights, so the creator's price is no floor. A model any
+    """Work review W1: anyone may host open weights, so the creator's price is no floor. A model any
     redistributable source marks open-weight gets no ratio sides and no indicator, and says why."""
     p = endpoint_profile(lens, "alibaba/qwen3.5-27b", listed("0.00000006", "0.0000005"))   # ~20% of 0.30/2.40
     assert p.get("deployment.reference_price")["open_weights"] is True
@@ -500,7 +500,7 @@ def test_a8_sentinel_never_leaves_refdata(shipped, lens, toyref, tmp_path):
         rsnap.build([(rsrc.plugin_sources()[0]["sentinel"][1], tr._rows(None), None, None)], {})
     shown = run(lens, "refdata", "show", tr.SENTINEL_ALIAS).output
     assert tr.SENTINEL_ID in shown and "777.777" in shown
-    # core 0.31.1 (plan mll-aa §2): a non-redistributable source's line is the terms' wording, without the licence label
+    # core 0.31.1: a non-redistributable source's line is the terms' wording, without the licence label
     assert f"Source: {tr.ATTRIBUTION}, fetched " in shown and "(LicenseRef-test)" not in shown
     st = run(lens, "refdata", "status").output
     assert "not redistributable (declared by the source)" in st
@@ -571,7 +571,7 @@ def test_wheel_contains_the_refdata_files(tmp_path):
     assert "modellens/refdata/creators.yaml" in names and "modellens/refdata/snapshot.json" in names
 
 
-# ---------------------------------------------------------------- robustness (RULES 15)
+# ---------------------------------------------------------------- robustness
 @pytest.mark.quiet
 def test_validator_on_a_30_mib_hostile_body_is_time_boxed():
     filler = "x" * 2000

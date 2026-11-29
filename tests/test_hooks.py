@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.16.0: plugin_api 2 request hooks, request options, evidence namespace, redirects (plan v0.16.0 §2 + revisions)."""
+"""v0.16.0: plugin_api 2 request hooks, request options, evidence namespace, redirects."""
 from __future__ import annotations
 
 import os

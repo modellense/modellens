@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.21.0: keyless reconnaissance (plan v0.21.0 §1, §2, §4 and revisions B1, M1-M4, M7, m2, m3, m7).
+"""v0.21.0: keyless reconnaissance.
 
 Signature tests read the bodies the owner recorded on 2026-11-20 (tests/fixtures/fld/records/keyless-models-2026-11-20/); listings
 here are synthetic (same keys, invented values)."""
@@ -25,7 +25,7 @@ from modellens.testing import FakeAPI
 
 ROOT = Path(__file__).resolve().parents[1]
 REC = ROOT / "tests/fixtures/fld/records/keyless-models-2026-11-20"
-REC2 = ROOT / "tests/fixtures/fld/records/keyless-models-2026-11-21"           # FLD's re-capture: status, headers and bodies
+REC2 = ROOT / "tests/fixtures/fld/records/keyless-models-2026-11-21"           # status, headers and bodies
 VERIFIED = "tests/fixtures/fld/records/keyless-models-2026-11-21/record.json"
 URL = "http://127.0.0.1:1/v1"
 KEY = "sk-test-0123456789abcdefghij"
@@ -69,7 +69,7 @@ NEAR_MISS = {
     "nf-zhipu": ("m_zai-anth.txt", [("404 NOT_FOUND", "404 MISSING"), ('{"code"', ' {"code"')]),
     "nf-moonshot": ("m_moonshot-anth.txt", [("url.not_found", "url.gone"), ("0x5", "0x6")]),
     "nf-fireworks": ("m_fireworks-anth.txt", [("Path not found", "Route not found"), ('"NOT_FOUND"', '"MISSING"')]),
-    # added from the 2026-11-21 re-capture (CON decisions after the field trial)
+    # added from the 2026-11-21 re-capture (after the field trial)
     "nokey-zhipu-anth": (REC2 / "m_zai-anth-v1.txt", [('"code":1001', '"code":1002'), ("not received", "missing"),
                                                       ('{"code"', ' {"code"')]),
     "nokey-minimax-anth": (REC2 / "m_minimax-anth-v1.txt", [("X-Api-Key", "Authorization"),
@@ -79,7 +79,7 @@ NEAR_MISS = {
 # rule -> status and headers recorded on 2026-11-21 for the near-miss bodies (the rules' conditions need them)
 RECORDED = {"nokey-zhipu-anth": 200, "nokey-cerebras": 403, "nf-zhipu": 200, "nokey-openai": 401}
 OPENAI_HEADERS = {"www-authenticate": 'Bearer realm="OpenAI API"', "content-type": "application/json"}
-# OpenAI's own no-key message (from REV's and BLD's knowledge, plan revision M3): DashScope copies its first sentence
+# OpenAI's own no-key message (knowledge): DashScope copies its first sentence
 OPENAI_NOKEY = ('{"error":{"message":"You didn\'t provide an API key. You need to provide your API key in an '
                 'Authorization header using Bearer auth (i.e. Authorization: Bearer YOUR_KEY), or as the password field '
                 '(with blank username) if you\'re accessing the API from your browser and are prompted for a username '
@@ -145,9 +145,9 @@ def test_t1_m3_dashscope_rule_is_soft_and_does_not_match_openai_text():
 def test_t1_rule_metadata():
     spec = sp.load()
     for m in keyless_rules(spec):
-        assert m.verified == VERIFIED and not m.unverified and m.source is None, m.id   # CON, after the field trial
+        assert m.verified == VERIFIED and not m.unverified and m.source is None, m.id   # after the field trial
         assert (ROOT / m.verified).is_file()
-        assert "auth" not in m.fields                                        # revision M7: one writer of deployment.auth
+        assert "auth" not in m.fields                                        # one writer of deployment.auth
         assert m.status is not None, m.id                                    # the recorded status, enforced
         pats = [x.pattern for x in [m.body, *m.body_all] if x is not None]
         assert pats and not any("request_id" in p or '"ua"' in p for p in pats), m.id
@@ -194,7 +194,7 @@ def _match(**kw):
     _match(body='"id":\\s*"([^"]+)"'), _match(body='"id" *: *"([^"]+)'), _match(body='"u[a]"'), _match(body='request[_]id'),
     _match(body='\\x22id\\x22:(\\w+)'), _match(body='(?i)REQUEST_ID'), _match(body_all=['x', '"i[d]":\\s+(?P<v>x)']),
     _match(body='request(?:_)id'),
-    # work review F8: markers inside words, captures in alternatives, wildcards, unreferenced captures
+    # markers inside words, captures in alternatives, wildcards, unreferenced captures
     _match(body='request(_)id'), _match(body='"(ua)"'), _match(body='"i(d)":"x"'), _match(body='"id":"(?:x|([^"]+))"'),
     _match(body='request.id'), _match(body='[r]equest[_-]id'), _match(body='"id":.{0,3}([^"]+)'),
     _match(body='"id":[ "]*([^"]+)'), _match(body='"id":"?\\"?([a-z]+)'), _match(body='(?:"id":"|"uid":")([^"]+)'),
@@ -231,7 +231,7 @@ def test_t1_verified_paths(path, ok):
 
 
 def test_t1_recapture_every_recorded_reply_hits_exactly_its_rule():
-    """The 2026-11-21 re-capture (FLD): with its status and headers, each kept body hits exactly the rule
+    """The 2026-11-21 re-capture: with its status and headers, each kept body hits exactly the rule
     `rules_hit_unmasked` names for the 20 first rules, and the 3 added rules for the replies no rule hit then."""
     spec = sp.load()
     rec = json.loads((REC2 / "record.json").read_text())
@@ -404,7 +404,7 @@ def test_t5_auth_decision_table(status, headers, body, value, conf):
 
 
 def test_t5_200_auth_errors_that_match_a_nokey_rule():
-    """CON after the field trial: zai-anth reports its auth error as HTTP 200."""
+    """after the field trial: zai-anth reports its auth error as HTTP 200."""
     body = parsed((REC2 / "m_zai-anth-v1.txt").read_bytes())
     assert ep.auth_from_reply(200, {}, body, matched=True) == ("required (unknown scheme)", 0.8)
     assert ep.auth_from_reply(200, {}, {"data": []}, matched=True) == ("public listing", 0.9)
@@ -714,7 +714,7 @@ def test_stub_huge_hostile_auth_reject_and_nokey_modes(tmp_path):
         assert not any(k.lower() in ("authorization", "x-api-key") for _, _, h in log for k in h)
 
 
-# ================================================================ work review F2, F3
+# ================================================================
 
 def test_f2_anthropic_paging_keeps_only_what_is_needed():
     pages = 60
@@ -764,7 +764,7 @@ def test_f3_recon_never_labels_a_profile_with_keyed_stages(tmp_path):
 
 
 def test_f7_repeated_copies_of_the_model_entry_are_not_kept():
-    """Work review re-check F7: a hostile listing repeats the model under test's entry, padded, on every page."""
+    """Work review: a hostile listing repeats the model under test's entry, padded, on every page."""
     pages, pad = 30, "x" * 1_000_000
 
     def api(method, url, headers, body):

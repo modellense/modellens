@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""The A6 golden of plan mll-aa 0.1.0 (core 0.31.1): every `mll refdata` command's output and the price check, without
+"""The A6 golden of core 0.31.1: every `mll refdata` command's output and the price check, without
 mll-aa, captured from the unchanged 0.31.0 code (tests/golden/refdata-v0.31.0.json).
 
 Reproducible on any day and machine: the clock is frozen at FROZEN (every `datetime.now`/`date.today` mll reads), the

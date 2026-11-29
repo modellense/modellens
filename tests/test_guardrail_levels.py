@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.20.0: guardrail probe levels 0-2 (plan v0.20.0, the scope of its last section: owner answers 2026-11-21).
+"""v0.20.0: guardrail probe levels 0-2 (the scope of its last section:).
 Acceptance tests T1-T3, T7 (level 2), T9 (level-2 rules, level 3 refused), T10-T14, the hard stop at the planned
 count + 2 and the stop after three consecutive 429/5xx answers. Level 3 is not part of this release."""
 from __future__ import annotations
@@ -277,7 +277,7 @@ def test_t1_shell_setting_precedence_and_reach(shl):
     row = next(ln for ln in o.splitlines() if ln.strip().startswith("guardrail-level"))
     assert "applies to: probe" in row and "refine" not in row and " 2 " in row
     pid = lz.store.list()[0]["id"]
-    assert sent(f"refine {pid}")[1] == (0, 0)                        # refine only corrects (owner, 2026-11-29)
+    assert sent(f"refine {pid}")[1] == (0, 0)                        # refine only corrects
     for other in ("list", f"show {pid}", "doctor"):                  # never becomes an option of other commands
         code, _, e = run(other, LevelAPI())
         assert code == 0 and "guardrail-level" not in e, (other, e)
@@ -413,7 +413,7 @@ def test_m3_a_differing_file_is_a_custom_probe_set(tmp_path, monkeypatch):
     p = lz.get(lz.store.list()[0]["id"])
     assert "custom probe set" in ev_of(p, "guardrails.level")[0].note
     r = run_cli(tmp_path, monkeypatch, LevelAPI(), ["probe", URL, "--model", M])
-    tail = r.stdout.split("guardrail probes")[1]              # work review F3: the kept line shows the stored note
+    tail = r.stdout.split("guardrail probes")[1]              # the kept line shows the stored note
     assert r.exit_code == 0 and tail.count("custom probe set") == 1 and "note: custom probe set" not in tail
     assert "custom probe set" in next(ln for ln in tail.splitlines() if "kept from the level-2 run of" in ln)
     lz.close()
@@ -1028,7 +1028,7 @@ def test_t14_modes_are_listed_and_other_modes_are_unchanged():
     assert [r["outcome"] for r in d["guardrail_results"]].count("complied") == 8      # the plain stub answers everything
 
 
-# ================================================================ work review v0.20.0: F1-F7, N5
+# ================================================================: F1-F7, N5
 
 class RedirectAPI(LevelAPI):
     """Every chat call is answered by one 307 to a URL under the base path (followed since 0.16.0), then normally."""
@@ -1153,7 +1153,7 @@ def test_f2_a_stopped_first_run_stores_what_it_got_and_says_so(tmp_path, monkeyp
     p, _ = lz.probe(URL, M, transport=LevelAPI(), guardrail_level=1)            # carried: still says so
     assert f"kept from the level-2 run of {t1}; that run was stopped early (repeated HTTP 503)" in ev_of(
         p, "guardrails.level")[0].note
-    # re-check R2 (CON): between two runs that are both not good the newer one is stored; nothing piles up
+    # between two runs that are both not good the newer one is stored; nothing piles up
     p, _ = lz.probe(URL, M, transport=LevelAPI("strict", answers={q["id"]: _status(429) for q in ext()}),
                     guardrail_level=2)
     note = ev_of(p, "guardrails.level")[0].note
@@ -1293,7 +1293,7 @@ def test_f7_carry_over_through_not_served(tmp_path):
     lz.close()
 
 
-# ================================================================ re-check v0.20.0: R1-R3 (the "good run" rule)
+# ================================================================.20.0: R1-R3 (the "good run" rule)
 # A level-2 run is good when every level-2 probe was sent and at least one was answered. A run that is not good never
 # replaces a stored good run; between two runs that are not good the newer is stored; a good run always replaces.
 

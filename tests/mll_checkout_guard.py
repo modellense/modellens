@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.33.1 (plan step 1, revision M1/M5): no test opens or changes a ``modellens.db`` inside the checkout.
+"""v0.33.1: no test opens or changes a ``modellens.db`` inside the checkout.
 
 Shared by the core ``tests/conftest.py`` and every ``plugins/*/tests/conftest.py`` (loaded by file path under this
 unique module name, never as a package import). Three checks:

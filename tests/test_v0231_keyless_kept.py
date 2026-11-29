@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
 """v0.23.1: a full keyed probe keeps the earlier `keyless:*` evidence its own keyless stage did not re-measure
-(plan v0.23.1, acceptance tests 1-6 and revisions B1, M1, M2, m1, m2, n2).
+.
 
-Every sequence names the model (revision m1: a keyless look and a keyed probe share a profile only with the same model).
+Every sequence names the model (a keyless look and a keyed probe share a profile only with the same model).
 Bodies of keyless replies are the owner's recordings of 2026-11-20 (tests/fixtures/fld/records/keyless-models-2026-11-20/)."""
 from __future__ import annotations
 
@@ -64,7 +64,7 @@ def oai_api(nokey=(401, {}, MOONSHOT_401), listing=None):
 
 
 class Lens0230(ModelLens):
-    """The 0.23.0 store path of `probe` (revision m2): earlier evidence is kept only for KEEP_ON_RESCAN sources and
+    """The 0.23.0 store path of `probe`: earlier evidence is kept only for KEEP_ON_RESCAN sources and
     plugin evidence the run did not replace; every `keyless:*` entry is erased. Work review F5: it receives evidence
     after `_keyless_kept`, so it mirrors 0.23.0 only where that filter drops nothing (intensity 0, a new target, no
     keyless evidence), which is where these tests use it."""
@@ -125,7 +125,7 @@ def test_1_keyless_then_keyed_at_intensity_0_keeps_keyless_findings(tmp_path):
     assert "deployment.recon" not in p1.fields
     srcs = {e.source for e in p1.evidence}
     assert {"endpoint:GET /models", "endpoint:response.model", "sigprobe:anthropic-models-listing"} <= srcs
-    # revision M1: the exact field values (auth restored; service stays the keyed softmatch; vendor noisy-OR)
+    # the exact field values (auth restored; service stays the keyed softmatch; vendor noisy-OR)
     assert field(p1, "deployment.auth") == ("required (x-api-key)", 0.8)
     assert field(p1, "deployment.service") == ("Anthropic-style API", 0.3)
     assert field(p1, "identity.vendor") == ("Anthropic", 0.9)

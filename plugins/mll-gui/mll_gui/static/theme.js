@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
 // mll-gui 0.2.3: the theme. Loaded in <head> without defer, before the stylesheet: it sets data-theme on <html> from
-// the stored choice before the body is parsed (no flash). 0.2.4 (plan v0.30.1 item 2): one light/dark switch
+// the stored choice before the body is parsed (no flash). 0.2.4: one light/dark switch
 // (role="switch"): with no stored choice ("auto" below = no key) the page follows the system scheme through CSS
 // light-dark() and the switch shows the theme in effect, live; a toggle stores light or dark and applies it at once.
 // Stored in localStorage only, one key; "light"/"dark" exactly; anything else (0.2.3's Auto included) = no choice.

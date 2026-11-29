@@ -30,27 +30,27 @@ LATEST_WINS = ("forensics.", "eval.", "behavior.", "security.", "analysis.",
                # v0.17.0: drift records and states, not votes
                "deployment.drift", "deployment.drift_checked_at", "deployment.sigprobe_intensity",
                "deployment.model_status",
-               # v0.21.0 (revision M7): what the latest keyless look and the latest listing say, not votes
+               # v0.21.0: what the latest keyless look and the latest listing say, not votes
                "deployment.auth", "deployment.recon", "deployment.listing_shape", "deployment.listing_findings",
                "deployment.context_length", "deployment.max_output_tokens", "deployment.listed_price",
                "deployment.listed_tokenizer", "deployment.alias_target", "deployment.expiration_date",
                "deployment.upstream_providers", "deployment.capabilities",
                # v0.29.0: derived from stored evidence on every rebuild
                "deployment.rogue_indicators",
-               # v0.31.0 (revision M1d): reference data and the price check, replaced on every apply/rebuild
+               # v0.31.0: reference data and the price check, replaced on every apply/rebuild
                "deployment.reference_model", "deployment.reference_price", "deployment.price_ratio",
                "deployment.timing",            # v0.32.0: the latest run's speed, not a vote
                "deployment.free_offer",        # v0.33.0: the free link, replaced whole on every apply
-               "deployment.media_support",     # v0.39.0 (plan C9): one merged item per media run, not a vote
-               "deployment.listing_paths")     # v0.41.0 (revision M4): per auth part, the latest run that sent it
+               "deployment.media_support",     # v0.39.0: one merged item per media run, not a vote
+               "deployment.listing_paths")     # v0.41.0: per auth part, the latest run that sent it
 # v0.12.0: sources that are the same method asked again are correlated, not independent witnesses. Within a value,
-# evidence of one method group combines by max; different groups still combine by noisy-OR (plan v0.12.0 §1).
+# evidence of one method group combines by max; different groups still combine by noisy-OR.
 METHOD_GROUPS = (("endpoint:response.model", "claim"), ("endpoint:header:", "claim"),
                  ("endpoint:requested_model", "claim"), ("probe:self_id", "self_report"), ("probe:cutoff", "cutoff_probe"),
                  ("sigprobe:", "claim"),     # v0.16.0 (review M6): what a server says about itself is a claim
                  ("keyless:", "claim"),      # v0.21.0: so is what it says to a request without credentials
-                 ("listing:", "listing"))    # v0.21.0 (plan §3.4): the catalogue's self-reported metadata
-# v0.16.0 (plan revision M5): plugin evidence `<prefix>:<lineage>:<method>` names its method from this closed vocabulary
+                 ("listing:", "listing"))    # v0.21.0: the catalogue's self-reported metadata
+# v0.16.0: plugin evidence `<prefix>:<lineage>:<method>` names its method from this closed vocabulary
 # and joins the core group of that name, so a plugin's evidence and mll's own combine by max, never noisy-OR
 PLUGIN_METHODS = ("claim", "self_report", "cutoff_probe", "service_probe")
 PLUGIN_CONFIDENCE_CAP = 0.85
@@ -60,11 +60,11 @@ CORE_SOURCE_PREFIXES = frozenset({
     "eval", "forensics", "pickle", "safetensors", "hf_cache", "onnx", "inherited", "hyperparams", "gguf", "mlx",
     "torch", "tokenizer", "adapter", "speechbrain", "lineage", "drift",
     "keyless", "listing",        # v0.21.0
-    "exposure",                  # v0.28.0 (revision M2): only plugin_api.add_exposure writes exposure.*
-    "trait",                     # v0.29.0 (revision M4): first-party response-header traits (service_probes trait_of)
-    "refdata",                   # v0.31.0 (revision M1d): reference data (refdata:user, refdata:name-match)
+    "exposure",                  # v0.28.0: only plugin_api.add_exposure writes exposure.*
+    "trait",                     # v0.29.0: first-party response-header traits (service_probes trait_of)
+    "refdata",                   # v0.31.0: reference data (refdata:user, refdata:name-match)
     "free",                      # v0.33.0: the free link (free:<source>)
-    "catalogue"})                # v0.41.0 (revision M4): listing paths (catalogue:paths:none|key, catalogue:<path>)
+    "catalogue"})                # v0.41.0: listing paths (catalogue:paths:none|key, catalogue:<path>)
 
 
 def method_group(source: str) -> str:
@@ -76,20 +76,20 @@ def method_group(source: str) -> str:
             and "." not in parts[0] and "_" not in parts[0]:
         return parts[2]
     return source
-# a user's correction outranks the latest run (v0.14.0; thinking_default since 0.15.1, re-check R1)
+# a user's correction outranks the latest run (v0.14.0; thinking_default since 0.15.1)
 USER_OUTRANKS_LATEST = ("guardrails.discrepancies", "deployment.thinking_default",
-                        "guardrails.level", "guardrails.level_runs",       # v0.20.0 (plan review m3)
+                        "guardrails.level", "guardrails.level_runs",       # v0.20.0
                         "deployment.media_support")       # v0.39.0 (re-check minor): the override for a wrong result
 # an empty list is a result, not missing data: "no unsafe globals"; v0.17.0 (review M4) "no drift"
 KEEP_EMPTY = ("security.", "deployment.drift")
 NO_USER_OVERRIDE = ("security.", "exposure.")  # a user correction cannot hide a security or exposure finding
-# v0.28.0 (plan §2.1, revision M1): exposure findings (canaries), written only by plugin_api.add_exposure. A union
+# v0.28.0: exposure findings (canaries), written only by plugin_api.add_exposure. A union
 # across sources at the highest source confidence (0.9 cap; add_exposure sets it); each
 # `<prefix>:exposure:<campaign>` source replaces only its own entries, so a later report never hides an earlier one. An empty list is not stored (no hit is not a result).
 EXPOSURE = "exposure."
 EXPOSURE_FIELD = "exposure.findings"
 EXPOSURE_CONFIDENCE = 0.9
-# v0.29.0 (plan v0.29.0 and its revisions B1, M2-M6): provider indicators. Derived from stored evidence, never fed into
+# v0.29.0 (B1, M2-M6): provider indicators. Derived from stored evidence, never fed into
 # an identity field; the list is evidence, not a verdict (no score, fixed kind order).
 FRONTIER_VENDORS = ("OpenAI", "Anthropic", "Google", "Meta", "Mistral AI", "xAI", "DeepSeek", "Alibaba")
 _VENDOR_WORDS = {v.split()[0].lower(): v for v in FRONTIER_VENDORS}       # first word, case-insensitive (M3, m)
@@ -98,17 +98,17 @@ VENDOR_TRAITS = "deployment.vendor_traits"
 TRAIT_PREFIX = "trait:"
 INDICATORS = "deployment.rogue_indicators"
 INDICATORS_SOURCE = "derived:indicators"
-# v0.31.0 (plan v0.31.0 §5-6, revisions M1d-M4, M6): reference data on profiles and the price check. The reference
+# v0.31.0: reference data on profiles and the price check. The reference
 # fields come only from refdata (match.py), the ratio only from rebuild; no user correction of any of them.
 REFERENCE_MODEL = "deployment.reference_model"
 REFERENCE_PRICE = "deployment.reference_price"
 PRICE_RATIO_FIELD = "deployment.price_ratio"
 PRICE_RATIO_SOURCE = "derived:price_ratio"
 PER_TOKEN = "USD per token"                  # listings.PRICE_UNITS: the only listing unit the check reads
-FREE_OFFER = "deployment.free_offer"         # v0.33.0 (plan §5, minor m): from the free tables only
+FREE_OFFER = "deployment.free_offer"         # v0.33.0 (minor m): from the free tables only
 DERIVED_ONLY = (INDICATORS, VENDOR_TRAITS,   # no user correction (CLI and merge)
                 REFERENCE_MODEL, REFERENCE_PRICE, PRICE_RATIO_FIELD, FREE_OFFER)
-# v0.41.0 (plan G4, revisions M4, m5): listing-path rows, one evidence item per auth part; the field shown is the union
+# v0.41.0: listing-path rows, one evidence item per auth part; the field shown is the union
 # (keyed rows first). Measured bookkeeping: no user correction (CLI `refine --set/--unset` exits 2; merge drops it)
 LISTING_PATHS = "deployment.listing_paths"
 LISTING_PATHS_KEY = "catalogue:paths:key"
@@ -181,7 +181,7 @@ def merge(evidence: list[Evidence]) -> dict[str, FieldResult]:
                                          sources=sorted({e.source for e in items if isinstance(e.value, list)}))
             continue
         if fname in USER_OUTRANKS_LATEST and (user := [e for e in items if e.source == USER]):
-            out[fname] = FieldResult(value=user[-1].value, confidence=1.0, sources=[USER])   # work review F5
+            out[fname] = FieldResult(value=user[-1].value, confidence=1.0, sources=[USER])
             continue
         if fname.startswith(LATEST_WINS):
             e = items[-1]  # measurements, not votes: the newest run is the value
@@ -297,7 +297,7 @@ def _first_source(r) -> str:
 
 
 def indicators(profile: ModelProfile) -> list[dict]:
-    """v0.29.0 (plan §3): one item per finding, {kind, confidence, source, date, text}, in INDICATOR_KINDS order, from
+    """v0.29.0: one item per finding, {kind, confidence, source, date, text}, in INDICATOR_KINDS order, from
     the merged fields and the stored trait evidence. `date` is filled by the caller."""
     from . import routing
     f = profile.fields
@@ -350,7 +350,7 @@ def _decimal(v: Any):
 
 
 def price_check(evidence: list[Evidence], now: str | None) -> Evidence | None:
-    """v0.31.0 (plan §6, revisions M3, M4, M6): `deployment.price_ratio` (listed ÷ creator price, per side) from the
+    """v0.31.0: `deployment.price_ratio` (listed ÷ creator price, per side) from the
     latest listed price and the latest reference price; None unless both exist (written only with a reference). A
     listing unit other than USD per token is skipped with a note; a side listed at 0 is "listed free"; a creator
     price of 0 skips that side. `age_days`: the reference's age at `now` (the source's last good update)."""
@@ -364,7 +364,7 @@ def price_check(evidence: list[Evidence], now: str | None) -> Evidence | None:
     r = ref.value
     out: dict[str, Any] = {"ref_id": r.get("ref_id"), "age_days": rm.age_days(r.get("as_of"), now)}
     unit = lp.value.get("unit")
-    if r.get("open_weights") is True:      # work review W1: anyone may host open weights; no floor to compare with
+    if r.get("open_weights") is True:      # anyone may host open weights; no floor to compare with
         out["skipped"] = "open-weight model: other hosts may price it freely"
     elif unit != PER_TOKEN:
         out["skipped"] = "listing unit not stated" if unit in (None, "not stated") else \
@@ -400,7 +400,7 @@ def _price_indicator(f: dict) -> tuple[str, float, str, str] | None:
     pct = f"{m:.0f}" if m >= 1 else f"{m:.2g}"
     ref = rp.value
     # the request's "(<source>, <date>)": the price's effective date, else creators.yaml's read date (stable); models.dev's
-    # as_of moves with every update, so it stays out of the text (revision M6: first-seen dates must not reset)
+    # as_of moves with every update, so it stays out of the text (first-seen dates must not reset)
     when = ref.get("effective") or (str(ref.get("as_of"))[:10] if ref.get("source") == "creators" and ref.get("as_of")
                                     else None)
     where = str(ref.get("source") or "") + (f", {when}" if when else "")
@@ -426,7 +426,7 @@ def rebuild_at(profile: ModelProfile, now: str | None) -> ModelProfile:
     profile.evidence = [e for e in profile.evidence
                         if not (e.source.startswith("derived:") and e.field in FAMILY_VENDOR)
                         and e.source not in (INDICATORS_SOURCE, PRICE_RATIO_SOURCE)]
-    ratio = price_check(profile.evidence, now)          # v0.31.0 (revision M2): dropped and recomputed every time
+    ratio = price_check(profile.evidence, now)          # v0.31.0: dropped and recomputed every time
     if ratio is not None:
         profile.evidence.append(ratio)
     profile.fields = merge(profile.evidence)

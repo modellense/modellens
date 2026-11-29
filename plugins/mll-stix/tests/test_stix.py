@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""mll-stix 0.1.0 (plan v0.25.0 §2-§4, §5 S1-S16 and K4, as amended by its "Revisions after review")."""
+"""mll-stix 0.1.0 (as amended by its "Revisions after review")."""
 from __future__ import annotations
 
 import builtins
@@ -76,7 +76,7 @@ def snap(doc) -> dict:
 
 
 def digest_of(doc) -> str:
-    """Work review R1 (CON decision): first 16 hex of sha256 over the canonical mll_profile payload without its
+    """Work review R1: first 16 hex of sha256 over the canonical mll_profile payload without its
     producer block (computed here independently of the code)."""
     payload = {k: v for k, v in snap(doc).items() if k != "producer"}
     text = json.dumps(payload, sort_keys=True, ensure_ascii=True, separators=(",", ":"), allow_nan=False)
@@ -125,7 +125,7 @@ def test_s1_golden_bytes_and_two_runs_identical(tmp_path):
     golden = json.loads(cat.GOLDEN.read_text())
     assert golden["mapping_version"] == ids.MAPPING_VERSION
     assert golden["versions"] == {"plugin": cat.FIXED_PLUGIN_VERSION, "core": cat.FIXED_CORE_VERSION}
-    for text in golden["cases"].values():           # the golden never holds the real versions (CON answer #4)
+    for text in golden["cases"].values():           # the golden never holds the real versions
         prod = snap(json.loads(text))["producer"]
         assert (prod["plugin_version"], prod["core_version"]) == (cat.FIXED_PLUGIN_VERSION, cat.FIXED_CORE_VERSION)
     first = cat.golden_texts(tmp_path / "a")
@@ -288,7 +288,7 @@ def test_s3_ids_are_uuid5_of_documented_names(lens):
     ident = u5("identity", "identity|ModelLens")
     expected = {ident, ids.EXTENSION_ID, sw, url, infra,
                 u5("observed-data", f"observed-data|{mv}|snapshot|{cat.SUBST}|{upd}|{mll_stix.__version__}|"
-                                    f"{plugin_api.core_version()}|{digest_of(doc)}"),   # CON #4 + work review R1
+                                    f"{plugin_api.core_version()}|{digest_of(doc)}"),
                 u5("relationship", f"relationship|{mv}|consists-of|{infra}|{url}"),
                 u5("relationship", f"relationship|{mv}|consists-of|{infra}|{sw}")}
     assert set(by_id(doc)) == expected
@@ -318,7 +318,7 @@ def test_s3_updated_at_changes_versioned_objects_and_the_bundle_id_only(lens):
 
 
 def test_s3_a_new_producer_gives_a_new_snapshot_id_only(lens):
-    """CON answer #4: the snapshot id names the producer (plugin version, core version or "-"), so one stored state
+    """the snapshot id names the producer (plugin version, core version or "-"), so one stored state
     exported by two producers never gives two contents under one id+modified; every other id stays."""
     docs = {}
     for key, plugin, core in (("a", "1.0.0", "2.0.0"), ("plugin", "1.0.1", "2.0.0"), ("core", "1.0.0", "2.0.1"),
@@ -617,7 +617,7 @@ def test_s6_m2_url_values_are_rfc3986_and_paths_conservative(lens, location, val
     validate_all(doc)
 
 
-UNUSUAL_HOSTS = [   # work review R2: inet_aton spellings, trailing dots, IPv4-mapped IPv6, shared address space
+UNUSUAL_HOSTS = [   # inet_aton spellings, trailing dots, IPv4-mapped IPv6, shared address space
     ("http://127.1:8000/v1", "loopback"), ("http://2130706433/v1", "loopback"), ("http://0x7f000001/", "loopback"),
     ("http://0177.0.0.1/v1", "loopback"), ("http://localhost./v1", "loopback"), ("http://api.localhost./v1", "loopback"),
     ("http://10.1/v1", "private"), ("http://192.168.1.1./v1", "private"), ("http://[::ffff:127.0.0.1]/v1", "loopback"),
@@ -1127,7 +1127,7 @@ def test_k4_show_format_stix_and_output_file(lens, tmp_path):
 
 def test_k4_ambiguous_prefix_exits_like_show_and_writes_nothing(lens, tmp_path):
     """K4: as `show` exits today on an ambiguous prefix. That is exit 1 (a ClickException listing the matches), not
-    the 2 the plan's parenthesis says (BLD notes, question for CON); nothing is written."""
+    the 2 the plan's parenthesis says (question for); nothing is written."""
     target = tmp_path / "amb.stix.json"
     plain = _cli(lens, "show", "5715")
     r = _cli(lens, "show", "5715", "--format", "stix", "-o", str(target))
@@ -1184,7 +1184,7 @@ def test_plugin_is_loaded_by_the_core_with_its_exporter():
 
 
 # ---------------------------------------------------------------- V1: exporters never block a core release
-# RULES 18, plan v0.26.1 §2 and revision M4: mll-stix's own field coverage, mirroring mll-cyclonedx C2/R3. A core field
+# mll-stix's own field coverage, mirroring mll-cyclonedx C2/R3. A core field
 # without a mapping row (or a new core namespace) is exported presence-only and warns here, never fails.
 WRITE_RE = re.compile(r"""(?:Evidence\(\s*field=|\bE\(\s*|\bfield=)f?["']([a-z_]+)\.""")
 

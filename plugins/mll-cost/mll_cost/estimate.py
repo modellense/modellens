@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""Token and cost bounds from a core RequestPlan (plan v0.18.0 B2, R1, m1).
+"""Token and cost bounds from a core RequestPlan.
 
 Per request: input high = UTF-8 bytes of the prompt + TEMPLATE_ALLOWANCE, input low = ceil(characters / 6); output high
 = max_output_tokens (+ the core's THINKING_HEADROOM for want-text requests in Anthropic style), output low = 1.
 Per stage: low = requests_min × low per request; high = requests_max × high input + max(requests_min × n, requests_max)
-× high output. The core's stage maxima already count the temperature and thinking retries (work review fix: not added
+× high output. The core's stage maxima already count the temperature and thinking retries (fix: not added
 twice). A stage with an unknown maximum is a GET listing (0 tokens).
 """
 from __future__ import annotations

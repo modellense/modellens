@@ -8,7 +8,7 @@
 Collects test ids at <ref> (in a temporary git worktree) and now (core tests/ + plugins/*/tests/), compares
 them by test name (file moves are expected), and exits 1 if any name from <ref> is missing.
 
-v0.40.0 (plan revision M2): `--removed FILE` lists tests removed on purpose, one per line as `test name<TAB>reason`
+v0.40.0: `--removed FILE` lists tests removed on purpose, one per line as `test name<TAB>reason`
 (blank lines and `#` comments skipped). A line without a reason, or a listed name that still exists, exits 2. The
 checkout path inside a parameter id (e.g. `test_x[/path/to/checkout]`) is compared as `<ROOT>`.
 """

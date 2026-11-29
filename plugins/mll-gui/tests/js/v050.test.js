@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
-// mll-gui 0.5.0 (plan mll-gui v0.5.0, acceptance 1, 3-7): the folded command list, the version
+// mll-gui 0.5.0 (3-7): the folded command list, the version
 // title, one open/close-all button, Esc toggles the console, plans in the console, the console's entries.
 "use strict";
 const test = require("node:test");
@@ -15,20 +15,20 @@ function store(init, broken) {
 }
 const cmd = (label, extra) => Object.assign({ label, path: label.split(" "), fields: [], route: "run", help: "" }, extra || {});
 const GROUPS = [
-  { group: "Core", commands: ["diff", "fingerprint build", "fingerprint list", "fingerprint remove", "free check",
+  { group: "Core", commands: ["diff", "free check",
                               "free list", "free show", "free status", "free update", "probe", "provider link",
-                              "provider list", "provider rename", "route suggest", "shell"].map((l) => cmd(l, l === "shell" ? { excluded: "interactive" } : {})) },
+                              "provider list", "provider rename", "refdata list", "refdata show", "refdata update", "route suggest", "shell"].map((l) => cmd(l, l === "shell" ? { excluded: "interactive" } : {})) },
   { group: "mll-gui 0.5.0", commands: [cmd("gui", { excluded: "the GUI itself" })] },
   { group: "mll-cost 0.1.2", commands: [cmd("cost init"), cmd("cost prices")] },
 ];
 const allOpen = () => new Set();
 
-// ---------------------------------------------------------------- acceptance 1: A1 the folded tree
-test("A1: Core folds free (5), fingerprint (3), provider (3); plugin sections separate; singles are leaves", () => {
+// ----------------------------------------------------------------: A1 the folded tree
+test("A1: Core folds free (5), provider (3), refdata (3); plugin sections separate; singles are leaves", () => {
   const rows = A.navTree(GROUPS, allOpen(), null);
   const fold = (sec, word) => rows.find((r) => r.type === "fold" && r.section === sec && r.label === word);
   assert.strictEqual(fold("Core", "free").count, 5);
-  assert.strictEqual(fold("Core", "fingerprint").count, 3);
+  assert.strictEqual(fold("Core", "refdata").count, 3);
   assert.strictEqual(fold("Core", "provider").count, 3);
   const sections = rows.filter((r) => r.type === "section").map((r) => r.label);
   assert.deepStrictEqual(sections, ["Core", "mll-gui 0.5.0", "mll-cost 0.1.2"]);
@@ -81,8 +81,8 @@ test("A1: tree keys: ↑/↓ move, ←/→ close/open or go to the parent, Enter
   assert.deepStrictEqual(A.navKey(rows, at("s:Core"), "ArrowLeft"), { toggle: "s:Core", open: false });
   assert.deepStrictEqual(A.navKey(rows, at("s:Core"), "ArrowDown"), { cursor: at("s:Core") + 1 });
   assert.deepStrictEqual(A.navKey(rows, 0, "ArrowUp"), { cursor: 0 });
-  const fp = rows.findIndex((r) => r.type === "cmd" && r.cmd.label === "fingerprint list");
-  assert.deepStrictEqual(A.navKey(rows, fp, "ArrowLeft"), { cursor: at("f:Core/fingerprint") });
+  const fp = rows.findIndex((r) => r.type === "cmd" && r.cmd.label === "refdata list");
+  assert.deepStrictEqual(A.navKey(rows, fp, "ArrowLeft"), { cursor: at("f:Core/refdata") });
   assert.deepStrictEqual(A.navKey(rows, fp, "Enter"), { open: rows[fp].cmd });
   assert.deepStrictEqual(A.navKey(rows, at("f:Core/free"), " "), { toggle: "f:Core/free", open: true });
   const sh = rows.findIndex((r) => r.type === "cmd" && r.cmd.label === "shell");
@@ -90,7 +90,7 @@ test("A1: tree keys: ↑/↓ move, ←/→ close/open or go to the parent, Enter
   assert.strictEqual(A.navKey(rows, fp, "x"), null);
 });
 
-// ---------------------------------------------------------------- acceptance 3: A2 versions
+// ----------------------------------------------------------------: A2 versions
 test("A2: the logo title names the core and mll-gui; the versions table lists plugins with commands", () => {
   const v = { core: "0.35.1", "mll-gui": "0.5.0", plugins: { "mll-cost": "0.1.2", "mll-gui": "0.5.0" } };
   assert.strictEqual(A.versionTitle(v), "ModelLens 0.35.1 · mll-gui 0.5.0");
@@ -99,7 +99,7 @@ test("A2: the logo title names the core and mll-gui; the versions table lists pl
   assert.strictEqual(A.versionTitle({ core: "<b>‮", "mll-gui": 3 }), "ModelLens <b>\\u202e · mll-gui 3");
 });
 
-// ---------------------------------------------------------------- acceptance 4: A3 one button
+// ----------------------------------------------------------------: A3 one button
 test("A3: one button: Expand all while any group is closed, else Collapse all; mixed → all open → all closed", () => {
   const hex = (i) => i.toString(16).padStart(12, "0");
   const models = [{ model_id: hex(1), kind: "endpoint", location: "https://a.example.com/v1" },
@@ -120,7 +120,7 @@ test("A3: one button: Expand all while any group is closed, else Collapse all; m
   assert.deepStrictEqual(M.allButton([]), { label: "Collapse all", open: false });
 });
 
-// ---------------------------------------------------------------- acceptance 5: A4 Esc
+// ----------------------------------------------------------------: A4 Esc
 const ev = (key, extra) => Object.assign({ key, ctrlKey: false, metaKey: false, altKey: false, targetTag: "BODY",
                                           targetEditable: false, targetId: "" }, extra || {});
 test("A4: Esc toggles the console outside fields, blurs other fields, keeps #search's own clear; confirm never blocks", () => {
@@ -134,7 +134,7 @@ test("A4: Esc toggles the console outside fields, blurs other fields, keeps #sea
   assert.strictEqual(M.fromEvent({ key: "Escape", target: { tagName: "INPUT", id: "search" } }, null).targetId, "search");
 });
 
-// ---------------------------------------------------------------- acceptance 6: A5 plans in the console
+// ----------------------------------------------------------------: A5 plans in the console
 function walk(node, visit) {
   if (!node || typeof node !== "object") return;
   visit(node);
@@ -189,7 +189,7 @@ test("A5 (review M1): Confirm only while the console is open on the token's own 
   assert.deepStrictEqual(A.confirmState(null, cs, e.id), { enabled: false, hint: "" });
 });
 
-test("work review m3: the disabled-Confirm hint says what is missing", () => {
+test("the disabled-Confirm hint says what is missing", () => {
   M.resetConsole();
   const cs = M.consoleState();
   const e = M.addEntry(cs, { kind: "plan", title: "Plan", badge: "plan" });
@@ -207,7 +207,7 @@ test("work review m3: the disabled-Confirm hint says what is missing", () => {
   assert.strictEqual(A.confirmState("tok", cs, e.id).hint, "the form changed: plan again");
 });
 
-// ---------------------------------------------------------------- acceptance 7: A6 the console
+// ----------------------------------------------------------------: A6 the console
 test("A6: entries newest first, capped at 50; hidden entries keep the last 2000 lines; badges per state", () => {
   M.resetConsole();
   const cs = M.consoleState();

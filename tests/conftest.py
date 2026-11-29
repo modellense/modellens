@@ -10,11 +10,11 @@ os.environ["MODELLENS_PLUGINS"] = "none"
 # v0.16.0 (review r3): the key-alias salt and any plugin data never go into the real ~/.modellens
 import tempfile  # noqa: E402
 os.environ["MODELLENS_HOME"] = tempfile.mkdtemp(prefix="mll-test-home-")
-# v0.31.0 (revision M3, A9): no shipped reference snapshot, so every earlier test and golden is unchanged; the refdata
+# v0.31.0: no shipped reference snapshot, so every earlier test and golden is unchanged; the refdata
 # tests opt in (monkeypatch MODELLENS_REFDATA_SNAPSHOT to the shipped file or a fixture)
 os.environ["MODELLENS_REFDATA_SNAPSHOT"] = ""
 
-# v0.33.1 (plan step 1): no test opens or changes a modellens.db in the checkout (in process, per test, per session),
+# v0.33.1: no test opens or changes a modellens.db in the checkout (in process, per test, per session),
 # and the `quiet` marker for scripts/run_suites.py's quiet stage
 import mll_checkout_guard  # noqa: E402
 

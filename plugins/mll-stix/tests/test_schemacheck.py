@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""The test-only draft 2020-12 subset validator (plan v0.25.0 §4, revisions B1, M2): known-good and known-bad objects,
+"""The test-only draft 2020-12 subset validator: known-good and known-bad objects,
 the stub rule for unstaged object schemas, the strict RFC 3986 `uri` format, and a loud failure on anything it does
 not implement."""
 from __future__ import annotations

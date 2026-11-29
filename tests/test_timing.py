@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.32.0 (plan v0.32.0 §1-5, acceptance 1-5): probe timing from the chat replies the probe already gets."""
+"""v0.32.0: probe timing from the chat replies the probe already gets."""
 from __future__ import annotations
 
 import copy
@@ -48,7 +48,7 @@ def client(transport, clock):
     return c
 
 
-# ---- acceptance 1: medians and the fit
+# ----: medians and the fit
 def test_1_fit_recovers_overhead_and_rate():
     samples = [{"ms": 500 + n / 50 * 1000, "output_tokens": n, "note": None} for n in (20, 80, 200, 400)]
     s = timing.summarize(samples, "2026-11-27T00:00:00+00:00")
@@ -80,7 +80,7 @@ def test_1_capture_through_the_client_with_a_fake_clock():
     assert s["fitted"] and abs(s["overhead_ms"] - 500) <= 50 and abs(s["decode_tokens_per_s"] - 50) <= 5
 
 
-# ---- acceptance 2: no fit, too few, and what is never counted
+# ----: no fit, too few, and what is never counted
 def test_2_one_length_gives_no_fit_with_reason():
     s = timing.summarize([{"ms": 1000 + i, "output_tokens": 100} for i in range(5)], "d")
     assert s["n"] == 5 and s["fitted"] is False and s["decode_tokens_per_s"] is None and s["overhead_ms"] is None
@@ -148,7 +148,7 @@ def test_2_gets_and_direct_http_posts_are_never_timed():
     assert c.timings == []
 
 
-# ---- acceptance 5 (and the evidence of §3): the probe stores the field, requests unchanged
+# ---- and the evidence of: the probe stores the field, requests unchanged
 def _probe(tmp_path, transport, **kw):
     from modellens.service import ModelLens
     tmp_path.mkdir(exist_ok=True)
@@ -185,7 +185,7 @@ def test_3_signals_never_read_timing():
     assert drift.stage_of("measure:timing") is None
 
 
-# ---- acceptance 4: show
+# ----: show
 def _show(p):
     from modellens import cli
     return cli._timing_line(p)

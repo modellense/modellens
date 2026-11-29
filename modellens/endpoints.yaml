@@ -1,7 +1,7 @@
 # ModelLens known endpoints (v0.21.0): `mll probe NAME` fills the base URL, the API style and the default auth
 # header (`--auth-header` and `--style` win). Seeded from the base URLs of the owner's keyless capture of 2026-11-20
 # (tests/fixtures/fld/records/keyless-models-2026-11-20/record.json), plus api.openai.com and four local servers. `docs` is
-# each provider's API reference as BLD knew it (not fetched). `auth`: the header the endpoint expects (x-api-key,
+# each provider's API reference as knew it (not fetched). `auth`: the header the endpoint expects (x-api-key,
 # bearer) or none (a local server without keys; a keyed probe still sends the style's default and says so). No keys,
 # no prices. Your own entries go in $MODELLENS_HOME/endpoints.yaml (same format; a shipped name there is ignored).
 # v0.27.0: `kind` (storefront, the default, or router) is what a provider link from this entry says (`mll provider`).
@@ -215,7 +215,7 @@ endpoints:
     auth: bearer
     docs: 'https://platform.openai.com/docs/api-reference'
   # v0.33.0 (owner list of 2026-11-27): further providers; docs links as the owner gave them (not fetched). Regions
-  # added only where the URL names one (CON). Cloudflare left out: its base URL needs the user's account id; put it
+  # added only where the URL names one. Cloudflare left out: its base URL needs the user's account id; put it
   # in $MODELLENS_HOME/endpoints.yaml with the id filled in.
   - name: siliconflow
     base_url: 'https://api.siliconflow.com/v1'
@@ -385,7 +385,7 @@ endpoints:
     region: 'local'
     docs: 'https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md'
     local: true
-  # v0.41.0 (plan v0.41.0 §8): from the owner's list of 2026-11-29 (tests/fixtures/endpoints-2026-11-29.txt), in its
+  # v0.41.0: from the owner's list of 2026-11-29 (tests/fixtures/endpoints-2026-11-29.txt), in its
   # order, minus the 9 base URLs already above. Not verified: facts are the base URL only (OpenAI style, bearer, no
   # docs). Names: the host's registrable label, qualified on a clash (tests/test_v0410_endpoints.py regenerates them).
   - {name: abacus, base_url: 'https://routellm.abacus.ai/v1', api_style: openai, auth: bearer}

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.33.1 A1 (plan step 1, revision M1/M2): the checkout guard fails a test that opens or changes a modellens.db in
+"""v0.33.1 A1: the checkout guard fails a test that opens or changes a modellens.db in
 the checkout root or a plugins/* folder, in process and from a child process; sentinel files stay byte-equal."""
 import hashlib
 import shutil

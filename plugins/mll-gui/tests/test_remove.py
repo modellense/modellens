@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""§4.7 + revision n4: removal through dry run → confirm. The confirm runs the full IDs the dry run resolved (never
+"""removal through dry run → confirm. The confirm runs the full IDs the dry run resolved (never
 IDs from the client), `--force` only from the tick stored at dry run, and the typed-count guard whenever the resolved
 set equals the whole catalogue."""
 import json

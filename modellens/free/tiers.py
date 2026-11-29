@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""`modellens/free/tiers.yaml` (v0.33.0, plan §4b): documented free tiers, ModelLens's own file, read strictly (any
+"""`modellens/free/tiers.yaml` (v0.33.0, b): documented free tiers, ModelLens's own file, read strictly (any
 problem is an error, never a silent drop: a test catches it before a release). 0 requests.
 
     tiers:
@@ -8,11 +8,11 @@ problem is an error, never a silent drop: a test catches it before a release). 0
         models: [gemini-2.5-flash]    # provider model ids, or `all`
         limits: "quoted from the page, at most 300 characters"
         url: https://...              # the provider's own page (https)
-        read: 2026-11-27              # the day CON read it
+        read: 2026-11-27              # the day read it
         needs_key: true               # optional: a keyed-only tier ("needs a key")
         note: "..."                   # optional, at most 300 characters
 
-Rows are never written from memory: CON reads each page on the day; a page that cannot be read is left out.
+Rows are never written from memory: reads each page on the day; a page that cannot be read is left out.
 """
 from __future__ import annotations
 

@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""Route preferences and routing claims (v0.27.0, plan v0.27.0 §2-4, revisions M1-M6 and the owner change of
-2026-11-26).
+"""Route preferences and routing claims (v0.27.0).
 
 `--route-pref` maps one-to-one onto a router's documented `provider` request object (OpenRouter provider routing):
 `order`, `only` (provider names), `allow_fallbacks`, `zdr` (true/false), `data_collection` (allow/deny). Presets expand
@@ -26,8 +25,8 @@ from .detectors.endpoint import escape_control
 from .schemas import Evidence
 from .secrets import scrub
 
-NAME_RE = re.compile(r"^[A-Za-z0-9 ._-]{1,64}$")         # a provider name the user may send (plan §2)
-GEN_ID_RE = re.compile(r"^gen-[A-Za-z0-9_-]{1,128}$")      # the generation id the lookup may carry (plan §3)
+NAME_RE = re.compile(r"^[A-Za-z0-9 ._-]{1,64}$")         # a provider name the user may send
+GEN_ID_RE = re.compile(r"^gen-[A-Za-z0-9_-]{1,128}$")      # the generation id the lookup may carry
 MAX_NAMES = 16
 NAME_CHARS = 64                                            # M6: longer names are dropped, never cut into a new name
 MAX_LINKS = 64
@@ -287,7 +286,7 @@ def clean_short(v: Any, key: str | None, what: str, notes: list[str], limit: int
     return s
 
 
-# ---------------------------------------------------------------- the generation lookup (plan §3)
+# ---------------------------------------------------------------- the generation lookup
 
 def generation_path(gen_id: Any) -> str | None:
     return f"/generation?id={gen_id}" if isinstance(gen_id, str) and GEN_ID_RE.fullmatch(gen_id) else None
@@ -320,7 +319,7 @@ def served_evidence(served: str | None) -> list[Evidence]:
                      note="the provider the router says served the sampling check (a claim by the router)")]
 
 
-# ---------------------------------------------------------------- findings (plan §4)
+# ---------------------------------------------------------------- findings
 
 def _pinned(pref: dict) -> str | None:
     only = pref.get("only") or []

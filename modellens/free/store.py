@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""The free tables in `MODELLENS_HOME/free.sqlite` (v0.33.0, plan §2, revision M5; own file since the fix round, R2).
+"""The free tables in `MODELLENS_HOME/free.sqlite` (v0.33.0,; own file since the fix round, R2).
 
 Tables of their own (`free_source`, `free_offer`, `free_check`) in a file of their own: `free update` never opens or
 creates refdata.sqlite, so `refdata status/show` are unchanged by it (and refdata keeps reading the shipped snapshot

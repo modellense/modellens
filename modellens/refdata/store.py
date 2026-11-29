@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""`MODELLENS_HOME/refdata.sqlite` (v0.31.0, plan v0.31.0 §1, D1): mll's own reference data, apart from the catalogue.
+"""`MODELLENS_HOME/refdata.sqlite` (v0.31.0): mll's own reference data, apart from the catalogue.
 
 Created 0600 on the first `refdata update` or `refdata map`, seeded from the shipped snapshot so a first local write
 never loses what the snapshot gave. Reads open it `mode=ro` (+`immutable=1` without a `-wal` file) and never create it
@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS speed(source TEXT, ref_id TEXT, statistic TEXT, token
     retrieved_at TEXT);
 CREATE TABLE IF NOT EXISTS fact(source TEXT, ref_id TEXT, key TEXT, value REAL, version TEXT, retrieved_at TEXT);
 """
-# 0.31.1 (plan mll-aa 0.1.0 §2): `speed` and `fact` are replaced whole per source update (no history) and display only
+# 0.31.1: `speed` and `fact` are replaced whole per source update (no history) and display only
 PRICE_FIELDS = ("input", "output", "cache_read", "cache_write", "effective", "valid_to", "source_url")
 DETAIL_IDS = 50              # ref_ids kept per list in update_log.detail (counts are complete)
 
@@ -245,8 +245,8 @@ def _creator_prices(con) -> dict[tuple, dict]:
 
 
 def update_source(con, s, rows: RefRows, at: str) -> dict:
-    """Write one source's validated rows in one transaction (plan §1). Raises SourceSkipped (nothing written but the
-    try time and note) on a systematic change (revision M5). Returns {added, changed, removed, notes}."""
+    """Write one source's validated rows in one transaction. Raises SourceSkipped (nothing written but the
+    try time and note) on a systematic change. Returns {added, changed, removed, notes}."""
     from .validate import SourceSkipped
     day = at[:10]
     con.execute("BEGIN IMMEDIATE")

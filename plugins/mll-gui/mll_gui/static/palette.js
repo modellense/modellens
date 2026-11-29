@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
-// mll-gui 0.6.0 (plan mll-gui v0.6.0 P1/P2): the command palette and the collapsible side panes.
+// mll-gui 0.6.0: the command palette and the collapsible side panes.
 // The palette lists what the page already has (the Advanced tree from /api/tree, the three views, a few page actions;
 // no new read). A command item only sets the existing deep link #/advanced/<path joined by "/">, which opens its form:
 // nothing is planned or sent from here. Every element is built with el() (or the tests' fake `h`) and textContent.
@@ -11,7 +11,7 @@
   const MAX_SHOWN = 50;
 
   // ---------------------------------------------------------------- items (DOM-free)
-  // 0.10.0 (plan v0.37.0 G1): the Special view and its two tabs
+  // 0.10.0: the Special view and its two tabs
   const VIEWS = [{ id: "view-map", label: "Map", hash: "#/" }, { id: "view-work", label: "Workbench", hash: "#/work" }, { id: "view-special", label: "Special", hash: "#/special" },
                  { id: "view-special-cat", label: "Special models in the catalogue", hash: "#/special/catalogue" },
                  { id: "view-free", label: "Free models", hash: "#/special/free" },
@@ -26,7 +26,7 @@
                    { id: "collapse-advanced", label: "Collapse all Advanced command tree folds" }];
 
   // views, then actions, then every command of the tree in its order; excluded commands stay, disabled with the reason.
-  // opts.confirmOpen: the theme action follows the `t` rule (not while a plan → confirm button is pending, CON D5)
+  // opts.confirmOpen: the theme action follows the `t` rule (not while a plan → confirm button is pending)
   function paletteItems(groups, opts) {
     const o = opts || {};
     const items = VIEWS.map((v) => ({ kind: "view", id: v.id, label: v.label, hint: "view", hash: v.hash }));

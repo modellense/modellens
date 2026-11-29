@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""Local file arguments typed into the workbench (plan mll-gui 0.2.0 §3.6, revision M8). One check for every
+"""Local file arguments typed into the workbench. One check for every
 `type: path` spec param and for edit-search/directions files: text without NUL/CR/LF; absolute after `expanduser`;
 the given path itself is not a symlink (`lstat`; parent components may be links, e.g. macOS `/var` → `/private/var`);
 its `realpath` exists and is a regular, readable file (a folder only where the spec says `folder`); at most
 `max_bytes` when given (64 MiB for prompt and candidate files). The realpath is what is passed on, and what the page
 shows when it refuses one.
 
-0.7.0 (plan N1): `outside` refuses a realpath inside that folder (scan never reads mll's own home)."""
+0.7.0: `outside` refuses a realpath inside that folder (scan never reads mll's own home)."""
 from __future__ import annotations
 
 import os

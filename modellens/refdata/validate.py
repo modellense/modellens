@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""Validation of reference data (v0.31.0, plan v0.31.0 §4 and the recorded shape).
+"""Validation of reference data (v0.31.0, and the recorded shape).
 
 Two readers turn a source's document into rows: `creators_rows` (mll's own creators.yaml, strict: any problem is an
 error) and `modelsdev_rows` (models.dev's `api.json`, untrusted: a wrong structure skips the source whole, a bad row
@@ -22,7 +22,7 @@ from typing import Any
 PRICE_MIN = 0.001             # USD per 1M tokens: a non-zero price below this is a per-token figure (owner-approved)
 PRICE_MAX = 1000.0            # USD per 1M tokens (owner-approved)
 BAD_SHARE = 0.05              # more than this share of price rows failing: a systematic change, the source is skipped
-SYSTEMATIC = (0.5, 2.0)       # revision M5: median ratio of new prices to accepted ones must fall inside
+SYSTEMATIC = (0.5, 2.0)       # median ratio of new prices to accepted ones must fall inside
 NAME_CHARS = 128
 FAMILY_CHARS = 64
 NOTE_CHARS = 200
@@ -32,7 +32,7 @@ MAX_PRICES = 100_000
 MAX_ALIASES = 200_000
 MAX_SPEEDS = 50_000           # 0.31.1: speed rows and facts of one source (display only)
 MAX_FACTS = 200_000
-TOKENS_PER_S_MAX = 100_000.0  # 0.31.1 (plan mll-aa §2): speed ranges
+TOKENS_PER_S_MAX = 100_000.0  # 0.31.1: speed ranges
 TTFT_MAX = 3600.0
 STATISTICS = ("mean", "median")
 VERSION_CHARS = 32
@@ -75,7 +75,7 @@ class RefRows:
 
 
 def norm(s: Any) -> str:
-    """Plan §5: lowercase; drop one leading `vendor/` segment; runs of `.`, `_`, `:` and white space become `-`; `-`
+    """Plan: lowercase; drop one leading `vendor/` segment; runs of `.`, `_`, `:` and white space become `-`; `-`
     stripped at both ends."""
     if not isinstance(s, str):
         return ""
@@ -98,7 +98,7 @@ def ok_ref_id(v: Any) -> bool:
 
 
 def clean(v: Any, limit: int = NAME_CHARS) -> str | None:
-    """Scrub whole, NFC, escape control characters, cut (plan §4)."""
+    """Scrub whole, NFC, escape control characters, cut."""
     if not isinstance(v, str):
         return None
     from ..detectors.endpoint import escape_control
@@ -434,9 +434,9 @@ def _cost_row(cost: Any, ref_id: str, seller: str, notes: list) -> dict | None:
 
 
 def modelsdev_rows(body: Any, creators: dict[tuple[str, str], str] | None = None) -> RefRows:
-    """models.dev's `api.json` as rows (plan §4, the recorded shape). `creators` (from `creator_keys`): a creator
+    """models.dev's `api.json` as rows (the recorded shape). `creators` (from `creator_keys`): a creator
     provider's row whose `vendor/id` names a creators.yaml id or alias joins that ref_id (creators.yaml outranks
-    models.dev, plan §0). Raises SourceSkipped when the structure is wrong."""
+    models.dev). Raises SourceSkipped when the structure is wrong."""
     if not isinstance(body, dict) or not body or (isinstance(body.get("_text"), str) and len(body) <= 2):
         why = "larger than the size cap" if isinstance(body, dict) and body.get("_truncated") else "not a JSON object"
         raise SourceSkipped(f"models.dev: {why} of provider objects; source skipped")

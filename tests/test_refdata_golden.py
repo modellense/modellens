@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""A6 of plan mll-aa 0.1.0 (core 0.31.1): without mll-aa every `mll refdata` command and the price check give 0.31.0's
+"""A6 of core 0.31.1: without mll-aa every `mll refdata` command and the price check give 0.31.0's
 bytes. The golden was captured from the unchanged 0.31.0 code (tests/refdata_golden_capture.py: frozen clock,
 temporary home, in-process models.dev stub, plugins off)."""
 from __future__ import annotations

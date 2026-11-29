@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.41.0 plan §8 (owner addition 2026-11-29): 113 known endpoints from the owner's list; `docs` optional."""
+"""v0.41.0: 113 known endpoints from the owner's list; `docs` optional."""
 from __future__ import annotations
 
 import json

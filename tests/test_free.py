@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.33.0: free models across providers (plan v0.33.0, acceptance A1-A9, A11, A12 as revised by
-M1-M9, m, the owner change of S3 and the owner answers O-R/O-P; A10 is mll-gui's).
+"""v0.33.0: free models across providers (by
+M1-M9, m, of S3 and O-R/O-P; A10 is mll-gui's).
 
 Offline: every reply comes from `scripts/test_server.py`'s FREE_MODES (copies of the R0 record
 tests/fixtures/fld/records/free-2026-11-27), in process, one stub app per source behind its own loopback port (the
-MODELLENS_FREE_*_URL overrides of revision M8). Every test has its own MODELLENS_HOME.
+MODELLENS_FREE_*_URL overrides of). Every test has its own MODELLENS_HOME.
 """
 from __future__ import annotations
 
@@ -209,7 +209,7 @@ def test_a2_free_rule_on_the_recorded_and_edge_entries(home, lens):
     assert per[NV] == ["Nvidia"]
 
 
-# ---------------------------------------------------------------- A3 (owner change of S3): the guard, a stop
+# ---------------------------------------------------------------- A3 (of S3): the guard, a stop
 def test_a3_every_free_model_gets_its_provider(home, lens):
     stubs = Stubs({"openrouter": "free-or-30"})
     lens.free_update("openrouter", transport=stubs)
@@ -227,7 +227,7 @@ def test_a3_more_free_models_than_the_guard_reads_none(home, lens, monkeypatch):
     r = run(lens, "free", "update", "--source", "openrouter")
     assert r.exit_code == 1
     assert "listing names 251 free models, more than 250; not read" in r.output
-    assert len(stubs.log) == 1                    # the listing only (BLD notes: /providers is not fetched)
+    assert len(stubs.log) == 1                    # the listing only (/providers is not fetched)
     assert offers("openrouter") == before
 
 
@@ -572,7 +572,7 @@ def test_r2_free_reads_create_nothing(home, lens):
 
 # ---------------------------------------------------------------- A11: tiers.yaml
 def test_a11_shipped_tiers_file_validates_and_holds_the_gemini_row():
-    rows = ftiers.load()                                         # CON's seed of 2026-11-27 (plan v0.33.0, m8)
+    rows = ftiers.load()                                         # seed of 2026-11-27
     assert {r["provider"] for r in rows} == {"gemini"} and len(rows) == 7
     assert all(r["basis"] == "documented" and r["facts"]["read"] == "2026-11-27" for r in rows)
     assert not {"gemini-2.5-pro", "gemini-2.5-flash"} & {r["model"] for r in rows}   # deprecated, left out
@@ -758,7 +758,7 @@ def test_m2_404_is_not_found(home, lens, monkeypatch):
     assert "not_found" in run(lens, "free", "check", "--help").output
 
 
-# ---------------------------------------------------------------- robustness (RULES 15): time-boxed
+# ---------------------------------------------------------------- robustness: time-boxed
 @pytest.mark.quiet
 def test_readers_survive_mutated_bodies_time_boxed():
     rng = random.Random(33)
@@ -807,7 +807,7 @@ def test_link_value_and_line_escape():
     assert "\x1b" not in flink.line(v)
 
 
-# ---------------------------------------------------------------- v0.38.0 (plan C7): the free-hf-watch stub mode
+# ---------------------------------------------------------------- v0.38.0: the free-hf-watch stub mode
 def test_c7_free_hf_watch_stores_the_four_owner_ids(home, lens):
     stubs = Stubs({"hf-router": "free-hf-watch"})
     lens.free_update("hf-router", transport=stubs)

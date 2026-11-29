@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.22.0: `mll remove`, removing catalogue entries (plan v0.22.0 incl. its revisions after review).
+"""v0.22.0: `mll remove`, removing catalogue entries (after review).
 
 Acceptance list 1-15 of the plan; the shell parts (12) are in tests/test_shell.py. Core only: plugins are off
 (conftest), so the refusals here are the ones a catalogue without mll-modify gets."""
@@ -593,7 +593,7 @@ def test_14_help(cat):
     assert "MODEL_ID" in r.output and "--dry-run" in r.output and "--force" in r.output
 
 
-# ---------------------------------------------------------------- work review fixes (F2-F6, FLD wording)
+# ---------------------------------------------------------------- fixes (F2-F6, wording)
 @pytest.mark.parametrize("exc,code,stopped", [(KeyboardInterrupt, 130, "interrupted"), (RuntimeError("boom"), 1, "error")])
 def test_F2_interrupt_or_error_before_the_loop(cat, monkeypatch, exc, code, stopped):
     p = mk(cat["lens"], "a")

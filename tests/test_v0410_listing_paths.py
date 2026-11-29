@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.41.0: generic listing paths (plan v0.41.0 G1-G6 with revisions M1-M5, m1-m5, n1; AT1-AT11)."""
+"""v0.41.0: generic listing paths (with)."""
 from __future__ import annotations
 
 import importlib.util
@@ -121,7 +121,7 @@ def test_at1_duplicates_refuse_and_the_shipped_file_validates():
     with pytest.raises(sp.SignatureFileError):
         sp.validate(_doc([{"id": "a", "path": "/x"}, {"id": "b", "path": "/x"}]))
     spec = sp.load()
-    assert [p.path for p in spec.listing_paths] == SHIPPED and N == 7      # plan §10: /public/v1/models pinned
+    assert [p.path for p in spec.listing_paths] == SHIPPED and N == 7      # /public/v1/models pinned
     assert spec.listing_paths[-1] == lp.ListingPath("public_v1_models", "/public/v1/models", "root")
     assert {p.base for p in spec.listing_paths} == {"root"}
 
@@ -622,7 +622,7 @@ def test_m3_path_replies_kept_apart():
     assert all(r["auth"] is True for r in c.path_replies)
 
 
-# ================================================================ work review fixes (M1, m1)
+# ================================================================ fixes (M1, m1)
 
 def test_rev_m1_list_key_is_cleaned_like_ids(lens):
     r = lp.classify(200, {}, {KEY: [{"id": "a"}]}, KEY)

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.8.0 plugin loader (plan-v0.8.0 #3, #5–#9, #17, #19)."""
+"""v0.8.0 plugin loader."""
 import click
 import pytest
 from click.testing import CliRunner
@@ -401,7 +401,7 @@ def test_092_shell_version_uses_the_session_state(monkeypatch, tmp_path):
     assert "  plugin setupfails 0.0.1 (refused, see `mll doctor`)" in out.getvalue(), out.getvalue()
 
 
-# ---------------------------------------------------------------- v0.9.2 work review
+# ---------------------------------------------------------------- v0.9.2
 def test_092_R1_version_probe_does_not_crash_with_a_fast_setup():
     """Review R1 (blocker): closing the probe catalog raced its heartbeat thread; with a plugin whose setup is
     quick, one-shot `--version` segfaulted in most runs. Run it as its own process, many times."""

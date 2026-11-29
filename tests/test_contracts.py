@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.8.0 contracts between the core and plugins (plan AT1, AT4; review #5, #14)."""
+"""v0.8.0 contracts between the core and plugins (review #5, #14)."""
 import ast
 import json
 import os
@@ -94,23 +94,23 @@ print(json.dumps({{"cmds": cmds, "scan": r2.output, "modify": r3.output, "loaded
 
 PLUGIN_API_V2_ADDED = ["SUPPORTED_APIS", "RequestPlan", "PlannedStage", "RequestRecord", "Veto", "guard", "mll_home",
                        "request_scope",   # v0.18.0: an addition (PLUGIN_API stays 2)
-                       # v0.19.0 (plan §1.5, revision M8b): additions, PLUGIN_API stays 2
+                       # v0.19.0: additions, PLUGIN_API stays 2
                        "data_dir", "PluginDataError", "signature_families",
-                       # v0.23.0 (plan v0.23.0 §1.2, §4.2, B1, owner answer O4): additions, PLUGIN_API stays 2
+                       # v0.23.0: additions, PLUGIN_API stays 2
                        "PlanOnly", "plan_only", "stop_if_plan_only", "command_tree", "in_shell", "scrub",
-                       # v0.24.0 (plan v0.24.0 §1.1, A11): the exporter hook, additions, PLUGIN_API stays 2
+                       # v0.24.0: the exporter hook, additions, PLUGIN_API stays 2
                        "Exporter", "ExportContext",
-                       # v0.25.0 (plan v0.25.0 §1.3, K2, owner answer O3): the core version, PLUGIN_API stays 2
+                       # v0.25.0: the core version, PLUGIN_API stays 2
                        "core_version",
-                       # v0.28.0 (plan v0.28.0 §1.4-1.5, §2.1): additions, PLUGIN_API stays 2
+                       # v0.28.0: additions, PLUGIN_API stays 2
                        "routing", "cap_request_option", "add_exposure",
-                       # v0.30.1 (plan v0.30.1 D3): read-only pick-list values, PLUGIN_API stays 2
+                       # v0.30.1: read-only pick-list values, PLUGIN_API stays 2
                        "known_values",
-                       # v0.31.0 (plan v0.31.0 §2): reference data sources, additions, PLUGIN_API stays 2
+                       # v0.31.0: reference data sources, additions, PLUGIN_API stays 2
                        "RefSource", "RefRows",
-                       # v0.35.1 (plan v0.35.1 C4, review M2): the read-only free providers list, PLUGIN_API stays 2
+                       # v0.35.1 (review M2): the read-only free providers list, PLUGIN_API stays 2
                        "free_providers",
-                       # v0.38.0 (plan v0.38.0 C6): the watchlist inputs' stat stamp, PLUGIN_API stays 2
+                       # v0.38.0: the watchlist inputs' stat stamp, PLUGIN_API stays 2
                        "watchlist_stamp",
                        "watchlist_rules", "watchlist_items", "special_context"]   # v0.40.0 (read-only, for mll-gui)
 
@@ -158,7 +158,7 @@ SIGNATURES_V1 = {
     # v0.16.0, plugin_api 2
     'guard': ['plan'],
     'request_scope': ['command_name', 'base_url', 'provider', 'model', 'api_key', 'stages', 'more',
-                      'profiles'],     # v0.23.0: profiles, keyword-only with a default (revision M1)
+                      'profiles'],     # v0.23.0: profiles, keyword-only with a default
     'mll_home': [],
     'Veto.__init__': ['self', 'args', 'kwargs'],
     'PlannedStage.__init__': ['self', 'name', 'requests_min', 'requests_max', 'prompts', 'max_output_tokens', 'n',
@@ -171,7 +171,7 @@ SIGNATURES_V1 = {
                                'n', 'error'],
     'ModelLens.add_evidence': ['self', 'pid', 'evidence', 'plugin', 'replace'],   # 0.19.0: + replace (keyword, M1)
     # v0.19.0
-    'data_dir': ['name', 'create'],   # create: work review F8 (keyword)
+    'data_dir': ['name', 'create'],   # create: keyword
     'signature_families': [],
     # v0.23.0
     'plan_only': [],

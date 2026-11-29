@@ -133,7 +133,7 @@ def test_no_banner_when_not_interactive(tmp_path, case):
     assert b"ModeLLens" not in both and b"identify AI models" not in both and b"\x1b" not in both
 
 
-# ---------------------------------------------------------------- work review R1/R2 (in-process)
+# ---------------------------------------------------------------- in-process
 def test_r1_closed_stderr_does_not_stop_the_shell(monkeypatch):
     from modellens import shell as sh
     monkeypatch.setattr(sys, "stderr", None)          # `mll 2>&-`: Python sets sys.stderr to None

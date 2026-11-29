@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.19.1: the CLI explains itself (plan v0.19.1 + revision 1): MODEL_ID naming, unique ID prefixes, help grouped
+"""v0.19.1: the CLI explains itself (+ revision 1): MODEL_ID naming, unique ID prefixes, help grouped
 by core and plugin, the session-wide progress level, a clearer `mll doctor`."""
 from __future__ import annotations
 
@@ -487,7 +487,7 @@ def test_5_rest_doctor_keeps_its_keys_and_adds_details(cat, monkeypatch):
         assert {"name", "ok", "version", "description", "reason", "source"} <= set(x)
 
 
-# ---------------------------------------------------------------- work review v0.19.1 (F1-F3, F5, F6, F10)
+# ---------------------------------------------------------------- F1-F3, F5, F6, F10
 def test_F1_worker_in_another_venv_on_the_same_base_python(tmp_path, monkeypatch):
     """A venv's bin/python is a symlink to the base interpreter: it is still another environment."""
     link = tmp_path / "venv-python"

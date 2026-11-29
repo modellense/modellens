@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.31.0: reference data source plugins for the refdata tests (plan v0.31.0 §2, A8, revision M7)."""
+"""v0.31.0: reference data source plugins for the refdata tests."""
 from __future__ import annotations
 
 from modellens.plugin_api import RefRows, RefSource

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""mll-gui 0.7.0 (plan mll-gui v0.7.0, review plan review mll-gui v0.7.0): the server
+"""mll-gui 0.7.0 (review): the server
 side of AT2-AT6 and the static side of AT4/AT7. The page's behaviour (AT1, AT4 history, AT5 recall, AT6 confirm, AT7
 monograms) is in tests/js/v070.test.js."""
 import copy
@@ -547,7 +547,6 @@ def test_index_has_the_new_nav_console_tabs_and_shell_line():
     assert 'id="history-pane"' in html
 
 
-# ---------------------------------------------------------------------------------------------- work review m1/m2
 def test_m1_lone_surrogate_in_targets_text_is_400_not_500(served):
     app, rec, c = served
     body = b'{"path": ["probe"], "values": {"no_key": true}, "targets_text": "http://127.0.0.1:9/v1 m\\ud800\\n"}'

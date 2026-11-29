@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""mll-cost 0.1.3 (core plan v0.39.0 K1, AT8): a plan whose stages carry media is unpriced. Prices are fictional
+"""mll-cost 0.1.3 (core): a plan whose stages carry media is unpriced. Prices are fictional
 fixture values for `test-model` (never real prices)."""
 from __future__ import annotations
 

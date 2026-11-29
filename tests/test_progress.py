@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.15.0: progress output for API commands (plan v0.15.0 + revisions M1-M3, m4-m11, n12-n16).
+"""v0.15.0: progress output for API commands.
 Tests read result.stdout / result.stderr, never result.output (m8)."""
 from __future__ import annotations
 
@@ -115,7 +115,7 @@ def _temp_api(style, reject=None):
     return _sibling("test_sampling_control").TempAPI(style=style, reject=reject, served="claude-haiku-5-5")
 
 
-# ---------------------------------------------------------------- 6: refine and fingerprint build
+# ---------------------------------------------------------------- 6: refine
 
 def test_0150_6_refine_of_an_endpoint_prints_no_progress(tmp_path, monkeypatch):
     """Owner (2026-11-29): refine only corrects, locally: no request, so no progress lines on a terminal either."""
@@ -211,7 +211,7 @@ def test_0150_9_shell_runs_the_same_lines(tmp_path, monkeypatch):
     lens.close()
 
 
-# ---------------------------------------------------------------- work review fixes (F1-F6, F8)
+# ---------------------------------------------------------------- fixes (F1-F6, F8)
 
 def test_0150_F2_no_stderr_at_all_is_quiet(monkeypatch):
     monkeypatch.setattr("sys.stderr", None)

@@ -45,7 +45,7 @@ def gui(lens):
         gfix.stop(server)
 
 
-# v0.33.1 (plan step 1): the checkout guard (no test opens or changes a modellens.db in the checkout) and the `quiet`
+# v0.33.1: the checkout guard (no test opens or changes a modellens.db in the checkout) and the `quiet`
 # marker, shared with the core suite; loaded by file path under its own name (never a package import of core tests)
 def _load_guard():
     import importlib.util

@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""mll-gui 0.11.0 (plan v0.38.0 G1-G3, lite): listing rows in the Watchlist tab, server side. AT6: the `watchlist` analysis
-entry is stamped with the catalogue and `plugin_api.watchlist_stamp()`, so a write to the free store (store API) or an
+"""mll-gui 0.11.0 (lite): listing rows in the Watchlist tab, server side. AT6: the `watchlist` analysis
+entry is stamped with the catalogue and `plugin_api.watchlist_stamp`, so a write to the free store (store API) or an
 overlay edit makes it stale and a `refresh: false` start re-runs it (fake mll), while nothing else does;
-`watchlist_stamp()` creates nothing; the version floor; watchlist.js keeps the static bans. The page side (kind
+`watchlist_stamp` creates nothing; the version floor; watchlist.js keeps the static bans. The page side (kind
 `listing`, renderer, "Probe this") is in tests/js/special.test.js."""
 from __future__ import annotations
 

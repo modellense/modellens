@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.24.0: `show --format`, `-o`, the exporter hook (plan v0.24.0 §1, §5 A1-A11 and its revisions)."""
+"""v0.24.0: `show --format`, `-o`, the exporter hook."""
 from __future__ import annotations
 
 import json
@@ -26,12 +26,12 @@ def test_a1_show_text_matches_the_v0231_golden(catalogue):
     lens, files = catalogue
     golden = json.loads(cat.GOLDEN.read_text())
     assert golden["plugins"] == "none"
-    # v0.29.0 (plan revision B1): the endpoint profile's indicator lines are cut (test_indicators A6 pins them)
+    # v0.29.0: the endpoint profile's indicator lines are cut (test_indicators A6 pins them)
     assert cat.without_indicators_text(cat.show_texts(lens, files)) == golden["cases"]
 
 
 def test_k3_show_format_json_matches_the_v0241_golden(catalogue):
-    """v0.25.0 (plan v0.25.0 §5 K3): `--format json` bytes equal those of the untouched v0.24.1 tree."""
+    """v0.25.0: `--format json` bytes equal those of the untouched v0.24.1 tree."""
     lens, files = catalogue
     golden = json.loads(cat.JSON_GOLDEN.read_text())
     assert golden["plugins"] == "none" and len(golden["cases"]) == len(cat.IDS)
@@ -102,7 +102,7 @@ def test_a1_format_text_and_output_file_equal_the_golden(catalogue, tmp_path):
 
 # ---------------------------------------------------------------- A2: json
 def test_a2_json_is_exactly_what_rest_returns(catalogue, monkeypatch):
-    """CON decision (after the build): json is the REST `GET /models/{model_id}?full=1` body, `warning` included."""
+    """after the build: json is the REST `GET /models/{model_id}?full=1` body, `warning` included."""
     from starlette.testclient import TestClient
 
     from modellens.api import create_app
@@ -565,7 +565,7 @@ def test_a10_show_help_lists_formats_from_the_record(catalogue, monkeypatch):
     lens, _ = catalogue
     r = show(lens, "--help")
     assert "text (default), json" in " ".join(r.output.split()) and "toyfmt" not in r.output
-    assert cli.JSON_NOTE in " ".join(r.output.split())                  # work review R7
+    assert cli.JSON_NOTE in " ".join(r.output.split())
     use(monkeypatch, "plugin")
     r = show(lens, "--help")
     assert "toyfmt (toyexport)" in " ".join(r.output.split())
@@ -585,7 +585,7 @@ V0231_ALL = {"PLUGIN_API", "deps", "forensics", "paths", "procs", "quantformat",
 
 
 def test_a11_plugin_api_gains_exactly_exporter_and_export_context():
-    # v0.25.0 (plan v0.25.0 §1.3, K2, revision m6): core_version joins the v0.24.0 additions
+    # v0.25.0: core_version joins the v0.24.0 additions
     assert set(plugin_api.__all__) - V0231_ALL == {"Exporter", "ExportContext", "core_version",
                                                    "routing", "cap_request_option", "add_exposure",   # + v0.28.0
                                                    "known_values",   # + v0.30.1
@@ -599,7 +599,7 @@ def test_a11_plugin_api_gains_exactly_exporter_and_export_context():
     assert "exporters" in plugins.V2_HOOKS and plugins.BUILTIN_FORMATS == ("text", "json")
 
 
-# ---------------------------------------------------------------- work review R1, R5 (fix round)
+# ---------------------------------------------------------------- fix round
 def _case_insensitive(folder: Path) -> bool:
     probe = folder / "case-probe"
     probe.write_text("x")

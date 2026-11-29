@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""mll-gui 0.2.2 (plan v0.24.1): the favicon and the header wordmark. CSP unchanged; no inline style."""
+"""mll-gui 0.2.2: the favicon and the header wordmark. CSP unchanged; no inline style."""
 import re
 from pathlib import Path
 
@@ -17,7 +17,7 @@ def test_favicon_is_byte_identical_to_the_brand_asset():
 
 
 def test_only_the_favicon_is_shipped():
-    """CON D1: the 32 px header image is the favicon (brand rule: 32 px and below); no unused mark is served."""
+    """the 32 px header image is the favicon (brand rule: 32 px and below); no unused mark is served."""
     assert sorted(p.name for p in STATIC.glob("*.svg")) == ["mll-favicon.svg"]
 
 
@@ -60,7 +60,7 @@ def test_css_has_the_brand_classes():
     css = (STATIC / "app.css").read_text()
     for needle in (".wordmark", ".mll", "#B4690E", "#F2A541", "#0F1720", "#C9CFD8", "Space Grotesk", "JetBrains Mono"):
         assert needle in css, needle
-    # 0.9.0 (owner D3, plan S6; AT0 amends the 0.2.2 "no font file" rule): the two families ship as local woff2 files:
+    # 0.9.0 (amends the 0.2.2 "no font file" rule): the two families ship as local woff2 files:
     # exactly four @font-face rules, url() only to the served font files, nothing fetched from elsewhere
     assert css.count("@font-face") == 4
     assert re.findall(r"url\(([^)]*)\)", css) == ['"/SpaceGrotesk-Regular.woff2"', '"/SpaceGrotesk-Bold.woff2"',

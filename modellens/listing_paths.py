@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""Generic listing paths (v0.41.0, plan v0.41.0 G1-G4 and its revisions M1-M5, m1-m5, n1).
+"""Generic listing paths (v0.41.0, M1-M5, m1-m5, n1).
 
 `mll probe` asks a host what it lists besides `/models`: one GET per path of `service_probes.yaml`'s `listing_paths:`
 section (plus the user's additive overlay `$MODELLENS_HOME/listing_paths.yaml`, never created), keyless at
@@ -31,8 +31,8 @@ MAX_PATHS = 16                    # shipped + overlay
 OVERLAY_FILE = "listing_paths.yaml"
 OVERLAY_MAX_BYTES = 64 * 1024
 ID_KEYS = ("id", "modelId", "model_id", "model", "name", "inferenceProfileId", "slug")
-NOT_LIST_KEYS = ("error", "errors", "messages", "detail")         # revision m1: never a listing
-NEXT_KEYS = ("nextToken", "next", "next_page")                    # revision m1: a paged reply (page 1 only is read)
+NOT_LIST_KEYS = ("error", "errors", "messages", "detail")         # never a listing
+NEXT_KEYS = ("nextToken", "next", "next_page")                    # a paged reply (page 1 only is read)
 AUTH_WORDS = ("unauthori", "forbidden", "credential", "signature", "api key", "api-key", "missing authentication")
 ID_SHARE = 0.9
 ID_MAX = 200
@@ -126,7 +126,7 @@ def _secret_shaped(path: str) -> bool:
 
 def _read_overlay(p: Path) -> list[ListingPath]:
     import yaml
-    try:                                      # work review m1: the size is checked before anything is read
+    try:                                      # the size is checked before anything is read
         with p.open("rb") as fh:
             if os.fstat(fh.fileno()).st_size > OVERLAY_MAX_BYTES:
                 raise ListingPathError(f"larger than {OVERLAY_MAX_BYTES} bytes")
@@ -150,7 +150,7 @@ def _read_overlay(p: Path) -> list[ListingPath]:
 def load(spec: Any = None) -> tuple[tuple[ListingPath, ...], list[str]]:
     """(paths, warnings): the shipped list (a bad file raises before any request) plus the overlay's additions (an id
     or path already present is skipped; at most MAX_PATHS in all; a bad overlay is one warning and ignored whole).
-    Read once per command (revision m2): the same list feeds the plan, the counts and the send."""
+    Read once per command: the same list feeds the plan, the counts and the send."""
     if spec is None:
         from . import service_probes as sp
         spec = sp.load()

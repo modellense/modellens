@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""mll-gui 0.8.0 (plan v0.36.0 §4): the Chat tab's server side.
+"""mll-gui 0.8.0: the Chat tab's server side.
 
-Consent (G2, REV M1): Start = `mll chat ID --plan-only --json` with the tab's settings → a one-time token → confirm
+Consent (G2): Start = `mll chat ID --plan-only --json` with the tab's settings → a one-time token → confirm
 re-plans (refused when the essentials changed) and opens a **server-side session**: an id from
 `secrets.token_urlsafe(32)`, returned only in the confirm reply and accepted only in POST bodies, bound to one model
 ID, the settings and the confirmed essentials. Before every send the profile is re-read in process and the
 essentials recomputed; a difference ends the session (409, no subprocess). A session ends at max requests used, 15
 minutes idle, 60 minutes total, Stop, a new session, or the server's stop; one session at a time.
 
-Send (G3, REV M2): the message goes to a 0600 O_EXCL file in the runner's private folder, never on a command line;
+Send (G3): the message goes to a 0600 O_EXCL file in the runner's private folder, never on a command line;
 the child runs in the job slot (`mll chat ID --message-file F --history S --json --max-requests <remaining>`, stdin
 /dev/null as every child), so the core's default log records the turn. The server keeps the session file S (0600,
-removed when the session ends) from each run's `--json` document. Residual risk (an extension of owner O3): while a
+removed when the session ends) from each run's `--json` document. Residual risk (an extension of): while a
 session is open, a local process that obtains its id can send prompts with the GUI's key until it ends."""
 from __future__ import annotations
 
@@ -91,7 +91,7 @@ def run_args(model_id: str, s: dict, *, max_requests: int, extra: list) -> list:
 
 
 def profile_essentials(p, key: str | None) -> dict | None:
-    """What a send must still match (REV M1), from the stored profile in process: kind, location, served model, style,
+    """What a send must still match, from the stored profile in process: kind, location, served model, style,
     auth header, stored route preference, credential origin, key fingerprint, whether a chat reply is recorded."""
     if p is None:
         return None

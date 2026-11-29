@@ -4,7 +4,7 @@
 
     uv run python scripts/demo_catalogue.py /path/to/demo.db [--count N] [--listings F] [--append]
 
-An existing file is refused (it may be a real catalogue) unless --append is given (v0.40.0, plan review m6).
+An existing file is refused (it may be a real catalogue) unless --append is given (v0.40.0).
 
 --listings F: the share of models that are keyless listing endpoints with no family (default 0 up to 200 models,
 0.85 above, like a real catalogue built mostly from `mll probe NAME --no-key` listings).

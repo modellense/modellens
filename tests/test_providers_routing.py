@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.27.0: claims, routing and providers (plan v0.27.0 A1-A10 as revised: M1-M6 and the owner change of 2026-11-26).
+"""v0.27.0: claims, routing and providers (M1-M6).
 
 Every test is offline: replies come from `scripts/test_server.py`'s router-* and fleet-store modes in process
 (`route_capture.stub`). A5 compares with goldens captured from the untouched v0.26.2 code; A8 opens a DB written by
@@ -53,7 +53,7 @@ def findings(p):
 
 # ================================================================ A1: a pin honoured, stored and reused by drift
 
-KEY_C3 = "sk-test-v0340"    # v0.34.0 (owner C3): a remote host drifted with no key is listing only
+KEY_C3 = "sk-test-v0340"    # v0.34.0: a remote host drifted with no key is listing only
 
 
 def test_a1_pin_honoured_stored_and_reused_by_drift(tmp_path):
@@ -615,7 +615,7 @@ def test_new_regexes_are_module_constants():
     assert sys.modules["modellens.routing"] is routing
 
 
-# ================================================================ CON answer Q2: a re-probe reuses the stored choice
+# ================================================================: a re-probe reuses the stored choice
 
 def test_q2_reprobe_reuses_the_stored_preference(tmp_path):
     lz = lens(tmp_path)

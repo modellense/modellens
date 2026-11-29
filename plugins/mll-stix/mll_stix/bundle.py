@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""Build the STIX 2.1 bundle of one stored profile (plan v0.25.0 §3 as amended by its revisions).
+"""Build the STIX 2.1 bundle of one stored profile (by its revisions).
 
 Objects: the producer `identity`, the `extension-definition`, the model `software` (descriptive data and `mll_model`),
 lineage neighbour `software` objects (built by the same function, so a neighbour equals the SCO of its own export),
@@ -40,7 +40,7 @@ SEGMENT_RE = re.compile(r"^[A-Za-z0-9._~-]{1,32}$")
 DNS_NAME_RE = re.compile(r"(?:(?!-)[a-z0-9-]{1,63}(?<!-)\.)+(?:[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?|xn--[a-z0-9-]{1,59})")
 
 
-# ---------------------------------------------------------------- cleaning (§3.7; copied from mll-cyclonedx, S13)
+# ---------------------------------------------------------------- cleaning (copied from mll-cyclonedx, S13)
 class Cleaner:
     def __init__(self):
         from modellens.plugin_api import endpoint, scrub
@@ -100,7 +100,7 @@ def source_text(src) -> str:
 
 
 def alternatives(alts: list) -> list:
-    """Alternatives with the path rule on `value` and on every source (work review R4)."""
+    """Alternatives with the path rule on `value` and on every source."""
     out = []
     for a in alts:
         if isinstance(a, dict):
@@ -119,7 +119,7 @@ NUMERIC_LABEL = re.compile(r"0[xX][0-9a-fA-F]*|[0-9]+")
 
 
 def inet_aton(host: str):
-    """The IPv4 spellings HTTP clients accept through inet_aton (work review R2): one to four labels, each decimal,
+    """The IPv4 spellings HTTP clients accept through inet_aton: one to four labels, each decimal,
     0x-hex or 0-octal (`127.1`, `2130706433`, `0x7f000001`, `0177.0.0.1`). None when the host is not all numeric
     labels; False when it is but no address results (doubtful: callers fail closed)."""
     parts = host.split(".")
@@ -147,7 +147,7 @@ def host_class(location: str) -> str:
     """loopback (localhost, *.localhost, loopback IPs), private (private, link-local, shared, unspecified or any other
     non-global IP), else public. From the URL's host only, no DNS, no provider names; never the URL, host, port, path,
     user info, query or fragment. One trailing dot is ignored; inet_aton spellings and IPv4-mapped IPv6 are read as
-    the address they name (work review R2; the same code in mll-cyclonedx and mll-stix, pinned by S13)."""
+    the address they name (the same code in mll-cyclonedx and mll-stix, pinned by S13)."""
     try:
         host = (urlsplit(location).hostname or "").lower()
     except ValueError:
@@ -169,7 +169,7 @@ def host_class(location: str) -> str:
     return "private" if ip.is_private or ip.is_link_local or not ip.is_global else "public"
 
 
-# ---------------------------------------------------------------- timestamps (§3.8, D10, m7)
+# ---------------------------------------------------------------- timestamps
 def stix_ts(stamp) -> str:
     """A stored time as a STIX timestamp: UTC, `Z`, always 6 fractional digits; a naive time is UTC (never local). A
     value that does not parse is returned as is: the structural check then refuses the export (never a guessed time)."""
@@ -191,7 +191,7 @@ def _when(stamp):
 
 
 def _times(p) -> tuple[str, str, bool]:
-    """(created, modified, adjusted): `updated_at < created_at` uses created_at for both (§3.8)."""
+    """(created, modified, adjusted): `updated_at < created_at` uses created_at for both."""
     c, u = stix_ts(p.created_at), stix_ts(p.updated_at)
     wc, wu = _when(c), _when(u)
     if wc and wu and wu < wc:
@@ -199,7 +199,7 @@ def _times(p) -> tuple[str, str, bool]:
     return c, u, False
 
 
-# ---------------------------------------------------------------- the url (§3.5, revision M2)
+# ---------------------------------------------------------------- the url
 def _plain_segment(seg: str) -> bool:
     if not SEGMENT_RE.match(seg) or sum(ch.isdigit() for ch in seg) >= 6:
         return False
@@ -283,7 +283,7 @@ def url_value(location: str, c: Cleaner) -> tuple[str | None, bool, str | None]:
     return value, dropped, None
 
 
-# ---------------------------------------------------------------- names (§3.4)
+# ---------------------------------------------------------------- names
 def _name(p, c: Cleaner) -> tuple[str, str]:
     """(name, name source): identity.name, else the endpoint model id, else the file name, else `unknown`; a local
     path reduced to its last part (mll-cyclonedx's rule)."""
@@ -331,7 +331,7 @@ def software(p, c: Cleaner) -> dict:
     return sw
 
 
-# ---------------------------------------------------------------- fields (§3.4)
+# ---------------------------------------------------------------- fields
 def _field_entry(f: str, r, c: Cleaner, flags: dict) -> dict:
     kind, _ = mapping.kind_of(f)
     if f == "deployment.host" and r.sources and r.sources[0] == "user":
@@ -379,7 +379,7 @@ def _guardrails(p, c: Cleaner) -> dict | None:
 
 # ---------------------------------------------------------------- the bundle
 def snapshot_digest(snap: dict) -> str:
-    """Work review R1 (CON decision): the first 16 hex of sha256 over the canonical `mll_profile` payload without its
+    """Work review R1: the first 16 hex of sha256 over the canonical `mll_profile` payload without its
     producer block (the producer is in the id name already). The snapshot's lineage block depends on other profiles
     (a child added, the parent removed) while `updated_at` does not, so its content must be part of its id."""
     body = {k: v for k, v in snap.items() if k != "producer"}
@@ -402,7 +402,7 @@ def _producer(version: str) -> dict:
 
 
 def _history(p, history, updated: str) -> tuple[list, int]:
-    """D6 / revision B2: history rows whose embedded profile's updated_at is later than the exported profile's are
+    """D6 /: history rows whose embedded profile's updated_at is later than the exported profile's are
     ignored and counted, so the bundle describes one state."""
     limit = _when(updated)
     kept, ignored = [], 0
@@ -416,7 +416,7 @@ def _history(p, history, updated: str) -> tuple[list, int]:
 
 
 def _drift(pid: str, history, refs: list, ident: str, c: Cleaner) -> list[dict]:
-    """§3.10: one observed-data per history row whose deployment.drift_checked_at differs from the previous row's."""
+    """one observed-data per history row whose deployment.drift_checked_at differs from the previous row's."""
     out, previous = [], None
     for ts, hp in history:
         checked = hp.get("deployment.drift_checked_at")
@@ -463,7 +463,7 @@ def _later(*stamps: str) -> str:
 def _derived_from(child, parent, c: Cleaner, ident: str) -> dict:
     """D4: child derived-from parent (source = child), with a description saying so (M4). created = the child's
     created_at; modified = the later of both profiles' (adjusted) updated_at, so the description (which names both)
-    never changes under one id+modified (BLD note)."""
+    never changes under one id+modified."""
     cc, cu, _ = _times(child)
     _, pu, _ = _times(parent)
     desc = (f"{_name(child, c)[0]} (profile {c.s(child.id)}) is derived from {_name(parent, c)[0]} "
@@ -527,7 +527,7 @@ def build(p, ctx, version: str) -> dict:
     if g:
         snap["guardrails"] = g
 
-    # lineage (§3.9): one level each way, never a dangling reference
+    # lineage: one level each way, never a dangling reference
     lin = lineage.read(p, ctx.lens.store)
     lin_out: dict = {}
     notes = []
@@ -565,7 +565,7 @@ def build(p, ctx, version: str) -> dict:
         notes.append(_note("lineage-cycle", p.id, updated, ident, "lineage cycle", c.s(f"profile {p.id}: {what}"),
                            [sw["id"]]))
 
-    # history: drift checks (§3.10) after the D6 filter (B2)
+    # history: drift checks  after the D6 filter (B2)
     history, ignored = _history(p, ctx.history, p.updated_at)
     refs = sorted([sw["id"]] + ([url_obj["id"]] if url_obj else []))
     drift = _drift(p.id, history, refs, ident, c)
@@ -583,7 +583,7 @@ def build(p, ctx, version: str) -> dict:
          "number_observed": 1, "object_refs": refs,
          "extensions": {ids.EXTENSION_ID: {"extension_type": "property-extension", "mll_profile": snap}}})
 
-    # endpoint deployment (§3.5)
+    # endpoint deployment
     if is_endpoint:
         dep: dict = {"host_class": snap["host_class"]}
         if p.target.api_style:

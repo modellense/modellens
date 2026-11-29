@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""§4.8 + revision n3: Host, Origin (no Referer fallback), exact media type, body cap, POST-only runs, headers on every
+"""Host, Origin (no Referer fallback), exact media type, body cap, POST-only runs, headers on every
 response, escaped error pages, nothing logged, 127.0.0.1 only. The subprocess layer is a recorder: nothing is run."""
 import json
 import re

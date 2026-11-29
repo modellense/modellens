@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""Core 0.31.1 (plan mll-aa 0.1.0 §2, revisions M1-M5): a keyed, non-redistributable reference source for the core
+"""Core 0.31.1: a keyed, non-redistributable reference source for the core
 tests. `BEHAVIOUR` (module state, set by a test) says what `fetch` does: "ok" (one GET), "extra" (one GET more than it
 declared), "elsewhere" (a GET outside its declared URL), "two" (two GETs, as declared)."""
 from __future__ import annotations

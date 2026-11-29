@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""The GUI's flows (plan §4.4-4.7 with revisions M3, M4, m2, m9, m10, m15, n4): plain runs, plan → confirm with
+"""The GUI's flows (with): plain runs, plan → confirm with
 one-time tokens and a re-plan at confirm, the keyless check before a keyed probe (W1-W5), and removal by dry run →
 confirm. Every route resolves the command against the CLI's command tree itself; argv never comes from the client."""
 from __future__ import annotations
@@ -24,12 +24,12 @@ from .reads import clean_location
 TOKEN_TTL = 15 * 60
 TOKEN_KEEP = 16
 ROUTE_NAMES = {"run": "/api/run", "plan": "/api/plan", "remove": "/api/remove/dry-run"}
-# 0.7.0 (plan N1 "List", review B1/M1): a targets list for `probe`, only as /api/plan's `targets_text`. The text fits
+# 0.7.0 ("List", review B1/M1): a targets list for `probe`, only as /api/plan's `targets_text`. The text fits
 # MAX_BODY as JSON (core's own 64 KiB limit is not reached); `targets` itself stays refused as a client value
 TARGETS_MAX = 60 * 1024
 LIST_ONLY = ("parallel", "host_interval")           # accepted only together with targets_text
 LIST_REFUSED = ("base_url", "model", "contribute", "contributor")       # core's P3 set and the single-target fields
-# W2 (revision m9): a keyless rule names the service (`nokey-<service>[-variant]`, `nf-<service>`); a few services
+# W2: a keyless rule names the service (`nokey-<service>[-variant]`, `nf-<service>`); a few services
 # answer under other names in endpoint names and hosts
 SERVICE_ALIASES = {"zhipu": {"zai", "z", "bigmodel"}, "dashscope": {"qwen", "aliyuncs"},
                    "minimax": {"minimaxi"}, "gemini": {"googleapis", "google"}, "moonshot": {"kimi"},
@@ -56,8 +56,8 @@ class Refusal(Exception):
 
 
 class Tokens:
-    """Server-side tokens (§4.5): `secrets.token_urlsafe(32)`, expire after 15 minutes, only the newest 16 kept.
-    0.7.0 (plan N1, review M3): `on_discard(entry)` runs for every entry that leaves without being taken (drop,
+    """Server-side tokens: `secrets.token_urlsafe(32)`, expire after 15 minutes, only the newest 16 kept.
+    0.7.0 (review M3): `on_discard(entry)` runs for every entry that leaves without being taken (drop,
     eviction past `keep`, expiry, an expired restore); `issue` sweeps expired entries first. A taken entry is the
     caller's."""
 
@@ -297,7 +297,7 @@ class Flows:
         why = introspect.excluded_reason(cmd)
         if why:
             raise Refusal(403, f"`{label}` is not run by the GUI: {why}")
-        self._refuse_values(cmd, body.get("values"))         # 0.2.1 (O1), work review R2: on every route
+        self._refuse_values(cmd, body.get("values"))         # 0.2.1 (O1): on every route
         r = introspect.route_of(cmd)
         if r == "plan" and introspect.history_requested(cmd, body.get("values")):
             r = "run"
@@ -320,7 +320,7 @@ class Flows:
 
     @staticmethod
     def _scan_path(cmd: dict, values: dict) -> dict:
-        """0.7.0 (plan N1 "Local model", review minor): `scan`'s path on every route: absolute, no NUL/CR/LF, not a
+        """0.7.0 ("Local model", review minor): `scan`'s path on every route: absolute, no NUL/CR/LF, not a
         symlink itself, an existing readable file or folder, not inside mll's home. Passed on as typed (~ expanded)."""
         if cmd["path"] != ["scan"] or not isinstance(values, dict) or argv._blank(values.get("path")):
             return values
@@ -396,7 +396,7 @@ class Flows:
 
     @staticmethod
     def _applying(body: dict) -> None:
-        """0.2.0 (revision M4): commands that write models run only through the Modify tab's token flows."""
+        """0.2.0: commands that write models run only through the Modify tab's token flows."""
         path, values = body.get("path"), body.get("values")
         values = values if isinstance(values, dict) else {}
         if path == ["directions"] or (path in (["modify"], ["edit-search"]) and values.get("do_apply") is True):
@@ -416,7 +416,7 @@ class Flows:
         job = self._start(b.args(), cmd["path"], "run")
         return {"job": job.id, "cmdline": job.cmdline}
 
-    # ---- plan → confirm (§4.5, M4)
+    # ---- plan → confirm
     def plan(self, body: dict) -> dict:
         self._only(body, {"path", "values", "keyless_check", "check", "acks", "targets_text"})
         if "targets_text" in body:
@@ -464,7 +464,7 @@ class Flows:
         cmd = introspect.find(self.tree, entry["path"])
         bad = introspect.refused_args(cmd, entry["built"].opts) if cmd is not None else []
         bad = [x for x in bad if not self._own_list_arg(entry, x[0], cmd)]
-        if bad:                                  # work review R2: the stored argv is checked again, never run
+        if bad:                                  # the stored argv is checked again, never run
             self.plans.drop(tok)
             raise Refusal(403, f"`{' '.join(entry['path'])}` {bad[0][0][:40]}: {bad[0][1]}")
         doc, cap = self._plan_capture(cmd, entry["built"])
@@ -490,7 +490,7 @@ class Flows:
             raise Refusal(409, str(exc)) from None
         return {"job": job.id, "cmdline": job.cmdline}
 
-    # ---- 0.7.0: a targets list (plan N1 "List", review B1, M1, M3)
+    # ---- 0.7.0: a targets list ("List", review B1, M1, M3)
     @staticmethod
     def _own_list_arg(entry: dict, arg: str, cmd: dict | None = None) -> bool:
         """At confirm, the refused probe options the server itself put in a list plan: exactly `--targets=<its
@@ -524,7 +524,7 @@ class Flows:
                 view = memoryview(data)
                 while view:                      # os.write may write less than asked
                     n = os.write(fd, view)
-                    if n <= 0:                   # work review m2: never loop on a write that makes no progress
+                    if n <= 0:                   # never loop on a write that makes no progress
                         raise OSError("the targets file could not be written (no progress)")
                     view = view[n:]
                 os.fsync(fd)
@@ -541,7 +541,7 @@ class Flows:
             raise Refusal(400, "targets_text must be text")
         try:
             text.encode("utf-8")
-        except UnicodeEncodeError:              # work review m1: a lone surrogate (JSON "\ud800") is no UTF-8
+        except UnicodeEncodeError:              # a lone surrogate (JSON "\ud800") is no UTF-8
             raise Refusal(400, "the targets list is not valid UTF-8 text (a lone surrogate)") from None
         if len(text.encode("utf-8")) > TARGETS_MAX:
             raise Refusal(413, f"the targets list is larger than {TARGETS_MAX // 1024} KiB")
@@ -646,7 +646,7 @@ class Flows:
         for p in left:
             self._remove_file(p)
 
-    # ---- 0.7.0: the GUI shell's parse (plan N3): parsing only, never a subprocess
+    # ---- 0.7.0: the GUI shell's parse: parsing only, never a subprocess
     def shell_parse(self, body: dict) -> dict:
         self._only(body, {"line"})
         line = body.get("line")
@@ -659,7 +659,7 @@ class Flows:
             raise Refusal(400, exc.error, secret=exc.secret, kept=kept) from None
         return {**out, "kept": clean_text(line, keys)}
 
-    # ---- the keyless check (§4.6)
+    # ---- the keyless check
     def _endpoints(self) -> tuple[list, str | None]:
         cap = self.runner.capture(["endpoints", "--json"])
         if cap.code == 0:
@@ -796,11 +796,11 @@ class Flows:
                     out["W5"] = WARNING_TEXT["W5"].format(scheme=m[1], header=cred.get("header"))
         if unknown and unknown_host(t.get("host_class")) and known is None:     # F4
             out["W3"] = WARNING_TEXT["W3u"].format(host_class=t.get("host_class") or "unknown")
-        elif sent and t.get("host_class") == "public" and known is None:      # revision m10: check or not
+        elif sent and t.get("host_class") == "public" and known is None:      # check or not
             out["W3"] = WARNING_TEXT["W3"].format(origin=origin)
         return [{"id": k, "text": out[k]} for k in sorted(out)]
 
-    # ---- removal (§4.7, n4)
+    # ---- removal
     def _remove_cmd(self) -> dict:
         cmd = introspect.find(self.tree, ["remove"])
         if cmd is None:

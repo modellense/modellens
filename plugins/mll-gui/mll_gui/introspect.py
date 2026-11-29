@@ -1,33 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""Forms from the CLI's own command tree (plan §4.3, revisions M3, M5, m1, n2). Nothing here is a list of commands:
-groups, commands and params come from `plugin_api.command_tree()`; only the GUI's own rules are named here (which
+"""Forms from the CLI's own command tree. Nothing here is a list of commands:
+groups, commands and params come from `plugin_api.command_tree`; only the GUI's own rules are named here (which
 commands it never runs, which flags its flows set)."""
 from __future__ import annotations
 
 import re
 
-# commands the GUI never runs (§4.3): a second server, the shell, itself; `!` exists only in the shell
+# commands the GUI never runs: a second server, the shell, itself; `!` exists only in the shell
 EXCLUDED = {"serve": "a network server: use the terminal", "shell": "the interactive shell: use the terminal",
             "gui": "this GUI", "!": "shell only",
-            # 0.8.0 (plan v0.36.0 G4): owned by the model's Chat tab (plan → confirm → a server-side session)
+            # 0.8.0: owned by the model's Chat tab (plan → confirm → a server-side session)
             "chat": "owned by the Chat tab: open the model and use its Chat tab (key 8)"}
 SECRET_REASON = "takes a secret: use the terminal"
-# flags the flows set (§4.5-4.7, M3): never ordinary fields, refused when a client sends them
+# flags the flows set: never ordinary fields, refused when a client sends them
 FLOW_OWNED = ("yes", "force", "dry_run", "plan_only")
 REMOVE = ("remove",)
-# 0.2.1 (owner answer O1 to plan v0.24.0 review B2): params the GUI never renders and refuses (403) when a client
+# 0.2.1 (to review B2): params the GUI never renders and refuses (403) when a client
 # sends them, by command path. `show -o FILE [--overwrite]` writes or replaces a file; `--format` (stdout) stays
 WRITE_REASON = "writing files from the GUI is not offered; use the terminal"
-# core 0.35.0 (plan v0.35.0 §6, owner P1): multi-target probes are terminal-only (a file path chosen in a form is
+# core 0.35.0: multi-target probes are terminal-only (a file path chosen in a form is
 # outside the GUI's path rules); URL|NAME stays required in the probe form (`REQUIRED_ARGS`)
 TARGETS_REASON = ("a targets list is planned in New analysis → List (one key per host), never as a form value "
-                  "(or in the terminal: `mll probe --targets FILE`)")      # 0.7.0 (work review m2)
+                  "(or in the terminal: `mll probe --targets FILE`)")      # 0.7.0
 REFUSED_PARAMS = {("show",): {"o": WRITE_REASON, "overwrite": WRITE_REASON},
                   ("probe",): {"targets": TARGETS_REASON, "parallel": TARGETS_REASON, "host_interval": TARGETS_REASON,
                                "same_key": TARGETS_REASON}}
 REQUIRED_ARGS = {("probe",): {"base_url"}}
-# F1 (CON decision): a request command whose history view sends no request runs through /api/run when this flag is
+# F1: a request command whose history view sends no request runs through /api/run when this flag is
 # ticked, with only these parameters (anything that would make it send is refused)
 HISTORY_RUN = {("drift",): ("show_history", frozenset({"pid", "show_history", "limit", "as_json", "verbose", "quiet"}))}
 _TOKEN = re.compile(r"[A-Z0-9_]+")
@@ -87,7 +87,7 @@ def history_allowed(cmd: dict) -> frozenset:
 def is_flow_owned(cmd: dict, p: dict) -> bool:
     if p.get("plan_json") or p["name"] in FLOW_OWNED:
         return True
-    return tuple(cmd["path"]) == REMOVE and p["name"] == "as_json"     # remove --json is the flow's (§4.7)
+    return tuple(cmd["path"]) == REMOVE and p["name"] == "as_json"     # remove --json is the flow's
 
 
 def refused_param(cmd: dict, p: dict) -> str | None:
@@ -97,7 +97,7 @@ def refused_param(cmd: dict, p: dict) -> str | None:
 
 def refused_values(cmd: dict, values) -> list[tuple[str, str]]:
     """0.2.1: (name, reason) of every refused param a client sent with a value argv would render. Blank is exactly
-    `argv._blank` (None, "", False, []): work review R2, `0`/`0.0` compare equal to False but are rendered (`-o0`)."""
+    `argv._blank` (None, "", False, []):, `0`/`0.0` compare equal to False but are rendered (`-o0`)."""
     if not isinstance(values, dict):
         return []
     from .argv import _blank
@@ -121,7 +121,7 @@ def refused_args(cmd: dict, opts) -> list[tuple[str, str]]:
     return out
 
 
-# 0.2.4 (plan v0.30.1 item 5): fields whose valid values are known locally get a pick-list from /api/reads/lists.
+# 0.2.4: fields whose valid values are known locally get a pick-list from /api/reads/lists.
 # (source, strict): strict = only listed values are valid (a <select>); otherwise free text is valid too (a combo box)
 LIST_SOURCES = ("providers", "suites", "families", "route_pref", "formats",
                 "guardrail_levels", "packs",

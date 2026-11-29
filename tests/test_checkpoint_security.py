@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""Regression tests for the v0.6.0 security review (work review v0.6.0).
+"""Regression tests for the v0.6.0 security review.
 Rule under test: a file is reported safe only if every pickle torch.load would read was parsed to
 the end and contains no global outside the allowlist. Anything unverifiable fails closed."""
 import builtins
@@ -76,7 +76,7 @@ def read(path, guard):
 # ------------------------------------------------------------------ B1 fail closed
 
 def test_B1_limits_fail_closed(tmp_path, monkeypatch, no_imports):
-    # (CON, re-check N1: parsing uses CPython's unpickler, so the limit is on bytes, not opcodes)
+    # (parsing uses CPython's unpickler, so the limit is on bytes, not opcodes)
     monkeypatch.setattr(pickle_safe, "MAX_PICKLE_BYTES", 150)
     p = mkzip(tmp_path / "pad.pt", [("archive/data.pkl", b"\x80\x02" + b"N0" * 100 + EVIL[2:])])
     info = read(p, no_imports)

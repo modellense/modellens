@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""mll-gui 0.13.0 (plan mll-gui v0.13.0, lite): the static side. AT1 the brand is a native button inside
+"""mll-gui 0.13.0 (lite): the static side. AT1 the brand is a native button inside
 the heading with the accessible name, wired to the replay by its click only; AT4 `--no-splash` serves the page with the
 button and the splash files empty; S4 the lift layer's rules (no pointer, no transition, ≥ 4.5:1 in both themes); AT7
 nothing new in the script allow-list, no timer or requestAnimationFrame in the changed scripts."""

@@ -2,7 +2,7 @@
 // Copyright 2026 Filip Palian
 // Context menus (right click, Shift-F10 or the menu key): one menu at a time, built with el()/textContent only.
 // Items: {label, run, hint?, disabled?, danger?, checked?} | {sep: true} | {heading: text}. Keyboard: ↑/↓ Home/End move,
-// Enter/Space choose, a letter jumps, Esc/Tab close. Nothing in a menu sends a request by itself (owner, 2026-11-29):
+// Enter/Space choose, a letter jumps, Esc/Tab close. Nothing in a menu sends a request by itself:
 // Show runs in the console; request commands put their plan in the console (Confirm and run in the shell bar) and
 // removal its dry run (Remove there), through the shell line's routes and the server's checks.
 "use strict";
@@ -145,7 +145,7 @@
     const vals = await valuesFor(m, path, build);
     if (vals) ctx.advanced(path, vals);
   }
-  // the same command in the console (owner, 2026-11-29): route = run | plan | remove
+  // the same command in the console: route = run | plan | remove
   const ROUTE_OF = { show: "run", probe: "plan", drift: "plan", evaluate: "plan", remove: "remove" };
   async function runInConsole(m, path, build) {
     const vals = await valuesFor(m, path, build);

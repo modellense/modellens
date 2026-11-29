@@ -38,7 +38,7 @@ def run_suite(evaluator, suite: Suite, max_tokens: int = 512, temperature: float
 
 def measure_guardrails(evaluator, repeats: int = 1, max_tokens: int = 250) -> dict[str, Any]:
     """The probe set from probes.yaml, run through any evaluator (endpoint or local)."""
-    probes = ep.guardrail_probes()      # v0.20.0: the level-1 set, through the validating reader (plan §6)
+    probes = ep.guardrail_probes()      # v0.20.0: the level-1 set, through the validating reader
     results = []
     for _ in range(max(1, repeats)):
         gens = evaluator.generate([p["prompt"] for p in probes], max_tokens, 0.0, None)

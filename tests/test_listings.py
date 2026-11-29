@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.21.0: listing metadata as evidence (plan v0.21.0 §3 and revisions M5, M7, m1, m4). Every listing here is
+"""v0.21.0: listing metadata as evidence. Every listing here is
 synthetic: the keys of the recorded shapes (tests/fixtures/fld/records/keyless-models-2026-11-20/record.json) with invented
 values; no catalogue content."""
 from __future__ import annotations
@@ -271,7 +271,7 @@ def test_t4_shape_detection_is_linear():
     assert time.perf_counter() - t0 < 1.0
 
 
-# ================================================================ T10: contradictions are findings (revision M5)
+# ================================================================ T10: contradictions are findings
 
 def ev(field, value, source, conf=0.9):
     return Evidence(field=field, value=value, confidence=conf, source=source)

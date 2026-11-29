@@ -1,4 +1,4 @@
-# modellens/watchlist.yaml (v0.37.0, plan v0.37.0 C1): the rules `mll watchlist` lists stored profiles by. Evidence,
+# modellens/watchlist.yaml (v0.37.0): the rules `mll watchlist` lists stored profiles by. Evidence,
 # never a verdict: every row the command prints says which rule matched, from what source and when. Read strictly by
 # modellens/watchlist.py (any problem names the row and stops the command; a user overlay with a problem is ignored
 # whole with one warning). No request is sent and nothing is written by reading this file.
@@ -20,7 +20,7 @@
 #                            owner's public URL and date; agents fetch nothing and invent nothing).
 #
 # A user overlay at $MODELLENS_HOME/watchlist.yaml (never created by mll) may add `categories.cyber.tokens`,
-# `categories.abliterated.tokens` and `reports` only; duplicates of shipped entries are dropped (CONTRIBUTING-DATA.md
+# `categories.abliterated.tokens` and `reports` only; duplicates of shipped entries are dropped (TRIBUTING-DATA.md
 # item 7).
 version: 1
 categories:

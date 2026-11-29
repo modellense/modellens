@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
 """A standard-library validator for the JSON Schema draft 2020-12 subset the staged OASIS STIX 2.1 schemas and mll's
-extension schema use (plan v0.25.0 §4, revision B1). Test code only; not shipped, no dependency. A copy of
+extension schema use. Test code only; not shipped, no dependency. A copy of
 mll-cyclonedx's draft-07 subset validator (that one is not changed), extended:
 
 - keywords `contains`, `minProperties`, `propertyNames`; `definitions` and `$defs` are JSON-pointer containers;
@@ -36,7 +36,7 @@ TYPE_FILES = {"bundle": "common/bundle.json", "extension-definition": "common/ex
               "relationship": "sros/relationship.json", "software": "observables/software.json",
               "url": "observables/url.json", "file": "observables/file.json"}
 
-# RFC 3986 §3 `URI = scheme ":" hier-part [ "?" query ] [ "#" fragment ]`, ASCII only (an independent copy of the
+# RFC 3986 `URI = scheme ":" hier-part [ "?" query ] [ "#" fragment ]`, ASCII only (an independent copy of the
 # exporter's rule: tests must not take the regex they check from the code they check)
 _UNRESERVED = r"A-Za-z0-9\-._~"
 _SUB = r"!$&'()*+,;="

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.35.0 (plan v0.35.0 §2.2): the per-host parallel engine shared by drift sweeps (v0.34.0, factored out of
+"""v0.35.0: the per-host parallel engine shared by drift sweeps (v0.34.0, factored out of
 `drift._run_parallel` unchanged in behaviour) and multi-target probes.
 
 One daemon worker thread per host at a time (at most `parallel`), each in its own copy of the command's context; a
@@ -42,14 +42,14 @@ class Counted:
 
 
 class SweepStopped(BaseException):
-    """v0.34.0 (revision M2): raised by a worker's transport once the run is stopping (a breach, a refusal or a second
+    """v0.34.0: raised by a worker's transport once the run is stopping (a breach, a refusal or a second
     Ctrl-C elsewhere); a BaseException so that no `except Exception` in a stage takes it for a failed request."""
 
 
 def interrupt(state: dict) -> None:
     """v0.34.0: what the first Ctrl-C does in a parallel run: the flag, and wake any worker waiting on --jitter.
     Called from the flag-only SIGINT handler: no lock at all (an Event's lock could already be held by the interrupted
-    main thread), only one byte written to the run's wake pipe (DEVELOPMENT §3.17)."""
+    main thread), only one byte written to the run's wake pipe (DEVELOPMENT)."""
     state["interrupted"] = True
     fd = state.get("_wake_fd")
     if fd is not None:

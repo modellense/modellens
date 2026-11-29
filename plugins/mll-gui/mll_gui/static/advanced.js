@@ -10,7 +10,7 @@ const { el, $, clear, api } = M;
 const state = { tree: [], models: [], endpoints: [], packs: [], lists: {}, form: null, check: null, plan: null, job: null,
                 planEntry: null, versions: null, navClosed: null, navRows: [], navCursor: -1 };   // 0.5.0
 
-// 0.2.4 (plan v0.30.1 item 1): a field's label. A model positional reads `target <metavar>` (brackets dropped), other
+// 0.2.4: a field's label. A model positional reads `target <metavar>` (brackets dropped), other
 // positionals their metavar (the name upper-cased when click gives none), options `--opt METAVAR`; never the internal
 // parameter name. Optional positionals say so in words (rendered as "(optional)"), not with [...]
 function fieldLabel(f) {
@@ -42,7 +42,7 @@ async function showStart() {
   markActive();
   const main = clear($("main"));
   main.append(el("h2", { text: "Start" }));
-  // 0.9.0 (plan S5, review m1): the splash asks /api/start at DOMContentLoaded through one shared promise; while that
+  // 0.9.0 (review m1): the splash asks /api/start at DOMContentLoaded through one shared promise; while that
   // call is in flight the start page joins it (never a second concurrent capture → 429), else it asks as before
   const pending = typeof M.startPending === "function" ? M.startPending() : null;
   const r = await (pending || api("GET", "/api/start"));
@@ -408,7 +408,7 @@ function confirmState(token, cs, entryId) {
   if (!token) return { enabled: false, hint: "" };
   const e = cs && cs.entries ? cs.entries.find((x) => x.id === entryId) : null;
   const ok = Boolean(cs && cs.open && e && cs.shown === entryId && !e.stale);
-  // work review m3: the hint names what is missing (stale plan, hidden console, another entry shown)
+  // the hint names what is missing (stale plan, hidden console, another entry shown)
   const hint = ok ? "plan ready in the console" : (e && e.stale) ? "the form changed: plan again" :
     !(cs && cs.open) ? "open the plan in the console (Esc)" : "show the plan entry in the console";
   return { enabled: ok, hint };
@@ -605,7 +605,7 @@ function currentAcks() {
   return Array.from(document.querySelectorAll("#acks input.ack")).filter((x) => x.checked).map((x) => x.getAttribute("data-id"));
 }
 
-// 0.7.0 (plan N1/N3): the /api/plan body, shared with New analysis (Endpoint) and the GUI shell so all three send the
+// 0.7.0: the /api/plan body, shared with New analysis (Endpoint) and the GUI shell so all three send the
 // same shape; a probe adds the keyless check's box and token
 function planBody(c, values, acks, keylessFirst, check) {
   const body = { path: c.path, values, acks: acks || [] };

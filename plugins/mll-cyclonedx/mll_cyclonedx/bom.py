@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""Build the CycloneDX 1.7 BOM of one stored profile (plan v0.24.0 §3 and its revisions).
+"""Build the CycloneDX 1.7 BOM of one stored profile.
 
 Deterministic: the same profile, neighbours, history and plugin version give the same bytes. `serialNumber` is a
 uuid5 of the canonical document without it (M1); `metadata.timestamp` is the latest `updated_at` of the profiles in
@@ -30,12 +30,12 @@ PATH_RE = re.compile(r"^(/|~/|~$|[A-Za-z]:[\\/]|\\\\|file:)", re.IGNORECASE)
 HF_CACHE = "hf_cache:path"
 
 
-# ---------------------------------------------------------------- cleaning (§3.7, M2, m14)
+# ---------------------------------------------------------------- cleaning
 class Cleaner:
     def __init__(self):
         from modellens.plugin_api import endpoint, scrub
         self._scrub, self._escape = scrub, endpoint.escape_control
-        key = os.environ.get("MODELLENS_API_KEY")       # read at export time, never stored (REV note C7)
+        key = os.environ.get("MODELLENS_API_KEY")       # read at export time, never stored
         self.keys = [key] if key else []
 
     def s(self, value) -> str:
@@ -88,7 +88,7 @@ NUMERIC_LABEL = re.compile(r"0[xX][0-9a-fA-F]*|[0-9]+")
 
 
 def inet_aton(host: str):
-    """The IPv4 spellings HTTP clients accept through inet_aton (work review R2): one to four labels, each decimal,
+    """The IPv4 spellings HTTP clients accept through inet_aton: one to four labels, each decimal,
     0x-hex or 0-octal (`127.1`, `2130706433`, `0x7f000001`, `0177.0.0.1`). None when the host is not all numeric
     labels; False when it is but no address results (doubtful: callers fail closed)."""
     parts = host.split(".")
@@ -113,7 +113,7 @@ def inet_aton(host: str):
 
 
 def alternatives(alts: list) -> list:
-    """Alternatives with the path rule on `value` and on every source (work review R4)."""
+    """Alternatives with the path rule on `value` and on every source."""
     out = []
     for a in alts:
         if isinstance(a, dict):
@@ -132,7 +132,7 @@ def host_class(location: str) -> str:
     """loopback (localhost, *.localhost, loopback IPs), private (private, link-local, shared, unspecified or any other
     non-global IP), else public. From the URL's host only, no DNS, no provider names; never the URL, host, port, path,
     user info, query or fragment. One trailing dot is ignored; inet_aton spellings and IPv4-mapped IPv6 are read as
-    the address they name (work review R2; the same code in mll-cyclonedx and mll-stix, pinned by S13)."""
+    the address they name (the same code in mll-cyclonedx and mll-stix, pinned by S13)."""
     try:
         host = (urlsplit(location).hostname or "").lower()
     except ValueError:
@@ -172,7 +172,7 @@ def _sort_key(stamp: str):
         return (1, stamp)
 
 
-# ---------------------------------------------------------------- the model component (§3.2)
+# ---------------------------------------------------------------- the model component
 def _name(p, c: Cleaner) -> tuple[str, str, bool]:
     """(name, name source, path-reduced)."""
     candidates = (("identity.name", p.get("identity.name")),
@@ -323,7 +323,7 @@ def _component(p, c: Cleaner, props: Props) -> dict:
 
 
 def _reduced(value: str) -> str:
-    """0.1.1 (plan v0.25.0 work review R13): a path-valued lineage reference reduced to its last part."""
+    """0.1.1: a path-valued lineage reference reduced to its last part."""
     return last_component(value) if is_path(value) else value
 
 
@@ -422,8 +422,8 @@ def build(p, ctx, version: str) -> dict:
 
 
 def _tools(version: str) -> list[dict]:
-    """metadata.tools.components: mll-cyclonedx, plus the core (`ModelLens`, plugin_api.core_version()) when the core
-    has the accessor (0.1.1, plan v0.25.0 X1, owner answer O3; gate on capability: an older core leaves it out)."""
+    """metadata.tools.components: mll-cyclonedx, plus the core (`ModelLens`, plugin_api.core_version) when the core
+    has the accessor (0.1.1,; gate on capability: an older core leaves it out)."""
     import modellens.plugin_api as plugin_api
     tools = [{"type": "application", "name": "mll-cyclonedx", "version": version}]
     core_version = getattr(plugin_api, "core_version", None)

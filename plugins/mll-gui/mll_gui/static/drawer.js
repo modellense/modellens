@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
-// mll-gui 0.2.0: the action drawer; 0.5.0 (plan A5/A6): the console. A bottom panel with a drag handle and a list of
+// mll-gui 0.2.0: the action drawer; 0.5.0: the console. A bottom panel with a drag handle and a list of
 // this page session's entries (plans, dry runs, refusals, jobs; newest first, at most MAX_ENTRIES, kept in memory
 // only, never stored). Jobs are followed by blocking waits on the server (GET /api/jobs/<id>?since=N&wait=25), never by
 // timers; a job keeps streaming into its own entry while another entry is shown, and Stop always targets the running
@@ -99,7 +99,7 @@
   function markStale(c, id) { const e = find(c, id); if (e) e.stale = true; }
   function stopTarget(c) { return c.running; }
 
-  // 0.6.0 (plan M4): with the header's height given, the whole panel also leaves the page MAIN_MIN px under the
+  // 0.6.0: with the header's height given, the whole panel also leaves the page MAIN_MIN px under the
   // header: max = min(80 % of vh, vh − header − 200), never below MIN_HEIGHT; without it, 0.5.0's rule unchanged
   const MAIN_MIN = 200;
   function clampHeight(px, vh, header) {

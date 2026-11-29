@@ -2,7 +2,7 @@
 # Copyright 2026 Filip Palian
 """Drift detection (v0.17.0): has the deployment behind an endpoint + model id changed since it was last measured?
 
-Plan v0.17.0 and its revisions (per-stage design B1-B2, M1-M11; re-check R1-R5). Drift re-measures only cheap,
+per-stage design B1-B2, M1-M11. Drift re-measures only cheap,
 deterministic stages and compares each with its previous value: from the current profile, else from the newest
 history row that holds that stage. A stage that fails keeps its evidence and is "not compared". Dates come from the
 history: a value's date is the first row of the newest unbroken run of that value (R5).
@@ -129,7 +129,7 @@ def previous(profile: ModelProfile, rows: list[tuple[str, ModelProfile]], stage:
     """The stage's evidence in the profile, else in the newest history row that holds it (review M3)."""
     ev = _of_stage(profile.evidence, stage)
     if ev or stage == "service":
-        # work review F1: every probe and drift run matches service probes (at least intensity 0), and a run that
+        # every probe and drift run matches service probes (at least intensity 0), and a run that
         # matched nothing leaves no evidence; falling back to an old match would report the same loss forever
         return ev
     for _, p in reversed(rows):
@@ -156,9 +156,7 @@ def since(rows: list[tuple[str, ModelProfile]], stage: str, sig: str, value: Any
 
 
 def effective_intensity(profile: ModelProfile) -> int | None:
-    """The intensity of the profile's last service-probe run. Not stored means a probe at 0 that matched nothing (re-check
-    R2) only when the profile was measured and holds no service-probe evidence at all; otherwise unknown (work review
-    F16: a 0.16.0 profile that matched at 2 must not read as 0)."""
+    """The intensity of the profile's last service-probe run. Not stored means a probe at 0 that matched nothing  only when the profile was measured and holds no service-probe evidence at all; otherwise unknown (a 0.16.0 profile that matched at 2 must not read as 0)."""
     v = profile.get("deployment.sigprobe_intensity")
     if isinstance(v, int) and not isinstance(v, bool):
         return v
@@ -265,7 +263,7 @@ class Result:
 def replace_stages(profile: ModelProfile, now: dict[str, list[Evidence] | None]) -> None:
     """Every stage that ran replaces all its earlier evidence; `derived:*` is dropped and rebuilt (review M1)."""
     ran = {s for s, ev in now.items() if ev is not None}
-    from . import listing_paths as lp       # v0.41.0 (revision m5): ids from a listing path go once /models lists ids
+    from . import listing_paths as lp       # v0.41.0: ids from a listing path go once /models lists ids
     listed = lp.has_models(now.get("listing") or [])
     kept = [e for e in profile.evidence if stage_of(e.source) not in ran and (
         not e.source.startswith("derived:") or e.source == "derived:indicators")     # v0.29.0: its first-seen dates
@@ -278,11 +276,11 @@ def _status(status: str, http: int | None, at: str) -> dict:
 
 
 BOOKKEEPING = ("deployment.drift", "deployment.drift_checked_at", "deployment.sigprobe_intensity",
-               "deployment.model_status", "deployment.drift_intermittent")     # v0.30.0 (revision M2)
+               "deployment.model_status", "deployment.drift_intermittent")     # v0.30.0
 
 
 def _replace_fields(profile: ModelProfile, new: list[Evidence]) -> None:
-    """Latest-wins bookkeeping: earlier entries of the fields being written go (work review F2)."""
+    """Latest-wins bookkeeping: earlier entries of the fields being written go."""
     fields = {e.field for e in new}
     profile.evidence = [e for e in profile.evidence if e.field not in fields] + list(new)
 
@@ -301,7 +299,7 @@ def record_not_served(lens, profile: ModelProfile, exc: ep.ModelNotServed, at: s
 
 @dataclass
 class Prepared:
-    """v0.30.0 (plan revision B1): what one drift run of one profile needs before any request: the stored profile (the
+    """v0.30.0: what one drift run of one profile needs before any request: the stored profile (the
     baseline), the run's options resolved exactly as a single `drift` resolves them, and the plan inputs."""
     pid: str
     profile: ModelProfile
@@ -345,7 +343,7 @@ def prepare(lens, pid: str, *, intensity: int | None = None, api_key: str | None
         raise ValueError(f"drift works on endpoint profiles; {pid} is a {t.kind} model (use `mll diff`)")
     style = t.api_style or ep.style_for(t.location, None)
     ep.check_auth_header(style, auth_header)          # v0.21.0: before any request
-    # v0.27.0 (plan revision M1): the run's preference (explicit, else stored); a changed one is a new baseline
+    # v0.27.0: the run's preference (explicit, else stored); a changed one is a new baseline
     resolved = routing.resolve(routing.parse(route_pref), profile, style)
     old_pref = routing.stored(profile)
     eff = routing.effective(resolved, profile)
@@ -369,12 +367,12 @@ def prepare(lens, pid: str, *, intensity: int | None = None, api_key: str | None
 
 
 def no_key_remote(key: str | None, location: str) -> bool:
-    """v0.34.0 (owner C3): no key at all and a host that is neither loopback nor private (keyless local servers keep
+    """v0.34.0: no key at all and a host that is neither loopback nor private (keyless local servers keep
     the full plan)."""
     return not key and hooks.host_class(location) not in ("loopback", "private")
 
 
-NOKEY_ROW = "(no key: listing only, not stored)"      # work review M2: on every no-key sweep row
+NOKEY_ROW = "(no key: listing only, not stored)"      # on every no-key sweep row
 NOKEY_NOTE = ("no key: the listing was compared and reported, not stored; sampling and service not "
               "compared (set MODELLENS_API_KEY for a full check)")
 
@@ -402,7 +400,7 @@ def _print_plan(prog, prep: Prepared) -> None:
 def measure(lens, prep: Prepared, *, transport=None, progress=None, prog=None, measured_at: str | None = None,
             listing_share=None) -> Measurement:
     """One run's requests; call it inside the guarded scope of the command (`hooks.command` or `command_parts`). Never
-    stores anything (v0.30.0, revision M2)."""
+    stores anything (v0.30.0)."""
     from . import routing
     from . import service_probes as sp
     from .progress import Progress
@@ -450,7 +448,7 @@ def measure(lens, prep: Prepared, *, transport=None, progress=None, prog=None, m
     verdict = service_change(a_sig.get("service"), prev_eff, b_sig.get("service"), n_int)
     if stage_failed_now:
         # field trial F1 (R12): a service probe that answered before got no answer now (429, 5xx, 3xx, no reply):
-        # the stage failed, so it is not compared and keeps its evidence; re-check N2: say which and since when
+        # the stage failed, so it is not compared and keeps its evidence: say which and since when
         gone = [i for i in prev_ans if i in asked and i not in set(now_ans or ())]
         since_ts = _record_since(rows, old_service)
         run_notes.append(f"service: {', '.join(gone)} answered on {str(since_ts)[:10] if since_ts else 'an unknown date'}"
@@ -458,7 +456,7 @@ def measure(lens, prep: Prepared, *, transport=None, progress=None, prog=None, m
                          "run `mll probe` again to set a new baseline")
         now["service"] = None
     elif verdict == "not comparable" and prev_eff is not None and n_int < prev_eff:
-        # work review F15: a run that cannot be compared with a stronger earlier one keeps that result; an unknown
+        # a run that cannot be compared with a stronger earlier one keeps that result; an unknown
         # baseline (F17) is reported "not comparable" once and replaced by this run
         # (and its intensity) as the baseline; a run at a higher intensity becomes the new baseline
         now["service"] = None
@@ -476,7 +474,7 @@ def measure(lens, prep: Prepared, *, transport=None, progress=None, prog=None, m
 
 
 def timing_evidence(samples: list, at: str) -> list[Evidence]:
-    """v0.32.0 (plan §4): the timing field when the run has enough usable replies, else nothing (the stored one
+    """v0.32.0: the timing field when the run has enough usable replies, else nothing (the stored one
     stays). Never compared: no stage produces `measure:timing` and `signals` never reads it."""
     from . import timing
     if len(timing.usable(samples)) < timing.MIN_REPLIES:
@@ -506,7 +504,7 @@ def store(lens, prep: Prepared, m: Measurement) -> Result:
         return Result(pid, EXIT_NOT_SERVED, [], [], [], {}, st, m.requests)
     now, measured_at = m.now, m.measured_at
     cmp, run_notes = _compare(prep, m)
-    if prep.nokey:                                 # v0.34.0 (owner C3): reported, never stored (keyless rule)
+    if prep.nokey:                                 # v0.34.0: reported, never stored (keyless rule)
         code = EXIT_DRIFT if cmp.changes else EXIT_OK if (cmp.changes or cmp.unchanged) else EXIT_ERROR
         return Result(pid, code, cmp.changes, cmp.unchanged, cmp.not_compared, cmp.listing_info, None, m.requests,
                       notes=run_notes + cmp.notes + [NOKEY_NOTE])
@@ -557,7 +555,7 @@ def run(lens, pid: str, *, intensity: int | None = None, transport=None,
     return store(lens, prep, m)
 
 
-# ---------------------------------------------------------------- v0.30.0: repeats and sweeps (plan v0.30.0 Part A)
+# ---------------------------------------------------------------- v0.30.0: repeats and sweeps (Part A)
 INTERMITTENT = "deployment.drift_intermittent"
 HOST_INTERVAL = 1.0
 ListingShare = ep.ListingShare             # v0.34.0: one listing per group per sweep round (endpoint.py)
@@ -600,7 +598,7 @@ class HostPacer:
         return (u.scheme, (u.hostname or "").lower(), port)
 
     def wrap(self, transport):
-        """v0.35.0 (plan v0.35.0 M1): the wait is also offered as `pre_send(url)`, which `ChatClient` calls before its
+        """v0.35.0: the wait is also offered as `pre_send(url)`, which `ChatClient` calls before its
         timer starts, so a stored timing never counts the pacing; the transport then sends without waiting again."""
         waited: set = set()
 
@@ -654,8 +652,8 @@ class SweepRow:
             return f"{head}  error: {esc(str(self.error or ''))[:80]}"
         if self.status == "stopped":
             n = self.requests_sent
-            return f"{head}  stopped ({n} request{'' if n == 1 else 's'} sent)"      # work review m3
-        if self.result is not None and NOKEY_NOTE in self.result.notes:      # work review M2
+            return f"{head}  stopped ({n} request{'' if n == 1 else 's'} sent)"
+        if self.result is not None and NOKEY_NOTE in self.result.notes:
             return f"{head}  {self.status} {NOKEY_ROW}"
         return f"{head}  {self.status}"
 
@@ -670,7 +668,7 @@ def _status_of(r: Result) -> str:
 
 
 def worst(codes) -> int:
-    """1 > 4 > 3 > 0 (plan v0.30.0 §1)."""
+    """1 > 4 > 3 > 0."""
     order = {EXIT_ERROR: 3, EXIT_NOT_SERVED: 2, EXIT_DRIFT: 1, EXIT_OK: 0}
     return max(codes, key=lambda c: order.get(c, 3), default=EXIT_OK)
 
@@ -731,14 +729,14 @@ def store_repeated(lens, prep: Prepared, ms: list[Measurement]) -> Result:
                      notes=last_notes + last_cmp.notes)
         stored = "intermittent"
     res.requests = total
-    if prep.nokey and stored == "intermittent":    # work review minor: reported only, like every no-key run
+    if prep.nokey and stored == "intermittent":    # minor: reported only, like every no-key run
         stored = "not stored (no key)"
         res.notes = [*res.notes, NOKEY_NOTE]
     res.repeat = {"runs": n, "signals": sig_info, "stored": stored}
     return res
 
 
-PARALLEL_DEFAULT = 8                               # v0.34.0 (owner C1): hosts measured at once; one connection each
+PARALLEL_DEFAULT = 8                               # v0.34.0: hosts measured at once; one connection each
 PARALLEL_MAX = 32
 
 
@@ -786,13 +784,13 @@ def run_many(lens, pids: list[str], *, intensity: int | None = None, transport=N
              repeat: int = 1, jitter: float = 0.0, host_interval: float | None = None, progress=None,
              on_row=None, state: dict | None = None, names: dict | None = None, strict: bool = False,
              rng=None, parallel: int = 1) -> list[SweepRow]:
-    """v0.30.0 (plan revisions B1, M2): `repeat` runs of each profile, every plan built in core and guarded once as
+    """v0.30.0: `repeat` runs of each profile, every plan built in core and guarded once as
     parts of one `drift` command (part i of n), then measured and stored profile by profile. A profile that fails
     never stops the others (unless `strict`: the single-profile `--repeat`); `state["interrupted"]` (set by the CLI's
     SIGINT flag) stops between runs. `jitter`: a uniform random wait before each run after the first. `host_interval`:
     the per-host pacing of the transport (sweeps only).
 
-    v0.34.0 (plan v0.34.0 §2, §8): one listing per group (base URL + keyed headers) per repeat round (`ListingShare`);
+    v0.34.0: one listing per group (base URL + keyed headers) per repeat round (`ListingShare`);
     `parallel` > 1 measures up to that many hosts at once, one worker per host (its requests serial and paced), stores
     each result on this thread as it arrives and returns/emits the rows in plan order."""
     import random as _random
@@ -853,7 +851,7 @@ def run_many(lens, pids: list[str], *, intensity: int | None = None, transport=N
             handler raises KeyboardInterrupt while `waiting`); True = cut (the pacer then raises SweepStopped)."""
             if state.get("interrupted"):
                 return True
-            try:                                  # work review m4: no gap between `waiting` and the handler's raise
+            try:                                  # no gap between `waiting` and the handler's raise
                 state["waiting"] = True
                 if state.get("interrupted"):      # a flag-only Ctrl-C that came just before `waiting`
                     return True
@@ -923,7 +921,7 @@ _host_label = parallel_mod.host_label
 
 def _run_parallel(lens, preps, groups, shares, done_with, name_of, *, transport, progress, prog, repeat, jitter,
                   host_interval, on_row, state, rng, parallel) -> list[SweepRow]:
-    """v0.34.0 (plan §2, revision M2/M3): one daemon worker thread per host at a time (at most `parallel`), each in its
+    """v0.34.0: one daemon worker thread per host at a time (at most `parallel`), each in its
     own copy of the command's context; workers measure, never store; this thread stores each result as it arrives and
     emits rows in plan order. A refusal or breach in any worker stops every worker before its next request and is
     raised here; Ctrl-C's flag stops new profiles; a second Ctrl-C (KeyboardInterrupt here) stops at once. v0.35.0: the
@@ -984,7 +982,7 @@ def sweep_targets(lens, provider: str | None = None) -> list[str]:
     return sorted(out)
 
 
-# ---------------------------------------------------------------- v0.30.0: prune (plan §3, revision M3)
+# ---------------------------------------------------------------- v0.30.0: prune
 
 def prune_selection(rows: list[tuple[int, str, ModelProfile | None]], keep: int, model: str | None) -> set[int]:
     """The history rowids to keep: the newest `keep` rows; for each change `history` reports, the change row and the
@@ -1023,8 +1021,8 @@ def prune_counts(lens, pid: str, keep: int) -> dict:
 
 def on_probe(lens, existing: ModelProfile | None, new_ev: list[Evidence], model: str | None, key: str | None,
              intensity: int, service_summary: Any, *, ran: set | None = None) -> list[Evidence]:
-    """`probe` of a profile that exists: compare the stages it measured with the stored ones (plan §2). Returns the
-    drift evidence to store (nothing for a new profile or when nothing changed). v0.19.0 (plan v0.19.0 m2): `ran`
+    """`probe` of a profile that exists: compare the stages it measured with the stored ones. Returns the
+    drift evidence to store (nothing for a new profile or when nothing changed). v0.19.0: `ran`
     names the drift stages this probe ran (None: all of them); a stage that did not run compares as None."""
     if existing is None:
         return []

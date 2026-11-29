@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.30.1 (plan v0.30.1 items 3-4, revisions M1, M4, M5): `show options` one line per key with a kind filter,
+"""v0.30.1: `show options` one line per key with a kind filter,
 subcommand rows (route suggest / canary seed filled, provider link/unlink guided), plugin tables and `missing_rows`."""
 from __future__ import annotations
 
@@ -125,7 +125,7 @@ def test_a4_provider_link_without_an_id_gets_the_guidance_line(env):
 
 
 def test_v0302_guide_line_counts_positionals_not_option_values(env):
-    """v0.30.2 (work review m1): an option value before the name is not a positional; the ID is still appended."""
+    """v0.30.2: an option value before the name is not a positional; the ID is still appended."""
     s, out, err = new_shell(env)
     run(s, out, err, f"use {env['ep'].id}")
     code, o, e = run(s, out, err, "provider link --hop 2 openrouter")
@@ -164,7 +164,7 @@ def test_a6_missing_rows_empty_with_all_plugins_loaded(tmp_path):
 
 
 def test_v0303_help_set_one_line_per_key_with_description(env):
-    """v0.30.3 (owner, 2026-11-26): `help set` / `? set` list every key on its own line with what it is for."""
+    """v0.30.3: `help set` / `? set` list every key on its own line with what it is for."""
     assert set(sh.KEY_HELP) == {*sh.SESSION_KEYS, *sh.SESSION_SETTINGS}       # drift: one text per key, no stale ones
     s, out, err = new_shell(env)
     for line in ("help set", "? set"):

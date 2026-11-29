@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.13.0 clearer anomaly output for `mll inspect`: acceptance tests from plan v0.13.0 (incl. revisions).
+"""v0.13.0 clearer anomaly output for `mll inspect`: acceptance tests incl. revisions.
 
 Detection is unchanged; every expected count is taken from forensics.inspect, never typed in (review M1/M2)."""
 import json
@@ -307,7 +307,7 @@ def test_shell_prints_the_same_text(tmp_path):
         assert section(out.getvalue()) == section(want)
 
 
-# ------------------------------------------------------------------ work review fixes
+# ------------------------------------------------------------------ fixes
 def test_grouped_line_says_how_many_indices_it_does_not_show():   # review F1
     rows = [a("row_norm_outlier", f"model.layers.{i}.m.weight", index=100 + i, z=20.0) for i in range(12)]
     line = next(l for l in an.render(rows) if "×12" in l)
@@ -333,7 +333,7 @@ def test_singular_wording():                                      # review F7
     assert any("4 entries are shown as 1 grouped line;" in l for l in an.render(rows))
 
 
-def test_shell_completion_offers_all(tmp_path):                   # review F4 (plan test 8)
+def test_shell_completion_offers_all(tmp_path):                   # review F4
     import io
     from prompt_toolkit.document import Document
     from modellens import shell as sh

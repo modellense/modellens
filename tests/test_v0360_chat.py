@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.36.0: `mll chat` (plan v0.36.0 §3, AT1-AT7, AT9) against the chat-echo stub."""
+"""v0.36.0: `mll chat`  against the chat-echo stub."""
 from __future__ import annotations
 
 import importlib.util
@@ -568,7 +568,7 @@ def test_at7_local_needs_torch(env, monkeypatch):
     assert r.exit_code == 1 and "torch" in r.output
 
 
-# ---------------------------------------------------------------- work review v0.36.0 (M1, minors 1-2)
+# ---------------------------------------------------------------- M1, minors 1-2
 KEY = "sk-test-echo0123456789abcdefghij"
 
 

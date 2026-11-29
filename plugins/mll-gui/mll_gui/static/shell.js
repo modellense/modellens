@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
-// mll-gui 0.7.0 (plan N3, owner O3): the GUI shell, an input line at the foot of the Console tab. A line goes to
+// mll-gui 0.7.0: the GUI shell, an input line at the foot of the Console tab. A line goes to
 // POST /api/shell/parse (parsing only); its result, in the Advanced form's shape, goes to /api/run, /api/plan or the
 // removal dry run, so every server check runs again. A plan's Confirm obeys the Advanced rule (confirmState: the
 // console open on the plan's entry, not stale). ↑/↓ recall this page session's lines (at most 200, never stored); a

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.24.0: exporter plugins for the loader and `show --format` tests (plan v0.24.0 §1.1, §5 A4/A5)."""
+"""v0.24.0: exporter plugins for the loader and `show --format` tests."""
 from __future__ import annotations
 
 import json

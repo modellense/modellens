@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""The local, user-editable price table (`mll_home()/cost/prices.yaml`). Never fetched; the template holds no price.
+"""The local, user-editable price table (`mll_home/cost/prices.yaml`). Never fetched; the template holds no price.
 
 Entries: `{provider, model, input_per_mtok, output_per_mtok[, cache_read_per_mtok, cache_write_per_mtok]}` with `model`
 an exact id or a glob (`fnmatchcase`), or `{host_class, …}` for a whole host class (e.g. `loopback`). Lookup: a
 host-class entry for the request's host class first, then the exact model id, then the longest matching glob; two
-equally long matching globs are ambiguous (no price, with the reason). CON decision (work review F8): an entry about a
+equally long matching globs are ambiguous (no price, with the reason).: an entry about a
 host says what that server costs whatever model name it serves (a local server serving `gpt-4o` is not OpenAI's
 price). Cache writes without their own price are charged at the input price (README).
 """

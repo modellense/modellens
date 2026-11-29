@@ -10,7 +10,7 @@ from __future__ import annotations
 
 PLUGIN_API = 2
 # v0.16.0: version 2 only adds names (request hooks, evidence namespaces), so plugins written for 1 still load.
-# A plugin must declare 2 to have its v2 hooks called (plan v0.16.0 §2.1).
+# A plugin must declare 2 to have its v2 hooks called.
 SUPPORTED_APIS = (1, 2)
 
 # modules
@@ -26,19 +26,19 @@ from .store import Store  # noqa: E402
 # v0.16.0 (plugin_api 2)
 from .hooks import PlannedStage, RequestPlan, RequestRecord, Veto, guard, request_scope  # noqa: E402
 from .paths import mll_home  # noqa: E402
-# v0.19.0 (plan v0.19.0 §1, revision M8): plugin data folders, read-only core references
+# v0.19.0: plugin data folders, read-only core references
 from .paths import PluginDataError, data_dir  # noqa: E402
-# v0.23.0 (plan v0.23.0 §1.2, §4.2, revisions B1, M5, m1; owner answer O4): plan-only, command introspection, scrubbing
+# v0.23.0: plan-only, command introspection, scrubbing
 from .hooks import PlanOnly, plan_only, stop_if_plan_only  # noqa: E402
 from .secrets import scrub  # noqa: E402
-# v0.24.0 (plan v0.24.0 §1.1): the exporter hook (`exporters() -> dict[str, Exporter]` on an api-2 plugin). The export
+# v0.24.0: the exporter hook (`exporters -> dict[str, Exporter]` on an api-2 plugin). The export
 # runs in the core's local-only scope, which covers the exporter's own context only (not threads it starts, not direct
-# urllib/requests use; plugins are trusted code; work review R6)
+# urllib/requests use; plugins are trusted code)
 from .hooks import ExportContext, Exporter  # noqa: E402
-# v0.28.0 (plan v0.28.0 §1.4-1.5, §2.1): route preferences for plugin requests, a campaign's cost cap, exposure findings
+# v0.28.0: route preferences for plugin requests, a campaign's cost cap, exposure findings
 from . import routing  # noqa: E402
 from .hooks import cap_option as cap_request_option  # noqa: E402
-# v0.31.0 (plan v0.31.0 §2): reference data sources (`refdata_sources() -> list[RefSource]` on an api-2 plugin); the
+# v0.31.0: reference data sources (`refdata_sources -> list[RefSource]` on an api-2 plugin); the
 # core validates what `load` returns, and `redistributable` is the source's own declaration
 from .refdata.sources import RefSource  # noqa: E402
 from .refdata.validate import RefRows  # noqa: E402
@@ -62,29 +62,29 @@ __all__ = ["PLUGIN_API", "deps", "forensics", "paths", "procs", "quantformat", "
 
 
 def core_version() -> str:
-    """v0.25.0 (plan v0.25.0 §1.3, owner answer O3): the core's version (`modellens.__version__`). A function, so a plugin
+    """v0.25.0: the core's version (`modellens.__version__`). A function, so a plugin
     can test for it with `getattr(plugin_api, "core_version", None)` and degrade on an older core."""
     from . import __version__
     return __version__
 
 
 def add_exposure(lens, pid: str, findings, *, plugin: str, campaign: str, confidence: float = 0.9):
-    """v0.28.0 (plan v0.28.0 §2.1, revisions M1, M2): the one way to write `exposure.findings` (a core field no plugin
+    """v0.28.0: the one way to write `exposure.findings` (a core field no plugin
     can write through add_evidence and no user correction hides). Replaces this plugin's findings for `campaign` on
     profile `pid`; other campaigns and plugins keep theirs (the merge is a union). Returns the rebuilt profile.
-    v0.28.0 (work review M2): `confidence` 0.1-0.9 (default 0.9; lower for an ambiguous measurement); the field takes the
+    v0.28.0: `confidence` 0.1-0.9 (default 0.9; lower for an ambiguous measurement); the field takes the
     highest of its sources."""
     return lens.add_exposure(pid, findings, plugin=plugin, campaign=campaign, confidence=confidence)
 
 
 def signature_families() -> frozenset:
-    """v0.19.0 (revision M8b): the family names in signatures.yaml."""
+    """v0.19.0: the family names in signatures.yaml."""
     from . import signatures
     return frozenset(signatures.load()["families"])
 
 
 def known_values() -> dict:
-    """v0.30.1 (plan v0.30.1 D3): values the CLI accepts that are known locally, for pick-lists (read-only; no
+    """v0.30.1: values the CLI accepts that are known locally, for pick-lists (read-only; no
     request, no file outside mll's own data): built-in `--suite` names, `--route-pref` forms (presets, `pin:`,
     `KEY=` per router key, `none`), `show --format` names and the tokenizer families of signatures.yaml.
     v0.35.1 (C4): `free_sources`, the core's free source names (`free ... --source`)."""
@@ -122,7 +122,7 @@ def free_providers() -> list[str]:
 
 
 def watchlist_stamp() -> tuple:
-    """v0.38.0 (plan v0.38.0 C6): what `mll watchlist` reads besides the profiles, as a stamp that changes when any of it
+    """v0.38.0: what `mll watchlist` reads besides the profiles, as a stamp that changes when any of it
     does: ((name, (inode, size, mtime_ns) or None), …) for `free.sqlite`, its `-wal` and the user's watchlist overlay.
     `os.stat` only: nothing is opened or created."""
     import os
@@ -215,7 +215,7 @@ def require_ext(lens, name: str):
     return ext
 
 
-# ---------------------------------------------------------------- v0.23.0: command introspection (plan §4.2)
+# ---------------------------------------------------------------- v0.23.0: command introspection
 SECRET_NAMES = ("api_key", "token", "secret", "password")
 
 
@@ -292,10 +292,10 @@ def _tree_commands(path: list, cmd, sends: set) -> list:
 
 
 def command_tree() -> list[dict]:
-    """v0.23.0 (plan §4.2): the help groups exactly as `mll --help` shows them (Core, then each loaded plugin with its
+    """v0.23.0: the help groups exactly as `mll --help` shows them (Core, then each loaded plugin with its
     version, from the loader's record), as plain data. Each command: path, help, epilog, plugin, `sends_requests` and
     params (name, opts, param, kind text|choice|flag|int|float|path|multiple, choices, default, required, nargs,
-    metavar, help, hidden, `secret` (revision M5), `plan_json` (the core-added plan `--json`, revision m1), min/max for
+    metavar, help, hidden, `secret`, `plan_json` (the core-added plan `--json`), min/max for
     ranges). Group commands are flattened into their subcommands (path [group, sub]); hidden commands are left out.
     Imports the CLI lazily (plugin_api stays click-free at import)."""
     from . import cli
@@ -306,6 +306,6 @@ def command_tree() -> list[dict]:
 
 
 def in_shell() -> bool:
-    """v0.23.0 (owner answer O4): True while the interactive shell (or `shell -r`) runs the current line."""
+    """v0.23.0: True while the interactive shell (or `shell -r`) runs the current line."""
     from . import cli
     return bool(cli.IN_SHELL.get())

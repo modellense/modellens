@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
-// mll-gui 0.9.0 (plan mll-gui v0.9.0): the start-up splash. Loaded in <head> without defer, right after
+// mll-gui 0.9.0: the start-up splash. Loaded in <head> without defer, right after
 // theme.js: it decides synchronously whether this tab shows the overlay (sessionStorage key `mll-gui.splash`: absent →
 // shown once and the key written; present → nothing; blocked or throwing storage → shown) and sets `splash` (and
-// `splash-reduced` under prefers-reduced-motion, owner D4) on <html> before the body is parsed. The sequence itself runs
+// `splash-reduced` under prefers-reduced-motion) on <html> before the body is parsed. The sequence itself runs
 // on CSS animations keyed to html.splash (splash.css); this script only reacts to their events (review M1: no clock of
 // its own): the wordmark scramble on each iteration, the auto-dismiss and the 8 s deadline at their end, focus to the
 // button when it rises, removal when the exit ends. The boot-log facts come from the page's own /api/start through one
 // shared promise (`M.startInflight`, review m1) that the Advanced start page joins, never a second call; a late, failed
-// or malformed reply only means fewer lines (owner D1). Every text goes through textContent.
-// 0.13.0 (plan mll-gui v0.13.0 S2 + M1/M2): `replay` plays the overlay again from the header's brand
+// or malformed reply only means fewer lines. Every text goes through textContent.
+// 0.13.0: `replay` plays the overlay again from the header's brand
 // button: a fresh clone of the pristine overlay (kept before the first mount, or the untouched #splash when this tab
 // skipped the splash), the same `mount` and its handlers, the boot lines from the last good /api/start reply (never a
 // second capture), sessionStorage never read or written, and focus back to the button at the end.
@@ -31,7 +31,7 @@
   const DEP = /^ {2}(yes|no) +([A-Za-z_][\w.-]*)(?: +(\S+))?\s*$/;
   const PLUG = /^ {2}(\S+) +(\S+) +(\d[\w.+-]*)(?: .*)?$/;
 
-  // ---- the show rule (S2, owner S1-2): true = show. The key is written only when it was absent; any failure shows.
+  // ---- the show rule (S2): true = show. The key is written only when it was absent; any failure shows.
   function decide(storage) {
     try {
       if (!storage) return true;
@@ -113,7 +113,7 @@
     return cut((l.ok ? "[ ok ] " : "[ -- ] ") + String(l.label).padEnd(LABEL_W) + stripControls(l.text));
   }
 
-  // ---- the boot lines (S5, owner D1): [] on anything but a timely 200 carrying the three fields
+  // ---- the boot lines (S5): [] on anything but a timely 200 carrying the three fields
   function bootLines(r, elapsedMs) {
     if (typeof elapsedMs === "number" && !(elapsedMs <= LATE_MS)) return [];
     if (!r || typeof r !== "object" || r.status !== 200 || !r.data || typeof r.data !== "object") return [];
@@ -123,7 +123,7 @@
     const out = [line(true, "mll-gui", stripControls(d.version))];
     const deps = depsText(doc.deps);
     if (deps) out.push(line(deps.ok, "deps", deps.text));
-    if (doc.seen.plugins) {                            // work review m5: an unread section gives no line, never "0 loaded"
+    if (doc.seen.plugins) {                            // an unread section gives no line, never "0 loaded"
       const pl = pluginsText(doc.plugins);
       out.push(line(pl.ok, "plugins", pl.text));
     }
@@ -173,7 +173,7 @@
     catch (e) { return 0; }
   }
 
-  // work review m3: is the overlay rendered at all (splash.css applied, the deadline not yet passed)? Without
+  // is the overlay rendered at all (splash.css applied, the deadline not yet passed)? Without
   // getComputedStyle it is assumed to be.
   function rendered(win, el) {
     try {
@@ -183,7 +183,7 @@
     } catch (e) { return true; }
   }
 
-  // work review m3: did adding .exit start the exit animation? (CSS animations report their name)
+  // did adding .exit start the exit animation? (CSS animations report their name)
   function exitRunning(scene) {
     try {
       if (typeof scene.getAnimations !== "function") return false;
@@ -249,7 +249,7 @@
     const scene = $("splash-scene"), btn = $("splash-open"), log = $("splash-log"), host = $("splash-host");
     const t0 = now(win);
     const state = { exiting: false, gone: false };
-    // work review m3: an overlay the stylesheet does not render is removed now, before any key capture, so the page
+    // an overlay the stylesheet does not render is removed now, before any key capture, so the page
     // is usable at once (finish is hoisted; it needs state, root, btn and html, all set above)
     if (!rendered(win, root)) { finish(); return null; }
     if (host) host.textContent = cleanLine(win.location && win.location.host);
@@ -271,7 +271,7 @@
       state.exiting = true;
       if (reduced || !scene) { finish(); return; }
       scene.classList.add("exit");                     // splash-exit (0.45 s); its animationend → finish
-      if (!exitRunning(scene)) finish();               // work review m3: no animation started → remove at once
+      if (!exitRunning(scene)) finish();               // no animation started → remove at once
     }
     function onKey(ev) {
       if (state.gone) return;
@@ -288,7 +288,7 @@
     }
     function onAnimation(ev) {
       const name = ev.animationName, t = ev.target;
-      if (ev.type === "animationend") {                // work review m4: the timers only from the overlay, the exit
+      if (ev.type === "animationend") {                // the timers only from the overlay, the exit
         if (name === "splash-exit" && t === scene) finish();                 // only from the scene (events bubble)
         else if (name === "splash-deadline" && t === root) finish();
         else if (name === "splash-auto" && t === root) dismiss();

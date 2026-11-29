@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""mll-gui 0.6.0 (plan mll-gui v0.6.0): the static side of the command palette and the collapsible
+"""mll-gui 0.6.0: the static side of the command palette and the collapsible
 panes (AT0, AT3, AT4), and the F1 field source (AT7; the G7 parametrize in test_v042 carries the field check). The
 behaviour itself is in tests/js/v060.test.js (node)."""
 import re

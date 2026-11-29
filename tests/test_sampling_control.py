@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.13.1: endpoints that reject `temperature` (Claude 4.7+, OpenAI reasoning models) (plan v0.13.1 §1, tests 1-6)."""
+"""v0.13.1: endpoints that reject `temperature` (Claude 4.7+, OpenAI reasoning models)."""
 from __future__ import annotations
 
 import copy
@@ -253,7 +253,7 @@ def test_0131_6_default_mode_accepts_temperature_as_before():
     assert _val(ev, "deployment.sampling_control").value == "temperature accepted"
 
 
-# ---------------------------------------------------------------- work review fixes (F1, F2, m1, m2, m4, m6, N2, N3)
+# ---------------------------------------------------------------- fixes (F1, F2, m1, m2, m4, m6, N2, N3)
 
 def test_0131_F2_evaluate_records_that_temperature_was_not_sent(tmp_path):
     from modellens.evals.evaluators import EndpointEvaluator

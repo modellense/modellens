@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""mll-gui 0.12.0 (plan v0.40.0, full): AT7 inline editing through `/api/run` with the real `mll` subprocess (`refine
+"""mll-gui 0.12.0: AT7 inline editing through `/api/run` with the real `mll` subprocess (`refine
 MODEL_ID --set F=V`, then `--unset F`; a `security.*` field locked with the core's reason and its run refused; refine is
-a local `run` command, never a plan; revision m4: a busy slot answers 409 and the page says so in plain words);
-revision m5 + nit n2: map.js's `svg()` attribute objects never carry `href`, `xlink:href`, `style` or a string-valued
+a local `run` command, never a plan: a busy slot answers 409 and the page says so in plain words);
++ nit n2: map.js's `svg` attribute objects never carry `href`, `xlink:href`, `style` or a string-valued
 `on*` key, its other `setAttribute` calls name fixed attributes only, and the five new or rebuilt scripts stay under the
 static bans and the script allow-list; the version floor."""
 from __future__ import annotations

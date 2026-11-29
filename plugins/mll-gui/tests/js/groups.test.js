@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
-// mll-gui 0.3.0 (plan v0.32.0 G1-G4, acceptance 6-8): the grouped catalogue.
+// mll-gui 0.3.0: the grouped catalogue.
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert");

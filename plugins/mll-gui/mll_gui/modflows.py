@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""The workbench's modify flows (plan mll-gui 0.2.0 §3.6, §3.7; revisions B1, M1, M4, M5, M8, m1-m3, m5; owner D6).
+"""The workbench's modify flows.
 
 - Modify: dry run (`mll modify … --params <canonical JSON> --json` in the run slot, its document read at exit) → a
   one-time token for exactly what was reviewed → apply (`… --apply --expect-plan-sha256 <digest> --json`). The GUI
@@ -10,7 +10,7 @@
   `--apply --expect-chosen <sha>`; the search runs again and the budget is spent again).
 - Directions: dry run with no subprocess (paths from the accessor's `directions_outputs`) → confirm.
 
-Params are decoded exactly as mll-modify decodes them (`read_api().parse_params`), then N1 (§3.7): any key that
+Params are decoded exactly as mll-modify decodes them (`read_api.parse_params`), then N1: any key that
 case-folds and strips to base_url/api_key/api_base/endpoint/url, or a `backend` naming a remote backend, anywhere in
 the decoded document (depth <= 32, <= 10 000 values, else unreadable), is refused: "sends data to a remote API: use the
 terminal". Any `modify --apply` on an endpoint profile is refused (m1). Secret-looking keys are refused. Declared params
@@ -176,7 +176,7 @@ class ModFlows:
             raise Refusal(400, "params must be a JSON object") from None
         except ValueError:
             raise Refusal(400, "params: not valid JSON") from None
-        except RecursionError:                                   # R3 (work review): nested too deep to read
+        except RecursionError:                                   # R3: nested too deep to read
             raise Refusal(400, "params unreadable") from None
         if not isinstance(decoded, dict):
             raise Refusal(400, "params must be a JSON object")

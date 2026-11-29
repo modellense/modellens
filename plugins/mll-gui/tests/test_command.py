@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""§4.1: `mll gui [--port N] [--open]`: the plugin loads through its entry point (api 2); refused in the shell; a port in
+"""`mll gui [--port N] [--open]`: the plugin loads through its entry point (api 2); refused in the shell; a port in
 use is a one-line error (exit 1); a real start prints the URL and the O3 warning, serves the page, and Ctrl-C (SIGINT)
 stops it with exit 130."""
 import os

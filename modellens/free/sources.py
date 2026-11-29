@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""The free sources (v0.33.0, plan §3, recorded shape, revisions M6, M8, owner change of S3; core-internal, D3).
+"""The free sources (v0.33.0,, recorded shape, of S3; core-internal, D3).
 
 Four keyless listings and mll's own tiers.yaml. A network source reads through `service.RefClient` (origin-bound, no
 redirect, no retry, 32 MiB, the nest pre-scan of `endpoint.parse_body`) and returns `Read` (offers, notes, the models
@@ -28,7 +28,7 @@ URL_CHARS = 200
 class FreeSource:
     name: str
     endpoint: str | None          # the shipped endpoints.yaml name (None: tiers, whose rows name their own)
-    env: str | None               # revision M8: the URL override (tests and trials only; loopback only, fix round R1)
+    env: str | None               # the URL override (tests and trials only; loopback only, fix round R1)
     licence: str
     attribution: str
     redistributable: bool         # owner O-R (2026-11-27): every shipped source is shareable
@@ -58,7 +58,7 @@ def by_name(name: str) -> FreeSource | None:
 
 
 def shipped_endpoint(name: str | None):
-    """The shipped endpoints.yaml entry (never the user file: revision M3)."""
+    """The shipped endpoints.yaml entry (never the user file:)."""
     if not name:
         return None
     from .. import endpoints
@@ -100,7 +100,7 @@ def overridden(endpoint: str | None) -> bool:
 
 
 def expected_requests(name: str, prev_free: int | None) -> tuple[int, int]:
-    """(fewest, most) GETs of a network source's plan part (owner change of S3): openrouter's expected count comes
+    """(fewest, most) GETs of a network source's plan part (of S3): openrouter's expected count comes
     from the last good update (else the recording's 13), the guard is the maximum."""
     if name == "openrouter":
         lo = 2 + prev_free if prev_free is not None else RECORDED_OPENROUTER
@@ -228,7 +228,7 @@ def _paged(body: Any, notes: list) -> None:
 
 
 def read_openrouter(client, base: str, prev: dict[str, list[dict]]) -> Read:
-    """1 listing, 1 providers list, one endpoint list per `:free` model (owner change of S3; FREE_ENDPOINTS_MAX)."""
+    """1 listing, 1 providers list, one endpoint list per `:free` model (of S3; FREE_ENDPOINTS_MAX)."""
     from ..refdata.validate import SourceSkipped, ok_id
     out = Read()
     body = _listing(client, base, "openrouter")

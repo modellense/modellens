@@ -101,7 +101,7 @@
     return reload;
   }
 
-  // ---------------------------------------------------------------- 0.3.0: groups (plan v0.32.0 G1-G4)
+  // ---------------------------------------------------------------- 0.3.0: groups
   const CLOSED_KEY = "mll-gui.catalogue.closed";
   const MAX_CLOSED = 500;
   const DEFAULT_PORT = { https: "443", http: "80" };

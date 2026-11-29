@@ -45,7 +45,7 @@
       h("i", { class: "w" + Math.round(v * 20) })), h("span", { class: "n", text: v.toFixed(2) }));
   }
 
-  // 0.2.4 (plan v0.30.1 item 6): a free-text cell: capped and scrollable (CSS td.long > .cell); only text long enough
+  // 0.2.4: a free-text cell: capped and scrollable (CSS td.long > .cell); only text long enough
   // to scroll gets a tab stop, so it can be scrolled with the keyboard
   const LONG_STOP = 200;
   function longCell(h, text, cls) {
@@ -103,14 +103,14 @@
     return out;
   }
 
-  // 0.7.0 (plan N2): the History tab sees every call the page makes (history.js sets M.apiHook); it never changes
+  // 0.7.0: the History tab sees every call the page makes (history.js sets M.apiHook); it never changes
   // the reply and a failing hook never breaks a call
   function apiSeen(method, path, body, r, t0) {
     if (typeof M.apiHook !== "function") return;
     try { M.apiHook(method, path, body, r, Date.now() - t0); } catch (e) { /* history is best effort */ }
   }
 
-  // 0.13.0 (plan mll-gui 0.13.0 S1/S3): the header's brand button replays the start-up splash. Under --no-splash
+  // 0.13.0: the header's brand button replays the start-up splash. Under --no-splash
   // splash.js is served empty (no M.splash): the button stays, a click does nothing and its title says so.
   const REPLAY_TITLE = "Play the start-up animation", REPLAY_OFF = "start-up animation off (--no-splash)";
   function splashOn() { return Boolean(M.splash && typeof M.splash.replay === "function"); }

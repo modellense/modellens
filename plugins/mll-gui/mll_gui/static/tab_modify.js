@@ -37,7 +37,7 @@
     return h("div", { class: "panel" }, h("h3", { text: M.show(name, 80) + " — params (from params_spec)" }), rows);
   }
 
-  // form texts → typed params; only keys the user set (defaults are display only, §2.2)
+  // form texts → typed params; only keys the user set (defaults are display only)
   function collectParams(spec, raw) {
     const params = {}, errors = [];
     for (const [k, v] of Object.entries(raw || {})) {

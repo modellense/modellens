@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
-// G7: deep links and tabs (plan §3.8).
+// G7: deep links and tabs.
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert");

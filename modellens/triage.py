@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""`mll triage` (v0.30.0, plan v0.30.0 §4): rank stored endpoint profiles by written rules. No request is sent and
+"""`mll triage` (v0.30.0): rank stored endpoint profiles by written rules. No request is sent and
 nothing is written; the ranking says where to look first, never what a provider is or does.
 
 RULES is the one table (printed by `mll triage --rules`): tier 1 exposures, tier 2 measured contradictions, tier 3

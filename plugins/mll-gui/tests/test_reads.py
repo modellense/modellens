@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""O2 + revision m12: reads use only the `gui` command's lens.store read methods behind one lock (DB bytes unchanged
+"""O2 +: reads use only the `gui` command's lens.store read methods behind one lock (DB bytes unchanged
 across a session of reads); every value read or relayed (catalogue, endpoints, packs, plan documents, refusals, job
 output) reaches the page JSON-encoded with <, >, & as \\u escapes and control characters made visible."""
 import hashlib

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
-// mll-gui 0.8.0 (plan v0.36.0 §4): Chat with the selected model. The settings go into a plan (a console entry);
+// mll-gui 0.8.0: Chat with the selected model. The settings go into a plan (a console entry);
 // Confirm opens a server-side session whose id is kept in this page's memory only and sent only in POST bodies. Each
 // message is one `mll chat` run in the job slot; the reply comes back from its JSON document. Settings are locked while
 // a session is open: Stop, change them, plan again.

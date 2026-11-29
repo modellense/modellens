@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.39.0: images and audio in `mll chat`, `mll probe --media` (plan v0.39.0 C1-C11, AT1-AT8) against the MEDIA_MODES
+"""v0.39.0: images and audio in `mll chat`, `mll probe --media`  against the MEDIA_MODES
 stubs."""
 from __future__ import annotations
 
@@ -170,7 +170,7 @@ def test_sniff_magic_bytes_only():
     assert media.sniff(b"RIFF\x00\x00\x00\x00AVI LIST") is None          # RIFF must carry WAVE or WEBP
     assert media.sniff(b"fLaC\x00")[2] == "flac" and media.sniff(b"OggS\x00")[2] == "ogg"
     assert media.sniff(b"ID3\x04")[2] == "mp3"
-    # REV minor 2: one frame sync is not enough; a valid header followed by a second frame is
+    # one frame sync is not enough; a valid header followed by a second frame is
     hdr = bytes([0xFF, 0xFB, 0x90, 0x00])            # MPEG1 layer III, 128 kbit/s, 44.1 kHz: 417 bytes a frame
     assert media.sniff(hdr + b"\x00" * 600) is None
     assert media.sniff(hdr + b"\x00" * 413 + hdr + b"\x00" * 8)[2] == "mp3"
@@ -552,7 +552,7 @@ def test_at6_probe_media_echo_supported(env, monkeypatch):
     got = p.get(media.FIELD)
     assert {k: v["status"] for k, v in got.items()} == dict.fromkeys(media.PROBE_NAMES, "supported")
     assert "media:" in r.stdout
-    t = p.get("deployment.timing")            # REV minor 3: media requests are not timed
+    t = p.get("deployment.timing")            # media requests are not timed
     assert t is None or t.get("n", 0) <= len(stub.chats()) - 3
 
 

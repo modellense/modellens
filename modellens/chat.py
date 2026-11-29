@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.36.0 (plan v0.36.0 §3): `mll chat`, a conversation with the selected model.
+"""v0.36.0: `mll chat`, a conversation with the selected model.
 
-Nothing goes into the catalogue, profiles, history or a ledger (owner D2). A transcript is written by default to
+Nothing goes into the catalogue, profiles, history or a ledger. A transcript is written by default to
 `$MODELLENS_HOME/chat/history_<UTC YYYYMMDD>_<MODEL_ID>.log` (folder 0700, file 0600, appended, raw full text: the
 owner's choice, never scrubbed); `--outfile FILE` writes there instead, `--no-log` writes none.
 
 Every request's input (system + earlier turns + the new text) is bounded by `max_input_bytes`, measured as the UTF-8
-length of the JSON-serialised system + messages (CON re-check minor 2: per-message framing counts). The plan's one
+length of the JSON-serialised system + messages (per-message framing counts). The plan's one
 stage carries a placeholder of exactly that many ASCII bytes (never user text: `PlannedStage.prompts` keeps its
 contract), so a cost plugin's per-request input bound is a true upper bound.
 
-v0.39.0 (plan v0.39.0 C1-C7, C10): `--attach FILE` (the first message), `--attach-kinds` (what `/attach` may queue in the
+v0.39.0: `--attach FILE` (the first message), `--attach-kinds` (what `/attach` may queue in the
 loop), `--audio-out [--voice] [--out-dir]`. An attachment goes with its own turn only; the kept history and a
 `--history` replay carry a note line instead (`media.note`). The input ceiling counts the JSON as sent (base64
 included). Nothing of a file's bytes reaches the log, the screen or the store.
@@ -32,10 +32,10 @@ from typing import Any
 MAX_TOKENS_DEFAULT, MAX_TOKENS_MAX = 1024, 32768
 MAX_REQUESTS_DEFAULT, MAX_REQUESTS_MAX = 50, 1000
 MAX_INPUT_DEFAULT, MAX_INPUT_MIN, MAX_INPUT_MAX = 65536, 1024, 8 * 1024 * 1024   # v0.39.0 (C5): 8 MiB for files
-MESSAGE_FILE_MAX = 60 * 1024          # --message-file (REV M2): the GUI's way to pass a prompt, never on argv
+MESSAGE_FILE_MAX = 60 * 1024          # --message-file: the GUI's way to pass a prompt, never on argv
 HISTORY_MAX_TURNS = 1000              # user + assistant messages read from --history
 HISTORY_FILE_MAX = 64 * 1024 * 1024   # a log line carries more than its text; the input ceiling is checked after
-STDIN_MAX = 4 * 1024 * 1024 + 1        # v0.39.0 (REV minor 6): decoupled from MAX_INPUT_MAX
+STDIN_MAX = 4 * 1024 * 1024 + 1        # v0.39.0: decoupled from MAX_INPUT_MAX
 ROLES = ("system", "user", "assistant", "error")
 SESSION_RE = re.compile(r"[0-9a-f]{12}")
 MODEL_ID_RE = re.compile(r"[0-9a-f]{12}")
@@ -194,7 +194,7 @@ class ChatLog:
     component, never a directory or other non-regular file, never the open catalogue or its sidecars (file identity),
     created 0600 with O_EXCL, else appended to a regular file that is 0600; the chat folder is created 0700 only when
     the first entry is written and refused if it is a symlink; an --outfile inside the home is refused outside
-    `chat/` (REV m3)."""
+    `chat/`."""
 
     def __init__(self, path: Path, *, default: bool, db_path: str | None = None):
         self.path, self.default, self.db_path = Path(path), default, db_path
@@ -236,7 +236,7 @@ class ChatLog:
         if self.default and chat_bad:
             raise ChatRefused(chat_bad)
         if not self.default:
-            # work review minor 1: by file identity (APFS is case-insensitive; symlinks either way), never strings
+            # by file identity (APFS is case-insensitive; symlinks either way), never strings
             seen = _ancestor_ids(self.path.parent, resolve=False) | _ancestor_ids(self.path.parent, resolve=True)
             home_id = _file_id(home)
             if home_id is not None and home_id in seen:
@@ -274,7 +274,7 @@ class ChatLog:
             except FileExistsError:
                 pass
             self.check()                     # the folder again, now that it exists (a symlink is refused)
-            info = os.lstat(chat_dir())      # work review minor 2: an existing folder wider than 0700 is tightened
+            info = os.lstat(chat_dir())      # an existing folder wider than 0700 is tightened
             if st.S_ISDIR(info.st_mode) and st.S_IMODE(info.st_mode) & 0o077:
                 os.chmod(chat_dir(), 0o700, follow_symlinks=False)
         flags = os.O_WRONLY | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
@@ -323,11 +323,11 @@ class EndpointEngine:
         r = self.client.converse(messages, system=system, max_tokens=self.max_tokens, temperature=self.temperature,
                                  attachments=attachments, audio_voice=self.voice)
         if (r.status >= 400 and not r.blocked) or 300 <= r.status < 400:
-            from .secrets import scrub              # work review M1: scrub whole (the key in use), escape, then cut
+            from .secrets import scrub              # scrub whole (the key in use), escape, then cut
             keys = [self.client.api_key, os.environ.get("MODELLENS_API_KEY")]
             msg = ep.escape_control(scrub(ep.error_message(r.raw) or "", keys))[:200]
             return Reply(False, status=r.status, error=f"HTTP {r.status}" + (f": {msg}" if msg else ""))
-        if ep.truncated(r.raw):                     # v0.39.0 (REV M4): a cut reply is an error turn, never empty text
+        if ep.truncated(r.raw):                     # v0.39.0: a cut reply is an error turn, never empty text
             cap = media.AUDIO_TRANSPORT_MAX if self.voice is not None else ep.MAX_LISTING_BYTES
             return Reply(False, status=r.status, error=f"HTTP {r.status}: the reply is over the {cap}-byte read cap; "
                                                        "not read")
@@ -428,7 +428,7 @@ class ChatSession:
                 f"nothing was sent (it needs --max-input-bytes {need}{most})")
 
     def attach(self, path: str) -> str:
-        """`/attach FILE` (C1, REV B1): queue one file for the next message, read and checked now; only a kind the
+        """`/attach FILE` (C1): queue one file for the next message, read and checked now; only a kind the
         session declared (`--attach-kinds` or an `--attach` file). Raises ChatRefused or media.MediaUsage."""
         from . import media
         if len(self.queue) >= media.MAX_ATTACH:
@@ -544,7 +544,7 @@ def check_out_dir(path: str) -> None:
 
 
 def check_media(p, modalities) -> list[str]:
-    """C7 (REV M1, M2): per planned modality, before the plan. A measured `deployment.media_support` (a user's value
+    """C7: per planned modality, before the plan. A measured `deployment.media_support` (a user's value
     outranks it) decides: refused = ChatRefused naming the date, the reason and how to measure again; supported =
     allowed. Without one, a listing naming at least one modality on the same side and not this one refuses; anything
     else is allowed with one note. Returns the notes."""

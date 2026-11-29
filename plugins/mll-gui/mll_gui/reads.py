@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""Read-only catalogue views (owner answer O2, revision m12). Only the `gui` command's own lens (click pass_obj) is
+"""Read-only catalogue views. Only the `gui` command's own lens (click pass_obj) is
 used, through its store's read methods (`get`, `list`, `find_by_target`, `ids_with_prefix`, `history_profiles`; 0.2.4:
 `providers`), behind
 one lock; no ModelLens or Store is ever constructed here, and nothing is written."""
@@ -21,7 +21,7 @@ SIG_SOURCES = ("keyless:nokey-", "keyless:nf-")
 
 
 def clean_location(url) -> str:
-    """scheme://host:port/path: no user info, query or fragment (§4.6). Text without a scheme is returned as is."""
+    """scheme://host:port/path: no user info, query or fragment. Text without a scheme is returned as is."""
     s = str(url or "")
     if "://" not in s:
         return s
@@ -52,7 +52,7 @@ class Reads:
             return {r["id"] for r in self.store.list()}
 
     def resolve(self, value: str, metavar=None) -> str:
-        """A hand-typed ID prefix → the full ID (revision M4), by the CLI's rule: an exact ID; a URL, or an existing path
+        """A hand-typed ID prefix → the full ID, by the CLI's rule: an exact ID; a URL, or an existing path
         where the argument takes one, stays; else a unique 4-11 hex prefix (stripped, lower-cased). Anything else, an
         ambiguous prefix included, is passed through for the CLI to refuse."""
         if not isinstance(value, str) or "://" in value:
@@ -71,7 +71,7 @@ class Reads:
         return rows[0]["id"] if len(rows) == 1 else value
 
     def list_values(self) -> dict:
-        """0.2.4 (plan v0.30.1 item 5): the stored values pick-lists offer, through one more store read method
+        """0.2.4: the stored values pick-lists offer, through one more store read method
         (`providers`): provider names and stored families."""
         with self.lock:
             provs, _ = self.store.providers()
@@ -116,7 +116,7 @@ class Reads:
                 "listing": listing}
 
 
-# ---------------------------------------------------------------- 0.2.0: the workbench's reads (plan §3.3)
+# ---------------------------------------------------------------- 0.2.0: the workbench's reads
 ID_RE = re.compile(r"^[0-9a-f]{12}$")
 MAX_EVIDENCE = 500
 MAX_SAMPLES = 500
@@ -128,7 +128,7 @@ class NotInCatalogue(LookupError):
 
 
 def _ref_vendor(p) -> str | None:
-    """0.7.0 (plan N4): the vendor of the stored reference model (`deployment.reference_model` ref_id "vendor/…")."""
+    """0.7.0: the vendor of the stored reference model (`deployment.reference_model` ref_id "vendor/…")."""
     v = p.get("deployment.reference_model") if p is not None else None
     rid = v.get("ref_id") if isinstance(v, dict) else None
     if isinstance(rid, str) and "/" in rid and not rid.startswith("/"):
@@ -325,7 +325,7 @@ class Workbench:
                 spec = _special({"location": r["location"], "kind": r["kind"], "model_hint": hit[7]}, hit[6], badges, sctx)
                 if spec:                         # Special view and the map's Special cluster
                     out[-1]["special"] = spec
-        # 0.3.0 (plan v0.32.0 G4, review M6): provider links, read on every request (they change without a profile
+        # 0.3.0 (review M6): provider links, read on every request (they change without a profile
         # save), and the home folder for the tree's `~`
         links = self.provider_links()
         for m in out:

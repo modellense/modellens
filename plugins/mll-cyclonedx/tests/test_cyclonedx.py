@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""mll-cyclonedx 0.1.0 (plan v0.24.0 §2-§4, §5 C1-C13 and the revisions)."""
+"""mll-cyclonedx 0.1.0."""
 from __future__ import annotations
 
 import hashlib
@@ -61,7 +61,7 @@ COSTX_SOURCE, TOYX_SOURCE = cat.COSTX_SOURCE, cat.TOYX_SOURCE
 # ---------------------------------------------------------------- C1: golden, determinism, serial
 def test_c1_golden_bytes_and_two_runs_identical(lens):
     golden = json.loads(cat.GOLDEN.read_text())["cases"]
-    cat.warn_unmapped(cat.drop_new_unmapped(lens, cat.golden_unmapped()))      # RULES 18 (plan v0.26.1 M4)
+    cat.warn_unmapped(cat.drop_new_unmapped(lens, cat.golden_unmapped()))
     first = cat.exports(lens)
     assert {k: cat.normalised(v) for k, v in first.items()} == golden
     assert cat.exports(lens) == first
@@ -72,12 +72,12 @@ def test_c1_serial_is_the_uuid5_of_the_document_without_it(lens):
     for case, pid in cat.CASES.items():
         doc = doc_of(lens, pid)
         assert doc["serialNumber"] == bom.serial(doc), case
-        assert doc["metadata"]["tools"]["components"] == [          # X1 (plan v0.25.0): sorted by name
+        assert doc["metadata"]["tools"]["components"] == [          # X1: sorted by name
             {"type": "application", "name": "ModelLens", "version": core_version()},
             {"type": "application", "name": "mll-cyclonedx", "version": mll_cyclonedx.__version__}]
 
 
-# ---------------------------------------------------------------- X1-X3 (mll-cyclonedx 0.1.1, plan v0.25.0)
+# ---------------------------------------------------------------- X1-X3 (mll-cyclonedx 0.1.1)
 def test_x1_without_the_core_accessor_the_tools_are_unchanged(lens, monkeypatch):
     from modellens import plugin_api
     monkeypatch.delattr(plugin_api, "core_version")         # a core before 0.25.0: degrade, never fail
@@ -155,7 +155,7 @@ def test_o2_schema_is_test_data_not_shipped():
 
 
 # ---------------------------------------------------------------- C2: mapping drift
-# work review R3: namespaces come from the code, never from a list kept beside the mapping. Every field the core
+# namespaces come from the code, never from a list kept beside the mapping. Every field the core
 # writes is an `Evidence(field=...)` / `E(...)` first argument or a `field=` keyword (f-strings: the part before the
 # first dot), plus the dict-key form of attach_forensics; a found namespace must be a core namespace or a plugin prefix.
 WRITE_RE = re.compile(r"""(?:Evidence\(\s*field=|\bE\(\s*|\bfield=)f?["']([a-z_]+)\.""")
@@ -195,13 +195,13 @@ def unmapped_core_fields() -> list:
 
 
 def test_r3_every_namespace_the_core_writes_is_known():
-    """RULES 18 (plan v0.26.1 §2): a new core namespace warns (its fields export presence-only as plugin fields)."""
+    """a new core namespace warns (its fields export presence-only as plugin fields)."""
     for ns in sorted(unknown_namespaces()):
         cat.warn_unmapped([f"{ns}.*"])
 
 
 def test_c2_every_known_core_field_has_a_mapping_row():
-    """RULES 18 (plan v0.26.1 §2): a core field without a row warns, never fails (it exports presence-only)."""
+    """a core field without a row warns, never fails (it exports presence-only)."""
     cat.warn_unmapped(unmapped_core_fields())
     for f in ("eval.mmlu.accuracy", "behavior.mmlu.truncation_rate", "behavior.x.repetition_rate",
               "forensics.edit_type", "forensics.compared_to"):
@@ -211,7 +211,7 @@ def test_c2_every_known_core_field_has_a_mapping_row():
 
 
 def _fake_core_field(monkeypatch):
-    """A3 (plan v0.26.1): a new core field in schemas.PROFILE_FIELDS, one only the source scan sees and a new
+    """A3: a new core field in schemas.PROFILE_FIELDS, one only the source scan sees and a new
     namespace."""
     from modellens import schemas
     monkeypatch.setattr(schemas, "PROFILE_FIELDS", (*schemas.PROFILE_FIELDS, "identity.fake_new_field"))
@@ -298,7 +298,7 @@ def test_m3_unmapped_core_and_plugin_fields_are_presence_only(lens):
 
 
 def test_r4_alternative_sources_are_path_reduced(lens):
-    """0.1.1 (plan v0.25.0 work review R4)."""
+    """0.1.1."""
     p = save(lens, "cdx0000000h2", Target(kind="file", location="/m/x.safetensors"), [
         E("identity.name", "model-a", 0.8, "config.json:name"),
         E("identity.name", "model-b", 0.5, "forensics:/Users/alice/z")])
@@ -343,7 +343,7 @@ def test_c5_lineage_cases(lens):
 
 
 def test_r13_lineage_paths_are_reduced(lens):
-    """0.1.1 (plan v0.25.0 work review R13): a path-valued lineage.parent / base_profile is reduced to its last part
+    """0.1.1: a path-valued lineage.parent / base_profile is reduced to its last part
     everywhere (properties and fields), as in mll-stix."""
     p = save(lens, "cdx0000000h3", Target(kind="file", location="/m/x.safetensors"), [
         E("lineage.parent", "/Users/someone/models/p", 1.0, "user"),
@@ -483,7 +483,7 @@ def test_c10_base_url_and_host_never_appear(lens):
     ("http://169.254.1.1/v1", "private"), ("https://api.example.com/v1", "public"),
     ("https://u:p@h.example:8443/v1?api-key=x#f", "public"), ("https://user:pw@10.1.2.3:9/v1", "private"),
     ("https://api.anthropic.com/v1", "public"),
-    # 0.1.1 (plan v0.25.0 work review R2): inet_aton spellings, trailing dots, IPv4-mapped IPv6, shared address space
+    # 0.1.1: inet_aton spellings, trailing dots, IPv4-mapped IPv6, shared address space
     ("http://127.1:8000/v1", "loopback"), ("http://2130706433/v1", "loopback"), ("http://0x7f000001/", "loopback"),
     ("http://0177.0.0.1/v1", "loopback"), ("http://localhost./v1", "loopback"), ("http://10.1/v1", "private"),
     ("http://192.168.1.1./v1", "private"), ("http://[::ffff:127.0.0.1]/v1", "loopback"),

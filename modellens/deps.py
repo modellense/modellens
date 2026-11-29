@@ -56,7 +56,7 @@ def report() -> dict:
 
 
 # v0.19.1: one table for `mll doctor` and GET /doctor. `needed_for` comes from the code: the modules that import the
-# package and the `deps.has`/`deps.missing` call sites (service.fingerprint_build, evals.evaluators, workers.py,
+# package and the `deps.has`/`deps.missing` call sites (evals.evaluators, workers.py,
 # mll-modify's workers). `missing` is None for a required dependency.
 TRAIN_EXTRA = ("`uv sync --extra train` (together with the extras you already use, e.g. `--extra modify`: uv removes "
                "the ones you leave out), or point MODELLENS_PYTHON at an environment that has it")
@@ -107,7 +107,7 @@ def check_python(path: str, timeout: float = CHECK_TIMEOUT) -> tuple[bool, str |
         return False, "a directory, not an interpreter", {}
     if not os.access(found, os.X_OK):
         return False, "not executable", {}
-    try:         # bytes, decoded leniently: a program that is not Python may print anything (work review F2)
+    try:         # bytes, decoded leniently: a program that is not Python may print anything
         r = subprocess.run([found, "-c", _CHECK], capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
         return False, f"timed out after {timeout:g} s", {}
@@ -115,7 +115,7 @@ def check_python(path: str, timeout: float = CHECK_TIMEOUT) -> tuple[bool, str |
         return False, f"could not be started ({exc.strerror or type(exc).__name__})", {}
     if r.returncode:
         return False, f"exit status {r.returncode}", {}
-    try:         # the answer is the proof that it ran Python (work review F3: `true` exits 0 too)
+    try:         # the answer is the proof that it ran Python (`true` exits 0 too)
         mods = json.loads(r.stdout.decode("utf-8", "replace").strip().splitlines()[-1])
         if not isinstance(mods, dict) or set(mods) != {"torch", "transformers"}:
             raise ValueError
@@ -133,7 +133,7 @@ def details() -> list[dict]:
     from_env = "MODELLENS_PYTHON" in os.environ
     runs, reason, mods = check_python(path)
     # as service.py and evaluators.py decide it: by the path as given. A venv's bin/python is a symlink to its base
-    # interpreter, so resolving it would take another environment for this one (work review F1).
+    # interpreter, so resolving it would take another environment for this one.
     other = path != sys.executable
     out = []
     for name, d in DESCRIPTIONS.items():

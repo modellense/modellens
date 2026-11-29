@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
-// mll-gui 0.2.0: keyboard: / search, j/k catalogue, 1-6 tabs (owner 2026-11-29: the shown tabs numbered without gaps), c compare; ignored while typing. 0.5.0: Esc toggles
+// mll-gui 0.2.0: keyboard: / search, j/k catalogue, 1-6 tabs (the shown tabs numbered without gaps), c compare; ignored while typing. 0.5.0: Esc toggles
 // the console (in a field: leaves the field; in the search box: its own clear).
 // 0.6.0: mod+K (Cmd on macOS, Ctrl elsewhere; also in fields) and p open the command palette; while it is open only Esc
 // (close) reaches the page, the palette's own input handles ↑/↓/Enter; [ collapses/expands the current view's pane.
-// 0.2.3: t changes the theme (0.2.4: toggles the light/dark switch), also ignored while a plan → confirm button is pending (CON D5).
+// 0.2.3: t changes the theme (0.2.4: toggles the light/dark switch), also ignored while a plan → confirm button is pending.
 "use strict";
 (function (root) {
   const M = root.MLL = root.MLL || {};

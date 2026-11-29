@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""mll-gui 0.8.0 (plan v0.36.0 §4, AT8): the Chat tab's server side: plan → confirm → a server-side session, sends
+"""mll-gui 0.8.0: the Chat tab's server side: plan → confirm → a server-side session, sends
 through a message file (never argv), the re-check before every send, the session's end rules, and the allow-list."""
 from __future__ import annotations
 

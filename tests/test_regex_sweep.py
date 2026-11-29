@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.26.1 (plan v0.26.1 §1 + revisions M1-M3): one regex timing sweep for the whole core (RULES 15).
+"""v0.26.1: one regex timing sweep for the whole core.
 
 Every regex the core can run is discovered from five places, so a new one is covered without anyone registering it:
 1. compiled `re.Pattern` objects reachable from `modellens.*` module globals and class attributes (also inside
@@ -8,7 +8,7 @@ Every regex the core can run is discovered from five places, so a new one is cov
 2. literal patterns passed to `re.compile/search/match/fullmatch/sub/subn/findall/finditer/split` in
    `modellens/**/*.py` (AST scan, with a literal `flags` argument; anything built at runtime is listed as not
    discoverable, never claimed as covered);
-3. the regexes of `service_probes.yaml` (as `service_probes.load()` compiles them: they run on API replies);
+3. the regexes of `service_probes.yaml` (as `service_probes.load` compiles them: they run on API replies);
 4. regex lists in the data files (`signatures.yaml` `name_patterns` with `re.I`, `tensor_patterns` with `re.M`);
 5. (v0.28.0) patterns the core builds from plugin data (`secrets.form_pattern`), through `secrets.SAMPLE_FORMS`.
 
@@ -201,7 +201,7 @@ def from_data_files(table: dict) -> int:
 
 
 def from_built(table: dict) -> int:
-    """v0.28.0 (plan v0.28.0 revision M3): patterns the core builds at runtime from plugin data (secrets.form_pattern),
+    """v0.28.0: patterns the core builds at runtime from plugin data (secrets.form_pattern),
     timed through the sample forms (the builder only varies the escaped literals and the bounded count)."""
     from modellens import secrets
     n = 0

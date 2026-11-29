@@ -18,7 +18,7 @@ imports or calls anything a pickle names:
 3. `read_checkpoint` runs all of this in a child process with CPU/memory limits; a crash, signal or
    timeout makes the file unverified.
 
-Safety rule (CON decisions, v0.6.0 security reviews): a file is *verified* only if every pickle torch.load
+Safety rule (v0.6.0 security reviews): a file is *verified* only if every pickle torch.load
 would read was parsed to its end with no global outside the allowlist. Our own limits, an error after
 any lookup (our stand-ins may differ from the real objects), an unreadable container or a crashed child
 make it *unverified* (callers fail closed). Only an error before any lookup is a quiet "malformed".
@@ -149,7 +149,7 @@ class TensorMeta:
     offset: int = 0
     stride: tuple = ()
 
-    def __setstate__(self, state):  # BUILD on a rebuilt tensor changes nothing (re-check R2)
+    def __setstate__(self, state):  # BUILD on a rebuilt tensor changes nothing
         pass
 
     @property
@@ -171,7 +171,7 @@ class CheckpointInfo:
     warnings: list[str] = field(default_factory=list)
     verified: bool = True        # False: something torch would read was not fully checked (fail closed)
     globals_seen: int = 0
-    copied: int = 0              # elements copied by stand-ins that keep copies (re-check S2)
+    copied: int = 0              # elements copied by stand-ins that keep copies
     is_pickle: bool = False      # at least one opcode parsed, or a torch container recognised
     malformed: bool = False      # torch.load would fail on these bytes
     # v0.10.0 completeness counts (forensics refuses a file unless rebuilt == located == reached == kept)
@@ -264,7 +264,7 @@ def _plain_int(x) -> bool:
 
 
 def _locate(meta: "TensorMeta", pid, offset, stride) -> bool:
-    """Fill meta's storage location from literal pickle values only (v0.10.0 plan review #4)."""
+    """Fill meta's storage location from literal pickle values only (v0.10.0)."""
     if not (type(pid) is tuple and len(pid) == 5 and pid[0] == "storage" and isinstance(pid[1], type)):
         return False
     cls = getattr(pid[1], "_ml_name", "")
@@ -511,13 +511,13 @@ def _run_child(cmd: list[str]):
             return subprocess.CompletedProcess(cmd, proc.returncode, chunks.get("out", b""),
                                                chunks.get("err", b"")), notes
         except subprocess.TimeoutExpired:
-            proc.kill()      # Popen.__exit__ would otherwise wait for the child (re-check T1)
+            proc.kill()      # Popen.__exit__ would otherwise wait for the child
             proc.wait(5)
             raise
 
 
 def read_checkpoint(path: str | Path) -> CheckpointInfo:
-    """read_checkpoint_here in a child process (re-check R3): a crash, signal, timeout or bad output in
+    """read_checkpoint_here in a child process: a crash, signal, timeout or bad output in
     the parser cannot take the scanner down; it makes the file unverified. Never raises."""
     path = Path(path)
     info = CheckpointInfo(path=str(path))
@@ -681,7 +681,7 @@ def _note_name(name: str, raw: bytes, names: list[str], strs: list[str]) -> None
 
 def _prepass(data: bytes, pos: int) -> _Shape:
     """Walk one pickle's opcodes without decoding arguments (so literals cannot be read differently
-    from CPython), simulating the stack with a nesting depth per object (re-check R3). Records the
+    from CPython), simulating the stack with a nesting depth per object. Records the
     globals the bytes name (GLOBAL/INST text; STACK_GLOBAL from the last two string literals)."""
     MARK = None
     stack: list = []          # cells: [depth, size]; size counts aliased sub-objects again; MARK = None
@@ -809,7 +809,7 @@ def _load(data: bytes, start: int, info: CheckpointInfo, count: int, container: 
         except Exception as exc:  # noqa: BLE001
             msg = f"{type(exc).__name__}: {str(exc)[:120]}"
             if info.globals_seen > seen_before:
-                # our stand-ins may differ from the real objects: torch.load might go on (re-check R1)
+                # our stand-ins may differ from the real objects: torch.load might go on
                 info.is_pickle = True
                 for nm in shape.names:
                     _record(info, nm)
@@ -910,7 +910,7 @@ def _read_stream(path: Path, info: CheckpointInfo) -> None:
             _flatten(first[0], info)
         if lookups_in_first and first and pos < len(head):
             # the first value came through a stand-in, so it might really be the legacy magic and
-            # torch.load would read four more pickles (re-check S1): read them, fail closed
+            # torch.load would read four more pickles: read them, fail closed
             info.unverify("first pickle's value depends on a call and more data follows: "
                           "cannot tell whether torch.load would read further pickles")
             _load(head, pos, info, 4, container=True)

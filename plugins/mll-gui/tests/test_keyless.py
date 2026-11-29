@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""§4.6 + revisions M4, m9, m10: the keyless check before a keyed probe. Its plan first (credentials none), the run in
+"""the keyless check before a keyed probe. Its plan first (credentials none), the run in
 the job slot, the result read only on exit 0 from a profile written after the check started; W1-W5 exactly as the
 revisions define them, each needing its own tick, enforced by the server; invalidation when the resolved target
 changes; displayed locations cleaned."""

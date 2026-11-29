@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""mll-gui 0.4.0 (plan v0.33.0 §7, revisions M2, M9; acceptance A10): the "Free models" view. Analysis kind
+"""mll-gui 0.4.0: the "Free models" view. Analysis kind
 `free-list` (no model ID, fixed argv `free list --all --json`, the same slot, timeout and cache limits); the view reads
 only on an explicit Refresh (POST refresh) and after an Update job ends; `free update` and `free check` run only through
 plan → confirm (/api/run refuses them); "Probe this" reaches the probe plan with the three values; free.js is in the

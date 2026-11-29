@@ -69,7 +69,7 @@ NORM_Z_VECTOR = 10.0
 POWER_ITERS = 30
 POWER_TOL = 1e-3
 SPECTRAL_MAX_ELEMENTS = 16_000_000
-# v0.30.0 (plan v0.30.0 Part B, revisions B5, M4, M6): the direction_ablation label
+# v0.30.0 (Part B): the direction_ablation label
 ABLATION_SHARE = 0.75
 ABLATION_MIN_LAYERS = 2
 ABLATION_COS = 0.95

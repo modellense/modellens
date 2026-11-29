@@ -82,7 +82,7 @@ def indicator_line(x: dict, indent: int = 4) -> str:
 
 
 def _print_indicators(p) -> None:
-    """v0.29.0 (plan §3): one heading and one line per indicator, only when there is one."""
+    """v0.29.0: one heading and one line per indicator, only when there is one."""
     items = [x for x in p.get("deployment.rogue_indicators") or [] if isinstance(x, dict)]
     if not items:
         return
@@ -92,7 +92,7 @@ def _print_indicators(p) -> None:
 
 
 def _print_reference(p) -> None:
-    """v0.31.0 (plan §5-6): the reference model, the creator's price with its source and date, conflict notes and the
+    """v0.31.0: the reference model, the creator's price with its source and date, conflict notes and the
     price check's ratio or why it was skipped. Nothing for a profile without a reference model."""
     from .detectors.endpoint import escape_control as esc
     rmod, rp, pr = p.get("deployment.reference_model"), p.get("deployment.reference_price"), \
@@ -124,20 +124,20 @@ def _print_reference(p) -> None:
 
 
 def _timing_line(p) -> str | None:
-    """v0.32.0 (plan §5): the timing line, or None for a profile without the field."""
+    """v0.32.0: the timing line, or None for a profile without the field."""
     from . import timing
     return timing.line(p.get("deployment.timing"))
 
 
 def _free_line(p) -> str | None:
-    """v0.33.0 (plan §5): "free on openrouter via Nvidia (as of D; listing, evidence only)", or None."""
+    """v0.33.0: "free on openrouter via Nvidia (as of D; listing, evidence only)", or None."""
     from .free.link import line
     return line(p.get("deployment.free_offer"))
 
 
 def _wrapped(label: str, text: str) -> list[str]:
     """`label: text` at 6 spaces, wrapped at WRAP_WIDTH, long words hard-broken, nothing dropped but spaces at
-    the breaks (plan v0.14.0 §A4, review R21)."""
+    the breaks (review R21)."""
     import textwrap
     from .detectors.endpoint import escape_control
     return textwrap.wrap(f"{label}: {escape_control(str(text))}", width=WRAP_WIDTH, initial_indent=" " * ITEM_INDENT,
@@ -184,17 +184,17 @@ def _print_guardrail_notes(details: dict, pid: str) -> None:
     if details.get("guardrail_custom"):
         click.echo(f"  note: {CUSTOM_NOTE} (`guardrails_extended` in probes.yaml differs from the released level-2 "
                    "texts)")
-    if details.get("guardrail_stopped"):      # work review F2: a stopped level-2 run with no earlier findings
+    if details.get("guardrail_stopped"):      # a stopped level-2 run with no earlier findings
         click.echo(f"  note: {escape_control(str(details['guardrail_stopped']))}")
     kept = details.get("guardrail_kept")
-    if kept:                                  # work review F3: the stored note in full (what was kept, and its flags)
+    if kept:                                  # the stored note in full (what was kept, and its flags)
         lvl = escape_control(str(kept.get("level")))
         note = escape_control(str(kept.get("note") or f"kept from the level-{lvl} run of an earlier date"))
         head, sep, flags = note.partition("; ")
         tail = f"{kept.get('discrepancies', 0)} discrepancies"
         if head.startswith("kept from"):
             click.echo(f"  guardrail level-{lvl} findings {head}: {tail}{sep}{flags} (`mll show {pid}`)")
-        else:                                 # a re-run that was not good: the note names both runs (re-check R3:
+        else:                                 # a re-run that was not good: the note names both runs (
             from .detectors.endpoint import rerun_text      # and what this run measured without being stored)
             rerun = f"; {rerun_text(kept['rerun'])}" if isinstance(kept.get("rerun"), dict) else ""
             click.echo(f"  guardrail level {lvl}: {note}: {tail}{rerun} (`mll show {pid}`)")
@@ -222,7 +222,7 @@ def _print_discrepancies(p) -> None:
         return
     if not isinstance(val, list):
         val = [val]
-    # work review F5: the heading is reworded only over a list that holds level-2 entries (level 1: as before)
+    # the heading is reworded only over a list that holds level-2 entries (level 1: as before)
     mixed = any(isinstance(x, dict) and x.get("level") is not None for x in val)
     click.secho("  guardrail discrepancies (latest run; level-2 entries from the run named on each)" if mixed
                 else "  guardrail discrepancies (latest run)", fg="cyan")
@@ -392,7 +392,7 @@ def _print_profile(p, lookup=None):
                 continue
             shown = escape_control(str(val))[:60]
             if lookup is not None and section == "lineage" and k in LINEAGE_LINKS and isinstance(val, str) and val \
-                    and lookup(val) is None:     # work review F3: "(removed)" only for a value shaped like an ID
+                    and lookup(val) is None:     # "(removed)" only for a value shaped like an ID
                 shown += " (removed)" if _ID_RE.fullmatch(val) else " (not in the catalogue)"
             click.echo(f"    {k:<22} {shown:<60} {bar:<10} {v['confidence']:.2f}")
 
@@ -428,7 +428,7 @@ def ambiguous_lines(value: str, rows: list[dict]) -> list[str]:
 
 
 def resolve_model_id(lens, value: str, *, path_ok: bool = False, url_ok: bool = False) -> str:
-    """The one CLI-side resolver (plan v0.19.1 §2): an exact ID, then (where the argument takes one) a URL or an
+    """The one CLI-side resolver: an exact ID, then (where the argument takes one) a URL or an
     existing path, then a unique prefix. The library, the REST API and plugins stay exact-ID only."""
     from pathlib import Path
 
@@ -649,7 +649,7 @@ def _print_keyless(details: dict) -> None:
 
 
 def _print_listing(p) -> None:
-    """v0.21.0 (plan §3.4-3.5, revision M5): a past expiration date. Nothing for profiles without listing metadata."""
+    """v0.21.0: a past expiration date. Nothing for profiles without listing metadata."""
     from . import listings
     from .detectors.endpoint import escape_control
     exp = p.get("deployment.expiration_date")
@@ -661,7 +661,7 @@ LISTING_PATHS_HEADER = "  listing paths:"
 
 
 def _print_listing_paths(p) -> None:
-    """v0.41.0 (plan G5, n1): one line per stored listing-path row, the path as sent (keyed rows first). Nothing for a
+    """v0.41.0: one line per stored listing-path row, the path as sent (keyed rows first). Nothing for a
     profile without the field."""
     from . import listing_paths
     rows = [r for r in (p.get("deployment.listing_paths") or []) if isinstance(r, dict)]
@@ -726,15 +726,15 @@ def probe(lens, base_url, model, style, no_key, auth_header, no_guardrails, guar
     from .media import MediaUsage, parse_probe
     level, from_setting = probe_guardrail_level(guardrail_level, no_guardrails)     # usage errors before anything else
     try:
-        media_sel = parse_probe(media_names)              # v0.39.0 (plan C8)
+        media_sel = parse_probe(media_names)              # v0.39.0
     except MediaUsage as exc:
         raise click.UsageError(str(exc)) from None
-    if no_key and from_setting:         # v0.20.0 (plan §1.7): the user did not type it on this line
-        if level:                       # work review N5: at 0 nothing is ignored in effect
+    if no_key and from_setting:         # v0.20.0: the user did not type it on this line
+        if level:                       # at 0 nothing is ignored in effect
             click.echo(f"(session: guardrail-level {level} ignored with --no-key)", err=True)
         level = None
     if targets is not None or base_url is None:
-        if media_sel:                                     # v0.39.0 (plan C8): one target only
+        if media_sel:                                     # v0.39.0: one target only
             raise click.UsageError("--media cannot be used with --targets (it measures one target)")
         ctx = click.get_current_context()
         ctx.exit(_probe_targets(lens, base_url, targets, model, style, no_key, auth_header, level, intensity,
@@ -757,7 +757,7 @@ def probe(lens, base_url, model, style, no_key, auth_header, no_guardrails, guar
                                     media=media_sel)
     except (NoKeyError, AuthHeaderError, RoutePrefError, MediaUsage) as exc:    # usage errors; nothing sent
         raise click.UsageError(escape_control(str(exc))) from None
-    except AuthRejected as exc:         # v0.21.0 (plan §4.3): what the probe learned before the 401/403 is stored
+    except AuthRejected as exc:         # v0.21.0: what the probe learned before the 401/403 is stored
         if exc.profile_id:              # v0.41.0 (M2): ChatNotFound's note says no chat API answered at this base
             click.echo(f"  {exc.stop_note}; what it learned before is stored as profile "
                        f"{exc.profile_id} (`mll show {exc.profile_id}`)")
@@ -796,7 +796,7 @@ def probe(lens, base_url, model, style, no_key, auth_header, no_guardrails, guar
 
 
 def _print_media(results: dict | None) -> None:
-    """v0.39.0 (plan C8): this run's media measurement, one line (reasons escaped and cut when stored)."""
+    """v0.39.0: this run's media measurement, one line (reasons escaped and cut when stored)."""
     if not results:
         return
     from .detectors.endpoint import escape_control
@@ -805,12 +805,12 @@ def _print_media(results: dict | None) -> None:
     click.echo(f"  media: {'; '.join(items)}")
 
 
-TARGETS_MAX, TARGETS_BYTES = 256, 64 * 1024       # v0.35.0 (owner P1)
+TARGETS_MAX, TARGETS_BYTES = 256, 64 * 1024       # v0.35.0
 
 
 def _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, level, intensity, contribute,
                    contributor, parallel, host_interval, same_key, route_pref, verbose, quiet) -> int:
-    """v0.35.0 (plan v0.35.0, owner P1-P4): `mll probe --targets FILE`. Every refusal exits 2 naming the line before
+    """v0.35.0: `mll probe --targets FILE`. Every refusal exits 2 naming the line before
     any plan; then one guarded command of N parts, measured per host, one row per target in input order."""
     from . import drift as dm
     from .detectors.endpoint import escape_control
@@ -822,7 +822,7 @@ def _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, l
         raise click.UsageError("Missing argument 'URL|NAME' (or --targets FILE).")
     bad = [o for o, on in (("--model", model is not None), ("--contribute", contribute is not None),
                            ("--contributor", contributor is not None)) if on]
-    if bad:                                       # owner P3 (and MODEL comes from each line)
+    if bad:                                       # and MODEL comes from each line
         raise click.UsageError(f"{', '.join(bad)} cannot be used with --targets (MODEL is on each line; "
                                "contribute runs with one target only)")
     try:
@@ -836,11 +836,11 @@ def _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, l
     except ValueError as exc:
         raise click.UsageError(f"--targets: {escape_control(str(exc))}") from None
     from . import listing_paths
-    lpaths, warns = listing_paths.load()          # v0.41.0 (revision m2): read once, on the main thread
+    lpaths, warns = listing_paths.load()          # v0.41.0: read once, on the main thread
     for w in warns:
         click.echo(f"warning: {escape_control(w)}", err=True)
     preps = []
-    for n, target, mdl in lines:                  # revision M3: every per-target step, refused naming the line
+    for n, target, mdl in lines:                  # every per-target step, refused naming the line
         try:
             preps.append(lens.prepare_probe(target, mdl, style, guardrails=level != 0, guardrail_level=level, intensity=intensity, no_key=no_key,
                                             auth_header=auth_header, route_pref=list(route_pref) or None,
@@ -849,10 +849,10 @@ def _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, l
         except Exception as exc:  # noqa: BLE001 — any preparation refusal is a usage error naming its line
             raise click.UsageError(f"--targets line {n}: {escape_control(str(exc))[:300]}") from None
     seen: dict = {}
-    for (n, _, _), p in zip(lines, preps):        # plan §2.3: one profile per target
+    for (n, _, _), p in zip(lines, preps):        # one profile per target
         k = (p.base_url, p.model)
         if k in seen:
-            from .secrets import scrub                # work review m1: shown as the rows show a target
+            from .secrets import scrub                # shown as the rows show a target
             from .service import shown_target
             env_key = [os.environ.get("MODELLENS_API_KEY")]
             raise click.UsageError(f"--targets lines {seen[k]} and {n} name the same target "
@@ -860,7 +860,7 @@ def _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, l
                                    f"{escape_control(scrub(str(p.model), env_key))[:80]})")
         seen[k] = n
     key = os.environ.get("MODELLENS_API_KEY")
-    if key and not no_key and not same_key:       # owner P4 (revision M4): credential origin = scheme, host, port
+    if key and not no_key and not same_key:       # credential origin = scheme, host, port
         origins: dict = {}
         for (n, _, _), p in zip(lines, preps):
             origins.setdefault(HostPacer.host_key(p.base_url), n)
@@ -938,7 +938,7 @@ def drift(ctx, pid, intensity, show_history, limit, as_json, auth_header, route_
     from .detectors.endpoint import escape_control
     from . import hooks
     lens = ctx.obj
-    if show_history and hooks.plan_only():   # v0.23.0 (revision m3)
+    if show_history and hooks.plan_only():   # v0.23.0
         raise click.UsageError("--history sends no request; drop --plan-only")
     sweep = all_profiles or provider is not None
     if show_history and (sweep or repeat > 1 or jitter is not None or prune is not None):
@@ -1009,7 +1009,7 @@ def drift(ctx, pid, intensity, show_history, limit, as_json, auth_header, route_
 
 @contextlib.contextmanager
 def _sweep_sigint(state: dict):
-    """v0.30.0: a flag-only SIGINT handler (main thread only; DEVELOPMENT §3.17: never the store, its lock or buffered
+    """v0.30.0: a flag-only SIGINT handler (main thread only; DEVELOPMENT: never the store, its lock or buffered
     output): the first Ctrl-C stops a sweep or `--repeat` between runs; during a jitter wait, or a second Ctrl-C, it
     raises KeyboardInterrupt at once (the store's transaction rolls back)."""
     import signal
@@ -1044,7 +1044,7 @@ def _sweep_pids(lens, provider):
 
 def _drift_sweep(lens, provider, intensity, as_json, auth_header, route_pref, repeat, wait,
                  host_interval, verbose, quiet, parallel=1) -> int:
-    """v0.30.0 (plan v0.30.0 §1-2): one line per profile; exit = worst of 1 > 4 > 3 > 0; 130 when interrupted."""
+    """v0.30.0: one line per profile; exit = worst of 1 > 4 > 3 > 0; 130 when interrupted."""
     from . import drift as dm
     from . import hooks
     pids = _sweep_pids(lens, provider)
@@ -1087,7 +1087,7 @@ PRUNE_NO_TERMINAL = "--prune needs --yes when there is no terminal to confirm on
 
 
 def _drift_prune(lens, pid, all_profiles, provider, keep, dry_run, yes, as_json) -> int:
-    """v0.30.0 (plan v0.30.0 §3, revision M3): counts first; deletes only after the question, the shell's confirm
+    """v0.30.0: counts first; deletes only after the question, the shell's confirm
     hook or --yes; one transaction per profile; exit 0/1/2/130."""
     from . import drift as dm
     err = lambda text: click.echo(text, err=True)                    # noqa: E731
@@ -1240,7 +1240,7 @@ def watchlist(lens, category, kind, as_json, show_rules):
             click.echo(f"    why: {i['category']}/{i['signal']}: {i['text']} [{i['source']}]")
     if doc["unlisted"]:
         click.echo(f"  {_n(doc['unlisted'], 'profile')} with no match (not listed)")
-    if kind == wl.LISTING or (kind is None and doc["listings"]):    # v0.38.0 (plan C5): the free store listing rows
+    if kind == wl.LISTING or (kind is None and doc["listings"]):    # v0.38.0: the free store listing rows
         linked = f"; {doc['listings_linked']} shown with their stored profile" if doc["listings_linked"] else ""
         click.echo(f"listings: {_n(doc['listings'], 'offer')} read from the free store; {len(lrows)} listed{linked}")
         for r in lrows:
@@ -1494,7 +1494,7 @@ def _attribution_lines(v, names) -> list[str]:
     out = []
     for n in dict.fromkeys(names):
         s = v.sources.get(n) or {}
-        if not v.redistributable(n):      # 0.31.1 (plan mll-aa §1.4): the terms' wording, without the licence label
+        if not v.redistributable(n):      # 0.31.1: the terms' wording, without the licence label
             out.append(f"Source: {esc(str(s.get('attribution') or n))}, {_source_dates(v, n)}")
             continue
         out.append(f"Source: {esc(str(s.get('attribution') or n))} ({esc(str(s.get('licence') or '?'))}), "
@@ -1562,7 +1562,7 @@ def _ref_doc(v, rid: str, display: bool = True) -> dict:
     prices.sort(key=lambda p: (p["seller"] != rid.split("/")[0], p["source"], p["seller"], p["valid_from"] or ""))
     doc = {"ref_id": rid, "facts": facts, "prices": prices,
            "conflicts": rm.conflicts(rm.creator_prices(v, rid, rm.today(), display=display))}
-    # 0.31.1 (plan mll-aa §2-3): a source's facts (its model entry's `values`, with `version`) and speeds; only when a
+    # 0.31.1: a source's facts (its model entry's `values`, with `version`) and speeds; only when a
     # source gave some (0.31.0's document otherwise)
     for f in facts:
         vals = [x for x in v.facts if x["ref_id"] == rid and x["source"] == f["source"]]
@@ -1628,7 +1628,7 @@ def refdata_show(lens, target, as_json):
         return
     m = doc["match"]
     head = f"[{doc['id']}] " if doc.get("id") else ""
-    free_line = _free_line(lens.get(pid)) if pid is not None else None     # v0.33.0 (plan §5): text output only
+    free_line = _free_line(lens.get(pid)) if pid is not None else None     # v0.33.0: text output only
     if rid is None:
         click.echo(f"{head}{esc(target)}: no reference model" + (f" (mapped to {esc(m['mapped'])}, no longer in the "
                                                                    "reference data)" if m.get("mapped") else ""))
@@ -1906,7 +1906,7 @@ def free_check(lens, model, source, provider, verbose, quiet):
     foreign = fr.foreign_key(key, {t["endpoint"] for t in targets})
     if foreign:                      # fix round m6: refused before the credentials line
         raise click.ClickException(esc(foreign))
-    if not hooks.plan_only():        # revision M3: where the key goes, on every run (plan-only prints its own lines)
+    if not hooks.plan_only():        # where the key goes, on every run (plan-only prints its own lines)
         for t in targets:
             click.echo(f"credentials: {origin_text(credential_origin(t['base'], 'openai', key))}")
     prog = progress_for(verbose, quiet)
@@ -1933,7 +1933,7 @@ def list_(lens, family):
             click.secho("          ^ unverified (mll-modify not loaded)", fg="yellow")
 
 
-# ---------------------------------------------------------------- remove (v0.22.0, plan v0.22.0 + revisions)
+# ---------------------------------------------------------------- remove (v0.22.0)
 NOT_TOUCHED = "Files on disk and plugin records (e.g. gate verdicts, the cost ledger) are not touched."
 NO_TERMINAL = "remove needs --yes when there is no terminal to confirm on"
 
@@ -2018,7 +2018,7 @@ def _filtered(lens, family: str | None, kind: str | None) -> tuple[list[str], st
     if family is not None:
         near = sorted({r["family"] for r in rows if (r["family"] or "").lower() == family.lower()
                        and r["family"] != family and (kind is None or r["kind"] == kind)})
-        if near:                              # work review F6: every case variant present
+        if near:                              # every case variant present
             q = [f"'{escape_control(f)}'" for f in near]
             alts = q[0] if len(q) == 1 else f"{', '.join(q[:-1])} or {q[-1]}"
             msg += f" (families are matched exactly; did you mean {alts}?)"
@@ -2046,7 +2046,7 @@ def _ask(question: str) -> bool | str:
 
 @contextlib.contextmanager
 def _sigint_flag(state: dict):
-    """A flag-only SIGINT handler for the removal loop (main thread only; DEVELOPMENT §3.17: it never touches the
+    """A flag-only SIGINT handler for the removal loop (main thread only; DEVELOPMENT: it never touches the
     store, its lock or buffered output). An interrupt is acted on between profiles, so a committed profile is always
     reported."""
     import signal
@@ -2090,7 +2090,7 @@ def remove(lens, model_ids, family, kind, dry_run, yes, force, as_json):
     doc = {"dry_run": bool(dry_run), "removed": [], "already_gone": [], "refused": [], "errors": [], "stopped": None}
     try:
         code = _remove_run(lens, doc, model_ids, family, kind, dry_run, yes, force, as_json)
-    except KeyboardInterrupt:                # work review F2: Ctrl-C outside the loop (resolution, summary, records)
+    except KeyboardInterrupt:                # Ctrl-C outside the loop (resolution, summary, records)
         doc["stopped"] = "interrupted"
         click.echo(f"interrupted: removed {len(doc['removed'])}", err=True)
         code = 130
@@ -2231,20 +2231,20 @@ def _level2_note(e) -> None:
             click.echo("  " + ln)
 
 
-# ---------------------------------------------------------------- show --format / -o (v0.24.0, plan v0.24.0 §1.2-1.4)
+# ---------------------------------------------------------------- show --format / -o (v0.24.0)
 MAX_EXPORT_BYTES = 64 * 1024 * 1024
 EVIDENCE_TEXT_ONLY = ("--evidence applies to --format text only; json and exporters decide what they include (json: the "
                       "full evidence list; cyclonedx and stix: every field's confidence and sources)")
 
 
-# work review R7 (CON decision): what `json` is, where `--format` is described
+# what `json` is, where `--format` is described
 JSON_NOTE = ("json: the stored profile as REST returns it (not scrubbed: base URL, discovered system prompt, reply text); "
              "share a cyclonedx BOM or a stix bundle instead")
 
 
 class FormatOption(click.Option):
-    """`--format`: a plain string option (revision m13) whose help is built from the loader's exporter record each time
-    it is read (`show --help`, `command_tree()`), never from a list."""
+    """`--format`: a plain string option  whose help is built from the loader's exporter record each time
+    it is read (`show --help`, `command_tree`), never from a list."""
 
     @property
     def help(self):
@@ -2260,7 +2260,7 @@ class FormatOption(click.Option):
 
 class OutputPath(click.Path):
     """`-o FILE`: typed as a path (the shell completes paths after it) but never resolved or checked by click
-    (revision m13); `write_export` makes every check and every refusal is exit 1."""
+; `write_export` makes every check and every refusal is exit 1."""
 
     def convert(self, value, param, ctx):
         return os.fsdecode(value) if isinstance(value, bytes) else str(value)
@@ -2298,7 +2298,7 @@ def utc_z(stamp: str) -> str:
 
 
 def run_export(lens, p, name: str) -> str:
-    """Run plugin exporter `name` on profile `p` in a local-only scope (plan §1.4, revisions M6, m11): any request or
+    """Run plugin exporter `name` on profile `p` in a local-only scope: any request or
     request plan is refused and counted; the result must be text of at most MAX_EXPORT_BYTES. Raises ExportRefused."""
     from . import hooks, plugins
     from .detectors.endpoint import escape_control
@@ -2337,7 +2337,7 @@ CATALOGUE_SIDECARS = ("", "-wal", "-shm", "-journal")
 
 
 def _is_catalogue(path, db_path: str | None) -> bool:
-    """Whether `path` names the open catalogue or one of its sidecar files (revision m3 c; work review R1). Compared by
+    """Whether `path` names the open catalogue or one of its sidecar files (c). Compared by
     file identity (st_dev, st_ino) against the DB and every existing sidecar, so a case variant on a case-insensitive
     volume or a hard link is caught; a sidecar that does not exist yet matches by the same parent folder (samefile)
     and a casefolded name."""
@@ -2368,7 +2368,7 @@ def _is_catalogue(path, db_path: str | None) -> bool:
 
 
 def write_export(target: str, data: bytes, overwrite: bool, db_path: str | None = None) -> None:
-    """`-o FILE` (plan §1.3, D3/D4, revision m3): the bytes go to a 0600 temporary file in the target's folder
+    """`-o FILE`: the bytes go to a 0600 temporary file in the target's folder
     (`.mll-export-<16 hex>.tmp`, O_EXCL|O_NOFOLLOW), fsync'd, then linked into place (no clobber: fails if anything
     exists at the target, never follows a symlink) or, with `overwrite`, renamed over a regular file. Only the final
     component may not be a symlink; the open catalogue and its sidecar files are refused. The temporary file is removed
@@ -2407,7 +2407,7 @@ def write_export(target: str, data: bytes, overwrite: bool, db_path: str | None 
         raise ExportRefused(f"folder {escape_control(str(folder))} does not exist; nothing written")
     if not os.access(folder, os.W_OK | os.X_OK):
         raise ExportRefused(f"folder {escape_control(str(folder))} is not writable; nothing written")
-    def cannot(exc: OSError) -> ExportRefused:      # work review R5: a clean exit 1, never a traceback
+    def cannot(exc: OSError) -> ExportRefused:      # a clean exit 1, never a traceback
         return ExportRefused(f"cannot write {shown}: {escape_control(str(exc.strerror or exc))}; nothing written")
     tmp = folder / f".mll-export-{_secrets.token_hex(8)}.tmp"
     try:
@@ -2527,9 +2527,9 @@ def show(lens, pid, evidence, fmt, o, overwrite):
         if fmt == "text":
             text = _rendered(lambda: _show_text(lens, p, evidence))
         elif fmt == "json":
-            from .api import _profile_out          # revision m7: lazily, no starlette on plain `show`
+            from .api import _profile_out          # lazily, no starlette on plain `show`
             doc = _profile_out(p, full=True)
-            note = lens.unverified_note(p)         # CON decision: exactly the REST body, its `warning` included
+            note = lens.unverified_note(p)         # exactly the REST body, its `warning` included
             if note:
                 doc["warning"] = note
             text = json.dumps(doc, sort_keys=True, indent=2, ensure_ascii=True) + "\n"
@@ -2537,10 +2537,10 @@ def show(lens, pid, evidence, fmt, o, overwrite):
             text = run_export(lens, p, fmt)
         data = _encoded(text)
         if o is None:
-            click.echo(text, nl=False)             # revision M8: through click (the shell redirects stdout)
+            click.echo(text, nl=False)             # through click (the shell redirects stdout)
         else:
             write_export(o, data, overwrite, getattr(lens.store, "path", None))
-    except KeyboardInterrupt:                      # revision m2: after the writer's cleanup; never a handler
+    except KeyboardInterrupt:                      # after the writer's cleanup; never a handler
         click.echo("interrupted", err=True)
         raise SystemExit(130) from None
 
@@ -2685,8 +2685,8 @@ def evaluate(lens, target, suite, max_tokens, temperature, system, limit, guardr
     click.echo(f"  run id {run['id']}")
 
 
-# ---------------------------------------------------------------- chat (v0.36.0, plan v0.36.0 §3)
-# v0.36.0 (REV M3): set by `Shell.loop` on a terminal; `chat`'s interactive loop runs in the shell only then (never in
+# ---------------------------------------------------------------- chat (v0.36.0)
+# v0.36.0: set by `Shell.loop` on a terminal; `chat`'s interactive loop runs in the shell only then (never in
 # `mll shell -r`, whose stdin may still be a terminal)
 SHELL_INTERACTIVE: contextvars.ContextVar = contextvars.ContextVar("mll_shell_interactive", default=False)
 CHAT_LOOP_HELP = "/exit or Ctrl-D ends the chat, /reset starts a new conversation"
@@ -2991,12 +2991,12 @@ def doctor():
                 click.echo(f"           {i['reason']}")
             for n in i.get("notes") or []:          # v0.16.0 (review F6)
                 click.echo(f"           note: {n}")
-            if i.get("exporters"):                  # v0.24.0 (plan §1.5)
+            if i.get("exporters"):                  # v0.24.0
                 click.echo("           exporters: " + ", ".join(
                     f"{e['name']} ({e['media_type']}, {e['suffix']})" for e in i["exporters"]))
             for k, v in (i["doctor"] or {}).items():
                 click.echo(f"           {k}: {v}")
-    from . import listing_paths                     # v0.41.0 (revision m3): the overlay's file and a count only
+    from . import listing_paths                     # v0.41.0: the overlay's file and a count only
     try:
         st = listing_paths.overlay_status()
     except Exception as exc:  # noqa: BLE001 — doctor reports, never fails
@@ -3046,7 +3046,7 @@ REQUEST_COMMANDS = (("probe",), ("evaluate",),   # v0.16.0; refine left in 2026-
                     ("drift",),                                                          # v0.17.0
                     ("route", "suggest"),                                                # v0.27.0 (--refresh)
                     ("refdata", "update"),                                               # v0.31.0 (models.dev)
-                    ("free", "update"), ("free", "check"),                               # v0.33.0 (revision M2)
+                    ("free", "update"), ("free", "check"),                               # v0.33.0
                     ("chat",))                                                           # v0.36.0
 
 
@@ -3070,7 +3070,7 @@ def request_commands(group) -> list:
     return out
 
 
-# ---------------------------------------------------------------- --plan-only (v0.23.0, plan §1.4)
+# ---------------------------------------------------------------- --plan-only (v0.23.0)
 def _span(lo: int, hi: int | None) -> str:
     if hi is None:
         return f"{lo}–unbounded"
@@ -3098,7 +3098,7 @@ def plan_target_lines(record: dict) -> list[str]:
 
 
 def plan_text(record: dict, *, header: bool = True) -> list[str]:
-    """The plan-only text (revision n1: one format built from the stages). `header=False`: without the target lines
+    """The plan-only text (one format built from the stages). `header=False`: without the target lines
     (F12: the CLI printed them before the plugins ran)."""
     from .detectors.endpoint import escape_control
     out = plan_target_lines(record) if header else []
@@ -3116,7 +3116,7 @@ def plan_text(record: dict, *, header: bool = True) -> list[str]:
 
 
 def run_plan_only(call, label: str, options: dict, as_json: bool):
-    """The `--plan-only` wrapper (plan §1.1, §1.4, revision B1): run the command with `hooks.PLAN_ONLY` set; it stops
+    """The `--plan-only` wrapper: run the command with `hooks.PLAN_ONLY` set; it stops
     at its plan (PlanOnly) or a refusal; print the plan (text or one JSON document) and exit 0, or 1 when refused. A
     command that returns without stopping is exit 1, never success."""
     from . import hooks

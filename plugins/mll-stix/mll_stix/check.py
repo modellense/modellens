@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""The exporter's own structural check (plan v0.25.0 §4, revisions M2, m3, m9): only what the exporter writes, run on
+"""The exporter's own structural check: only what the exporter writes, run on
 every bundle before it is returned; a failure refuses the export. The full schema validation (the OASIS STIX 2.1
 schemas and mll's extension schema) lives in the tests; the OASIS files are test data and are not shipped."""
 from __future__ import annotations
@@ -48,7 +48,7 @@ PAYLOAD_KEYS = {
     "model_status_json"}
 ALLOWED_KEYS = {k for allowed, _ in TYPES.values() for k in allowed} | PAYLOAD_KEYS | {"objects"}
 
-# RFC 3986 §3 `URI`, ASCII only (revision M2); the tests hold an independent copy
+# RFC 3986 `URI`, ASCII only; the tests hold an independent copy
 _UNRESERVED = r"A-Za-z0-9\-._~"
 _SUB = r"!$&'()*+,;="
 _PCT = r"%[0-9A-Fa-f]{2}"
@@ -84,7 +84,7 @@ def _ts(value):
 
 
 def _no_null_or_empty(where: str, value, errors: list[str]) -> None:
-    """STIX §2.3/§2.12 (m3): no null, no empty list and no empty dict, anywhere."""
+    """STIX m3: no null, no empty list and no empty dict, anywhere."""
     if value is None:
         errors.append(f"{where} is null")
     elif isinstance(value, dict):
@@ -102,7 +102,7 @@ def _no_null_or_empty(where: str, value, errors: list[str]) -> None:
 
 
 def _payload_names(where: str, value, errors: list[str]) -> None:
-    """§7.3.2, m3: every key inside an mll payload is `^[a-z][a-z0-9_]{2,249}$`, never `_hex`/`_bin`."""
+    """every key inside an mll payload is `^[a-z][a-z0-9_]{2,249}$`, never `_hex`/`_bin`."""
     if isinstance(value, dict):
         for k, v in value.items():
             if not isinstance(k, str) or not NAME_RE.match(k) or k.endswith(("_hex", "_bin")):

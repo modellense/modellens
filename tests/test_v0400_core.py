@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.40.0 (plan v0.40.0 §4 and §7): refine only corrects. AT1 (CLI, no request, removed options, history count: m2),
+"""v0.40.0: refine only corrects. AT1 (CLI, no request, removed options, history count: m2),
 AT2 (REST refine, the 422 body names fields and error kinds only: M1), AT3 (the probed model id in the watchlist),
 AT4 (the re-measuring code is gone)."""
 from __future__ import annotations
@@ -140,7 +140,7 @@ def test_at2_rest_refine_200_400_422_and_rounds_unchanged(lz):
     before = lz.get(p.id).model_dump()
     r = c.post(f"/models/{p.id}/refine", json={"corrections": {"security.findings": []}})
     assert r.status_code == 400 and lz.get(p.id).model_dump() == before
-    # work review m2: a name with leading/trailing whitespace is refused, never stored as a look-alike field
+    # a name with leading/trailing whitespace is refused, never stored as a look-alike field
     for odd in ({"corrections": {" security.x": 1}}, {"corrections": {"identity.vendor ": "Y"}},
                 {"corrections": {"\u00a0security.x": 1}}, {"unset": [" identity.vendor"]}):
         r = c.post(f"/models/{p.id}/refine", json=odd)

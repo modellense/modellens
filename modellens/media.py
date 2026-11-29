@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.39.0 (plan v0.39.0 §2, C1-C3, C6, C8): images and audio in `mll chat`, and the one-request media measurement of
+"""v0.39.0: images and audio in `mll chat`, and the one-request media measurement of
 `mll probe --media`.
 
 Files are read once (open + fstat: a regular file only; at most MAX_FILE + 1 bytes), their kind decided by magic bytes
@@ -35,9 +35,9 @@ VOICE_DEFAULT = "alloy"
 VOICE_RE = re.compile(r"[a-z0-9_-]{1,32}")           # user input only (never API text)
 AUDIO_REPLY_MAX = 32 * 1024 * 1024                    # C6: decoded bytes of one audio reply
 AUDIO_B64_MAX = 4 * -(-AUDIO_REPLY_MAX // 3)          # its base64 length
-AUDIO_TRANSPORT_MAX = 44 * 1024 * 1024                # REV M4: what an audio-out request lets the transport read
+AUDIO_TRANSPORT_MAX = 44 * 1024 * 1024                # what an audio-out request lets the transport read
 REASON_MAX = 300
-# C8 (REV M2): a 4xx is "refused" only when its scrubbed error text names the media
+# C8: a 4xx is "refused" only when its scrubbed error text names the media
 REFUSED_WORDS = ("image", "audio", "modalit", "image_url", "input_audio", "content type", "content-type")
 PROBE_TEXT = "Reply with MLL."                        # the pinned free-check text (tests/golden/free-check-v0.33.0.json)
 PROBE_MAX_TOKENS = 16
@@ -69,7 +69,7 @@ def _mp3_frame(data: bytes, at: int) -> tuple[int, tuple] | None:
 
 
 def _mp3(data: bytes) -> bool:
-    """REV minor 2: `ID3`, or a valid layer III header followed by a second one of the same version and rate."""
+    """`ID3`, or a valid layer III header followed by a second one of the same version and rate."""
     if data[:3] == b"ID3":
         return True
     first = _mp3_frame(data, 0)
@@ -171,7 +171,7 @@ def read(path: str, *, db_path: str | None = None, home: Path | None = None) -> 
             raise MediaUsage(f"--attach {shown}: a directory, not a file")
         if not st.S_ISREG(info.st_mode):
             raise MediaUsage(f"--attach {shown}: not a regular file")
-        hm = home or home_path()             # work review m1: the link's folder and the resolved target's folder
+        hm = home or home_path()             # the link's folder and the resolved target's folder
         if inside(Path(path).parent, hm) or inside(Path(os.path.realpath(path)).parent, hm):
             raise MediaUsage(f"--attach {shown}: inside the ModelLens home; not sent")
         buf = bytearray()
@@ -333,7 +333,7 @@ def _cut(text: str) -> str:
 
 
 def outcome(name: str, status: int | None, data: Any, keys=()) -> dict:
-    """C8 (REV M2): supported = any 2xx not stopped by a moderation layer (audio out: valid `audio.data`); refused = a
+    """C8: supported = any 2xx not stopped by a moderation layer (audio out: valid `audio.data`); refused = a
     4xx whose scrubbed error text names the media; anything else unknown, its reason kept (cut 300)."""
     from .detectors import endpoint as ep
     from .secrets import scrub

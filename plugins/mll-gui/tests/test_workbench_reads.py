@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""G1, G8 (server part), G10 (plan mll-gui 0.2.0 §3.3, §4, revisions m4, m6, m11): the workbench's read routes. JSON
+"""G1, G8 (server part), G10: the workbench's read routes. JSON
 shapes with model_id keys; same-site checks as 0.1.0; 12-hex IDs only (400 otherwise, no prefix resolution); every
 read under `reads.lock`; nothing written (DB bytes and the home listing unchanged after 100 mixed reads); the gate and
 modify-status routes degrade without mll-modify 0.1.5's accessor instead of raising."""

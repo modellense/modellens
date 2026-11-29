@@ -35,8 +35,7 @@ _DATA_NAME = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 
 
 def own_checkout() -> Path | None:
-    """The source checkout the running `modellens` package comes from, or None for an installed wheel (plan v0.19.0
-    M7): the package's parent folder when its pyproject.toml names `modellens` (a `.git` folder or a worktree's `.git`
+    """The source checkout the running `modellens` package comes from, or None for an installed wheel: the package's parent folder when its pyproject.toml names `modellens` (a `.git` folder or a worktree's `.git`
     file is not needed: an unpacked source tree counts too)."""
     root = Path(__file__).resolve().parent.parent
     try:
@@ -51,11 +50,10 @@ def _inside(p: Path, root: Path) -> bool:
 
 
 def data_dir(name: str, *, create: bool = True) -> Path:
-    """v0.19.0 (plan §1.1, revision M7): `mll_home()/plugins/<name>/`, created 0700 (tightened when looser). Refused
+    """v0.19.0: `mll_home/plugins/<name>/`, created 0700 (tightened when looser). Refused
     (PluginDataError) when the resolved home is inside mll's own checkout, or when `plugins` or the folder resolves
-    outside the home (a symlink leaving it; checked before anything is created, work review F3). A home that is a
-    symlink, or that lives in some other git repository (a dotfiles `~/.git`), is fine. `create=False` (work review
-    F8): the same checks on what exists, nothing created, the path returned whether or not it exists."""
+    outside the home (a symlink leaving it; checked before anything is created). A home that is a
+    symlink, or that lives in some other git repository (a dotfiles `~/.git`), is fine. `create=False`: the same checks on what exists, nothing created, the path returned whether or not it exists."""
     if not isinstance(name, str) or not _DATA_NAME.fullmatch(name):
         raise PluginDataError(f"invalid plugin data name {name!r}")
     home = Path(os.environ.get("MODELLENS_HOME") or "~/.modellens").expanduser().resolve()   # checked before creating

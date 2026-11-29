@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
-// mll-gui 0.7.0 (plan N1): New analysis (#/new, the "New" nav item, the empty Workbench). Three modes over existing
+// mll-gui 0.7.0: New analysis (#/new, the "New" nav item, the empty Workbench). Three modes over existing
 // commands and routes:
 //  - Endpoint: Advanced's probe flow exactly (review M2): optional keyless check first (/api/keyless) → /api/plan with
 //    check/keyless_check/acks (the body from advanced.planBody) → the warnings to tick → Confirm.

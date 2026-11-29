@@ -1,6 +1,6 @@
 db-v0.26.2.sqlite: a database written by ModelLens 0.26.2 (MODELLENS_PLUGINS=none), kept to test that newer code
-migrates an old catalogue without losing rows. For the community release it was scrubbed once (2026-11-29): route
-fields and the answer_fingerprints table removed, then VACUUM.
+migrates an old catalogue without losing rows. For the community release it was scrubbed once (2026-11-29): fields and a
+table of features outside this edition removed, then VACUUM.
 Contents: 3 profiles (two endpoint profiles, one with two saves; one file profile), their history rows, one eval run
 and one job. Synthetic values only. Never regenerate it with newer code; tests copy it before opening it.
 sha256: df8aa6425f3c223b1abb5cc9afcc78dd12d0ac6c060fef6c6ccda211b8d42243

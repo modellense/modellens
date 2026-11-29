@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""The profile link (v0.33.0, plan §5, revisions M4/O-R, m): `deployment.free_offer` on an endpoint profile whose base
+"""The profile link (v0.33.0, /O-R, m): `deployment.free_offer` on an endpoint profile whose base
 URL equals a free source's effective base URL (compared through `endpoint.request_base`) and whose requested model id
 equals a current row's model exactly (a `tiers` row with `models: all` links any model on its endpoint). Only rows of
 a redistributable source link. Source `free:<source>`, confidence 0.6, replaced whole on each apply and dropped when no
@@ -108,7 +108,7 @@ def line(v: Any) -> str | None:
 class PinContext:
     """A first probe's `--route-pref pin:` resolves against the providers mll has listed for the model (routing.
     listed_for_model). Without a stored listing, the free rows of the same endpoint and model stand in for it, so the
-    command `free show` prints works on a first probe (BLD, notes). Every other field comes from the stored profile.
+    command `free show` prints works on a first probe (notes). Every other field comes from the stored profile.
     Field trial F1: `slugs` maps each name and slug to the row's `/providers` slug; `to_slug` puts it in the resolved
     preference, so the probe sends and stores what `free check` sends."""
 

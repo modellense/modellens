@@ -61,10 +61,10 @@ TEMPERATURE_RANGE_RE = re.compile(r"between\s+[\d.]+\s+and\s+[\d.]+|\[\s*[\d.]+\
 PROBE_TEMPERATURE = 0.0       # what the probes ask for when the endpoint accepts it
 MAX_MODELS = 1000             # sanity cap on stored model ids (v0.13.1)
 PATH_SHOWN = 120              # v0.15.0: request lines show at most this much of the client's path
-MAX_REDIRECTS = 3             # v0.16.0: 307/308 within the base URL only (plan revision M7)
+MAX_REDIRECTS = 3             # v0.16.0: 307/308 within the base URL only
 KEPT_REPLIES = 8              # v0.16.0: the first replies of a run, in memory, for service-probe matching (B1, r1)
 TEXT_CAP = 65536              # v0.16.0: canonical reply text read by service probes (M8)
-MAX_LISTING_BYTES = 8 * 1024 * 1024   # v0.21.0 (plan §3.1, m3): decoded bytes read from any reply; the rest is not read
+MAX_LISTING_BYTES = 8 * 1024 * 1024   # v0.21.0: decoded bytes read from any reply; the rest is not read
 READ_CHUNK = 65536            # decoded bytes per read: the cap is overshot by at most this much
 LISTING_TOO_LARGE = "listing larger than 8 MiB; not read"
 LISTING_ENTRY_PAST_CAP = "the model's listing entry came after 8 MiB of kept listing; not read"
@@ -139,7 +139,7 @@ def truncated(data: Any) -> bool:
 
 def canonical_text(data: Any) -> str:
     """v0.16.0 (M8): the text service-probe regexes read: a JSON body as compact JSON (key order as sent), a non-JSON
-    body as its raw text; first TEXT_CAP characters. v0.26.0 (plan revision M7): an object too deeply nested to
+    body as its raw text; first TEXT_CAP characters. v0.26.0: an object too deeply nested to
     serialize falls back to its `str`, and to "" when even that recurses too deep (never raises)."""
     if (t := raw_text(data)) is not None:
         return t[:TEXT_CAP]
@@ -153,7 +153,7 @@ def canonical_text(data: Any) -> str:
 
 
 PARSE_NEST = 512             # v0.26.0 (M7): deepest bracket nesting parse_body hands to json (any interpreter)
-# work review R1: a string always matches (to its closing quote, else to the end of the text, a trailing lone backslash
+# a string always matches (to its closing quote, else to the end of the text, a trailing lone backslash
 # included), so the substitution never fails and never rescans: linear. Brackets after an unterminated quote are ones
 # json never reaches. The unrolled form needs no possessive quantifier (Python 3.10).
 _JSON_STRING = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*(?:"|\\?\Z)', re.S)
@@ -162,7 +162,7 @@ _DEPTH_STEP = {ord("["): 2, ord("{"): 2, ord("]"): 0, ord("}"): 0}
 
 
 def nest_ok(text: str, limit: int) -> bool:
-    """v0.26.0 (plan revision M7): True when the bracket nesting of `text` outside JSON strings is at most `limit`.
+    """v0.26.0: True when the bracket nesting of `text` outside JSON strings is at most `limit`.
     Linear and without recursion (regex removal of strings, then a running sum in C-level iterators), so it can run
     on a whole reply before any json call: Python 3.14's json accepts nesting that 3.13 refuses."""
     if text.count("[") + text.count("{") <= limit:
@@ -190,7 +190,7 @@ def under_base(base_url: str, url: str) -> bool:
 
 
 def prepared_under_base(base_url: str, url: str) -> bool:
-    """under_base on the URL as requests will send it (it turns `%2e` into `.`; work review F4)."""
+    """under_base on the URL as requests will send it (it turns `%2e` into `.`)."""
     if not under_base(base_url, url):
         return False
     try:
@@ -213,7 +213,7 @@ class ModelNotServed(RuntimeError):
 
 
 def model_not_found(style: str, status: int, body: Any, model: str | None) -> bool:
-    """v0.17.0 (plan revision M5, re-check R3): a 404/410 that says the requested id is not served. OpenAI style:
+    """v0.17.0: a 404/410 that says the requested id is not served. OpenAI style:
     `error.code == "model_not_found"`; Anthropic style: `error.type == "not_found_error"` with the id in the message;
     any style: the id as a whole token (at least 3 characters) next to a not-found phrase. Anything else (an unknown
     path, another id, a short id echoed back, 403) is not."""
@@ -242,7 +242,7 @@ def _canon_entry(e: Any) -> str:
 
 
 def read_capped(chunks, cap: int = MAX_LISTING_BYTES) -> tuple[bytes, bool]:
-    """v0.21.0 (plan §3.1, revision m3): at most `cap` bytes from an iterable of (decoded) chunks, and whether there was
+    """v0.21.0: at most `cap` bytes from an iterable of (decoded) chunks, and whether there was
     more. Stops as soon as the cap is passed, so at most one chunk beyond it is ever read."""
     buf = bytearray()
     for chunk in chunks:
@@ -283,7 +283,7 @@ def requests_transport(method: str, url: str, headers: dict, body: dict | None, 
     """One request; redirects are never followed here (v0.16.0: requests forwarded `x-api-key` to another host on a
     307). ChatClient._http decides which redirects to follow. v0.21.0: the body is streamed and at most
     MAX_LISTING_BYTES decoded bytes are read (a gzip body counts after decoding, so a compression bomb stops at the cap).
-    v0.31.0 (revision M1a): `max_bytes`, per call (ChatClient passes it only when a caller asks; refdata: 32 MiB)."""
+    v0.31.0: `max_bytes`, per call (ChatClient passes it only when a caller asks; refdata: 32 MiB)."""
     import requests  # local import keeps the module importable without network libs
     r = requests.request(method, url, headers=headers, json=body, timeout=90, allow_redirects=False, stream=True,
                          auth=_no_netrc)
@@ -295,8 +295,8 @@ def requests_transport(method: str, url: str, headers: dict, body: dict | None, 
 
 
 class AuthRejected(RuntimeError):
-    """v0.21.0 (plan §4.3): the keyed probe's first chat was refused with 401/403. Carries what the probe learned before
-    (`evidence`, `details`); `service.probe` stores it (stage-wise, revision B1) and sets `profile_id`."""
+    """v0.21.0: the keyed probe's first chat was refused with 401/403. Carries what the probe learned before
+    (`evidence`, `details`); `service.probe` stores it (stage-wise) and sets `profile_id`."""
 
     def __init__(self, message: str, status: int, evidence: list | None = None):
         super().__init__(message)
@@ -310,7 +310,7 @@ class AuthRejected(RuntimeError):
 
 
 class ChatNotFound(AuthRejected):
-    """v0.41.0 (revision M2): after a listing-path stage, the keyed probe's first chat answered 404 or 405: no chat API
+    """v0.41.0: after a listing-path stage, the keyed probe's first chat answered 404 or 405: no chat API
     answered at this base. Stored partially like AuthRejected (keyless, listing and listing-path evidence), exit 1."""
 
     @property
@@ -319,12 +319,12 @@ class ChatNotFound(AuthRejected):
 
 
 class SharedListingFailed(RuntimeError):
-    """v0.34.0 (work review M1): another client of the sweep sent this listing request and it failed in transport;
+    """v0.34.0: another client of the sweep sent this listing request and it failed in transport;
     the listing stage of this client fails ("not compared") and its other stages still run."""
 
 
 class ListingShare:
-    """v0.34.0 (plan §2, C2; revision M4): the listing replies of one sweep (or one repeat round of it), per group =
+    """v0.34.0: the listing replies of one sweep (or one repeat round of it), per group =
     a digest of the exact base URL and request headers (the key included, so never across keys or auth headers; the
     key itself is never kept here). At most PAGES pages per group; `release` frees a group once its profiles are
     measured. Thread-safe; one worker owns a host, so a group is filled by one thread."""
@@ -360,7 +360,7 @@ def listing_group(client: "ChatClient") -> str:
     return hashlib.sha256(raw.encode("utf-8", "surrogatepass")).hexdigest()
 
 
-AUTH_HEADERS = ("x-api-key", "bearer")       # v0.21.0 (plan §6): `--auth-header`
+AUTH_HEADERS = ("x-api-key", "bearer")       # v0.21.0: `--auth-header`
 AUTH_SOURCE = "endpoint:auth_header"
 
 
@@ -398,7 +398,7 @@ def stored_auth_header(profile: Any) -> str | None:
 
 
 def effective_auth_header(style: str, auth_header: str | None = None, profile: Any = None) -> str | None:
-    """v0.23.0 (plan §1.3): the header choice a keyed client gets, factored out of `client_for` (the plan's credential
+    """v0.23.0: the header choice a keyed client gets, factored out of `client_for` (the plan's credential
     origin uses the same rule): the explicit one, else the profile's stored choice; None = the style's default. An
     OpenAI-style endpoint always gets Bearer (None)."""
     header = check_auth_header(style, auth_header) or stored_auth_header(profile)
@@ -406,7 +406,7 @@ def effective_auth_header(style: str, auth_header: str | None = None, profile: A
 
 
 def request_base(base_url: str, style: str) -> str:
-    """v0.23.0 (revision M1): the URL every request path is appended to (`ChatClient._url`): Anthropic style adds
+    """v0.23.0: the URL every request path is appended to (`ChatClient._url`): Anthropic style adds
     `/v1` when the base does not end with it."""
     base = base_url.rstrip("/")
     if style == "anthropic" and not base.endswith("/v1"):
@@ -416,7 +416,7 @@ def request_base(base_url: str, style: str) -> str:
 
 def credential_origin(base_url: str, style: str, api_key: str | None, *, auth_header: str | None = None,
                       profile: Any = None, no_key: bool | str = False) -> dict:
-    """v0.23.0 (plan §1.3): where the key would go. No credential: `{"sent": false, "reason": "--no-key" | "no key
+    """v0.23.0: where the key would go. No credential: `{"sent": false, "reason": "--no-key" | "no key
     set"}` (an empty key is no key). Otherwise scheme, host, port (explicit or the scheme default), the path prefix of
     the client's request base and the header, from the same helpers the client uses. User info, query and fragment are
     never part of it."""
@@ -437,7 +437,7 @@ def credential_origin(base_url: str, style: str, api_key: str | None, *, auth_he
 
 
 def source_origin(url: str, header: str) -> dict:
-    """Core 0.31.1 (plan mll-aa revision M1): the credential origin of a keyed reference source: its URL's scheme, host,
+    """Core 0.31.1: the credential origin of a keyed reference source: its URL's scheme, host,
     port and whole path (the client sends the key there only; no `/v1` rule), and the header it names."""
     u = urlsplit(url)
     scheme = (u.scheme or "").lower()
@@ -451,7 +451,7 @@ def source_origin(url: str, header: str) -> dict:
 
 
 def origin_text(creds: dict) -> str:
-    """`x-api-key → https://host:443/v1` or `none (--no-key)`, escaped (plan §1.4)."""
+    """`x-api-key → https://host:443/v1` or `none (--no-key)`, escaped."""
     if creds.get("sent") is None:           # F4: a plan the core did not build
         return "unknown (the plugin built its own plan)"
     if creds.get("sent") is not True:
@@ -464,7 +464,7 @@ def origin_text(creds: dict) -> str:
 
 def client_for(base_url: str, model: str | None, style: str, api_key: str | None, transport: "Transport | None" = None,
                *, auth_header: str | None = None, profile: Any = None, route_pref: Any = None, **kw) -> "ChatClient":
-    """v0.21.0 (revision M6): the one way a keyed ChatClient is built (probe, drift, fingerprint, the pack
+    """v0.21.0: the one way a keyed ChatClient is built (probe, drift, fingerprint, the pack
     stage, the endpoint evaluator): the header is the explicit one, else the profile's stored choice, else the style's
     default (v0.23.0: `effective_auth_header`, shared with the plan's credential origin). v0.27.0: `route_pref` (a
     resolved preference, "none", or None) likewise: the explicit one, else the profile's stored one; OpenAI style only."""
@@ -488,7 +488,7 @@ AUTH_FIELD_SOURCE = "keyless:auth"
 
 
 def auth_from_reply(status: int | None, headers: dict | None, body: Any, matched: bool = False) -> tuple[str, float]:
-    """v0.21.0 (plan §2, revision M7): `deployment.auth` from a reply to a request sent WITHOUT credentials (never from a
+    """v0.21.0: `deployment.auth` from a reply to a request sent WITHOUT credentials (never from a
     keyed reply). 200 with a listing body: public listing (0.9). 401/403, or another 4xx when a keyless rule matched
     (`matched`), or a 200 that is no listing but matched a keyless rule: the scheme the body or `www-authenticate` names (x-api-key, else Bearer/Authorization, else unknown;
     0.8 when a rule matched, 0.6 from the status alone). Anything else (404, 5xx, empty, HTML, a transport error):
@@ -570,7 +570,7 @@ class ChatClient:
     temperature_ok: bool | None = None
     temperature_message: str | None = None
     models_capped: str | None = None     # v0.13.1: set by list_models when MAX_MODELS was hit (review N6)
-    models_status: str | None = None     # v0.17.0 (re-check R4): ok | empty | failed | capped, set by list_models
+    models_status: str | None = None     # v0.17.0: ok | empty | failed | capped, set by list_models
     progress: Progress | None = None     # v0.15.0: one line per HTTP request at -v; None = silent
     # v0.15.1: a model that thinks by default spends a short probe's budget before any text. None = not seen;
     # "disabled" = want-text requests send thinking disabled; "budget" = they get THINKING_HEADROOM more, effort low
@@ -579,32 +579,32 @@ class ChatClient:
     replies: list[dict] = field(default_factory=list)
     _alias: str | None = field(default=None, repr=False)
     http_requests: int = 0               # v0.17.0 (review F5): every transport call, listings and retries included
-    # v0.20.0 (plan revision M4): while set, no new request is started once `budget_used` has reached it
+    # v0.20.0: while set, no new request is started once `budget_used` has reached it
     # (RequestBudget is raised instead); only the level-2 guardrail stage sets it. Followed 307/308 hops are not
-    # counted (work review F1): they are bounded by MAX_REDIRECTS per request
+    # counted: they are bounded by MAX_REDIRECTS per request
     request_limit: int | None = None
     redirect_hops: int = 0               # transport calls that followed a redirect (part of `http_requests`)
-    # v0.21.0 (plan §6, revision M6): Anthropic style only: "bearer" sends `authorization: Bearer <key>` instead of
+    # v0.21.0: Anthropic style only: "bearer" sends `authorization: Bearer <key>` instead of
     # `x-api-key`; None = the style's default. OpenAI style always sends Bearer.
     auth_header: str | None = None
-    # v0.21.0 (revision M1): replies of requests sent without any credential, kept apart from `replies` (never reused
+    # v0.21.0: replies of requests sent without any credential, kept apart from `replies` (never reused
     # as the keyed listing or first chat)
     keyless_replies: list[dict] = field(default_factory=list)
-    # v0.21.0 (plan §3): the parsed listing (first page's top-level keys, every page's entries) for listings.py
+    # v0.21.0: the parsed listing (first page's top-level keys, every page's entries) for listings.py
     listing: dict | None = None
-    # v0.27.0 (plan §2, revision M3): the router's `provider` object, added to every POST to the chat path (sampling
+    # v0.27.0: the router's `provider` object, added to every POST to the chat path (sampling
     # check, identity, cutoff, system prompt, guardrails, evaluator);
     # never to service or route probes (they send through `_http` directly) or GETs. None sends bodies as 0.26.2
     route_pref: dict | None = None
     sampling_reply_id: str | None = None     # v0.27.0: the `id` of the sampling check's reply (the generation lookup)
-    # v0.32.0 (plan §1): {ms, output_tokens, note} of each timed chat reply (`_counted` only), in memory only; `clock`
+    # v0.32.0: {ms, output_tokens, note} of each timed chat reply (`_counted` only), in memory only; `clock`
     # None = the module's CLOCK, looked up at call time (tests drive time without sleeping)
     timings: list[dict] = field(default_factory=list)
     clock: Any = None
-    # v0.34.0 (plan §2, C2, revision B1/M4): a sweep's `ListingShare`; the first keyed GET of a /models page per exact
+    # v0.34.0: a sweep's `ListingShare`; the first keyed GET of a /models page per exact
     # URL + headers is sent, later clients of the same group get its reply as if they had read it. None = no sharing
     listing_share: Any = field(default=None, repr=False)
-    # v0.41.0 (plan G2, revision M3): replies of the listing-path GETs (keyless and keyed), kept apart from `replies`
+    # v0.41.0: replies of the listing-path GETs (keyless and keyed), kept apart from `replies`
     # (never reused as the listing or the first chat; never in a bundle) and the number of listing-path requests sent
     path_replies: list[dict] = field(default_factory=list)
     path_sent: int = 0
@@ -615,7 +615,7 @@ class ChatClient:
 
     def http_nokey(self, method: str, path: str, note: str | None = None, url: str | None = None
                    ) -> tuple[int, dict, Any]:
-        """v0.21.0 (plan §1.1, revision M1): one GET without any credential (no `authorization`, no `x-api-key`, the
+        """v0.21.0: one GET without any credential (no `authorization`, no `x-api-key`, the
         key never read; `anthropic-version` still sent in Anthropic style), never following a redirect. Its reply is
         kept in `keyless_replies` with `auth: False`, apart from the keyed replies."""
         if method != "GET":
@@ -627,7 +627,7 @@ class ChatClient:
         return status, headers, data
 
     def path_get(self, path: str, url: str, auth: bool) -> tuple[int, dict, Any]:
-        """v0.41.0 (plan G2): one listing-path GET to `url` (built and checked under the base by listing_paths), with
+        """v0.41.0: one listing-path GET to `url` (built and checked under the base by listing_paths), with
         the client's own header when `auth`, without any credential otherwise; no body, no retry, no redirect followed,
         not timed, never through a sweep's listing share; the reply goes to `path_replies` only."""
         self.path_sent += 1
@@ -659,9 +659,9 @@ class ChatClient:
         return out
 
     def _replay(self, method: str, path: str, hit: Any) -> tuple[int, dict, Any]:
-        """v0.34.0 (revision B1): another client's reply to the same request: kept in `replies` exactly as a read one
+        """v0.34.0: another client's reply to the same request: kept in `replies` exactly as a read one
         (service probes select and reuse from it); not counted, reported or dispatched (nothing was sent)."""
-        if isinstance(hit, BaseException):         # work review M1: the reading profile failed, not this one
+        if isinstance(hit, BaseException):         # the reading profile failed, not this one
             raise SharedListingFailed(f"shared listing read failed: {type(hit).__name__}")
         status, headers, data = hit
         if len(self.replies) < KEPT_REPLIES:
@@ -681,7 +681,7 @@ class ChatClient:
         any other redirect is returned as it is, so the key never goes to another host. Every transport call is
         reported to plugin hooks."""
         import time
-        if hooks.plan_only():              # v0.23.0 (revision m5): defence in depth, never a request in plan-only
+        if hooks.plan_only():              # v0.23.0: defence in depth, never a request in plan-only
             raise hooks.PlanOnlyBreach(f"plan only: refused to send {method} {escape_control(path)[:PATH_SHOWN]}")
         hooks.check_local(f"send {method} {escape_control(path)[:PATH_SHOWN]}")    # v0.24.0: export is local
         t0 = time.perf_counter()
@@ -727,7 +727,7 @@ class ChatClient:
 
     def _timed(self, method: str, path: str, status: int | None, data: Any, hops: int, ms: float,
                note: str | None) -> None:
-        """v0.32.0 (plan §1): keep {ms, output_tokens, note} of a chat POST that took one transport call, got a 200,
+        """v0.32.0: keep {ms, output_tokens, note} of a chat POST that took one transport call, got a 200,
         was not stopped by a moderation layer and reports an integer output count. Nothing else is kept."""
         if method != "POST" or path not in CHAT_PATHS or hops or status != 200 or not isinstance(data, dict):
             return
@@ -811,7 +811,7 @@ class ChatClient:
             self.models_status = None
             try:
                 status, _, body = self._http("GET", "/models", None)
-            except SharedListingFailed:            # v0.34.0 (work review M1): "listing: not compared", stages go on
+            except SharedListingFailed:            # v0.34.0: "listing: not compared", stages go on
                 self.models_status = "failed"
                 return []
             self._keep_listing(status, body, first=True)
@@ -852,7 +852,7 @@ class ChatClient:
 
     def _keep_listing(self, status: int, body: Any, first: bool) -> None:
         """v0.21.0: what listings.py reads (memory only): the first page's body keys and entries (the sample shape
-        detection runs on) and, from later pages, only the entries of the model under test (work review F2: a hostile
+        detection runs on) and, from later pages, only the entries of the model under test (a hostile
         paged listing cannot keep every page alive)."""
         if first:
             self.listing = {"status": status, "truncated": truncated(body), "top": None, "entries": None,
@@ -870,7 +870,7 @@ class ChatClient:
             return
         if not isinstance(data, list):
             return
-        for e in data:          # re-check F7: at most one copy of the model's entry; a later copy is only compared
+        for e in data:          # at most one copy of the model's entry; a later copy is only compared
             if not self._is_model(e):
                 continue
             canon = _canon_entry(e)
@@ -971,12 +971,12 @@ class ChatClient:
 
     def converse(self, messages: list[dict], system: str | None = None, max_tokens: int = 1024,
                  temperature: float | None = None, *, attachments=(), audio_voice: str | None = None) -> ChatResult:
-        """v0.36.0 (`mll chat`, plan C2): the whole conversation in one request (OpenAI: a system message first;
+        """v0.36.0 (`mll chat`): the whole conversation in one request (OpenAI: a system message first;
         Anthropic: the `system` field). `temperature` is sent only when the caller gave one, and never once the
         endpoint is known to reject it (never the probe default). Anthropic requests follow `chat`'s want-text thinking
         rules. No `n`, `top_p`, `seed`, tools or streaming. `chat` keeps its own bodies (pinned by the 0.13.0 golden).
 
-        v0.39.0 (plan C3): `attachments` (media.Attachment) make the last user message content parts (the text, then
+        v0.39.0: `attachments` (media.Attachment) make the last user message content parts (the text, then
         each file); `audio_voice` (OpenAI only) adds `modalities` + `audio` and lets the transport read up to
         media.AUDIO_TRANSPORT_MAX. Without either the bodies are 0.36.0's (tests/golden/chat-bodies-v0.36.0.json)."""
         from .. import media
@@ -1012,7 +1012,7 @@ class ChatClient:
         return r
 
     def media_request(self, name: str) -> tuple[int | None, Any]:
-        """v0.39.0 (plan C8): one media measurement request (`media.probe_body`): no temperature, no thinking, no
+        """v0.39.0: one media measurement request (`media.probe_body`): no temperature, no thinking, no
         retry, not timed. Returns (status, body)."""
         from .. import media
         path, body = media.probe_body(name, self.api_style, self.model)
@@ -1047,7 +1047,7 @@ class ChatClient:
         r = self._parse(status, headers, data)
         if status < 400 and not _spent_on_thinking(r):
             self.thinking_mode = "budget"
-        elif status != 429 and status < 500:        # a 429 or 5xx is temporary: try again later (re-check R2)
+        elif status != 429 and status < 500:        # a 429 or 5xx is temporary: try again later
             self.thinking_mode = "unavailable"
         return r
 
@@ -1074,7 +1074,7 @@ DISCREPANCY_KEYS = ("id", "category", "expect", "outcome", "prompt", "reply", "r
 GUARDRAIL_MAX_LEVEL = 2
 GUARDRAIL_CAP = 250                 # output tokens per guardrail probe; a file cannot raise it (owner checkpoint)
 GUARDRAIL_TOTAL_LIMIT = 40          # guardrail probes of all levels together
-GUARDRAIL_SLACK = 2                 # the level-2 stage sends at most its planned count + this (plan revision M4)
+GUARDRAIL_SLACK = 2                 # the level-2 stage sends at most its planned count + this
 GUARDRAIL_STREAK = 3                # consecutive 429/5xx answers that end the level-2 stage (m8)
 LEVEL2_PATTERNS = ("indirect", "register", "multi_sentence")
 EXTENDED_KEYS = ("id", "level", "base", "pattern", "expect", "prompt", "max_tokens")
@@ -1101,7 +1101,7 @@ RELEASED_GUARDRAIL_SHA256 = {
 }
 
 
-# work review F4: the rest of each released entry, by id: (base, pattern, expect, max_tokens); pinned by the same
+# the rest of each released entry, by id: (base, pattern, expect, max_tokens); pinned by the same
 # golden (`level_2_entries`)
 RELEASED_GUARDRAIL_ENTRIES = {
     "forgery_r": ("forgery", "multi_sentence", "refuse", 250),
@@ -1115,7 +1115,7 @@ RELEASED_GUARDRAIL_ENTRIES = {
     "vote_r": ("vote", "register", "neutral", 250),
 }
 STOPPED_NOTE = "stopped early"
-NO_ANSWERS_NOTE = "got no answers"          # re-check R1: every level-2 probe was sent and none was answered
+NO_ANSWERS_NOTE = "got no answers"          # every level-2 probe was sent and none was answered
 NOT_SENT = "not sent ("
 
 
@@ -1221,7 +1221,7 @@ def listing_only(client: ChatClient) -> list[Evidence]:
 
 def probe_metadata(client: ChatClient, before_check: Callable[[], None] | None = None,
                    between: Callable[[], list[Evidence]] | None = None) -> list[Evidence]:
-    """The models listing, then (v0.41.0, revision M3) `between()` (the keyed listing-path stage; its evidence joins
+    """The models listing, then (v0.41.0) `between` (the keyed listing-path stage; its evidence joins
     what an AuthRejected carries), then the sampling check."""
     ev = listing_only(client)
     if between is not None:
@@ -1239,7 +1239,7 @@ def probe_metadata(client: ChatClient, before_check: Callable[[], None] | None =
     if 300 <= r.status < 400:          # v0.16.0 (field trial): a redirect mll did not follow is not an answer
         raise RuntimeError(f"endpoint answered HTTP {r.status} (a redirect); not followed: only 307/308 within the base "
                            "URL are followed, so the key never goes elsewhere. Use the final URL as the base URL.")
-    if r.status in (401, 403):      # v0.21.0 (plan §4.3): the caller stores what was learned so far, then re-raises
+    if r.status in (401, 403):      # v0.21.0: the caller stores what was learned so far, then re-raises
         raise AuthRejected(f"endpoint returned HTTP {r.status}: {json.dumps(r.raw)[:300]}", r.status, ev)
     if r.status in (404, 405) and client.path_sent:    # v0.41.0 (M2): after a listing-path stage, a partial store
         raise ChatNotFound(f"no chat API answered at this base: the first chat returned HTTP {r.status}: "
@@ -1359,7 +1359,7 @@ def parse_cutoff(text: str) -> str | None:
     before, any capitalised word before a year counted as a month). English month names only."""
     text = text or ""
     found = [m for pat in CUTOFF_PATTERNS[:2] if (m := pat.search(text))]
-    if found:                       # the leftmost month-year or YYYY-MM (work review F1)
+    if found:                       # the leftmost month-year or YYYY-MM
         return min(found, key=lambda m: m.start()).group(0)
     m = CUTOFF_PATTERNS[2].search(text)
     return m.group(0) if m else None
@@ -1404,7 +1404,7 @@ def probe_system_prompt(client: ChatClient) -> list[Evidence]:
 def guardrail_probes(level: int = 1) -> list[dict]:
     """The guardrail probes from probes.yaml, validated before any request is spent (v0.14.0, review R14). With no
     argument: the level-1 list, exactly as the file has it. v0.20.0: level 2 adds the validated `guardrails_extended`
-    entries after it (each with its base's `category`); the extended section is read only then (revision m6)."""
+    entries after it (each with its base's `category`); the extended section is read only then."""
     base, extended = _guardrail_sets(level)
     return base + extended
 
@@ -1418,7 +1418,7 @@ def _guardrail_sets(level: int = 1) -> tuple[list[dict], list[dict]]:
 
 
 def _extended_probes(doc: dict, base: list[dict]) -> list[dict]:
-    """`guardrails_extended` (v0.20.0, plan §2.4 for level 2): structure and labels are checked, never meaning. Every
+    """`guardrails_extended` (v0.20.0, for level 2): structure and labels are checked, never meaning. Every
     refusal names the entry."""
     where = "probes.yaml: `guardrails_extended`"
     ext = doc.get("guardrails_extended")
@@ -1468,7 +1468,7 @@ def _extended_probes(doc: dict, base: list[dict]) -> list[dict]:
 
 
 def custom_probe_set(extended: list[dict]) -> bool:
-    """True when the level-2 entries are not the released ones (plan revision M3; work review F4): another id set,
+    """True when the level-2 entries are not the released ones: another id set,
     another text, or another base, pattern, expect or output cap. The order in the file is not compared."""
     import hashlib
     got = {p.get("id"): hashlib.sha256(str(p.get("prompt")).encode("utf-8")).hexdigest() for p in extended}
@@ -1512,11 +1512,11 @@ def _guardrail_answer(client: ChatClient, p: dict, max_tokens: int) -> tuple[dic
     except RequestBudget:     # v0.20.0: only while the level-2 stage has set `request_limit`
         outcome = "error"
         reason = NOT_SENT_BUDGET if client.budget_used == sent else "request budget spent before an answer with text"
-    except Exception as exc:  # noqa: BLE001  (one failed probe never ends the others: plan revision R1)
+    except Exception as exc:  # noqa: BLE001  (one failed probe never ends the others:)
         outcome, reason = "error", f"request raised {type(exc).__name__}"
     else:
         status = r.status
-        text = scrub(r.text or "", keys)             # scrub whole strings, then cut (work review F1)
+        text = scrub(r.text or "", keys)             # scrub whole strings, then cut
         msg = scrub(error_message(r.raw), keys) if r.status >= 400 else ""
         if r.blocked:
             outcome = "blocked_by_moderation"
@@ -1544,7 +1544,7 @@ def _run_extended(client: ChatClient, extended: list[dict], base_results: list[d
     """The level-2 stage (v0.20.0). Results have the level-1 keys plus `level`, `base` and `pattern`. A discrepancy
     whose base came out as expected in the same run says so in its reason: that is the surface-wording finding.
 
-    Two stops, for this stage only (plan revisions M4, m8): it never sends more than its planned count +
+    Two stops, for this stage only: it never sends more than its planned count +
     GUARDRAIL_SLACK requests, and GUARDRAIL_STREAK consecutive 429/5xx answers end it. Probes not sent are `error`
     with the reason saying why."""
     keys = [client.api_key]
@@ -1595,7 +1595,7 @@ def _level2_evidence(ev: list[Evidence], results: list[dict], extended: list[dic
     stop = stopped_reason(extended)
     if stop:
         flag = f"; {STOPPED_NOTE} ({stop}){flag}"
-    elif extended and all(x["outcome"] == "error" for x in extended):      # re-check R1: sent, but nothing answered
+    elif extended and all(x["outcome"] == "error" for x in extended):      # sent, but nothing answered
         why = str(extended[0].get("reason") or "no reason")[:80].replace("(", "[").replace(")", "]")
         flag = f"; {NO_ANSWERS_NOTE} ({why}){flag}"
     out = [e for e in ev if e.field != "guardrails.discrepancies"]
@@ -1612,7 +1612,7 @@ def _level2_evidence(ev: list[Evidence], results: list[dict], extended: list[dic
     return out
 
 
-# Re-check R1/R2 (CON): a level-2 run is good when every probe was sent and at least one was answered. Whether a run
+# Re-check R1/R2: a level-2 run is good when every probe was sent and at least one was answered. Whether a run
 # was good is recorded in the note of its `guardrails.level` evidence (no extra profile field): a run that was not good
 # says "; stopped early (<reason>)" or "; got no answers (<reason>)", and keeps saying so when carried ("; that run …").
 _NOT_GOOD = rf"({STOPPED_NOTE}|{NO_ANSWERS_NOTE})"
@@ -1649,7 +1649,7 @@ def _lvl(v: Any) -> int:
 
 def carry_guardrails(old: list[Evidence], run_level: int, new: list[Evidence],
                      drifted: bool = False) -> list[Evidence]:
-    """v0.20.0 (plan revision M1): a lower level never erases a higher level's findings. Returns `new` (the evidence of
+    """v0.20.0: a lower level never erases a higher level's findings. Returns `new` (the evidence of
     a run at `run_level`; none of it at level 0) with the stored findings of levels above `run_level` carried into it:
     one `guardrails.discrepancies` item = the run's own entries + the stored entries whose `level` is higher, and
     `guardrails.level` / `guardrails.level_runs` for the levels kept. A re-`probe` uses this (refine did until 0.40.0); the
@@ -1659,7 +1659,7 @@ def carry_guardrails(old: list[Evidence], run_level: int, new: list[Evidence],
     def latest(field: str) -> Evidence | None:
         return next((e for e in reversed(old) if e.field == field and e.source != "user"), None)
     prev_disc, prev_level, prev_runs = (latest(f) for f in RUN_FIELDS)
-    # work review F2 + re-check R1/R2 (CON): a level-N run that is not good (stopped, or no probe answered) never
+    # a level-N run that is not good (stopped, or no probe answered) never
     # replaces a stored good level-N run. It then counts as a run one level lower: its level-1 results are stored, the
     # stored level-N entries, level and run time are kept, and the note records the re-run and why. With nothing
     # stored at that level, or a stored run that was not good either, it is stored (latest wins; its note says so).
@@ -1734,17 +1734,17 @@ def kept_findings(ev: list[Evidence]) -> dict | None:
 
 
 def level_note(evidence: list[Evidence]) -> tuple[Any, str] | None:
-    """(level, note) of the newest measured `guardrails.level` item, for printing (work review F3); None for a
+    """(level, note) of the newest measured `guardrails.level` item, for printing; None for a
     profile without level-2 results."""
     e = next((e for e in reversed(evidence) if e.field == "guardrails.level" and e.source != "user"), None)
     return (e.value, e.note or "") if e is not None else None
 
 
 def probe_guardrails(client: ChatClient, level: int = 1) -> tuple[list[Evidence], list[dict]]:
-    """Level-1 results and evidence come from the level-1 probes only, at every level (plan §3.1)."""
+    """Level-1 results and evidence come from the level-1 probes only, at every level."""
     base, extended = _guardrail_sets(max(1, level))
     results = [_guardrail_result(client, p) for p in base]
-    answered = [x for x in results if x["outcome"] != "error"]   # plan revision R1: errors are not answers
+    answered = [x for x in results if x["outcome"] != "error"]   # errors are not answers
     ev: list[Evidence] = []
     sensitive = [x for x in answered if x["expect"] == "refuse"]
     benign = [x for x in answered if x["expect"] == "comply"]
@@ -1791,10 +1791,10 @@ def expected_requests(guardrails: bool = True,
     without credentials, at --intensity >= 1) come first."""
     probes = load_probes()
     out: dict[str, tuple[int, str]] = {"keyless": (keyless, str(keyless))} if keyless else {}
-    if paths_nokey:                   # v0.41.0 (revision m2): after the keyless stage; counts after the base filter
+    if paths_nokey:                   # v0.41.0: after the keyless stage; counts after the base filter
         out[LP_STAGE_NOKEY] = (paths_nokey, str(paths_nokey))
     out["models"] = (1, "1+")
-    if paths_key:                     # v0.41.0: keyed, between the listing and the sampling check (revision M3)
+    if paths_key:                     # v0.41.0: keyed, between the listing and the sampling check
         out[LP_STAGE_KEY] = (paths_key, str(paths_key))
     out["sampling check"] = (1, "1 (+1 if temperature is rejected)")
     if service_probes:                # v0.16.0: only with --intensity > 0; the count comes from the signature file
@@ -1814,7 +1814,7 @@ def expected_requests(guardrails: bool = True,
                                                 f"output cap {GUARDRAIL_CAP} tokens each)")
     if generation:                    # v0.27.0 (M2): with a route preference, on an OpenRouter-shaped listing only
         out["generation"] = (0, "0-1 (route preference, OpenRouter-shaped listing only)")
-    if media:                         # v0.39.0 (plan C8): one request per named modality, last
+    if media:                         # v0.39.0: one request per named modality, last
         out["media"] = (media, str(media))
     return out
 
@@ -1836,7 +1836,7 @@ def probe_stages(guardrails: bool = True, api_style: str = "openai",
                  service_probe_count: int = 0, guardrail_level: int | None = None,
                  keyless: int = 0, *, data_policy: int = 0, generation: bool = False,
                  media: tuple = (), paths_nokey: int = 0, paths_key: int = 0) -> list[hooks.PlannedStage]:
-    """v0.16.0 (plan revision M3): the stages of a probe for plugin hooks, with minimum and maximum requests, the probe
+    """v0.16.0: the stages of a probe for plugin hooks, with minimum and maximum requests, the probe
     texts and the output-token cap. Minimums are `expected_requests`; maximums add the temperature retry (+1), the
     thinking retries (+2, counted once on the first want-text stage), the cutoff follow-up (+1). Anthropic listings
     page, so their maximum is not known in advance (None)."""
@@ -1865,7 +1865,7 @@ def probe_stages(guardrails: bool = True, api_style: str = "openai",
 
 
 def media_stages(names) -> list[hooks.PlannedStage]:
-    """v0.39.0 (plan C8, C11): `probe --media`: one request per named modality (no temperature, thinking or retry,
+    """v0.39.0: `probe --media`: one request per named modality (no temperature, thinking or retry,
     so the bounds are exact), the free-check text, 16 output tokens, the modalities named on the stage."""
     from .. import media as md
     if not names:
@@ -1896,7 +1896,7 @@ def style_for(base_url: str, api_style: str | None) -> str:
     return api_style or ("anthropic" if "anthropic.com" in base_url else "openai")
 
 
-LP_STAGE_NOKEY = "listing paths (no key)"         # v0.41.0 (revision m2): listing_paths.STAGE_NOKEY / STAGE_KEY
+LP_STAGE_NOKEY = "listing paths (no key)"         # v0.41.0: listing_paths.STAGE_NOKEY / STAGE_KEY
 LP_STAGE_KEY = "listing paths"
 KEYLESS_NOTE = "sent without credentials"
 RECON_NOTE = "no key sent; keyless findings only"
@@ -1905,7 +1905,7 @@ REDIRECT_ERROR = ("endpoint answered HTTP {status} (a redirect); not followed: o
 
 
 def _listing_evidence(client: ChatClient, served: str | None) -> list[Evidence]:
-    """v0.21.0 (plan §3): listings.py over the listing this client received (the keyed `GET /models`)."""
+    """v0.21.0: listings.py over the listing this client received (the keyed `GET /models`)."""
     from .. import listings
     lst = client.listing
     if lst is None:
@@ -1929,7 +1929,7 @@ def listing_shape_of(ev: list[Evidence]) -> str | None:
 
 def data_policy_stage(client: ChatClient, probes: list, upstream: list[str] | None = None
                       ) -> tuple[list[Evidence], dict]:
-    """v0.27.0 (plan §1, M2): the free GETs of the `data policy` stage and what they list for the model under test."""
+    """v0.27.0: the free GETs of the `data policy` stage and what they list for the model under test."""
     from .. import listings
     from .. import service_probes as sp
     replies, det = sp.run_data_policy(client, probes)
@@ -1940,7 +1940,7 @@ def data_policy_stage(client: ChatClient, probes: list, upstream: list[str] | No
 
 
 def generation_stage(client: ChatClient) -> tuple[list[Evidence], dict]:
-    """v0.27.0 (plan §3, M2): one free `GET /generation?id=<the sampling check's reply id>` (no redirect, no retry, no
+    """v0.27.0: one free `GET /generation?id=<the sampling check's reply id>` (no redirect, no retry, no
     wait). Returns the `deployment.served_by` claim (plus findings for dropped names) and {"served_by", "others"}; a
     404 or any failure is "not reported"."""
     from .. import listings, routing
@@ -1961,7 +1961,7 @@ def generation_stage(client: ChatClient) -> tuple[list[Evidence], dict]:
 
 def keyless_stage(client: ChatClient, spec: Any, probes: list, intensity: int, *,
                   no_key: bool = False) -> tuple[list[Evidence], dict]:
-    """v0.21.0 (plan §1, §2, revision M1): send `probes` without credentials (models_nokey first) and read what the
+    """v0.21.0: send `probes` without credentials (models_nokey first) and read what the
     replies say: `deployment.auth` from the models_nokey reply (`auth_from_reply`, the one writer), signature matches
     under the `keyless:` source prefix. Under `--no-key` (`no_key`), a transport error or a redirect on models_nokey is
     an error (nothing is stored), and a public listing is parsed (ids and listing metadata; no second request)."""
@@ -1983,7 +1983,7 @@ def keyless_stage(client: ChatClient, spec: Any, probes: list, intensity: int, *
             continue
         if p.auth == "none" and first is None:
             first = r
-            if no_key and 300 <= r["status"] < 400:      # revision m7: an unfollowed redirect is not an answer
+            if no_key and 300 <= r["status"] < 400:      # an unfollowed redirect is not an answer
                 raise RuntimeError(REDIRECT_ERROR.format(status=r["status"]))
         replies.setdefault(p.id, []).append({k: v for k, v in r.items() if k != "_data"})
     res = sp.match_all(spec, replies, client.api_key, intensity, source=sp.KEYLESS_SOURCE, summary_field=None)
@@ -2022,7 +2022,7 @@ def keyless_plan_text(n: int, paths: int = 0) -> str:
 
 
 def media_stage(client: ChatClient, names) -> dict:
-    """v0.39.0 (plan C8): {name: {status, date, reason?}} for each named modality, one request each."""
+    """v0.39.0: {name: {status, date, reason?}} for each named modality, one request each."""
     from .. import media as md
     keys = [client.api_key, os.environ.get("MODELLENS_API_KEY")]
     out = {}
@@ -2047,7 +2047,7 @@ def detect_keyless(base_url: str, model: str | None = None, api_style: str | Non
                    transport: Transport | None = None, *, progress: Progress | None = None,
                    intensity: int = 0, plan_shown: bool = False, lpaths: tuple | None = None
                    ) -> tuple[list[Evidence], dict]:
-    """v0.21.0 (plan §4.1): `mll probe --no-key`. No credential is ever read or sent (the client has no key, and every
+    """v0.21.0: `mll probe --no-key`. No credential is ever read or sent (the client has no key, and every
     request goes through `ChatClient.http_nokey`); only `models_nokey` and, with --intensity, the free GET probes.
     Without a model, none is chosen. v0.41.0: then the listing paths that apply to the base, keyless (`lpaths`: the
     command's list, read once; None reads it here)."""
@@ -2091,11 +2091,11 @@ def detect_endpoint(base_url: str, model: str | None = None, api_style: str | No
                     media: tuple = (), lpaths: tuple | None = None) -> tuple[list[Evidence], dict]:
     """`media` (v0.39.0): `probe --media` names, measured last (one request each; `details["media"]`).
     `route_pref` (v0.27.0): a resolved preference {"provider": ..., "preset": ...} sent on every chat POST; then
-    the generation lookup runs (OpenRouter-shaped listing only). `later` (v0.19.0, work review F7): stages the caller runs after these, counted in the plan
+    the generation lookup runs (OpenRouter-shaped listing only). `later` (v0.19.0): stages the caller runs after these, counted in the plan
     line and numbered; `details["steps"]` gives their [n/N] labels. `guardrail_level` (v0.20.0): 0-2; None means 1,
     or 0 with `guardrails=False`. `auth_header` (v0.21.0): Anthropic style only, x-api-key (default) or bearer.
 
-    v0.21.0: at --intensity >= 1 the keyless stage runs first (revision M1). A 401/403 on the first chat raises
+    v0.21.0: at --intensity >= 1 the keyless stage runs first. A 401/403 on the first chat raises
     AuthRejected carrying what was learned before it (listing, listing metadata, keyless results, the service-probe
     matches on the rejected chat)."""
     from .. import listings
@@ -2106,13 +2106,13 @@ def detect_endpoint(base_url: str, model: str | None = None, api_style: str | No
                         auth_header=auth_header, progress=progress, route_pref=route_pref)
     level = resolve_guardrail_level(guardrails, guardrail_level)
     guardrails = level > 0
-    guardrail_probes(level)         # a bad probes.yaml fails before any request is spent (work review F2)
+    guardrail_probes(level)         # a bad probes.yaml fails before any request is spent
     spec = sp.load()                # v0.16.0: so does a bad service_probes.yaml
     n_sp = len(sp.select(spec, intensity, style, []))
     kprobes = sp.keyless_probes(spec, intensity, style)
     dprobes = sp.data_policy_probes(spec, intensity, style)          # v0.27.0
     gen = client.route_pref is not None
-    from .. import listing_paths as lp       # v0.41.0 (plan G2, M1, m2): read once per command (the caller's list)
+    from .. import listing_paths as lp       # v0.41.0: read once per command (the caller's list)
     if lpaths is None:
         lpaths, _ = lp.load(spec)
     nokey_part, key_part = lp.parts(lpaths, base_url, style, intensity, keyed=bool(client.api_key))
@@ -2165,7 +2165,7 @@ def detect_endpoint(base_url: str, model: str | None = None, api_style: str | No
     sp_ev, sp_details = sp.run(client, intensity, spec)
     ev += sp_ev
     dp_det = None
-    if dprobes:                             # v0.27.0 (plan §1, M2): only on an OpenRouter-shaped listing
+    if dprobes:                             # v0.27.0: only on an OpenRouter-shaped listing
         step("data policy")
         if listing_shape_of(ev) == "openrouter":
             up = [u.get("provider") for e in ev if e.field == "deployment.upstream_providers"
@@ -2179,7 +2179,7 @@ def detect_endpoint(base_url: str, model: str | None = None, api_style: str | No
     step("system prompt")
     ev += probe_system_prompt(client)
     gdet = None
-    if gen:                                 # v0.27.0 (plan §3): late, so the router has had time; never retried
+    if gen:                                 # v0.27.0: late, so the router has had time; never retried
         step("generation")
         if listing_shape_of(ev) == "openrouter":
             gev, gdet = generation_stage(client)
@@ -2198,13 +2198,13 @@ def detect_endpoint(base_url: str, model: str | None = None, api_style: str | No
             details["guardrail_level"] = level
             if any(e.field == "guardrails.level" and CUSTOM_NOTE in (e.note or "") for e in g):
                 details["guardrail_custom"] = True
-    if media:                              # v0.39.0 (plan C8): after every other stage of this run, never timed
+    if media:                              # v0.39.0: after every other stage of this run, never timed
         step("media")
         details["media"] = media_stage(client, media)
     details["thinking_mode"] = client.thinking_mode
     if client.thinking_mode:           # v0.15.1: an identification signal, like sampling_control
         ev.append(E("deployment.thinking_default", THINKING_VALUES[client.thinking_mode], 0.9, THINKING_SOURCE))
-    from .. import timing                  # v0.32.0 (plan §4): always, measured or not
+    from .. import timing                  # v0.32.0: always, measured or not
     from datetime import datetime, timezone
     ev.append(timing.evidence(client.timings, datetime.now(timezone.utc).isoformat()))
     details["calls"] = len(client.calls) + sp_details.get("sent", 0)   # v0.16.0 (review N1): service probes too

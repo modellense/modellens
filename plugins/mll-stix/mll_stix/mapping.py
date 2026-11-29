@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""The field table (copied from mll-cyclonedx 0.1.0, plan v0.25.0 §3.4: "Field kinds reuse the cyclonedx table rules
-exactly"; plugins never import each other, so tests/test_stix.py S13 pins the copy), the claim sources of revision m8
-and the confidence mapping of §3.4 / revision m2.
+"""The field table (copied from mll-cyclonedx 0.1.0: "Field kinds reuse the cyclonedx table rules
+exactly"; plugins never import each other, so tests/test_stix.py S13 pins the copy), the claim sources of
+and the confidence mapping of.
 
 Rules:
 - a core field (namespace in CORE_NAMESPACES) is exported only through a row here; a core field without a row gives
@@ -24,12 +24,12 @@ VALUE, EXCLUDED, EXPERIMENTAL = "value", "excluded", "experimental"
 # field namespaces the core writes (schemas.PROFILE_FIELDS sections and the evaluation fields)
 CORE_NAMESPACES = frozenset({"identity", "architecture", "training", "guardrails", "deployment", "lineage", "security",
                              "eval", "behavior", "forensics"})
-# list fields whose string elements are local-path reduced too (work review R4: the same values appear in modelCard)
+# list fields whose string elements are local-path reduced too (the same values appear in modelCard)
 PATH_ELEMENT_FIELDS = ("training.datasets",)
 
 # field (or pattern) -> (kind, why)
 ROWS: dict[str, tuple[str, str]] = {
-    # identity (also component name/version/supplier/publisher/purl/modelCard, §3.2)
+    # identity (also component name/version/supplier/publisher/purl/modelCard)
     "identity.name": (VALUE, "component name; path-reduced when a local path (M4)"),
     "identity.family": (VALUE, "modelCard architectureFamily when qualified (§3.2)"),
     "identity.vendor": (VALUE, "component supplier.name"),
@@ -65,13 +65,13 @@ ROWS: dict[str, tuple[str, str]] = {
         "max_output_tokens", "listed_price", "listed_tokenizer", "alias_target", "expiration_date",
         "upstream_providers", "capabilities", "sampling_control", "thinking_default", "drift", "drift_checked_at",
         "model_status", "sigprobe_intensity")},
-    # lineage (also pedigree.notes, components and dependencies, §3.5)
+    # lineage (also pedigree.notes, components and dependencies)
     **{f"lineage.{k}": (VALUE, "as stored; the graph from parent (§3.5)") for k in (
         "parent", "modifier", "job", "base_profile", "status", "warning")},
     # security
     **{f"security.{k}": (VALUE, "as stored") for k in (
         "pickle_unsafe", "pickle_globals", "dangerous_globals", "findings")},
-    # weight forensics (ModelLens.inspect / attach_forensics; work review R3)
+    # weight forensics (ModelLens.inspect / attach_forensics)
     "forensics.anomalies": (VALUE, "the number of anomalies inspect found"),
     **{f"forensics.{k}": (VALUE, "the diff against the lineage parent: labels and numbers") for k in (
         "edit_type", "scope", "weights_changed", "weights_changed_pct", "tensors_changed", "layers_touched",
@@ -105,7 +105,7 @@ def has_row(field: str) -> bool:
     return kind_of(field)[0] not in (UNMAPPED, PLUGIN)
 
 
-# ---------------------------------------------------------------- claims (revision m8)
+# ---------------------------------------------------------------- claims
 # A source starting with one of these is a claim (a self-report of the endpoint, a listing, a probe answer, a name
 # derived from a claim).
 CLAIM_PREFIXES = ("endpoint:", "listing:", "keyless:", "probe:", "derived:identity.name")
@@ -124,7 +124,7 @@ def is_claim(source) -> bool:
     return s.startswith(CLAIM_PREFIXES) or is_plugin_source(s)
 
 
-# ---------------------------------------------------------------- confidence (§3.4, revision m2)
+# ---------------------------------------------------------------- confidence
 def confidence(c) -> tuple[int | None, str]:
     """(STIX 0-100 integer or None, the stored value as text). Valid: a finite int/float (not bool) with 0 <= c <= 1;
     `int((Decimal(repr(float(c))) * 100).quantize(Decimal(1), rounding=ROUND_HALF_UP))`, -0 normalised to 0. Never

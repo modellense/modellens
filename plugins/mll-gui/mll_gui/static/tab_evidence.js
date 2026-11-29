@@ -6,7 +6,7 @@
   const M = root.MLL = root.MLL || {};
 
   function renderEvidenceRows(h, rows) {
-    // values are text only: an ID-shaped value is never a link (§3.3)
+    // values are text only: an ID-shaped value is never a link
     // 0.2.4: Value and Note are free text (long cells); the note is shown whole up to MAX_TEXT, inside its scroll box
     return M.evTable(h, h("tr", {}, ["Field", "Value", "Source", "Method", "Confidence", "Note"].map((t) => h("th", { text: t }))),
       (rows || []).map((r) => h("tr", {}, h("td", {}, h("code", { text: M.show(r.field, 200) })), M.longCell(h, M.show(r.value)),

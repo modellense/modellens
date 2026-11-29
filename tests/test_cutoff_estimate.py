@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.15.2: models that give no training cutoff (plan v0.15.2, tests 1-6)."""
+"""v0.15.2: models that give no training cutoff."""
 from __future__ import annotations
 
 import copy
@@ -136,7 +136,7 @@ def test_0152_6_verbose_counts_the_follow_up(capsys):
     assert prog.requests == 2
 
 
-# ---------------------------------------------------------------- work review fixes (F1, F2, F4)
+# ---------------------------------------------------------------- fixes (F1, F2, F4)
 
 @pytest.mark.parametrize("text,want", [
     ("October 2023", "October 2023"), ("Apr. 2024", "Apr. 2024"), ("Sept. 2024", "Sept. 2024"), ("Sep 2024", "Sep 2024"),

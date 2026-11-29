@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.37.0 (plan v0.37.0, lite): `mll watchlist` over stored profiles. AT1 the data file and the user overlay, AT2 token
+"""v0.37.0 (lite): `mll watchlist` over stored profiles. AT1 the data file and the user overlay, AT2 token
 matching, AT3 items per signal on built profiles, AT4 CLI, REST, shell row and help, AT5 `identity.card_tags`. No request
 is sent (a trapped transport) and nothing is written (DB, home and overlay byte-identical afterwards)."""
 from __future__ import annotations
@@ -494,7 +494,7 @@ def test_at5_card_tags_stored_beside_the_refusal_style_evidence(tmp_path):
     assert not [e for e in _card(tmp_path, "tags: []\n") if e.field == "identity.card_tags"]
 
 
-# ---------------------------------------------------------------- v0.38.0 (plan v0.38.0 AT1-AT5): Free-store listing rows
+# ---------------------------------------------------------------- v0.38.0: Free-store listing rows
 
 from modellens.free import sources as fsrc  # noqa: E402
 from modellens.free import store as fst  # noqa: E402
@@ -719,7 +719,7 @@ def test_v038_watchlist_stamp_stats_only(fhome):
     assert plugin_api.watchlist_stamp()[2][1] is not None
 
 
-# ---------------------------------------------------------------- owner 2026-11-29: the probed model id is a name too
+# ----------------------------------------------------------------: the probed model id is a name too
 
 def test_probed_model_id_is_a_name_once(tmp_path):
     """A keyless probe never fills identity.name: "…-abliterated" in the probed model id alone lists the profile

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.17.0: drift detection (plan v0.17.0 + revisions B1-B2, M1-M11, m1-m10, re-check R1-R5)."""
+"""v0.17.0: drift detection."""
 from __future__ import annotations
 
 import json
@@ -435,7 +435,6 @@ def test_F9_unparseable_history_row_is_skipped(tmp_path):
     assert run_drift(lz, p.id, FakeAPI()).code == 0
 
 
-# ---------------------------------------------------------------- re-check F15, F16
 
 def test_F15_lower_intensity_run_keeps_the_stored_result(tmp_path):
     from test_service_probes import ProbeAPI
@@ -463,7 +462,7 @@ def test_F17_unknown_baseline_is_replaced_after_one_not_comparable_run(tmp_path)
     q.evidence = [e for e in q.evidence if e.field != "deployment.sigprobe_intensity"]   # 0.16.0-style
     lz.store.save(refine.rebuild(q))
     # v0.26.0 (field trial F1 / R12): the probes must answer without a match. A plain FakeAPI raises on the GET probes,
-    # which is now "no answer", a failed stage that keeps its evidence (tests/test_routes.py test_r12_*)
+    # which is now "no answer", a failed stage that keeps its evidence
     class Plain404(FakeAPI):
         def __call__(self, method, url, headers, body):
             if method == "GET" and not url.endswith("/models"):

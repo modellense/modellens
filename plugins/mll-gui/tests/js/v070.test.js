@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
-// mll-gui 0.7.0 (plan mll-gui v0.7.0): AT1 the New form's probe bodies, AT3 the list body, AT4 the
+// mll-gui 0.7.0: AT1 the New form's probe bodies, AT3 the list body, AT4 the
 // History rows, AT5 the shell's recall and secrets, AT6 the shell's routes and Confirm, AT7 monograms.
 "use strict";
 const test = require("node:test");

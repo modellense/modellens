@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""The analysis slot (plan mll-gui 0.2.0 §3.4, revisions M1, M7, m10; owner D5). Subprocess reads for the workbench:
+"""The analysis slot. Subprocess reads for the workbench:
 `inspect`, `diff` (two models or against the parent), `modifiers`, `drift --history` and (0.4.0) `free list`. One analysis subprocess at a
 time, next to the run slot (a running job does not block reading); a second start while one runs is refused (429,
 naming what runs). Started only by POST, argv from fixed templates on stored model IDs. stdout goes to a private file
@@ -34,9 +34,9 @@ SORT_KEYS = ("name", "numel", "layer", "kind", "dtype", "tensor", "relative_chan
              "spectral_norm", "stable_rank", "severity", "ts")
 KINDS = {"inspect": "file", "diff-parent": "file", "diff": "file", "modifiers": None, "drift-history": "endpoint",
          "free-list": None, "watchlist": None}
-# 0.4.0 (plan v0.33.0 §7, revision M9): kinds that take no model ID (one fixed argv, no options). Their result has no
+# 0.4.0: kinds that take no model ID (one fixed argv, no options). Their result has no
 # model stamp: it is re-read only on an explicit refresh (the view's Refresh, and after an Update job ends).
-# 0.10.0 (plan v0.37.0 G3, review m6): `watchlist` is stamped with the catalogue's version (count, newest updated_at,
+# 0.10.0 (review m6): `watchlist` is stamped with the catalogue's version (count, newest updated_at,
 # provider links), so its cached document holds exactly while no profile changed
 NO_MODEL = {"free-list": ["free", "list", "--all", "--json"], "watchlist": ["watchlist", "--json"]}
 CATALOGUE_STAMPED = ("watchlist",)
@@ -47,8 +47,7 @@ FREE_STAMP = "free"
 
 
 def stamps_for(kind: str, wb) -> tuple:
-    """The stamps a NO_MODEL kind's cache entry is compared with: none, or the catalogue's version. 0.11.0 (plan
-    v0.38.0 G2): `watchlist` also carries `plugin_api.watchlist_stamp()` (stat of free.sqlite, its -wal and the overlay;
+    """The stamps a NO_MODEL kind's cache entry is compared with: none, or the catalogue's version. 0.11.0: `watchlist` also carries `plugin_api.watchlist_stamp` (stat of free.sqlite, its -wal and the overlay;
     in-process, nothing opened), so `free update` or an overlay edit makes the cached document stale; a core without
     it stamps the catalogue only."""
     if kind in CATALOGUE_STAMPED:
@@ -82,7 +81,7 @@ def _flag_opt(options: dict, name: str) -> bool:
 
 
 def build_argv(kind: str, model_id: str, other: str | None, options: dict) -> list[str]:
-    """The fixed templates (§3.4); nothing from the client but the checked IDs and options."""
+    """The fixed templates; nothing from the client but the checked IDs and options."""
     allowed = {"inspect": {"no_spectral", "top", "all"}, "drift-history": {"limit"}}.get(kind, set())
     extra = sorted(str(k)[:40] for k in options if k not in allowed)
     if extra:

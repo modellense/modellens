@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
-// mll-gui 0.9.0 (plan mll-gui v0.9.0, lite): the splash's page side. AT4 the show rule (fake
+// mll-gui 0.9.0 (lite): the splash's page side. AT4 the show rule (fake
 // sessionStorage and matchMedia) and the skip keys; AT5 the wiring on a fake document with keys.js loaded (focus, keys
 // stopped before the workbench, the CSS-event clock, removal, reduced motion, the deadline); AT6 the boot lines from a
 // path-free doctor capture and the one shared /api/start promise.
@@ -63,7 +63,7 @@ function makeDoc() {
   // the overlay as index.html lays it out (the parts splash.js touches)
   const root = node("div", "splash"); root.setAttribute("tabindex", "-1");
   const scene = node("div", "splash-scene"); scene.classes.add("scene");
-  // as the browser: adding .exit starts the splash-exit CSS animation (work review m3 reads getAnimations)
+  // as the browser: adding .exit starts the splash-exit CSS animation (reads getAnimations)
   scene.getAnimations = function () { return this.classes.has("exit") ? [{ animationName: "splash-exit" }] : []; };
   const btn = node("button", "splash-open");
   const log = node("div", "splash-log"), line1 = node("div"), host = node("span", "splash-host"), prompt = node("div", "splash-prompt");
@@ -103,7 +103,7 @@ function fakeWin(o) {
   const w = { matchMedia: (q) => ({ matches: Boolean(o.reduced) && q.indexOf("reduced-motion") >= 0 }),
               location: { host: o.host === undefined ? "127.0.0.1:4321" : o.host },
               performance: { now: () => (o.now ? o.now() : 100) },
-              // work review m3: the overlay's rendered state as the browser reports it
+              // the overlay's rendered state as the browser reports it
               getComputedStyle: () => ({ display: o.display || "block", visibility: o.visibility || "visible" }) };
   if (o.noComputedStyle) delete w.getComputedStyle;
   if (o.blocked) Object.defineProperty(w, "sessionStorage", { get() { throw new Error("SecurityError"); } });
@@ -383,7 +383,6 @@ test("AT5: the reply's lines land in the log before a fresh prompt; a late reply
   } finally { p.restore(); }
 });
 
-// ---------------------------------------------------------------- work review m3, m4
 test("m3: an overlay that is not rendered is removed at mount, before any key capture", () => {
   for (const o of [{ display: "none" }, { visibility: "hidden" }]) {
     const p = page(o);

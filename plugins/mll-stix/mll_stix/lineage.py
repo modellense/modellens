@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
 """Lineage neighbours of a profile: one level in each direction, read-only. Copied from mll-cyclonedx 0.1.0
-(its `lineage.py`, plan v0.24.0 §3.5, revision M10) as plan v0.25.0 §3.9 asks; plugins never import each
+(its `lineage.py`) as asks; plugins never import each
 other, so the copy is pinned by tests/test_stix.py (S13).
 
 Parent: the profile's `lineage.parent`. Children: `store.removal_children(pid)` filtered to `field == "lineage.parent"`

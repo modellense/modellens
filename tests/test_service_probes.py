@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.16.0: service probes (plan v0.16.0 §3 and revisions B1, B2, B4, M6-M9, m8, m9; re-check r1, r2)."""
+"""v0.16.0: service probes."""
 from __future__ import annotations
 
 import copy

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""§4.3 + revisions M5, m1, n2: forms come from plugin_api.command_tree() (groups as `mll --help`), never a list;
+"""forms come from plugin_api.command_tree (groups as `mll --help`), never a list;
 excluded commands; secret-taking commands greyed; flow-owned and plan --json params never ordinary fields; MODEL_ID as a
 metavar token → catalogue select; --pack from `mll pack list` when mll-packs is loaded; probe URL|NAME → endpoints."""
 import json
@@ -46,7 +46,7 @@ def test_routes(forms):
 
 
 def test_refdata_update_goes_through_plan_and_confirm(forms):
-    """Core v0.31.0 (plan revision M1b): `refdata update` sends a third-party request, so the GUI plans it first; the
+    """Core v0.31.0: `refdata update` sends a third-party request, so the GUI plans it first; the
     read-only refdata commands run."""
     assert form(forms, "refdata", "update")["route"] == "plan"
     for sub in ("status", "show", "diff"):
@@ -149,7 +149,7 @@ def test_with_a_plugin_that_fails_to_load(tmp_path):
 
 
 def test_probe_form_offers_no_targets_options_and_keeps_url_required(forms):
-    """core 0.35.0 (plan v0.35.0 §6): --targets, --parallel, --host-interval, --same-key-all-hosts are terminal-only;
+    """core 0.35.0: --targets, --parallel, --host-interval, --same-key-all-hosts are terminal-only;
     URL|NAME is optional on the CLI but required in the form."""
     f = fields(form(forms, "probe"))
     assert not {"targets", "parallel", "host_interval", "same_key"} & set(f)

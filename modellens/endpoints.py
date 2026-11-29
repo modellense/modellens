@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""Known endpoints (v0.21.0, plan v0.21.0 §5 and revisions m5, m9).
+"""Known endpoints (v0.21.0).
 
 `endpoints.yaml` (shipped) names known API endpoints: base URL, API style, the auth header each expects, region and
 the provider's API reference. A user file at `$MODELLENS_HOME/endpoints.yaml` adds entries; a user entry whose name a
@@ -29,7 +29,7 @@ NAME_RE = re.compile(r"^[a-z][a-z0-9-]{1,39}$")
 HEX_RE = re.compile(r"^[0-9a-f]{4,12}$")
 KEYS = {"name", "base_url", "api_style", "auth", "region", "docs", "local", "kind"}
 KINDS = ("storefront", "router")        # v0.27.0: what a provider link from this entry says (default storefront)
-REQUIRED = ("name", "base_url", "api_style", "auth")     # v0.41.0 (plan §8): `docs` optional, checked when present
+REQUIRED = ("name", "base_url", "api_style", "auth")     # v0.41.0: `docs` optional, checked when present
 STYLES = ("openai", "anthropic")
 AUTHS = ("bearer", "x-api-key", "none")
 LOCAL_HOSTS = ("127.0.0.1", "localhost")

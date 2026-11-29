@@ -124,7 +124,7 @@ class RemovalRefused(Exception):
 
 
 def _profile(data) -> ModelProfile:
-    """v0.28.0 (plan v0.28.0 revision M3): every profile read from the catalogue, with the registered secrets (canary
+    """v0.28.0: every profile read from the catalogue, with the registered secrets (canary
     token forms, literals) masked, so data stored before a plugin registered them never reaches output unmasked."""
     extras = secrets.registered()
     if not any(extras):
@@ -133,7 +133,7 @@ def _profile(data) -> ModelProfile:
 
 
 def _scrubbed_in_place(p: ModelProfile) -> None:
-    """v0.28.0 (revision M3): the one choke point for writes: every string value of the profile (evidence values,
+    """v0.28.0: the one choke point for writes: every string value of the profile (evidence values,
     notes, list and dict members, fields) scrubbed with the registered secrets before it is stored; the caller's
     object is updated too, so what it prints next is the stored text."""
     extras = secrets.registered()
@@ -168,7 +168,7 @@ class Store:
             self._conn.close()
 
     def save(self, p: ModelProfile) -> ModelProfile:
-        """v0.27.0 (plan revision M4): one BEGIN IMMEDIATE transaction: the profile row, its history row, and its
+        """v0.27.0: one BEGIN IMMEDIATE transaction: the profile row, its history row, and its
         non-user provider links rebuilt from the saved profile (user links are never touched by a save)."""
         from .providers import links_for
         _scrubbed_in_place(p)
@@ -194,7 +194,7 @@ class Store:
                 raise
         return p
 
-    # ---- providers and links (v0.27.0, plan v0.27.0 Part B)
+    # ---- providers and links (v0.27.0, Part B)
     def _provider_id(self, name: str, kind: str, create: bool = True) -> int | None:
         r = self._conn.execute("SELECT id FROM providers WHERE name=? COLLATE NOCASE", (name,)).fetchone()
         if r is not None:
@@ -358,7 +358,7 @@ class Store:
             self._conn.execute("DELETE FROM provider_links WHERE profile_id=?", (pid,))
         return n > 0
 
-    # ---- removing a profile with what belongs to it (v0.22.0, plan v0.22.0 §3)
+    # ---- removing a profile with what belongs to it (v0.22.0)
     @staticmethod
     def _loads(text):
         """A stored JSON column decoded; a value that does not parse is kept as its text (a backup never fails)."""
@@ -485,7 +485,7 @@ class Store:
     # ---- evaluation runs and gate verdicts (v0.4.0)
     def save_eval(self, profile_id: str, run: dict, warnings: list[str]) -> dict:
         rid = uuid4().hex[:12]
-        run, warnings = secrets.scrub_tree(dict(run)), secrets.scrub_tree(list(warnings))   # v0.28.0 (work review M1)
+        run, warnings = secrets.scrub_tree(dict(run)), secrets.scrub_tree(list(warnings))   # v0.28.0
         with self._lock, self._conn:
             self._conn.execute("INSERT INTO evals VALUES (?,?,?,?,?,?,?,?,?)",
                                (rid, profile_id, run["suite"], run["suite_sha256"], json.dumps(run["settings"]),
@@ -501,7 +501,7 @@ class Store:
             d[k] = json.loads(d[k])
         if not samples:
             d.pop("samples")
-        return secrets.scrub_tree(d)          # v0.28.0 (work review M1): rows written before a plugin registered
+        return secrets.scrub_tree(d)          # v0.28.0: rows written before a plugin registered
 
     def list_evals(self, profile_id: str) -> list[dict]:
         rows = self._conn.execute("SELECT id FROM evals WHERE profile_id=? ORDER BY created_at DESC", (profile_id,))
@@ -521,7 +521,7 @@ class Store:
     # ---- jobs
     def create_job(self, profile_id: str, modifier: str, params: dict, status: str, result: dict) -> dict:
         jid = uuid4().hex[:12]
-        params, result = secrets.scrub_tree(params), secrets.scrub_tree(result)         # v0.28.0 (work review M1)
+        params, result = secrets.scrub_tree(params), secrets.scrub_tree(result)         # v0.28.0
         with self._lock, self._conn:
             self._conn.execute(
                 "INSERT INTO jobs (id, profile_id, modifier, params, status, result, created_at, updated_at, owner, "
@@ -578,7 +578,7 @@ class Store:
         d["params"], d["result"] = json.loads(d["params"]), json.loads(d["result"])
         if not with_log:
             d["log_tail"] = (d.pop("log") or "").splitlines()[-10:]
-        return secrets.scrub_tree(d)          # v0.28.0 (work review M1)
+        return secrets.scrub_tree(d)          # v0.28.0
 
 
 

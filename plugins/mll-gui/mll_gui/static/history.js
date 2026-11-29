@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
-// mll-gui 0.7.0 (plan N2): the console's History tab. Every command this page session planned or ran (Advanced, New,
+// mll-gui 0.7.0: the console's History tab. Every command this page session planned or ran (Advanced, New,
 // the shell, the Modify and Free flows), in memory only, never stored: time, route, the command line the server sent
 // back (already scrubbed), outcome, duration. It is fed by core.js's api hook, so no flow has to report to it. The
 // two slots come from GET /api/status, read when the tab opens and when a job starts or ends (the job's own ?wait=

@@ -3,8 +3,7 @@
 """Service probes (v0.16.0): deterministic signatures for model endpoints, like nmap's nmap-service-probes.
 
 `service_probes.yaml` (human-editable) lists probes (what to send, or which earlier reply to reuse) and matches
-(regexes over a reply's status, headers and canonical text). The whole file is validated before any request. Plan
-v0.16.0 §3 and revisions B1, B2, B4, M6-M9, m8; re-check r1, r2.
+(regexes over a reply's status, headers and canonical text). The whole file is validated before any request..
 
 Safety: GET/POST only; paths relative to the base URL, checked on the final URL (same origin, under the base path by
 whole segments); never a redirect; POST only to the chat, count-tokens or completions path with a body of at most
@@ -46,30 +45,30 @@ PROBE_KEYS = {"id", "method", "path", "body", "cost", "rarity", "when", "hint_he
 REUSE_KEYS = {"id", "reuse", "rarity"}
 MATCH_KEYS = {"id", "kind", "probes", "status", "headers", "body", "body_all", "fields", "confidence", "verified",
               "unverified", "source", "trait_of"}
-# v0.29.0 (plan v0.29.0 §2, revisions M4, M5): a trait rule (`trait_of: <frontier vendor>`, the alternative to `fields`)
+# v0.29.0: a trait rule (`trait_of: <frontier vendor>`, the alternative to `fields`)
 # writes no profile field: one `deployment.vendor_traits` entry, source `trait:<rule>`, outside the summary and
 # drift. Vendor-unique response headers only.
 TRAIT_SOURCE = "trait"
 TRAIT_FIELD = "deployment.vendor_traits"
 # a `cost: free` POST body holds only these keys (and `mll_*`); one that names a model needs max_tokens 0-1
 FREE_BODY_KEYS = {"model", "max_tokens", "tools", "stop"}
-# v0.27.0 (plan v0.27.0 §1 and the owner change): the data-policy probes (`when: {listing_shape: openrouter}`) run in a
+# v0.27.0: the data-policy probes (`when: {listing_shape: openrouter}`) run in a
 # stage of their own (`data policy`), never in the service-probe selection; `{author}/{slug}` is filled only from a model
 # id of this exact form, each segment percent-encoded alone (no `.`/`..` segment)
 LISTING_SHAPES = ("openrouter",)
 MODEL_PATH_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}/[A-Za-z0-9._:-]{1,96}$")
 PLACEHOLDERS = ("{chat}", "{model}", "{author}", "{slug}")
-KEYLESS_SOURCE = "keyless"     # v0.21.0 (revision M2): matches on replies to requests sent without credentials
+KEYLESS_SOURCE = "keyless"     # v0.21.0: matches on replies to requests sent without credentials
 MAX_BODY_ALL = 8
-# v0.21.0 (plan §1.3, revision m2; work review F4): a regex never names a request id or the echoed user agent, and
+# v0.21.0: a regex never names a request id or the echoed user agent, and
 # never captures the value after `"id":` (ids change per request; a signature anchors on stable parts only). Checked on
 # the parsed regex, not its text (`_skeleton`), so escapes, one-character classes, groups and whitespace do not hide it
-# work review re-check F8: capture markers never split a word (they are stripped first); `.`, multi-character classes
+# capture markers never split a word (they are stripped first); `.`, multi-character classes
 # and alternatives (\x00) between the parts of a word count as a match (conservative)
 VOLATILE_RES = (re.compile("request[^a-z0-9]{0,8}id"), re.compile('"\x00*u\x00*a\x00*"'))
 ID_KEY = '"id":'
 ID_GAP = 16                    # skeleton characters between `"id":` and a capture that still count as its value
-# v0.21.0 (CON after the field trial): a relative path under tests/fixtures/fld/ (subfolders allowed) to a .json record
+# v0.21.0 (after the field trial): a relative path under tests/fixtures/fld/ (subfolders allowed) to a .json record
 VERIFIED_RE = re.compile(r"tests/fixtures/fld/(?:[\w.-]+/)*[\w-][\w.-]*\.json")
 
 
@@ -278,7 +277,7 @@ def _probe(d: Any, i: int) -> Probe:
             if extra:
                 _fail(f"{where}: a cost: free body may hold only {', '.join(sorted(FREE_BODY_KEYS))} and mll_* keys "
                       f"(got {extra})")
-            if "model" in body and mt != 1:     # work review R9: 0 may mean "the server's default" somewhere
+            if "model" in body and mt != 1:     # 0 may mean "the server's default" somewhere
                 _fail(f"{where}: a cost: free body that names a model needs max_tokens exactly 1")
         if cost == "tokens" and "messages" in body and mt is None:
             _fail(f"{where}: a body with messages needs max_tokens <= 1")
@@ -397,7 +396,7 @@ def validate(doc: Any) -> Spec:
     mids = [m.id for m in matches]
     if len(mids) != len(set(mids)):
         _fail("duplicate match ids")
-    from . import listing_paths as lp          # v0.41.0 (plan G1): validated with the file, before any request
+    from . import listing_paths as lp          # v0.41.0: validated with the file, before any request
     try:
         paths = lp.validate(doc.get("listing_paths"))
     except lp.ListingPathError as exc:
@@ -424,7 +423,7 @@ def load(path: str | Path | None = None) -> Spec:
 
 def select(spec: Spec, intensity: int, api_style: str, replies: list[dict], keyless: bool = False) -> list[Probe]:
     """Probes to send at this intensity: rarity <= intensity, `when` met; by rarity, a probe whose hint header is in an
-    earlier reply first. v0.21.0 (revision M1): `auth: none` probes only when the caller asks for the keyless stage
+    earlier reply first. v0.21.0: `auth: none` probes only when the caller asks for the keyless stage
     (`keyless=True`), and then first; `drift` never asks."""
     if intensity <= 0:
         return []
@@ -437,7 +436,7 @@ def select(spec: Spec, intensity: int, api_style: str, replies: list[dict], keyl
 
 def keyless_probes(spec: Spec, intensity: int, api_style: str, model: str | None = None,
                    no_key: bool = False) -> list[Probe]:
-    """v0.21.0 (plan §1.1, §4.1): what the keyless stage sends. A keyed probe: the `auth: none` probes with rarity <=
+    """v0.21.0: what the keyless stage sends. A keyed probe: the `auth: none` probes with rarity <=
     intensity (none at 0). `--no-key`: the `auth: none` probes always, plus the free GET probes selected at this
     intensity (a `{model}` path only with a model); never a POST."""
     nokey = [p for p in spec.probes if p.auth == "none" and p.when.get("api_style", api_style) == api_style]
@@ -448,7 +447,7 @@ def keyless_probes(spec: Spec, intensity: int, api_style: str, model: str | None
 
 
 def data_policy_probes(spec: Spec, intensity: int, api_style: str) -> list[Probe]:
-    """v0.27.0 (plan revision M2): the `data policy` stage's probes at this intensity (sent only when the run's listing
+    """v0.27.0: the `data policy` stage's probes at this intensity (sent only when the run's listing
     is OpenRouter-shaped; OpenAI style only)."""
     if api_style != "openai":
         return []
@@ -477,7 +476,7 @@ def build_url(base_url: str, api_style: str, path: str, model: str | None) -> st
     chat = "/messages" if api_style == "anthropic" else "/chat/completions"
     if "{model}" in path and (not model or set(model) == {"."}):
         raise ValueError("service probe needs a model id that is not empty or only dots")   # `..` survives quote()
-    if "{author}" in path:                        # v0.27.0: checked and encoded per segment (owner change, O3)
+    if "{author}" in path:                        # v0.27.0: checked and encoded per segment (O3)
         a, s_ = model_path(model)
         path = path.replace("{author}", a).replace("{slug}", s_)
     filled = path.replace("{chat}", chat).replace("{model}", quote(model or "", safe=""))
@@ -810,7 +809,7 @@ def _query_pairs(q: str) -> list[tuple[str, str]]:
 
 
 def check_bundle_args(directory: str | Path, contributor: str | None) -> None:
-    """Before any request (re-check R1): the folder exists and the contributor is a name, not an e-mail address."""
+    """Before any request: the folder exists and the contributor is a name, not an e-mail address."""
     if contributor and PRIVATE["email"].search(contributor):
         raise ValueError("--contributor: give a name, not an e-mail address (bundles never hold e-mail addresses)")
     if not Path(directory).expanduser().is_dir():

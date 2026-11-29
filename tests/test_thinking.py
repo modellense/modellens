@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.15.1: short probes on models that think by default (plan v0.15.1, tests 1-6)."""
+"""v0.15.1: short probes on models that think by default."""
 from __future__ import annotations
 
 import copy
@@ -221,7 +221,7 @@ def test_0151_6_test_server_modes(mode, value):
     assert _val(ev, "deployment.thinking_default").value == value
 
 
-# ---------------------------------------------------------------- work review fixes (F1-F3, N2)
+# ---------------------------------------------------------------- fixes (F1-F3, N2)
 
 class DropsThinkingAPI(ThinkAPI):
     """A gateway that silently drops `thinking` and `output_config`: every want-text answer stays thinking-only."""

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""Build modellens/refdata/snapshot.json from a recorded models.dev body and creators.yaml (v0.31.0, plan §7, D5).
+"""Build modellens/refdata/snapshot.json from a recorded models.dev body and creators.yaml (v0.31.0).
 
     uv run python scripts/refdata_snapshot.py tests/fixtures/fld/records/modelsdev-2026-11-26 [--check]
 

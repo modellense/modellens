@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""mll-gui 0.9.0 (plan mll-gui v0.9.0, lite): the start-up splash and the embedded fonts, server and
+"""mll-gui 0.9.0 (lite): the start-up splash and the embedded fonts, server and
 static side: AT1 serving and `--no-splash`, AT2 the font files and their licences, AT3 the brand mark and the motion
 statics, AT4's CSS half (hidden without `html.splash`), AT6's route contract, AT7 the new files' statics. The page's side
 (AT4 show rule and keys, AT5 wiring, AT6 boot lines) is in tests/js/v090.test.js."""
@@ -491,7 +491,6 @@ def test_at3_wordmark_letters_resolve_in_order():
     assert ends == sorted(ends) and 1.5 <= ends[0] <= 1.6 and 2.25 <= ends[-1] <= 2.35
 
 
-# ---------------------------------------------------------------------------------------------- work review M1, m1
 def test_m1_boot_log_lines_are_contiguous():
     """Work review M1: the source indentation between the log's children must not render as blank lines: the
     whitespace rule sits on the lines and the prompt, never on the log, and the log holds only lines and the prompt."""

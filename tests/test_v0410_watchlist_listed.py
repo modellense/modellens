@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.41.0 plan §9 (owner addition 2026-11-29): listed ids (`deployment.available_models`) as a watchlist signal."""
+"""v0.41.0: listed ids (`deployment.available_models`) as a watchlist signal."""
 from __future__ import annotations
 
 import json

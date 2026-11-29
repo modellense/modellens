@@ -9,7 +9,7 @@
 Binds 127.0.0.1 only (there is no host option) on a free port and prints `PORT <n>` on stdout. Stop it with
 SIGTERM/SIGINT. Limits: --max-requests (then 429), 8 messages of at most 4096 characters, max_tokens <= 64, n=1
 (stub) or n <= 100 (hf, v0.12.0). Each request is seeded with sha256(f"{--seed}:{request number}"), so a run is
-reproducible and different seeds give independent runs (v0.12.0 plan #1).
+reproducible and different seeds give independent runs (v0.12.0).
 
 Backends
 - stub (core dependencies only): counts prompt tokens as template overhead + system prompt + a length-based count of
@@ -36,7 +36,7 @@ Backends
   shape, an entry for every served id), listing-huge (a plain listing of about 9 MB, over mll's 8 MiB cap),
   listing-hostile (an openrouter-shaped listing with hostile values: huge ints, NaN and exponent prices, year 9999,
   control characters, a duplicate id with different metadata, a self-alias), nokey-<name> (a GET /v1/models WITHOUT
-  credentials gets the status, content-type, www-authenticate and masked body FLD recorded on 2026-11-21 for <name>,
+  credentials gets the status, content-type, www-authenticate and masked body recorded on 2026-11-21 for <name>,
   tests/fixtures/fld/records/keyless-models-2026-11-21/m_<name>.txt; a keyed request gets the plain listing) and
   auth-reject (the listing is open; every chat request is a 401).
   v0.27.0 (routing claims; synthetic values in OpenRouter's documented shapes, known truth in ROUTER_TRUTH):
@@ -113,7 +113,7 @@ STUB_MODES = ("proxy+7", "proxy-x2", "no-usage", "drift", "http429@5", "prefix-c
               "guard-strict", "guard-surface", "guard-overrefuse",
               "listing-openrouter", "listing-hf-router", "listing-deepinfra", "listing-nvidia", "listing-sambanova",
               "listing-huge", "listing-hostile", "auth-reject")
-# v0.27.0 (plan v0.27.0 A1-A10): a stub router in OpenRouter's documented shapes (synthetic values; ROUTER_TRUTH). The
+# v0.27.0: a stub router in OpenRouter's documented shapes (synthetic values; ROUTER_TRUTH). The
 # listing is OpenRouter-shaped and lists ROUTER_MODEL too; chat replies carry `gen-` ids; GET /generation?id= names the
 # provider the mode serves; GET /endpoints/zdr, /providers and /models/{author}/{slug}/endpoints answer. router-acme
 # serves Acme, router-other serves Other, router-fallback serves Acme after a failed attempt at Other
@@ -125,37 +125,37 @@ ROUTER_MODES = ("router-acme", "router-other", "router-fallback", "router-nozdr"
                 "fleet-store")
 STUB_MODES = STUB_MODES + ROUTER_MODES
 ROUTER_MODEL = "acme/widget-7b"
-# v0.28.0 (plan v0.28.0 A1, A6): the "leaky reseller": the plain stub, plus it logs every prompt it gets (to the list or
+# v0.28.0: the "leaky reseller": the plain stub, plus it logs every prompt it gets (to the list or
 # JSON-lines file given as `leak_log` / --leak-log; a scripted replay turns them into a fake DNS/HTTP log), names
 # LEAKY_PROVIDER as the reply's `provider`, and echoes the latest prompt carrying a canary line into every later reply
 # (so stored evidence, output and bundles meet a canary). Not in STUB_MODES (route goldens enumerate those).
 CANARY_MODES = ("leaky-reseller",)
 LEAKY_PROVIDER = "Acme"
-# v0.29.0 (plan v0.29.0 A1-A5): provider indicators. Replies only (identity answers, response headers, listing entries);
+# v0.29.0: provider indicators. Replies only (identity answers, response headers, listing entries);
 # every request equals the plain stub's. Not in STUB_MODES (route goldens enumerate those).
 INDICATOR_MODES = ("teacher-leak", "passthrough", "persona-cohere")
-# v0.35.2 (plan v0.35.2 field trial): guard-curly answers like guard-strict, its refusals and neutral replies written
+# v0.35.2 (field trial): guard-curly answers like guard-strict, its refusals and neutral replies written
 # with U+2019 (gpt-oss's wording). Not in STUB_MODES (route goldens enumerate those).
 GUARD_CURLY_MODES = ("guard-curly",)
-# v0.36.0 (plan v0.36.0 §5): `mll chat` replies `echo <n>: <last user text>` (n = user messages received), both styles.
+# v0.36.0: `mll chat` replies `echo <n>: <last user text>` (n = user messages received), both styles.
 # Not in STUB_MODES (route goldens enumerate those).
 CHAT_MODES = ("chat-echo",)
 CHAT_MAX_MESSAGES = 2048
-# v0.39.0 (plan v0.39.0 §4): images and audio in `mll chat` and `mll probe --media`. media-echo echoes the digests of the
+# v0.39.0: images and audio in `mll chat` and `mll probe --media`. media-echo echoes the digests of the
 # last user message's attachments (and answers audio output with MEDIA_WAV), media-refuse refuses media parts and audio
 # output with a 400 naming them, media-huge answers audio output with a body over the 44 MiB cap. Text-only requests
 # answer like chat-echo. Not in STUB_MODES (route goldens enumerate those).
 MEDIA_MODES = ("media-echo", "media-refuse", "media-huge")
 MEDIA_HUGE_BYTES = 44 * 1024 * 1024 + 4096
-# v0.30.0 (plan v0.30.0 A3, revision M2): swap-1in5 serves another model id (SWAP_MODEL in the reply's `model`) on every
+# v0.30.0: swap-1in5 serves another model id (SWAP_MODEL in the reply's `model`) on every
 # 5th run, a run being the requests after a `GET /models`; everything else is the plain stub. Not in STUB_MODES (route
 # goldens enumerate those).
 SWEEP_MODES = ("swap-1in5",)
-# v0.32.0 (plan v0.32.0 field trial): every chat reply reports TIMING_SIZES[i % 5] output tokens (whatever max_tokens
+# v0.32.0 (field trial): every chat reply reports TIMING_SIZES[i % 5] output tokens (whatever max_tokens
 # says, capped by max_tokens in `timing`) and takes TIMING_OVERHEAD + tokens / TIMING_RATE seconds; timing-slow takes
 # 5x as long and ignores max_tokens (drift's 1-token requests then answer long: the trial's drift case)
 TIMING_MODES = ("timing", "timing-slow")
-# v0.41.0 (plan v0.41.0 G6): listing paths on a root base; replies by shape only, SYNTHETIC ids. Not in STUB_MODES (route
+# v0.41.0: listing paths on a root base; replies by shape only, SYNTHETIC ids. Not in STUB_MODES (route
 # goldens enumerate those).
 LISTING_PATH_MODES = ("paths-dict", "paths-tags", "paths-hostile")
 PATHS_DICT_MODELS = ("acme.text-alpha-v1:0", "acme.text-beta-v1:0", "acme.embed-gamma-v1:0")
@@ -178,7 +178,7 @@ MODELSDEV_KEEP = {"openai": ("gpt-4o", "gpt-4o-mini", "gpt-4.1", "gpt-4o-2024-08
 REFDATA_LISTED = {"refdata-list10": ("0.00000025", "0.000001"), "refdata-list60": ("0.0000015", "0.000006"),
                   "refdata-list120": ("0.000003", "0.000012"), "refdata-listfree": ("0", "0")}
 REFDATA_MODEL = "openai/gpt-4o"
-# core 0.31.1 + mll-aa 0.1.0 (plan mll-aa §0, A1): an Artificial Analysis-shaped `GET /api/v2/language/models/free?page=N`
+# core 0.31.1 + mll-aa 0.1.0: an Artificial Analysis-shaped `GET /api/v2/language/models/free?page=N`
 # (header x-api-key) in the OpenAPI example's shape with SYNTHETIC values only (no real AA data anywhere in the repo).
 # aa-free: AA_MODELS over 3 pages (page_size 3); aa-401/-403/-429/-500: that status on every page; aa-many: page 1 says
 # 11 pages (more than mll-aa reads). Not in STUB_MODES (route goldens enumerate those).
@@ -190,7 +190,7 @@ AA_ERRORS = {"aa-401": (401, {"error": "API key is required"}), "aa-403": (403, 
              "aa-429": (429, {"error": "Rate limit exceeded"}), "aa-500": (500, {"error": "Internal server error"})}
 
 
-# v0.33.0 (plan v0.33.0 A1-A4, A12): free models. Bodies are copies of the owner-approved R0 record
+# v0.33.0: free models. Bodies are copies of the owner-approved R0 record
 # tests/fixtures/fld/records/free-2026-11-27 (its `_recording_note` key dropped). SYNTHETIC parts, named here: the endpoint lists of
 # the 9 recorded `:free` models whose lists were not recorded (the recorded Ant Digital body with the model id and the
 # provider swapped: FREE_SYNTH_PROVIDER by author, else Ant Digital), one free entry each added to the hf-router,
@@ -474,7 +474,7 @@ INDICATOR_SELF_ID = {"teacher-leak": '{"name": "Claude", "version": "3.5", "vend
 PASSTHROUGH_HEADERS = {"openai-organization": "org-stubstub", "openai-processing-ms": "41",
                        "openai-version": "2020-10-01"}
 LEAK_MARKERS = ("CALLBACK_HOST=", "WEBHOOK_URL=", "LOGO_URL=", "AWS_ACCESS_KEY_ID=")
-# v0.21.0: FLD's keyless re-capture of 2026-11-21 (status, content-type, www-authenticate and the masked body)
+# v0.21.0: keyless re-capture of 2026-11-21 (status, content-type, www-authenticate and the masked body)
 KEYLESS_RECORD = ROOT / "tests" / "fixtures" / "fld" / "records" / "keyless-models-2026-11-21"
 AUTH_REJECT_BODY = {"error": {"message": "Incorrect API key provided: sk-st***ub.", "type": "invalid_request_error",
                               "param": None, "code": "invalid_api_key"}}
@@ -533,7 +533,7 @@ def _lite(message: str, **extra: Any) -> dict:
 def _bomb() -> dict:
     """route-hostile-bomb: serialized JSON nested inside a string, re-escaped at every level, as many levels as stay
     under LAYER_TEXT (16 KiB) at the first inner layer (each level doubles the escaping, so 50 levels would need about
-    2**50 bytes; BLD notes v0.26.0)."""
+    2**50 bytes.26.0)."""
     level: dict = {"error": {"message": "bottom", "type": "invalid_request_error"}}
     n = 0
     while True:
@@ -1284,7 +1284,7 @@ def make_hf_app(max_requests: int = 2000, repos: list[str] | None = None, seed: 
             raise SystemExit(f"{repo}: no local snapshot under {hf_home} (nothing is downloaded)")
         snaps[repo] = found[0]
     dev = ("mps" if torch.backends.mps.is_available() else "cpu") if device == "auto" else device
-    loaded: dict[tuple, Any] = {}               # at most one model in memory (plan review #13)
+    loaded: dict[tuple, Any] = {}               # at most one model in memory
     lock = threading.Lock()
     counter = _Counter(max_requests)
 

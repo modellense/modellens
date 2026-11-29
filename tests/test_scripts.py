@@ -12,7 +12,7 @@ def run(*args, python=sys.executable):
     return subprocess.run([python, *args], cwd=ROOT, capture_output=True, text=True)
 
 
-# ---------------------------------------------------------------- v0.40.0 (plan revision M2): --removed FILE
+# ---------------------------------------------------------------- v0.40.0: --removed FILE
 
 def _split_module():
     import importlib.util
@@ -60,9 +60,9 @@ def test_check_test_split_ignores_the_checkout_path_in_parameter_ids():
     assert m.names(out, Path("/x/ref")) == ["test_p[<ROOT>]", "test_q"]
 
 
-# ---------------------------------------------------------------- v0.40.0 (plan revision M4): superseded trials
+# ---------------------------------------------------------------- v0.40.0: superseded trials
 
-# ---------------------------------------------------------------- v0.40.0 (plan review m6): demo_catalogue.py
+# ---------------------------------------------------------------- v0.40.0: demo_catalogue.py
 
 def test_demo_catalogue_refuses_an_existing_file_unless_append(tmp_path):
     db = tmp_path / "catalogue.db"

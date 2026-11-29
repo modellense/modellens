@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
-// mll-gui 0.2.4 (plan v0.30.1 items 1, 5, 6): field labels, pick-list helpers, long table cells.
+// mll-gui 0.2.4 (5, 6): field labels, pick-list helpers, long table cells.
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert");

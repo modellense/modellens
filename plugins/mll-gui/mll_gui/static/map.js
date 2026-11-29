@@ -10,7 +10,7 @@
   const M = root.MLL = root.MLL || {};
   const NS = "http://www.w3.org/2000/svg";
   const NODE_R = 22, SPACING = 70, STEP = 60;
-  // 0.13.0 (plan mll-gui 0.13.0 S4 + M3-M5): readable hover labels on a zoomed-out map. A node's name is 12 px in world
+  // 0.13.0: readable hover labels on a zoomed-out map. A node's name is 12 px in world
   // units (.nlabel), a collapsed bubble's 13 px (.cname); below LIFT_MIN_PX on screen, or hidden (.far node labels,
   // decluttered .lhide), the hovered or keyboard-chosen one is drawn again at LIFT_PX in its own top layer.
   const LABEL_PX = 12, CNAME_PX = 13, LIFT_MIN_PX = 10, LIFT_PX = 14, LIFT_GAP = 6, LIFT_PAD = 6;
@@ -393,7 +393,7 @@
     return [m.model_id, m.name, m.family, m.location, m.provider && m.provider.name, m.vendor]
       .some((v) => String(v || "").toLowerCase().includes(q));
   }
-  // 0.12.0 (plan v0.40.0 B2, revision M3): what a model contributes to the drawn layout under the current options:
+  // 0.12.0: what a model contributes to the drawn layout under the current options:
   // its grouping key (and the "within" key), its special set, its lineage parent, its membership in each active filter
   // (kind, Badges only, Special only, search) and, in a cluster big enough to split (SPLIT_AT), the split keys
   function layoutSig(m, o, big) {
@@ -644,7 +644,7 @@
     const flagged = c.members.filter((m) => badgesOf(m).length).length;
     return M.show(c.key, 200) + ": " + c.members.length + " models" + (flagged ? ", " + flagged + " with badges" : "") + " (click to expand, drag to move)";
   }
-  // one model's node, drawn at `at` (mount, relayout and update share it: plan v0.40.0 R4)
+  // one model's node, drawn at `at` (mount, relayout and update share it:)
   function nodeEl(n, at) {
     const m = n.model, file = m.kind === "file";
     const shape = file ? svg("rect", { class: "shape", x: String(-NODE_R), y: String(-NODE_R), width: String(2 * NODE_R), height: String(2 * NODE_R), rx: "9" })
@@ -664,7 +664,7 @@
     return g;
   }
 
-  // 0.12.0 (plan v0.40.0 B2): new data for the same layout (mapChange said "update"): every node is redrawn in place
+  // 0.12.0: new data for the same layout (mapChange said "update"): every node is redrawn in place
   // from the new model, and the view transform, pins, collapsed bubbles, selection, cluster counts and the layout
   // itself stay; the open side panel reads its model again. The model order of the first mount is kept, so a later
   // relayout (a filter, a regroup) places the models as before.
@@ -1014,7 +1014,7 @@
     M.clear(e.lLift);
     S.liftBox = null;
     if (!on) return;
-    // fix (CON browser check): the plate sits ABOVE the node, clear of the tooltip drawn below-right of the pointer;
+    // fix (browser check): the plate sits ABOVE the node, clear of the tooltip drawn below-right of the pointer;
     // flipped below only when it would go under the toolbar / off the stage (showTip then moves the tooltip below it)
     const h = LIFT_PX + 8, edge = info.r * k + LIFT_GAP, sy = S.view.y + info.y * k, sx = S.view.x + info.x * k;
     let limit = 0;
@@ -1065,7 +1065,7 @@
     e.insp.style.top = top + "px";
   }
 
-  // ---------------------------------------------------------------- the docked inspector (owner, 2026-11-29)
+  // ---------------------------------------------------------------- the docked inspector
   // A panel on the right, under the toolbar, resizable from its left edge (width kept in mll-gui.map.insp.width). For
   // one model: its facts, an actions row (Show runs in the console; Probe, Drift and Evaluate put their plan
   // there; nothing is sent until Confirm and run), and the Workbench's light tabs (Overview, Evidence, History & drift,
@@ -1153,7 +1153,7 @@
     box.append(el("strong", { text: warn ? "Plan has warnings to tick" : dry ? "Removal waiting for approval" : "Plan waiting for approval" }),
       el("div", {}, el("code", { text: M.show(p.cmdline || p.title, 300) })),
       p.requests && !dry ? el("div", { class: "muted", text: p.requests + " · nothing has been sent yet" }) : "",
-      // work review m1: the strip only opens the plan's console entry; Confirm and run / Remove are on that entry's own
+      // the strip only opens the plan's console entry; Confirm and run / Remove are on that entry's own
       // bar, so what is approved (credential origin, stages, warnings) is on screen (0.5.0 rule)
       el("div", { class: "pp-line" },
         el("button", { type: "button", class: "primary", text: warn ? "Tick them in the console" : "Show plan",

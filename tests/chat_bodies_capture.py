@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.39.0 (plan v0.39.0 C3, review minor 4): the request bodies `ChatClient.converse` sends for text-only turns. Run
+"""v0.39.0 (review): the request bodies `ChatClient.converse` sends for text-only turns. Run
 as a script (`python tests/chat_bodies_capture.py OUT.json`): the golden `tests/golden/chat-bodies-v0.36.0.json` was
-written by this file against the 0.36.0 `converse` (before the media change); `tests/test_v0390_media.py` runs `cases()`
+written by this file against the 0.36.0 `converse` (before the media change); `tests/test_v0390_media.py` runs `cases`
 against the current code and compares. Uses only names that exist in 0.36.0."""
 from __future__ import annotations
 

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""Identifiers and constants (plan v0.25.0 §3.2, §3.3, §3.8, decisions D1-D3, revisions M1, M3).
+"""Identifiers and constants (decisions D1-D3).
 
 Every id is `<type>--<uuid5(MLL_STIX_NAMESPACE, name)>` over a documented name (D1, D2: deterministic re-exports),
 except the extension definition's, which is a fixed uuid4 generated once. Names (times are STIX timestamps, the
@@ -12,7 +12,7 @@ profile's own after the `updated_at < created_at` adjustment):
     infrastructure|<MAPPING_VERSION>|<profile id>
     relationship|<MAPPING_VERSION>|<type>|<source id>|<target id>
     observed-data|<MAPPING_VERSION>|snapshot|<profile id>|<updated_at>|<mll-stix version>|<core version or ->|<digest>
-                     (the profile snapshot, M1; the producer named, CON answer #4; digest of its payload, review R1)
+                     (the profile snapshot, M1; the producer named,; digest of its payload, review R1)
     observed-data|<MAPPING_VERSION>|<profile id>|<history ts>                 (a drift check)
     note|<MAPPING_VERSION>|<kind>|<profile id>|<updated_at>                    (M3: the state is in the id)
     bundle: uuid5 over the canonical JSON of the sorted objects list
@@ -26,16 +26,16 @@ from __future__ import annotations
 import json
 import uuid
 
-# generated once with uuid4 (BLD, 2026-11-25) and committed; never the STIX namespace (D1, §2.9)
+# generated once with uuid4 (2026-11-25) and committed; never the STIX namespace (D1)
 MLL_STIX_NAMESPACE = uuid.UUID("2c5ffd98-d671-47d4-b8d1-2f34b006e65c")
-STIX_NAMESPACE = uuid.UUID("00abedb4-aa42-466c-9c01-fed23315a9b7")      # STIX 2.1 §2.9; never used by mll-stix
-MAPPING_VERSION = 2              # 0.1.1 (core 0.26.0 route fields as excluded; plan v0.26.0 revision B1)
+STIX_NAMESPACE = uuid.UUID("00abedb4-aa42-466c-9c01-fed23315a9b7")      # STIX 2.1; never used by mll-stix
+MAPPING_VERSION = 2              # 0.1.1 (core 0.26.0 route fields as excluded)
 
 IDENTITY_CREATED = "2026-11-25T00:00:00.000000Z"
 IDENTITY_NAME = "ModelLens"
 IDENTITY_DESCRIPTION = "ModelLens (mll): identifies AI models from files and live APIs"
 
-# ---------------------------------------------------------------- the extension definition (§3.3): one constant
+# ---------------------------------------------------------------- the extension definition: one constant
 SCHEMA_VERSION = "1.0.0"
 SCHEMA_FILE = f"mll-model-profile-{SCHEMA_VERSION}.json"
 SCHEMA_ID = f"urn:modellens:mll-stix:schema:mll-model-profile:{SCHEMA_VERSION}"
@@ -99,7 +99,7 @@ def relationship_id(rtype: str, source: str, target: str) -> str:
 
 
 def snapshot_id(pid: str, updated: str, plugin_version: str, core_version: str | None, digest: str) -> str:
-    """CON answer #4: the producer is part of the name, so one stored state exported by two producers is two objects
+    """the producer is part of the name, so one stored state exported by two producers is two objects
     (never two contents under one id+modified). `core_version` None (a core without the accessor) is written "-".
     Work review R1: `digest` (bundle.snapshot_digest, the payload without the producer) makes any content change,
     such as a lineage status that depends on other profiles, a new id."""

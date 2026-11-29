@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""G2 (plan mll-gui 0.2.0 §3.4, revisions M1, M7, m10; owner D5): the analysis slot. One analysis subprocess at a
+"""G2: the analysis slot. One analysis subprocess at a
 time next to the run slot (429 with what is running); started only by POST from fixed argv templates on stored IDs;
 stdout to a private file capped at DOC_MAX (refused above it); timeout kills the process group; parsed once and cached
 by (kind, argv, updated_at) within 16 entries and a byte budget; `refresh` re-runs; a changed profile invalidates;

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""Form values → argv (plan §4.4 "option injection", revision M3, n6). Built only from the known params of the
+"""Form values → argv ("option injection"). Built only from the known params of the
 command; options as one item (`--opt=value`, or `-oVALUE` for a short-only option) so a value can never be read as an
 option; positionals last, after `--`; NUL/CR/LF, over-long values and too many values refused; choices and numbers
 checked here, everything else left to the CLI."""
@@ -129,7 +129,7 @@ def _blank(v) -> bool:
 
 def build(cmd: dict, values, *, resolve_id=None, owned_ok: bool = False) -> Built:
     """`values`: {param name: value}. Flags take booleans; repeatable params lists of text; numbers numbers or text.
-    `resolve_id(value, metavar)` replaces a hand-typed ID prefix by the full ID (revision M4). `owned_ok`: the flows
+    `resolve_id(value, metavar)` replaces a hand-typed ID prefix by the full ID. `owned_ok`: the flows
     themselves may set the flow-owned flags."""
     if not isinstance(values, dict):
         raise ArgvError("values must be an object")

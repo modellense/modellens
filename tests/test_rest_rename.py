@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.23.0 (plan §2, acceptance 8): REST path parameters are named `{model_id}` everywhere; responses are unchanged."""
+"""v0.23.0: REST path parameters are named `{model_id}` everywhere; responses are unchanged."""
 from __future__ import annotations
 
 import json

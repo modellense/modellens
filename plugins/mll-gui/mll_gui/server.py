@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""The HTTP side (plan §4.1, §4.8, revisions n3, M7/O3). 127.0.0.1 only, no host option. Every request: Host exactly
+"""The HTTP side. 127.0.0.1 only, no host option. Every request: Host exactly
 `127.0.0.1:<port>` or `localhost:<port>`. Every POST: an Origin equal to that origin (no Referer fallback), media type
 exactly application/json, a body of at most 64 KiB. Runs only by POST. Security headers on every response; JSON with
 <, >, & as \\u escapes and control characters visible; error pages built with html.escape; nothing logged."""
@@ -36,16 +36,16 @@ known_values = getattr(plugin_api, "known_values", None)          # core 0.30.1 
 escape_control = endpoint.escape_control
 
 STATIC = Path(__file__).resolve().parent / "static"
-# 0.2.0 (plan §3.2, revision m7): an explicit allow-list of the static files (flat folder, no directory serving)
+# 0.2.0: an explicit allow-list of the static files (flat folder, no directory serving)
 SCRIPTS = ("core.js", "router.js", "keys.js", "catalogue.js", "drawer.js", "tab_overview.js", "tab_evidence.js",
            "tab_history.js", "tab_weights.js", "tab_evals.js", "tab_modify.js", "tab_chat.js",
            "compare.js", "advanced.js", "free.js", "special.js", "specialcat.js", "watchlist.js", "monogram.js", "history.js", "shell.js",
            "newanalysis.js", "palette.js", "contextmenu.js", "map.js", "workspace.js")
 # 0.4.0: free.js; 0.6.0: palette.js; 0.7.0: monogram..newanalysis; 0.8.0: tab_chat; 0.10.0: special.js, watchlist.js
 # 0.2.3: loaded in <head> without defer, before the stylesheet (sets the theme before the body is parsed); 0.9.0: splash.js
-# decides there whether this tab shows the start-up splash (plan mll-gui 0.9.0 S1/S2)
+# decides there whether this tab shows the start-up splash
 HEAD_SCRIPTS = ("theme.js", "splash.js")
-# 0.9.0 (S6, owner D3): the four upstream woff2 files, unmodified (the mll-gui 0.9.0 font record); their OFL texts are
+# 0.9.0 (S6): the four upstream woff2 files, unmodified (the mll-gui 0.9.0 font record); their OFL texts are
 # package data under mll_gui/licences/ and are not served
 FONTS = ("SpaceGrotesk-Regular.woff2", "SpaceGrotesk-Bold.woff2", "JetBrainsMono-Regular.woff2", "JetBrainsMono-SemiBold.woff2")
 # 0.9.0 (S2): under `mll gui --no-splash` these two are served with an empty body (200, same type and headers), so the
@@ -54,7 +54,7 @@ SPLASH_FILES = ("/splash.js", "/splash.css")
 FILES = {"/": ("index.html", "text/html; charset=utf-8"), "/index.html": ("index.html", "text/html; charset=utf-8"),
          "/app.css": ("app.css", "text/css; charset=utf-8"),
          "/splash.css": ("splash.css", "text/css; charset=utf-8"),       # 0.9.0: after app.css; shows #splash under html.splash
-         "/mll-favicon.svg": ("mll-favicon.svg", "image/svg+xml"),     # 0.2.2: the brand favicon (plan v0.24.1)
+         "/mll-favicon.svg": ("mll-favicon.svg", "image/svg+xml"),     # 0.2.2: the brand favicon
          **{f"/{name}": (name, "text/javascript; charset=utf-8") for name in (*HEAD_SCRIPTS, *SCRIPTS)},
          **{f"/{name}": (name, "font/woff2") for name in FONTS}}
 MAX_BODY = 64 * 1024
@@ -72,8 +72,8 @@ NO_MODEL_ANALYSIS = re.compile(r"^/api/analysis/([a-z-]{1,40})$")     # 0.4.0 (M
 WB_OTHER = re.compile(r"^/api/(evals|modjobs)/([^/]*)$")
 POST_ROUTES = {"/api/run": "run", "/api/plan": "plan", "/api/confirm": "confirm", "/api/keyless": "keyless",
                "/api/remove/dry-run": "remove_dry_run", "/api/remove/confirm": "remove_confirm",
-              "/api/shell/parse": "shell_parse"}      # 0.7.0 (plan N3): parsing only, never a subprocess
-# 0.8.0 (plan v0.36.0 §4): the Chat tab; the session id travels only in these POST bodies and the confirm reply
+              "/api/shell/parse": "shell_parse"}      # 0.7.0: parsing only, never a subprocess
+# 0.8.0: the Chat tab; the session id travels only in these POST bodies and the confirm reply
 CHAT_ROUTES = {"/api/chat/plan": "plan", "/api/chat/confirm": "confirm", "/api/chat/send": "send",
                "/api/chat/stop": "stop"}
 MOD_ROUTES = {"/api/modify/dry-run": "dry_run", "/api/modify/apply": "apply", "/api/edit-search/run": "search_run",
@@ -106,8 +106,8 @@ def to_json(obj, keys=()) -> bytes:
 
 
 def versions(tree: list) -> dict:
-    """0.5.0 (plan A2, review M4): the versions the header and the Advanced start page show, in process: the core from
-    `plugin_api.core_version()`, mll-gui's own, and each plugin from its `command_tree()` heading "<name> <version>"
+    """0.5.0 (review M4): the versions the header and the Advanced start page show, in process: the core from
+    `plugin_api.core_version`, mll-gui's own, and each plugin from its `command_tree` heading "<name> <version>"
     (no plugin import, no core change; plugins without commands have no heading and are absent)."""
     core = getattr(plugin_api, "core_version", None)
     plugins = {}
@@ -126,7 +126,7 @@ class App:
                  no_splash: bool = False):
         self.lens = lens
         self.no_splash = bool(no_splash)                # 0.9.0: `mll gui --no-splash` (the two splash files served empty)
-        self.lock = threading.Lock()                  # revision m12: one lock around every catalogue read
+        self.lock = threading.Lock()                  # one lock around every catalogue read
         self.reads = Reads(lens, self.lock)
         if runner is None:
             env = dict(os.environ)
@@ -145,7 +145,7 @@ class App:
                                  keys=lambda: self.runner.keys,
                                  modify_loaded=lambda: modaccess.ext_of(self.lens) is not None)
 
-    # ---- 0.2.0 reads (§3.3)
+    # ---- 0.2.0 reads
     def gates(self, model_id: str) -> dict:
         if self.wb.updated_at(model_id) is None:
             raise NotInCatalogue("not in this catalogue")
@@ -155,7 +155,7 @@ class App:
         try:
             with self.lock:
                 gates = ra.gates(model_id)
-        except Exception:  # noqa: BLE001 — a broken accessor degrades (§4)
+        except Exception:  # noqa: BLE001 — a broken accessor degrades
             return {"available": False, "reason": "mll-modify's read accessor failed", "gates": []}
         return {"available": True, "reason": None, "model_id": model_id, "gates": gates}
 
@@ -189,7 +189,7 @@ class App:
                 "key_set": self.flows.key_set, "warning": O3_WARNING.format(port=self.port)}
 
     def status(self) -> dict:
-        """0.7.0 (plan N2): the two slots, in process (no subprocess, no command line): the run slot's job and the
+        """0.7.0: the two slots, in process (no subprocess, no command line): the run slot's job and the
         analysis slot's run."""
         job = self.runner.current
         run = None
@@ -211,7 +211,7 @@ class App:
                               for e in eps], "error": err}
 
     def lists(self) -> dict:
-        """0.2.4 (plan v0.30.1 item 5, D1-D4, review M2): every pick-list in one read, in-process, no subprocess.
+        """0.2.4 (review M2): every pick-list in one read, in-process, no subprocess.
         A value that `scrub` (with the key in use) would change is dropped, never masked; non-strings, blanks, control
         characters and values over MAX_LIST_VALUE are dropped too; order kept, duplicates removed."""
         stored = self.reads.list_values()
@@ -258,7 +258,7 @@ class Handler(BaseHTTPRequestHandler):
     def app(self) -> App:
         return self.server.app
 
-    def log_message(self, format, *args):      # nothing received is logged (§4.8)
+    def log_message(self, format, *args):      # nothing received is logged
         return
 
     # ---- responses
@@ -400,7 +400,7 @@ class Handler(BaseHTTPRequestHandler):
         return value
 
     def _workbench_get(self, path: str, q: dict):
-        """0.2.0 read routes (§3.3); None when the path is not one of them."""
+        """0.2.0 read routes; None when the path is not one of them."""
         app, one = self.app, self._one
         try:
             if path == "/api/catalogue":
@@ -528,7 +528,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class Server(ThreadingHTTPServer):
-    allow_reuse_address = False         # revision n3: never share 127.0.0.1:P with a wildcard listener
+    allow_reuse_address = False         # never share 127.0.0.1:P with a wildcard listener
     daemon_threads = True
 
     def server_bind(self):
@@ -550,7 +550,7 @@ def make_server(app: App, port: int) -> Server:
 
 class Stopper:
     """Wakes the main thread: a self-pipe that SIGINT writes to through `signal.set_wakeup_fd`, while the Python-level
-    handler only sets a flag (DEVELOPMENT §3.17: no store access, no lock, no buffered output in the handler)."""
+    handler only sets a flag (DEVELOPMENT: no store access, no lock, no buffered output in the handler)."""
 
     def __init__(self):
         self.r, self.w = os.pipe()

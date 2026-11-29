@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""Matching a profile to a reference model, and the reference evidence (v0.31.0, plan v0.31.0 §5 and revisions M2, M7).
+"""Matching a profile to a reference model, and the reference evidence (v0.31.0).
 
 Order: a user mapping (authoritative; a mapped ref_id that no longer exists gives no match) -> exactly one ref_id
 whose normalised alias set contains norm(served id) -> no match, with up to 3 candidates. Ambiguity (two or more
 ref_ids) is no match. Aliases of the creator's own ids (creators.yaml, the creator provider's rows, the ref_id itself)
 are tried before other sellers' ids, so a reseller's id that points at a dated snapshot cannot hide the creator's own
-name, and a display name shared by dated snapshots ("Claude Haiku 4.5") comes after the ids (BLD decision, notes): the
-tiers are own ids, then display names, then sellers' ids. Only ref_ids with a row from a redistributable source take part (revision M7).
+name, and a display name shared by dated snapshots ("Claude Haiku 4.5") comes after the ids (notes): the
+tiers are own ids, then display names, then sellers' ids. Only ref_ids with a row from a redistributable source take part.
 
 The creator price (D2): creators.yaml's row valid on the day, else models.dev's row whose seller is the ref_id's
 vendor, else a redistributable plugin source's (by name); other sellers never give a creator price. A disagreement
-above CONFLICT on input or output with models.dev's creator row is noted, never averaged.
+above FLICT on input or output with models.dev's creator row is noted, never averaged.
 """
 from __future__ import annotations
 
@@ -137,7 +137,7 @@ def creator_prices(v: View, rid: str, day: str, display: bool = False) -> list[d
     return [by_src[s] for s in order]
 
 
-SOURCE_NAMES = {"creators": "creators.yaml"}       # 0.31.1 (revision M6): a built-in source's name in conflict text
+SOURCE_NAMES = {"creators": "creators.yaml"}       # 0.31.1: a built-in source's name in conflict text
 
 
 def source_name(src: str) -> str:
@@ -145,8 +145,8 @@ def source_name(src: str) -> str:
 
 
 def conflicts(rows: list[dict]) -> list[str]:
-    """The winning creator price vs every lower-precedence source's on input/output above CONFLICT (relative to the
-    winner). 0.31.1 (plan mll-aa §2): any pair; 0.31.0's wording for creators.yaml vs models.dev is unchanged."""
+    """The winning creator price vs every lower-precedence source's on input/output above FLICT (relative to the
+    winner). 0.31.1: any pair; 0.31.0's wording for creators.yaml vs models.dev is unchanged."""
     if len(rows) < 2:
         return []
     win = rows[0]
@@ -191,7 +191,7 @@ def today(now: str | None = None) -> str:
 
 def reference_evidence(v: View, evidence: list[Evidence], pid: str | None, model_hint: str | None = None,
                        now: str | None = None) -> list[Evidence]:
-    """The `refdata:*` evidence for a profile (none without a match; revision M2: the caller replaces every earlier
+    """The `refdata:*` evidence for a profile (none without a match: the caller replaces every earlier
     `refdata:*` item with these)."""
     m = match(v, evidence, pid, model_hint)
     if m["ref_id"] is None:
@@ -224,7 +224,7 @@ def age_days(as_of: Any, now: str | None) -> int | None:
 
 # ---------------------------------------------------------------- 0.31.1: re-homing a non-redistributable source's rows
 def rehome(v: View) -> None:
-    """Plan mll-aa 0.1.0 §2, revision M5 (in memory, at read time: the stored rows keep the source's own ids, so this
+    """(in memory, at read time: the stored rows keep the source's own ids, so this
     runs again from them after any source's update, without a request). For each source that is not redistributable,
     a model whose ref_id or own/name alias normalises onto exactly one redistributable ref_id (that ref_id's own or
     name aliases) of the same vendor is moved onto it, with every row kind (model, aliases, prices, speeds, facts); its

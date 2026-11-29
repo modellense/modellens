@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""Lineage neighbours of a profile (plan v0.24.0 §3.5, revision M10): one level in each direction, read-only.
+"""Lineage neighbours of a profile: one level in each direction, read-only.
 
 Parent: the profile's `lineage.parent`. Children: `store.removal_children(pid)` filtered to `field == "lineage.parent"`
 (a read-only query; `lineage.base_profile` children are not edges in 0.1.0). Neighbours are deduplicated by id; no

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""The test-only draft-07 subset validator (plan v0.24.0 revision O2): known-good and known-bad documents, and a loud
+"""The test-only draft-07 subset validator: known-good and known-bad documents, and a loud
 failure on any keyword it does not implement."""
 from __future__ import annotations
 

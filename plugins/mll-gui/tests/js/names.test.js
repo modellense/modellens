@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
-// mll-gui 0.12.0 (work review v0.40.0 B1): every page script, loaded in index.html's order, assigns each MLL name once.
+// mll-gui 0.12.0: every page script, loaded in index.html's order, assigns each MLL name once.
 // A second script that writes a name the first one already set (with another value) silently replaces it: shell.js's
 // `confirmPending` once replaced keys.js's, and the palette then confirmed a waiting plan just by opening.
 "use strict";

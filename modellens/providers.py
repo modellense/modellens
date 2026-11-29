@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""Providers and their links to profiles (v0.27.0, plan v0.27.0 Part B and revisions M4-M6).
+"""Providers and their links to profiles (v0.27.0, Part B).
 
 A provider is a name (unique, case-insensitive) with a kind: storefront, router, host or upstream. A link ties a
 provider to a profile at a hop (0 = the profile as a whole, N >= 1 = position N on the way to the model) from one

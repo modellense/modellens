@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""mll-gui 0.4.2 (plan v0.35.1 G7; the introspect/list part of acceptance 5): refine's
+"""mll-gui 0.4.2: refine's
 guardrail-level list is 1 and 2; free `--source` is the core's strict list and `--provider` the stored free providers
 (through plugin_api.free_providers, core 0.35.1)."""
 from __future__ import annotations
@@ -59,7 +59,7 @@ def test_g7_lists_refine_levels_free_sources_and_providers(lens, gui, tmp_path, 
     con.close()
     st, d = gui.jget("/api/reads/lists")
     assert st == 200
-    # 0.12.0 (plan v0.40.0 m3): refine only corrects, so its guardrail-level list is gone
+    # 0.12.0: refine only corrects, so its guardrail-level list is gone
     assert "guardrail_levels_refine" not in d and d["guardrail_levels"] == ["0", "1", "2"]
     assert d["free_sources"] == plugin_api.known_values()["free_sources"] and "openrouter" in d["free_sources"]
     assert d["free_providers"] == ["Chutes", "novita"]                    # scrub-changed and key-holding dropped

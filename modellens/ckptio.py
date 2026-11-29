@@ -12,7 +12,7 @@ array, row_blocks) over one torch zip checkpoint or a folder of them.
   read-only from one open file descriptor. Only stored (uncompressed) records are read, located through the
   central directory; local headers give only the name and extra-field lengths.
 * Everything that cannot be read exactly is refused for the whole file (`CheckpointRefused`, naming the
-  file): skipping a tensor could turn a changed model into "identical" (plan-v0.10.0 revisions #3, #15).
+  file): skipping a tensor could turn a changed model into "identical".
 
 In a folder, training-state files (`detectors.files.TRAINING_STATE`, matched on the name as listed) and files
 that are not pickles are skipped, with the reason in `skipped`. Tensor names are the state-dict names; only

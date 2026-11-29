@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
-// T4 (plan mll-gui 0.2.3): the theme functions (DOM-free) and the page wiring with fake window/document objects.
+// T4: the theme functions (DOM-free) and the page wiring with fake window/document objects.
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert");

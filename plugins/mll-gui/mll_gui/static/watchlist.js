@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
-// mll-gui 0.10.0 (plan v0.37.0 G3): the Watchlist tab of the Special view. Rows come from `mll watchlist --json`, run in
+// mll-gui 0.10.0: the Watchlist tab of the Special view. Rows come from `mll watchlist --json`, run in
 // the analysis slot (kind watchlist, no model ID), whose cached document is stamped with the catalogue's version: the
 // view asks for it on mount (refresh false: served from the cache while no profile changed) and re-runs it on Refresh.
 // Evidence, not a verdict: every row says which rule matched, from what source and when; nothing is sent (re-checking
 // behaviour is Re-probe in the map's side panel). Report URLs are shown as text, never as links. Every
 // element through `h`/`el` and textContent; links only #/model/<id> and #/map/<id>.
-// 0.11.0 (plan v0.38.0 G1, G2): rows of kind `listing` (offers of the local free store, `id` null) get no link; their
+// 0.11.0: rows of kind `listing` (offers of the local free store, `id` null) get no link; their
 // "Probe this" opens the Advanced probe form with free.js's `probeValues` (plan → confirm), never a run. The cached
 // document is also stamped with the free store and the overlay.
 "use strict";

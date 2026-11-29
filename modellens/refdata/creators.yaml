@@ -1,5 +1,5 @@
 # ModelLens reference data: creator prices (v0.31.0). Apache-2.0, like the code.
-# Source: the creators seed of v0.31.0 (owner-approved list, read by CON on 2026-11-26). Every row was read on the
+# Source: the creators seed of v0.31.0 (owner-approved list, read on 2026-11-26). Every row was read on the
 # creator's own pricing page; nothing is guessed. USD per 1M tokens, standard (non-batch) tier. `aliases`: the page's
 # name for the model. `from`/`to`: the dates a price is valid (inclusive; none = no limit); `note`: what the page says
 # about the price that is not a date. Edited by hand only from a creator's page, with that page's URL and read date.

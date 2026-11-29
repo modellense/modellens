@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""mll-cost 0.1.0 acceptance tests (plan v0.18.0 §mll-cost + revisions B1-B3, M2-M6, m1-m8, R1-R4).
+"""mll-cost 0.1.0 acceptance tests (§mll-cost +).
 Prices in these tests are fictional fixture values for a model called `test-model` (never real prices)."""
 from __future__ import annotations
 
@@ -156,9 +156,9 @@ def test_R1_anthropic_want_text_includes_thinking_headroom():
     assert a - o >= 9 * ep.THINKING_HEADROOM
 
 
-def test_m1_fingerprint_stage_is_not_multiplied_twice():
-    st = [plugin_api.PlannedStage("fingerprint", 8, 802, ("p",), 8, 100)]
-    e = est.bounds(plan(st, command="fingerprint build"))
+def test_m1_a_sampled_stage_is_not_multiplied_twice():
+    st = [plugin_api.PlannedStage("sample", 8, 802, ("p",), 8, 100)]
+    e = est.bounds(plan(st, command="probe"))
     assert e.out_hi == 802 * 8
 
 
@@ -368,12 +368,6 @@ def test_M3_estimate_error_refuses_only_with_a_cap(monkeypatch):
 
 # ---------------------------------------------------------------- B3, 10: nothing under the real home
 
-def test_fld_compare_has_max_cost_when_mll_modify_is_installed(tmp_path):
-    if "modify" not in [p.name for p in plugins.active()]:
-        pytest.skip("mll-modify not installed")
-    assert "--max-cost" in run(["compare", "--help"], tmp_path=tmp_path).output
-
-
 # ---------------------------------------------------------------- work-review fixes F1-F11 (v0.18.0)
 
 def test_F1_grouped_plans_are_decided_on_their_total():
@@ -560,7 +554,7 @@ def test_011_the_core_fills_listed_price_from_the_stored_profile(tmp_path, monke
     lz.close()
 
 
-# ---------------------------------------------------------------- core 0.36.0 (plan v0.36.0 AT4/AT9): `mll chat`
+# ---------------------------------------------------------------- core 0.36.0: `mll chat`
 def test_chat_cap_below_the_worst_case_refused_with_zero_requests(tmp_path, monkeypatch):
     """The plan's stage carries the --max-input-bytes ceiling, so a short first text cannot slip under the cap."""
     write_prices([{"host_class": "loopback", **FICTIONAL}])

@@ -123,7 +123,7 @@ def test_one_job_at_a_time(served):
     assert rec.started == [["list"], ["doctor"]]
 
 
-# ---------------------------------------------------------------- 0.2.1 (owner O1, plan v0.24.0 B2): show -o/--overwrite
+# ---------------------------------------------------------------- 0.2.1: show -o/--overwrite
 def test_021_show_form_has_no_output_file_fields():
     import gfix
     from mll_gui import introspect
@@ -159,7 +159,7 @@ def test_021_run_show_with_format_json_runs(served):
     assert "-o" not in flat.split() and "--overwrite" not in flat
 
 
-# ---------------------------------------------------------------- work review R2: values `==` False are not blank
+# ----------------------------------------------------------------: values `==` False are not blank
 SMUGGLED = [{"o": 0}, {"o": 0.0}, {"o": "0"}, {"o": "false"}, {"overwrite": 1}, {"o": 0, "overwrite": 1}]
 
 
@@ -192,8 +192,8 @@ def test_r2_blank_values_still_pass(served):
 @pytest.mark.parametrize("extra", [{"targets": "/tmp/t.txt"}, {"parallel": 2}, {"host_interval": 1.0},
                                    {"same_key": True}])
 def test_probe_targets_options_are_refused(served, extra):
-    """core 0.35.0 (plan v0.35.0 §6): a multi-target probe never starts from the GUI."""
+    """core 0.35.0: a multi-target probe never starts from the GUI."""
     app, rec, c = served
     st, doc = c.jpost("/api/plan", {"path": ["probe"], "values": {"base_url": "http://127.0.0.1:1/v1", **extra}})
-    assert st == 403 and "New analysis → List" in doc["error"]          # 0.7.0 (work review m2)
+    assert st == 403 and "New analysis → List" in doc["error"]          # 0.7.0
     assert rec.started == [] and rec.captures == []

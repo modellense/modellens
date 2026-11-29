@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
-// mll-gui 0.7.1 (plan mll-gui v0.7.1, lite): AT1 (B1 monograms), AT3 (B4 Copy on a list entry), AT4
+// mll-gui 0.7.1 (lite): AT1 (B1 monograms), AT3 (B4 Copy on a list entry), AT4
 // (B5 slot start in local time, B6 refused shell lines in the counts), AT6 (B8/B9 console sizing), AT7 (B10 the
 // Advanced tree's expand/collapse-all).
 "use strict";

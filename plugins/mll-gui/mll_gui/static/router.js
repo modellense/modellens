@@ -5,12 +5,12 @@
 "use strict";
 (function (root) {
   const M = root.MLL = root.MLL || {};
-  // tab order and numbers (plan §3.1); `kind` limits a tab to file or endpoint models, `modify` to mll-modify loaded
+  // tab order and numbers; `kind` limits a tab to file or endpoint models, `modify` to mll-modify loaded
   const TABS = [{ id: "overview", n: 1, label: "Overview" }, { id: "evidence", n: 2, label: "Evidence" },
                 { id: "history", n: 3, label: "History & drift", kind: "endpoint" },
                 { id: "weights", n: 4, label: "Weights", kind: "file" }, { id: "evals", n: 5, label: "Evaluations" },
                 { id: "modify", n: 6, label: "Modify", modify: true },
-                { id: "chat", n: 7, label: "Chat" }];      // 0.8.0 (plan v0.36.0 G1); owner 2026-11-29: Actions tab removed, Chat is 7
+                { id: "chat", n: 7, label: "Chat" }];      // 0.8.0: Actions tab removed, Chat is 7
   const HEX12 = /^[0-9a-f]{12}$/;
   const PREFIX = /^[0-9a-f]{4,11}$/;
   const BAD = { view: "error", error: "not a valid link" };
@@ -47,13 +47,13 @@
       if (seg[1] === seg[2]) return { view: "error", error: "pick two different models" };
       return { view: "compare", a: seg[1], b: seg[2] };
     }
-    if (seg[0] === "free" && seg.length === 1) return { view: "free" };      // 0.4.0 (plan v0.33.0 §7)
-    if (seg[0] === "special" && seg.length <= 2) {                             // 0.10.0 (plan v0.37.0 G1): Special view
+    if (seg[0] === "free" && seg.length === 1) return { view: "free" };      // 0.4.0
+    if (seg[0] === "special" && seg.length <= 2) {                             // 0.10.0: Special view
       const tab = seg.length === 1 ? "catalogue" : seg[1];
       if (tab !== "free" && tab !== "watchlist" && tab !== "catalogue") return BAD;
       return { view: "special", tab };
     }
-    if (seg[0] === "new" && seg.length === 1) return { view: "new" };        // 0.7.0 (plan N1): New analysis
+    if (seg[0] === "new" && seg.length === 1) return { view: "new" };        // 0.7.0: New analysis
     if (seg[0] === "advanced") {
       const path = seg.slice(1);
       if (!path.every((p) => /^[a-z0-9][a-z0-9-]{0,40}$/.test(p))) return BAD;

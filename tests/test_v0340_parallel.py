@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.34.0 acceptance (plan v0.34.0 AT1-AT8, revision §8, owner decisions §9): drift sweeps measured in parallel per
+"""v0.34.0 acceptance: drift sweeps measured in parallel per
 host (one connection per host, paced), one listing per host and key per sweep, no-key drift on remote hosts = listing
 only, reported and not stored."""
 from __future__ import annotations
@@ -341,7 +341,7 @@ def test_AT8b_breach_in_one_worker_stops_the_sweep_and_is_raised(tmp_path):
     assert not [t for t in threading.enumerate() if t.name.startswith("mll-sweep")]
 
 
-# ---------------------------------------------------------------- work review fixes
+# ---------------------------------------------------------------- fixes
 
 def test_R_M1_transport_error_on_shared_listing_fails_only_the_listing_of_the_others(tmp_path):
     fleet, pids = _setup(tmp_path, hosts=HOSTS[:1])

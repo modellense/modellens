@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
-// mll-gui 0.12.0 (plan v0.40.0 B2 + revision M3): the map keeps its view after a save. AT5: M.mapChange decides none /
+// mll-gui 0.12.0: the map keeps its view after a save. AT5: M.mapChange decides none /
 // update / remount from a per-model layout signature. AT6: M.map.update(models) on a mounted map (a small DOM stub) keeps
 // the view transform, pins, collapsed bubbles, selection and cluster counts, updates the changed node and re-reads the
 // open side panel.
@@ -178,7 +178,7 @@ test("AT6: update keeps view, pins, collapsed bubbles, selection and counts; the
   await new Promise((r) => setImmediate(r));
   M.pendingPlan = savedPending;
   assert.ok(S.els.insp.querySelector("div.insp-pending").textContent.includes("remove " + B));
-  // work review m1: the strip only shows the plan; Confirm / Remove live on the console entry's own bar (0.5.0 rule)
+  // the strip only shows the plan; Confirm / Remove live on the console entry's own bar (0.5.0 rule)
   const strip = S.els.insp.querySelector("div.insp-pending");
   assert.deepStrictEqual(strip.querySelectorAll("button").map((b) => b.textContent), ["Show plan", "Discard"]);
   assert.strictEqual(strip.querySelectorAll("button[data-confirm]").length, 0);
@@ -205,7 +205,7 @@ test("AT6: update keeps view, pins, collapsed bubbles, selection and counts; the
   M.map.unmount();
 });
 
-// ---------------------------------------------------------------- AT7 (page side, revision m4) the busy slot
+// ---------------------------------------------------------------- AT7 (page side) the busy slot
 test("AT7 (m4): a busy job slot is said plainly in the Overview editor; other refusals keep the server's words", async () => {
   assert.match(M.refineError(409, { error: "a job is running (stop it or wait for it)" }), /^another command is running \(see the console\); save again when it has finished$/);
   assert.strictEqual(M.refineError(403, { error: "refused: x" }), "refused: x");
@@ -288,7 +288,7 @@ test("AT9: runner-up 0.6 vs 0.8 is a Conflict, 0.3 is weaker, a CDN next to the 
   assert.ok(text.includes("Conflict") && text.includes("Also reported, weaker") && text.includes("Two layers"), text.slice(0, 400));
 });
 
-// ---------------------------------------------------------------- work review B1: the palette never confirms
+// ----------------------------------------------------------------: the palette never confirms
 test("B1: opening the palette (and its theme action) with a plan waiting from a menu sends nothing", async () => {
   const m = base()[0], calls = [];
   const saved = { api: M.api, entry: M.consoleEntry, state: M.consoleState, lists: M.advanced.loadLists };

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.23.0: `--plan-only` (plan v0.23.0 §1 + revisions B1, M1, M2, m1-m5, m13, n1, n8, n9) and the plugin_api
+"""v0.23.0: `--plan-only`  and the plugin_api
 additions (`plan_only`, `stop_if_plan_only`, `command_tree`, `in_shell`, `scrub`)."""
 from __future__ import annotations
 
@@ -708,7 +708,7 @@ def test_command_tree_secret_rule(monkeypatch):
     assert params == {"api_key": True, "session_token": True, "pp": True, "no_token": False, "keyring_name": False}
 
 
-# ---------------------------------------------------------------- work review v0.23.0 fix round (F4, F5, F10, F12)
+# ---------------------------------------------------------------- fix round (F4, F5, F10, F12)
 
 def test_f4_plugin_built_plan_credentials_unknown(monkeypatch, capsys):
     """F4: a plan the core did not build (a plugin's own RequestPlan passed to guard) says credentials unknown."""

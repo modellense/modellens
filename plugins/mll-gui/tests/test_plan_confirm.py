@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""§4.5 + revisions M4, m2, m15: plan → one-time token → confirm runs exactly the stored argv minus the flow's flags,
+"""plan → one-time token → confirm runs exactly the stored argv minus the flow's flags,
 after re-planning and refusing on any change; tampered, reused and expired tokens refused; refusals show no token."""
 import copy
 import time

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
-// G7: keyboard (plan §3.8): ignored in inputs and with modifier keys.
+// G7: keyboard: ignored in inputs and with modifier keys.
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert");
@@ -16,7 +16,7 @@ test("keys map to actions", () => {
   assert.deepStrictEqual(M.keyAction(ev("4")), { action: "tab", n: 4 });
   assert.deepStrictEqual(M.keyAction(ev("c")), { action: "compare" });
   assert.deepStrictEqual(M.keyAction(ev("Escape")), { action: "toggleConsole" });   // 0.5.0 (A4)
-  assert.deepStrictEqual(M.keyAction(ev("6")), { action: "tab", n: 6 });     // owner 2026-11-29: at most six tabs
+  assert.deepStrictEqual(M.keyAction(ev("6")), { action: "tab", n: 6 });     // at most six tabs
   assert.strictEqual(M.keyAction(ev("7")), null);
   assert.strictEqual(M.keyAction(ev("9")), null);
   assert.strictEqual(M.keyAction(ev("x")), null);
@@ -28,7 +28,7 @@ test("ignored in inputs, textareas, selects, contenteditable and with modifiers"
   for (const m of ["ctrlKey", "metaKey", "altKey"]) assert.strictEqual(M.keyAction(ev("1", { [m]: true })), null);
 });
 
-// T5 (plan mll-gui 0.2.3): t cycles the theme; never with modifiers, while typing or with a confirm pending (D5).
+// T5: t cycles the theme; never with modifiers, while typing or with a confirm pending (D5).
 test("t maps to the theme action", () => {
   assert.deepStrictEqual(M.keyAction(ev("t")), { action: "theme" });
   assert.deepStrictEqual(M.keyAction(ev("t", { confirmOpen: false })), { action: "theme" });

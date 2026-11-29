@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.21.0: known endpoints (plan v0.21.0 §5, revisions m5, m9) and the auth header choice (§6, revision M6)."""
+"""v0.21.0: known endpoints  and the auth header choice."""
 from __future__ import annotations
 
 import json
@@ -39,7 +39,7 @@ def doc(*entries):
 # ================================================================ T8: endpoints.yaml
 
 # v0.33.0: the owner's list of 2026-11-27 (26 entries; Cloudflare left out, its base URL needs an account id)
-OWNER_2026_11_29 = 113          # v0.41.0 (plan §8): tests/test_v0410_endpoints.py checks them one by one
+OWNER_2026_11_29 = 113          # v0.41.0: tests/test_v0410_endpoints.py checks them one by one
 OWNER_2026_11_27 = {"siliconflow", "siliconflow-cn", "siliconflow-anth", "nebius", "novita", "chutes", "featherless",
                     "friendli", "hyperbolic", "venice", "scaleway", "ovhcloud", "stepfun", "yi", "baichuan",
                     "fireworks-us", "fireworks-us-anth", "ollama-cloud", "ollama-cloud-anth", "qwen-us-anth",
@@ -63,8 +63,8 @@ def test_t8_shipped_file_validates_and_is_seeded_from_the_record():
         assert names[n].local and names[n].base_url == f"http://127.0.0.1:{port}/v1" and names[n].auth == "none"
     assert all(e.docs.startswith("https://") for e in eps[:-OWNER_2026_11_29])     # v0.41.0: the 113 have none
     assert all(e.docs is None for e in eps[-OWNER_2026_11_29:])
-    # CON decision during the build: bearer only where the owner's request names it; the rest the style default
-    # the recorded keyless replies of minimax-anth/minimaxi-cn-anth ask for X-Api-Key (CON after the field trial)
+    # during the build: bearer only where names it; the rest the style default
+    # the recorded keyless replies of minimax-anth/minimaxi-cn-anth ask for X-Api-Key (after the field trial)
     assert {e.name for e in eps if e.api_style == "anthropic" and e.auth == "bearer"} == {
         "zai-anth", "moonshot-anth", "fireworks-us-anth", "ollama-cloud-anth"}          # the last two: owner list
     for n in ("anthropic", "deepseek-anth", "qwen-anth", "fireworks-anth", "openrouter-anth", "minimax-anth",

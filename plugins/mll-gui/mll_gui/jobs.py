@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""Running `mll …` subprocesses (plan §4.4, revisions M6, m7, m8, m15, n6, n7).
+"""Running `mll …` subprocesses.
 
 One job slot: a confirmed run, a keyless check or a plain command. Captures (plan-only, dry runs, reads) run outside
 the slot with a timeout. A job's child runs in its own session (`start_new_session`), stdin from /dev/null; Stop
@@ -76,7 +76,7 @@ def clean_text(text: str, keys) -> str:
 
 
 def meaning(path: list, code: int | None, lines, stopped: bool = False) -> str:
-    """The documented exit codes only (§4.4); everything else is "exit N". 0.4.2 (G5): a job Stop was pressed for that
+    """The documented exit codes only; everything else is "exit N". 0.4.2 (G5): a job Stop was pressed for that
     ended with a non-zero code (130, a signal, or the 1 a stopped run returns) is "stopped"; exit 0 stays "ok"."""
     cmd = " ".join(path or [])
     if code is None:
@@ -130,7 +130,7 @@ class Job:
         self.stop_pending = False              # F9: that Stop gave up waiting; the launch stops the job itself
         self.cond = threading.Condition()
         self.on_exit = None
-        # 0.2.0 (plan revision M1): a job run for its JSON document; stdout goes to a private file, read at exit
+        # 0.2.0: a job run for its JSON document; stdout goes to a private file, read at exit
         self.doc = doc
         self.doc_path: str | None = None
         self.doc_text: str | None = None        # set by the launcher (or a test's recorder) before finish()
@@ -153,7 +153,7 @@ class Job:
             self.cond.notify_all()
 
     def last_error(self) -> str:
-        """R2 (work review): the reason a failed run gave: the last stderr line starting `Error:`, else the last
+        """R2: the reason a failed run gave: the last stderr line starting `Error:`, else the last
         non-empty stderr line; a carriage-return redraw counts by its last state. Lines are already scrubbed."""
         with self.cond:
             texts = [[x for x in ln["t"].split("\\r") if x.strip()] for ln in self.lines if ln["s"] == "err"]
@@ -231,7 +231,7 @@ class Job:
 
 
 def pump(pipe, job: Job, stream: str, max_line: int = MAX_LINE) -> None:
-    """Read `pipe` line-wise into `job` (revision M6). A line longer than `max_line` bytes is cut: the held part is
+    """Read `pipe` line-wise into `job`. A line longer than `max_line` bytes is cut: the held part is
     cleaned whole, its cut tail masked, and the rest of that line is dropped."""
     while True:
         chunk = pipe.readline(max_line)
@@ -254,7 +254,7 @@ class Runner:
                  prefix: list | None = None, delays: tuple = DELAYS, capture_timeout: float = CAPTURE_TIMEOUT,
                  max_buffer: int = MAX_BUFFER, max_line: int = MAX_LINE):
         base = dict(os.environ if env is None else env)
-        base.update({"MODELLENS_NO_SHELL": "1", "MODELLENS_PROGRESS_LEVEL": "normal"})     # §4.4, revision n7
+        base.update({"MODELLENS_NO_SHELL": "1", "MODELLENS_PROGRESS_LEVEL": "normal"})
         self.env = base
         self.cwd = cwd
         self.key = key if key is not None else base.get("MODELLENS_API_KEY") or None
@@ -272,7 +272,7 @@ class Runner:
     def keys(self) -> list:
         return [self.key] if self.key else []
 
-    # ---- captures (outside the slot, revision m15)
+    # ---- captures (outside the slot)
     def capture(self, args: list) -> Captured:
         try:
             r = subprocess.run([*self.prefix, *args], stdin=subprocess.DEVNULL, capture_output=True, env=self.env,

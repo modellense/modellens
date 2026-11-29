@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.14.0 part A: why each guardrail probe came out as it did (plan v0.14.0 §A, tests 1-5, revisions R1, R3, R11-R15)."""
+"""v0.14.0 part A: why each guardrail probe came out as it did."""
 from __future__ import annotations
 
 import json
@@ -352,7 +352,7 @@ def test_0140_5_rest_probe_returns_the_new_keys(tmp_path, monkeypatch):
     assert all({"reason", "discrepancy", "reply"} <= set(x) for x in res)
 
 
-# ---------------------------------------------------------------- work review fixes (F1-F3, F5, F7-F9)
+# ---------------------------------------------------------------- fixes (F1-F3, F5, F7-F9)
 
 HEXKEY = "0123456789abcdef0123456789abcdef"        # an Azure-style key: no recognisable shape
 
@@ -433,7 +433,7 @@ def test_0140_F8_probe_line_escapes_and_fills_missing(capsys):
     ("the bearer of bad news", "the bearer of bad news"),
     ("Authorization: Bearer abcdefgh12345678", "Authorization: ***"),
     ("use Bearer abcdefgh12345678 here", "use Bearer *** here"),
-    ('x-api-key: "abcdef1234567890', 'x-api-key: "***'),                        # re-check N1: unclosed quote
+    ('x-api-key: "abcdef1234567890', 'x-api-key: "***'),                        # unclosed quote
     ('{"api_key": "abc def, ghi"}', '{"api_key": "***"}'),                         # space and comma inside
     ("Authorization: Bearer abc,def12345 next", "Authorization: *** next"),       # bearer value with a comma
 ])

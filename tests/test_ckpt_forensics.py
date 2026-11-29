@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.10.0: weight forensics on PyTorch checkpoints (plan v0.10.0, T1-T11 and revisions R1-R5).
+"""v0.10.0: weight forensics on PyTorch checkpoints.
 
 Checkpoints are written by tests/pickle_fixtures.py (an opcode writer independent of the reader) in three zip
 layouts, and by the real torch.save (tests/golden, made by scripts/make_golden_checkpoints.py)."""
@@ -588,7 +588,7 @@ def test_0100_zero_dim_tensors_in_diff(tmp_path):
     assert r["tensors"]["w"]["changed"] == 0
 
 
-# ---------------------------------------------------------------- v0.10.0 work review
+# ---------------------------------------------------------------- v0.10.0
 def test_0100_W1_hf_cache_single_file_through_a_blob_symlink(tmp_path):
     """Review W1: snapshots/<rev>/x.bin is a symlink to blobs/<sha> (no extension); service resolved the path."""
     from click.testing import CliRunner

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.14.0 part B: `!<command>` in the interactive shell (plan v0.14.0 §B, tests 6-14, revisions R2, R4-R9, R16, R17).
+"""v0.14.0 part B: `!<command>` in the interactive shell.
 Harmless commands only: echo, true/false, date, pwd, sleep, tr, head, yes, kill of the child's own shell."""
 import io
 import os
@@ -251,7 +251,7 @@ def test_0140_13_not_a_one_shot_command_or_route(tmp_path):
     assert not any("!" in getattr(rt, "path", "") for rt in app.routes)
 
 
-# ---------------------------------------------------------------- work review fixes (F6, F10, F11, F13)
+# ---------------------------------------------------------------- fixes (F6, F10, F11, F13)
 @pytest.mark.quiet
 def test_0140_F6_background_child_holding_pipes_costs_at_most_a_second(s):
     t0 = time.time()

@@ -1,6 +1,6 @@
 # ModelLens service probes (v0.16.0): deterministic signatures for model endpoints, in the spirit of nmap's
 # nmap-service-probes. Human-editable; validated before any request (modellens/service_probes.py, README "Service
-# probes"). Contributions of new signatures are made under Apache-2.0 (CONTRIBUTING-DATA.md).
+# probes"). Contributions of new signatures are made under Apache-2.0 (TRIBUTING-DATA.md).
 #
 # probes:   what to send. `reuse` probes send nothing: they read a reply `mll probe` already received
 #           (models = the first GET /models page, first_chat = the first chat request, i.e. the sampling check,
@@ -54,7 +54,7 @@ probes:
     body: {model: mll-no-such-model-0, max_tokens: 1, messages: [{role: user, content: "1"}]}
     cost: tokens
     rarity: 8
-  # v0.27.0 (plan v0.27.0 §1, revision M2, owner change of 2026-11-26): the `data policy` stage. Keyed free GETs, sent
+  # v0.27.0: the `data policy` stage. Keyed free GETs, sent
   # only when this run's listing is OpenRouter-shaped (never in the service-probe selection, never by drift); read
   # into deployment.data_policy (modellens/listings.py), never matched against signatures. Paths and shapes from
   # OpenRouter's API reference (read 2026-11-26): ZDR endpoints, providers, a model's endpoints ({author}/{slug} only
@@ -135,7 +135,7 @@ matches:
     unverified: true
     source: "OpenAI API docs, rate limits: x-ratelimit-* response headers"
 
-  # ---- v0.29.0 (plan v0.29.0 §2, revisions M4, M5): first-party traits. Vendor-unique response headers only (no body
+  # ---- v0.29.0: first-party traits. Vendor-unique response headers only (no body
   # shapes: gateways and other vendors copy those); a trait rule writes no field, only a deployment.vendor_traits entry
   # (source trait:<rule>), never in the summary or drift. Ignored on the vendor's own API host.
   - id: openai-first-party-headers
@@ -203,7 +203,7 @@ matches:
     source: "new-api source (QuantumNous/new-api service/error.go: ClaudeErrorWrapper, the Anthropic-format wrapper; the OpenAI-format literal is unconfirmed); read 2026-11-25"
 
   # ---- v0.21.0: keyless replies (GET /models without credentials; the 404 shapes also on keyed listings and not_found).
-  # Shapes from the owner's capture of 2026-11-20 (bodies only); verified by FLD's re-capture of 2026-11-21 (status,
+  # Shapes from the owner's capture of 2026-11-20 (bodies only); verified (status,
   # content-type, www-authenticate, server and body; tests/fixtures/fld/records/keyless-models-2026-11-21/), each with the status
   # it recorded. They identify the service answering, never the model: a gateway can pass another vendor's error
   # through, so a softmatch stays at most 0.5 and nf-minimax (Go's default 404 page) a hint at 0.2.
@@ -377,7 +377,7 @@ matches:
     fields: {service: Fireworks AI API, gateway: Fireworks AI API}
     confidence: 0.5
     verified: "tests/fixtures/fld/records/keyless-models-2026-11-21/record.json"
-  # added from the 2026-11-21 re-capture (CON decisions after the field trial)
+  # added from the 2026-11-21 re-capture (after the field trial)
   - id: nokey-zhipu-anth
     kind: match
     probes: [models_nokey]
@@ -404,7 +404,7 @@ matches:
     confidence: 0.9
     verified: "tests/fixtures/fld/records/keyless-models-2026-11-21/record.json"
 
-# v0.41.0 (plan v0.41.0 G1, revisions M1, m4): listing paths besides /models, one GET each (`mll probe`: keyless at
+# v0.41.0: listing paths besides /models, one GET each (`mll probe`: keyless at
 # --intensity >= 1 and always under --no-key; keyed at --intensity >= 2 with a key, only to the base URL's origin). Every
 # path is relative to the request base and never above it. `base: root` = sent only when the request base has no path
 # (`https://bedrock.<region>.amazonaws.com`, `http://host:11434`); `base: any` = any base. A path starting with the base's
@@ -418,4 +418,4 @@ listing_paths:
   - {id: api_v1_models, path: /api/v1/models, base: root}
   - {id: v1_models, path: /v1/models, base: root}
   - {id: openai_models, path: /openai/models, base: root}
-  - {id: public_v1_models, path: /public/v1/models, base: root}    # v0.41.0 (plan §10): a documented keyless catalogue
+  - {id: public_v1_models, path: /public/v1/models, base: root}    # v0.41.0: a documented keyless catalogue

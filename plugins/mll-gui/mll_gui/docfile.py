@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""Documents from subprocesses (plan mll-gui 0.2.0, revision M1, m10). A command run for its JSON document writes stdout
+"""Documents from subprocesses. A command run for its JSON document writes stdout
 to a private file (0600, O_EXCL, in a GUI-owned 0700 temp dir removed at exit), copied by a reader thread that counts
 bytes: above DOC_MAX the copy stops, the process group is stopped and the document is refused (the file deleted).
 Nothing is held in memory while the command runs. After exit the file is read once, scrubbed as a whole string with

@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""Interactive shell (v0.9.0, plan-v0.9.0 incl. revisions after review).
+"""Interactive shell (v0.9.0, after review).
 
 `mll` with no arguments on a terminal (or `mll shell`) opens `mll >`. Each line runs through the same click
 group as one-shot use (`main.main(argv, obj=lens, standalone_mode=False)`), so every command, its errors and
 the plugin guards behave as in one-shot use; the shell adds only:
 
-- `use <id|name|path>` / `back`: a selected model fills the model-id positional of commands in CONTEXT tables
+- `use <id|name|path>` / `back`: a selected model fills the model-id positional of commands TEXT tables
 - `set <key> <value>` / `unset` / `show options`: allow-listed value options (SESSION_KEYS) fill commands
 - completion from in-memory caches, a history file that never holds a line containing a secret
 - Ctrl-C while a command runs cancels the jobs it started (in-memory flags only; a second Ctrl-C interrupts)
 
-prompt_toolkit is imported only inside `loop()`; without it the shell falls back to `input()`.
+prompt_toolkit is imported only inside `loop`; without it the shell falls back to `input`.
 """
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ from pathlib import Path
 import click
 
 
-# ---------------------------------------------------------------- the context table (plan #4, review #2, #6, #7)
+# ---------------------------------------------------------------- the context table (review #2, #6, #7)
 @dataclass(frozen=True)
 class Row:
     model_param: str | None      # positional filled with the selected model id when the line lacks it
@@ -96,7 +96,7 @@ MODIFY_TABLE: dict[str, Row] = {
                        kinds=("file",)),
     "directions": Row("target", "the model to find directions in", paths=("positive", "negative"), kinds=("file",)),
 }
-# v0.30.1 (plan v0.30.1 item 4, review M4): the other first-party plugins' top-level commands. No session option ever
+# v0.30.1 (review M4): the other first-party plugins' top-level commands. No session option ever
 # fills them (options=False) and none fills a model; a group's subcommands have their own rows in SUB_TABLE
 _GROUP = "subcommands take their own arguments (see SUB_TABLE)"
 COST_TABLE: dict[str, Row] = {"cost": Row(None, _GROUP, options=False, kinds=None)}
@@ -117,7 +117,7 @@ SUB_TABLE: dict[tuple, Row] = {
                               kinds=("file", "endpoint")),
     ("provider", "unlink"): Row(None, "changes stored data: never filled from `use`", options=False, guide="pid",
                                 kinds=("file", "endpoint")),
-    # v0.31.0 (plan v0.31.0 §3, minor m): `refdata show` reads; map/unmap change stored data (a guidance line)
+    # v0.31.0 (minor m): `refdata show` reads; map/unmap change stored data (a guidance line)
     ("refdata", "update"): _NONE,
     ("refdata", "status"): _NONE,
     ("refdata", "diff"): _NONE,
@@ -127,7 +127,7 @@ SUB_TABLE: dict[tuple, Row] = {
                             kinds=("endpoint",)),
     ("refdata", "unmap"): Row(None, "changes stored data: never filled from `use`", options=False, guide="pid",
                               kinds=("endpoint",)),
-    # v0.33.0 (plan §4, minor m): nothing fills from `use`; show/check name a provider model id (a guidance line)
+    # v0.33.0 (minor m): nothing fills from `use`; show/check name a provider model id (a guidance line)
     ("free", "update"): _NONE,
     ("free", "list"): _NONE,
     ("free", "status"): _NONE,
@@ -145,7 +145,7 @@ SESSION_KEYS = ("suite", "max-tokens", "temperature", "system", "limit", "top", 
 # v0.19.1: settings are session state that no option carries (nothing is added to the command line): key -> allowed
 # v0.20.0: guardrail-level reaches `probe` (refine's --guardrails left in 2026-11-29: refine only corrects)
 SESSION_SETTINGS = {"progress": ("verbose", "normal", "quiet"), "guardrail-level": ("0", "1", "2")}
-# v0.30.3 (owner, 2026-11-26): what each key is for, printed one per line by `help set` (a drift test pins one entry per
+# v0.30.3: what each key is for, printed one per line by `help set` (a drift test pins one entry per
 # key); the commands a key fills are read from the command objects, never listed here
 KEY_HELP = {
     "suite": "evaluation suite: a built-in suite name or a JSONL path",
@@ -239,7 +239,7 @@ def _rows(group):
 
 def guide_line(path: list[str], typed: list[str], cmd, param: str, selected: str | None, n_given: int) -> str:
     """v0.30.1: the one line a never-filled model positional gets instead of click's "Missing argument": the typed
-    tokens, then each missing positional (the model as the selected ID, else MODEL_ID). v0.30.2 (work review m1):
+    tokens, then each missing positional (the model as the selected ID, else MODEL_ID). v0.30.2:
     `n_given` = positionals click parsed from the line, so an option value is never taken for one."""
     args = [p for p in cmd.params if isinstance(p, click.Argument)]
     row = SUB_TABLE.get(tuple(path))
@@ -292,7 +292,7 @@ def split(line: str) -> list[str]:
     return list(lex)
 
 
-# ---------------------------------------------------------------- secrets (plan #7, review #4)
+# ---------------------------------------------------------------- secrets (review #4)
 _SECRET_KEY = re.compile(r"(api[_-]?key|apikey|access[_-]?key|private[_-]?key|token|password|passwd|secret"
                          r"|authorization|auth|credentials?)s?$", re.I)
 _NOT_SECRET = re.compile(r"(max|min|num|n)[_-]?(new[_-]?|output[_-]?|input[_-]?)?tokens?$", re.I)
@@ -310,7 +310,7 @@ def is_secret_key(key: str) -> bool:
         return False
     if k.lower() == "key":
         return True
-    return bool(_SECRET_KEY.search(k)) and not _NOT_SECRET.fullmatch(k)     # whole key only (re-check R12)
+    return bool(_SECRET_KEY.search(k)) and not _NOT_SECRET.fullmatch(k)     # whole key only
 
 
 def _redact_token(tok: str) -> str:
@@ -352,7 +352,7 @@ def redact_line(line: str) -> tuple[str, bool]:
     return " ".join(shlex.quote(t) if t != "***" else t for t in out), True
 
 
-# ---------------------------------------------------------------- history file (plan #7, review #5)
+# ---------------------------------------------------------------- history file (review #5)
 def history_path() -> Path | None:
     v = os.environ.get("MODELLENS_HISTORY")
     if v is None:   # v0.18.0 (review F14): under MODELLENS_HOME, so tests and trials never write the real one
@@ -474,7 +474,7 @@ class Shell:
         self._guide: str | None = None
 
         self.confirm = None          # v0.16.0: set by loop() on a terminal; plugins may ask before paid requests
-        self.interactive = False     # v0.36.0 (REV M3): set by loop() on a terminal; `chat`'s loop runs only then
+        self.interactive = False     # v0.36.0: set by loop on a terminal; `chat`'s loop runs only then
         path = history_path()
         if path is not None:
             try:
@@ -586,7 +586,7 @@ class Shell:
         return self.expand_argv(split(line))
 
     def expand_argv(self, argv: list[str]) -> list[str]:
-        """Fill the selected model and session options (plan #4, #5; review #8: click's own parsing)."""
+        """Fill the selected model and session options (review #8: click's own parsing)."""
         from click.core import ParameterSource
         self._last_filled = []
         self._guide = None
@@ -613,7 +613,7 @@ class Shell:
         pre: list[str] = []
         if row.options:
             for key, val in self.options.items():
-                if key in SESSION_SETTINGS:       # a setting never becomes an option (work review F10)
+                if key in SESSION_SETTINGS:       # a setting never becomes an option
                     continue
                 p = _option(cmd, key)
                 if p is not None and not given(p):
@@ -681,7 +681,7 @@ class Shell:
             self.selected, self.selected_name = None, ""
         self.refresh_cache()
 
-    # ---------------------------------------------------------------- Ctrl-C (plan #8, review #1, #5, #9, #11)
+    # ---------------------------------------------------------------- Ctrl-C (review #1, #5, #9, #11)
     @contextlib.contextmanager
     def _sigint(self):
         if not self.handle_sigint or threading.current_thread() is not threading.main_thread():
@@ -740,7 +740,7 @@ class Shell:
     def _bang(self, cmd: str) -> int:
         """Run `cmd` with $SHELL -c in the current directory, as the user, in a child process (nothing persists).
         Its output streams as it arrives; a non-zero status or a signal is reported. Ctrl-C reaches the child through
-        the terminal (same foreground process group); the mll shell only notes it (DEVELOPMENT §3.17)."""
+        the terminal (same foreground process group); the mll shell only notes it (DEVELOPMENT)."""
         import subprocess
         if not cmd.strip():
             self._say(BANG_USAGE)
@@ -758,7 +758,7 @@ class Shell:
         main_thread = self.handle_sigint and threading.current_thread() is threading.main_thread()
 
         def on_sigint(signum, frame):
-            state["sigint"] = True              # a flag only: no store, no lock, no output (DEVELOPMENT §3.17)
+            state["sigint"] = True              # a flag only: no store, no lock, no output (DEVELOPMENT)
 
         old = signal.signal(signal.SIGINT, on_sigint) if main_thread else None
         try:
@@ -919,7 +919,7 @@ class Shell:
         return 0
 
     def _show_options(self, everything: bool = False) -> int:
-        """v0.30.1 (plan item 3): one line per settable key: key, value (or -), the commands it applies to. With a
+        """v0.30.1: one line per settable key: key, value (or -), the commands it applies to. With a
         selected model (and not --all), only keys that apply to a command usable on its kind."""
         with self._streams():
             kind = None
@@ -956,7 +956,7 @@ class Shell:
             click.echo(f"  {k:<15} {KEY_HELP[k]}; used by: {', '.join(users) or '- (no loaded command)'}")
         click.echo("\nSettings (session state; nothing is added to the command line):")
         for k, allowed in SESSION_SETTINGS.items():
-            if k == "progress":           # same readers as `show options` (work review m1 of v0.30.3)
+            if k == "progress":           # same readers as `show options` (of v0.30.3)
                 users = progress_commands(self.group)
             else:
                 users = ["probe"]
@@ -1007,7 +1007,7 @@ class Shell:
             self.out.flush()
         return 0
 
-    # ---------------------------------------------------------------- scripts (plan #1, review #13)
+    # ---------------------------------------------------------------- scripts (review #13)
     def run_file(self, path: str) -> int:
         try:
             text = Path(path).expanduser().read_text(encoding="utf-8")
@@ -1102,7 +1102,7 @@ VERB_HELP = {
 }
 
 
-# ---------------------------------------------------------------- completion (plan #6, review #7, #11)
+# ---------------------------------------------------------------- completion (review #7, #11)
 def _paths(cur: str, limit: int = 200, scan_cap: int = 20000) -> list[str]:
     expanded = os.path.expanduser(cur)
     d, base = os.path.split(expanded)
@@ -1167,7 +1167,7 @@ def completions(shell: Shell, text: str) -> list[tuple[str, int]]:
     trailing = not open_quote and (not text or text[-1].isspace())
     cur = "" if trailing else toks[-1]
     done = toks if trailing else toks[:-1]
-    start = 0 if trailing else -(len(text) - _word_start(text))    # measured on the raw text (re-check R13)
+    start = 0 if trailing else -(len(text) - _word_start(text))    # measured on the raw text
     pick = lambda items: [(x, start) for x in items if x.startswith(cur)]  # noqa: E731
     quoted = lambda xs: [(shlex.quote(x) if (open_quote or shlex.quote(x) != x) else x, start)  # noqa: E731
                          for x in xs]

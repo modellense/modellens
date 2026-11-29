@@ -52,5 +52,5 @@ served from 127.0.0.1 only and never fetched from the network (owner decision D3
 
 ## Licence
 
-Copyright (c) 2026, Filip Palian. The logo files are part of the repository and are licensed under BSD-3-Clause like
-the rest of ModelLens (see [LICENSE](../../LICENSE)). They contain no third-party material.
+Copyright 2026 Filip Palian. The logo files are part of the repository and are licensed under the Apache License 2.0
+like the rest of ModelLens (see [LICENSE](../../LICENSE)). They contain no third-party material.

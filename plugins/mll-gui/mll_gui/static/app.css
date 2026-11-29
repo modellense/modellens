@@ -2,8 +2,8 @@
 /* 0.2.3: one definition per palette value, light-dark(<light>, <dark>); `color-scheme` picks the side (Auto = the
    system's scheme; data-theme on <html>, set by theme.js, forces one) and drives form controls and scrollbars too.
    0.5.0 (A7): the 14 palette values are unchanged; the refresh adds a few tokens (pinned by name in test_theme.py):
-   colour ones only as light-dark() pairs, the spacing (4/8/12/16/24), radius and type scales as plain values.
-   0.9.0 (plan mll-gui 0.9.0 S6, owner D3): the two brand families ship as local woff2 files (the upstream files
+   colour ones only as light-dark pairs, the spacing (4/8/12/16/24), radius and type scales as plain values.
+   0.9.0: the two brand families ship as local woff2 files (the upstream files
    unmodified, OFL 1.1 texts under mll_gui/licences/, THIRD_PARTY_NOTICES): --font for body and wordmark, --font-mono
    for every monospace rule. Weight 500 renders the 400 face, 600 and 700 the next shipped face; nothing is synthesised.
    The start-up splash (#splash) is hidden here and shown by splash.css under html.splash. */
@@ -54,7 +54,7 @@ header h1 { font-size: var(--fs-lg); margin: 0; }
 /* 0.2.2: the ModeLLens wordmark (brand B4): M, L, L bold in the accent, the rest regular; 0.9.0: in the embedded face */
 header h1.brand { display: flex; align-items: center; gap: var(--s2); font-weight: 400; cursor: default; }
 header h1.brand img { display: block; width: 32px; height: 32px; }
-/* 0.13.0 (plan mll-gui 0.13.0 S1): the brand is a plain button that replays the start-up splash; same look */
+/* 0.13.0: the brand is a plain button that replays the start-up splash; same look */
 header h1.brand .brand-replay { display: flex; align-items: center; gap: var(--s2); margin: 0; padding: 2px 4px; border: 0;
                                 border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer; }
 header h1.brand .brand-replay:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -134,7 +134,7 @@ button.small-btn { padding: 2px var(--s2); font-size: var(--fs-sm); }
 table { border-collapse: collapse; width: 100%; margin: var(--s2) 0; }
 th, td { text-align: left; padding: 6px var(--s2); border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
 tbody tr:hover td, table.ev tr:hover td { background: var(--hover); }
-/* 0.2.4 (plan v0.30.1 item 6): evidence tables (class ev): free text in a capped, scrollable cell; other cells keep
+/* 0.2.4: evidence tables (class ev): free text in a capped, scrollable cell; other cells keep
    their natural width on one line; the table scrolls sideways only when it must */
 .tscroll { overflow-x: auto; max-width: 100%; }
 table.ev td:not(.long) { white-space: nowrap; overflow-wrap: normal; }
@@ -263,7 +263,7 @@ table.versions { max-width: 32em; }
 .pal-empty { padding: var(--s1) var(--s2); }
 .pal-foot { margin: var(--s2) 0 0; }
 
-/* 0.7.0 (plan N4, owner O1): monogram badges, text in the page background on one of eight pairs (AA both themes) */
+/* 0.7.0: monogram badges, text in the page background on one of eight pairs (AA both themes) */
 .mono { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 18px; padding: 0 3px;
         border-radius: var(--s1); font-size: 11px; font-weight: 700; letter-spacing: .02em; align-self: center;
         color: var(--bg); }
@@ -273,7 +273,7 @@ table.versions { max-width: 32em; }
 .mono.m6 { background: var(--mono-6); color: var(--bg); } .mono.m7 { background: var(--mono-7); color: var(--bg); }
 .mhead .mono { align-self: center; height: 24px; min-width: 30px; font-size: var(--fs-sm); }
 
-/* 0.7.0 (plan N2/N3): the console's Console | History tabs, the history pane and the shell line */
+/* 0.7.0: the console's Console | History tabs, the history pane and the shell line */
 .console-tabs { display: flex; gap: 2px; }
 .console-tabs button[role="tab"] { border: 0; background: transparent; color: var(--muted); font-size: var(--fs-sm);
                                     text-transform: uppercase; letter-spacing: .04em; border-bottom: 2px solid transparent; }
@@ -464,7 +464,7 @@ table.versions { max-width: 32em; }
 .map-svg.very-far .node .mono-t { display: none; }
 .map-svg.very-far .clabel .cl-name { font-size: 44px; }
 .map-svg.very-far .clabel .cl-count { font-size: 32px; }
-/* 0.13.0 (plan mll-gui 0.13.0 S4/M4): the hovered or keyboard-chosen name, readable on a zoomed-out map: its own top layer,
+/* 0.13.0: the hovered or keyboard-chosen name, readable on a zoomed-out map: its own top layer,
    a fixed 14 px on screen (map.js scales the group by 1 / zoom), on a plate; no pointer events, no transition */
 .map-svg .lift { pointer-events: none; }
 .map-lift .lift-plate { fill: var(--bg); stroke: var(--line); stroke-width: 1; filter: drop-shadow(0 2px 4px var(--shadow)); }

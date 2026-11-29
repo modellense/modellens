@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""mll-gui: a local web page over the mll CLI (plan v0.23.0 §4). Built only on `modellens.plugin_api` 2.
+"""mll-gui: a local web page over the mll CLI. Built only on `modellens.plugin_api` 2.
 
 `mll gui` serves static files and a small JSON API on 127.0.0.1 only. Every command runs as an `mll …` subprocess built
-from the CLI's own command tree (`plugin_api.command_tree()`); a command that sends API requests is always planned
+from the CLI's own command tree (`plugin_api.command_tree`); a command that sends API requests is always planned
 first (`--plan-only --json`) and runs only after a confirm with a one-time token."""
 from __future__ import annotations
 

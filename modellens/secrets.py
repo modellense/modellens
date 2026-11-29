@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""Secret shapes shared by the shell's history redaction and stored probe replies (v0.14.0, plan revision R3).
+"""Secret shapes shared by the shell's history redaction and stored probe replies (v0.14.0).
 
 Numpy-free and dependency-free. `SHAPES` matches values that look like keys (sk-…, hf_…, ghp_…, github_pat_…, Google's
 AIza… (v0.33.0 fix round m5), a Bearer token); `scrub` also replaces header forms (`x-api-key: …`, `Authorization: …`) and the literal keys given."""
@@ -17,7 +17,7 @@ HEADER_FORMS = re.compile(r"(?i)([\"']?)\b(x-api-key|api[_-]?key|authorization|p
 MIN_KEY = 8          # a shorter "key" would blank ordinary words
 
 
-PREFIX_MIN = 4       # v0.16.0: a key cut at a text boundary keeps a prefix this long or longer (work review F1)
+PREFIX_MIN = 4       # v0.16.0: a key cut at a text boundary keeps a prefix this long or longer
 
 
 def mask_cut_tail(text: str, keys: Iterable[str | None] = ()) -> str:
@@ -48,7 +48,7 @@ def scrub(text: str, keys: Iterable[str | None] = ()) -> str:
     return SHAPES.sub(lambda m: "Bearer ***" if m[0].lower().startswith("bearer") else "***", text)
 
 
-# ---------------------------------------------------------------- v0.28.0 (plan v0.28.0 §2.2, revision M3)
+# ---------------------------------------------------------------- v0.28.0
 # Registered secrets: plugins hand over DATA, never a regex. `secret_token_forms()` gives token forms (a literal prefix,
 # one bounded character class from FORM_ALPHABETS, a literal suffix); the core builds the pattern itself (escaped
 # literals around `[class]{n}`, case-insensitive: linear by construction, timed by tests/test_regex_sweep.py through
@@ -63,7 +63,7 @@ SAMPLE_FORMS = ({"name": "sample-dns", "prefix": "t", "alphabet": "a-z2-7", "len
                 {"name": "sample-http", "prefix": "/c/", "alphabet": "a-z2-7", "length": 26, "suffix": ""},
                 {"name": "sample-image", "prefix": "/i/", "alphabet": "a-z2-7", "length": 26, "suffix": ".png"})
 _SOURCES: list = []                    # callables -> (forms, literals[, hashes]); plugins.py registers the loader's one
-# v0.28.0 (field trial major, CON decision): literals known by hash only. A plugin gives {name, sha256, length,
+# v0.28.0 (field trial major): literals known by hash only. A plugin gives {name, sha256, length,
 # alphabet}; the core masks every run of exactly `length` characters of that alphabet (bounded on both sides) whose
 # sha256 is listed, so a secret is masked without anyone keeping it (the canary AWS secret after its variable is gone)
 HASH_ALPHABETS = {"base64": "A-Za-z0-9+/"}

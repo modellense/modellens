@@ -6,7 +6,7 @@
   const M = root.MLL = root.MLL || {};
 
   function link(h, id, ids, text) {
-    // only lineage parent/children that resolve to a stored profile become links (§3.3)
+    // only lineage parent/children that resolve to a stored profile become links
     if (M.isModelId(id) && ids && ids.has(id)) return h("a", { href: M.modelHash(id, "overview"), text: M.show(text || id, 80) });
     return h("code", { text: M.show(id, 80) });
   }
@@ -105,7 +105,7 @@
       if (g.data.done) return g.data.exit === 0 ? { ok: true } : { ok: false, error: err || ("exit " + g.data.exit) };
     }
   }
-  // why a save did not start, in plain words (plan v0.40.0 m4: the job slot holds one command at a time)
+  // why a save did not start, in plain words (the job slot holds one command at a time)
   function refineError(status, data) {
     if (status === 409) return "another command is running (see the console); save again when it has finished";
     return (data && data.error) || ("HTTP " + status);
@@ -115,7 +115,7 @@
     if (typeof f.value === "string" || f.value === null || f.value === undefined) return f.field + "=" + JSON.stringify(text);
     return f.field + "=" + text;
   }
-  // work review n1: a value is one line (the command line refuses CR/LF): trailing line breaks are dropped, inner ones
+  // a value is one line (the command line refuses CR/LF): trailing line breaks are dropped, inner ones
   // are refused here with a plain message instead of the server's generic one
   function editValue(raw) {
     const text = String(raw).replace(/[\r\n]+$/, "");

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""The GUI shell's parser (plan mll-gui 0.7.0 N3, review M4/M5). A typed line becomes `{path, values, route}` in the
+"""The GUI shell's parser (review M4/M5). A typed line becomes `{path, values, route}` in the
 shape the Advanced form sends (flags `true`, repeatable params lists of text, everything else text), or a refusal.
 Parsing only: nothing here starts a process, and the page sends the result to /api/run, /api/plan or the removal dry
 run, where every server check runs again. A refusal names at most an option name (cut at `=`, at most 40 characters),

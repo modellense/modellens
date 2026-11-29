@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""mll-modify through its extension, in-process and read-only (plan mll-gui 0.2.0 §4, revisions M3, m6; owner D1).
+"""mll-modify through its extension, in-process and read-only.
 Capability, not version: `getattr(lens.ext.get("modify"), "read_api", None)` returning an object with
 `READ_API >= 1`. The version string is shown in messages only. Nothing here raises: a missing or broken accessor is
 `(None, reason)`."""

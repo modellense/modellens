@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""§4.4 + revisions m7, m8, m15, n6, n7: real subprocesses (lifecycle only). One job slot; the child in its own
+"""real subprocesses (lifecycle only). One job slot; the child in its own
 session with stdin from /dev/null and the GUI env; Stop signals the whole group SIGINT → SIGTERM → SIGKILL with
 configurable delays, a grandchild that ignores SIGINT/SIGTERM included; blocking waits on a Condition (no sleeps);
 captures bounded by a timeout; exit meanings."""

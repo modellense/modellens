@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.28.0 (plan v0.28.0 §2 + revisions M1-M3): the core side of canaries, plugins off.
+"""v0.28.0: the core side of canaries, plugins off.
 
 - `exposure.` is a core namespace: written only through `plugin_api.add_exposure`, merged as a union across sources
   (each campaign's source replaces only its own entries), never hidden by a user correction (A7), and `exposure` is a

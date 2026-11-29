@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""Progress output for commands that send API requests (v0.15.0, plan v0.15.0 and its revisions).
+"""Progress output for commands that send API requests (v0.15.0).
 
 Numpy-free and click-free. Levels: `quiet` (nothing), `normal` (plan, stage and done lines), `verbose` (also one line
 per HTTP request). Lines are plain (no carriage returns, no colour) and go to the stream given (stderr). A write error
 turns progress off and the run goes on (review m5). Nothing here catches exceptions from the work itself, starts a
-thread or touches signals (DEVELOPMENT §3.17)."""
+thread or touches signals (DEVELOPMENT)."""
 from __future__ import annotations
 
 import sys
@@ -29,7 +29,7 @@ class Progress:
         self._local = threading.local()
 
     def set_label(self, label: str | None) -> None:
-        """v0.34.0: a `[host]` prefix for this thread's lines, shown at verbose level only (plan §8)."""
+        """v0.34.0: a `[host]` prefix for this thread's lines, shown at verbose level only."""
         self._local.label = label
 
     @classmethod

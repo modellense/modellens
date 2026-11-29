@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""mll's own reference data (v0.31.0, plan v0.31.0): creator prices and model facts from `creators.yaml` (ours) and
+"""mll's own reference data (v0.31.0): creator prices and model facts from `creators.yaml` (ours) and
 models.dev (MIT), kept in `MODELLENS_HOME/refdata.sqlite` (store.py), shipped as `snapshot.json` (built by
 `scripts/refdata_snapshot.py` from a recorded body, no fetch). Sources: sources.py; validation: validate.py; matching
 and the reference evidence on profiles: match.py. The price check itself is pure and lives in `refine.rebuild`.

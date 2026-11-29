@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""The documents `free list/show/status` print (v0.33.0, plan §4, §6): one function each, shared by the CLI (`--json`)
+"""The documents `free list/show/status` print (v0.33.0): one function each, shared by the CLI (`--json`)
 and REST (`GET /free`, `/free/offer`, `/free/status`), so the two are equal (A9). Reads only."""
 from __future__ import annotations
 
@@ -80,7 +80,7 @@ def list_doc(provider: str | None = None, source: str | None = None, all_: bool 
 
 
 def probe_command(o: dict, bases: dict | None = None) -> tuple[str | None, str | None]:
-    """(the exact `mll probe` command for one current offer, a note); printed, never run (plan §4, A6). `pin:` only for
+    """(the exact `mll probe` command for one current offer, a note); printed, never run. `pin:` only for
     openrouter's own provider rows (a router), with the provider's slug from `/providers`. v0.38.0: `bases` caches the
     effective base URL per endpoint for callers that print many rows (the watchlist); the command is the same."""
     ep_ = o.get("endpoint")

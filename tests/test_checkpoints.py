@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
 """v0.6.0: PyTorch-checkpoint models, safe pickle reading, speech families.
-Acceptance tests from plan v0.6.0 (incl. revisions)."""
+Acceptance tests incl. revisions."""
 import json
 import sys
 import time
@@ -127,7 +127,7 @@ def test_memo_alias_bomb_is_bounded(tmp_path):
 
 
 def test_limits_are_enforced(tmp_path, monkeypatch):
-    # opcode limit removed by CON decision (re-check N1): CPython's unpickler does the parsing
+    # opcode limit removed: CPython's unpickler does the parsing
     monkeypatch.setattr(pickle_safe, "MAX_PICKLE_BYTES", 100)
     info = pickle_safe.read_checkpoint_here(write_zip_ckpt(tmp_path / "m2.ckpt", TENSORS))
     assert any("size limit" in w for w in info.warnings)

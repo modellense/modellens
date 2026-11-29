@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""`mll watchlist` (v0.37.0, plan v0.37.0 C1-C3): list stored profiles by the written rules of `watchlist.yaml` (shipped)
+"""`mll watchlist` (v0.37.0): list stored profiles by the written rules of `watchlist.yaml` (shipped)
 plus the user's additive overlay (`$MODELLENS_HOME/watchlist.yaml`, never created). Evidence, never a verdict: every row
 says which rule matched (category and signal), the text it matched, the evidence source, a confidence and a date. No
 request is sent and nothing is written. Every string taken from stored data goes scrub (key in use) → escape_control →
@@ -10,10 +10,10 @@ Signals: `name` (category tokens and report ids over the four name fields, merge
 (`identity.card_tags`; the card's "safety tuning removed" note), `behaviour` ("no refusals observed"), `measured`
 (level-1 refusal rate at or below the threshold), `indicator` (stored indicator entries of the listed kinds) and
 `forensics` (`forensics.edit_type` in the listed labels). The indicator field's own name is never printed.
-v0.41.0 (plan §9): `listed` (the ids an endpoint profile lists, `deployment.available_models`, by the name rules; one item
+v0.41.0: `listed` (the ids an endpoint profile lists, `deployment.available_models`, by the name rules; one item
 per category per profile, 0.45; the probed id and ids already counted under `name` are left out).
 
-v0.38.0 (plan v0.38.0 C1-C5): the offers of the local Free store (`$MODELLENS_HOME/free.sqlite`, read-only, never
+v0.38.0: the offers of the local Free store (`$MODELLENS_HOME/free.sqlite`, read-only, never
 created) are matched too, by `name` over the listed model id: an offer linked to a stored endpoint profile (free/link.py's
 rule) adds its items to that profile's row; every other offer with a hit is a row of kind `listing` (`id` null). Free is
 evidence per the listing, never a promise; nothing is fetched, created or written.
@@ -61,7 +61,7 @@ NAME_FIELDS = ("identity.name", "identity.hf_repo", "training.base_model", "depl
 # identity.name, so "…-abliterated" lived only there); evidence like the others, never an identity field
 TARGET_MODEL = "the probed model id"
 TARGET_SOURCE = "target:model"
-# v0.41.0 (plan §9, owner 2026-11-29): the ids an endpoint lists (`deployment.available_models`, any source) as a
+# v0.41.0: the ids an endpoint lists (`deployment.available_models`, any source) as a
 # listing-level signal: at most one item per category per endpoint profile, evidence only ("listed by this endpoint")
 LISTED_FIELD = "deployment.available_models"
 LISTED_CONFIDENCE = 0.45       # below every name confidence (reported's shipped one is 0.5)
@@ -421,7 +421,7 @@ def items_of(p: ModelProfile, rules: dict, keys: Iterable[str | None] = (), runs
             else:
                 add(cid, "name", f"report id '{pattern}' ({report['publisher']}, {report['date']}) in {TARGET_MODEL} '{shown}'",
                     TARGET_SOURCE, cats["reported"]["confidence"], report["date"])
-    # listed (v0.41.0, plan §9): the ids this endpoint lists, one item per category; the probed id and ids already
+    # listed (v0.41.0): the ids this endpoint lists, one item per category; the probed id and ids already
     # counted under `name` are left out
     if p.target.kind == "endpoint":
         out += _listed_items(p, rules, runs, ks, day, {} if cache is None else cache)
@@ -488,7 +488,7 @@ def _listed_items(p: ModelProfile, rules: dict, runs: list, ks: tuple, day: str,
                 cache[i] = got
         for cid in got:
             hits.setdefault(cid, []).append(i)
-    # work review m2: the strongest agreeing evidence's source (FieldResult.sources is sorted by name)
+    # the strongest agreeing evidence's source (FieldResult.sources is sorted by name)
     agree = [e for e in p.evidence if e.field == LISTED_FIELD and e.value == r.value and e.source in (r.sources or [])]
     best = max(agree, key=lambda e: e.confidence).source if agree else (r.sources[0] if r.sources else "")
     source = clean(best, ks, SOURCE_CUT)

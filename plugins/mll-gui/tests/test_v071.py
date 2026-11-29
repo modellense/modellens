@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""mll-gui 0.7.1 (plan mll-gui v0.7.1, lite): the server side of AT2 (B2, the targets file on a failed
+"""mll-gui 0.7.1 (lite): the server side of AT2 (B2, the targets file on a failed
 write), AT5 (B7, the two-host refusal text) and AT7's contrast row (B10). The page's side (B1, B4-B6, B8-B10's tree
 action) is in tests/js/v071.test.js."""
 import os

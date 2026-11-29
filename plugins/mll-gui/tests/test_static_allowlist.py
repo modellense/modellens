@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""G11 (plan mll-gui 0.2.0 §3.2): static files from an explicit allow-list only; unknown names, `..`, encoded dots and
+"""G11: static files from an explicit allow-list only; unknown names, `..`, encoded dots and
 encoded slashes are 404; every served file carries the security headers (CSP unchanged)."""
 import pytest
 

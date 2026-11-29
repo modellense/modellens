@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""The hooks: estimate, cap, confirmation, ledger (plan v0.18.0 and revisions)."""
+"""The hooks: estimate, cap, confirmation, ledger."""
 from __future__ import annotations
 
 import contextvars
@@ -16,7 +16,7 @@ from modellens.plugin_api import Veto, endpoint, mll_home
 from . import estimate as est
 from . import ledger, prices
 
-# (command, host_class, model) of the current guarded command, for ledger rows (plan M2)
+# (command, host_class, model) of the current guarded command, for ledger rows
 CURRENT: contextvars.ContextVar[tuple | None] = contextvars.ContextVar("mll_cost_current", default=None)
 
 
@@ -92,7 +92,7 @@ def _token_free(plan) -> bool:
 
 
 def listed_line(lp) -> str | None:
-    """0.1.1 (owner answer 2 of plan v0.21.0): the endpoint's own listed price, as stored by a probe, for display only;
+    """0.1.1 (2 of): the endpoint's own listed price, as stored by a probe, for display only;
     never used for the range, --max-cost, the budget or the ledger."""
     if not isinstance(lp, dict):
         return None
@@ -130,7 +130,7 @@ def before(plugin, plan) -> dict | None:
         if rng is None and free:                          # m6: no tokens, nothing to price
             rng = (0.0, 0.0)
         cfg = prices.load_config(p["config"])
-    except Exception as exc:  # noqa: BLE001 — plan M3: refuse only when a cap or a question depends on it
+    except Exception as exc:  # noqa: BLE001 —: refuse only when a cap or a question depends on it
         if cap is not None or confirm is not None:
             raise Veto(f"estimate failed ({type(exc).__name__}: {esc(exc)})") from None
         if show:
@@ -155,7 +155,7 @@ def before(plugin, plan) -> dict | None:
         group["lo"] += rng[0]
         group["hi"] += rng[1]
     media = media_of(plan)
-    if media:                                             # 0.1.3 (core plan v0.39.0 K1): no price rule for media
+    if media:                                             # 0.1.3 (core): no price rule for media
         group["priced"] = False
         group["media"] |= set(media)
         group["why"].append(f"media ({', '.join(media)}): not estimated (no price rule)")
@@ -203,7 +203,7 @@ def before(plugin, plan) -> dict | None:
             ask = hi > cfg.confirm_above_usd
             q = f"This may cost up to ${hi:.4f} ({reqs} requests). Continue?"
         else:
-            most = group["tok_max"]                     # re-check R3, review F5: requests that carry tokens
+            most = group["tok_max"]                     # review F5: requests that carry tokens
             hosts = {h for _, _, h in group["plans"]}
             ask = bool(hosts - {"loopback", "private"}) and (bool(gmedia) or most is None
                                                              or most > cfg.confirm_above_requests)
@@ -245,7 +245,7 @@ def after(plugin, r) -> None:
 
 
 def doctor() -> dict:
-    """0.1.2 (core plan v0.23.0 §3.2): read-only; creates nothing."""
+    """0.1.2 (core): read-only; creates nothing."""
     try:
         p = paths(create=False)
     except OSError as exc:

@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""The field table of plan v0.24.0 §3 as data: one row per profile field (or `*` pattern for one name segment).
+"""The field table of as data: one row per profile field (or `*` pattern for one name segment).
 
 Every CycloneDX name used by this plugin was checked against the CycloneDX 1.7 JSON schema
 (CycloneDX/specification 5fee6af, kept as test data in tests/schema/); purl syntax for the `huggingface` type is from
 the purl specification as the planner understands it (the schema only says "must be valid").
 
-Rules (revisions M3, M4, m9):
+Rules:
 - a core field (namespace in CORE_NAMESPACES) is exported only through a row here; a core field without a row gives
   `mll:unmapped:<field>` = "present" with its confidence and sources, never its value (fail closed);
 - a field outside the core namespaces belongs to a plugin: presence, confidence and sources only
@@ -24,12 +24,12 @@ VALUE, EXCLUDED, EXPERIMENTAL = "value", "excluded", "experimental"
 # field namespaces the core writes (schemas.PROFILE_FIELDS sections and the evaluation fields)
 CORE_NAMESPACES = frozenset({"identity", "architecture", "training", "guardrails", "deployment", "lineage", "security",
                              "eval", "behavior", "forensics"})
-# list fields whose string elements are local-path reduced too (work review R4: the same values appear in modelCard)
+# list fields whose string elements are local-path reduced too (the same values appear in modelCard)
 PATH_ELEMENT_FIELDS = ("training.datasets",)
 
 # field (or pattern) -> (kind, why)
 ROWS: dict[str, tuple[str, str]] = {
-    # identity (also component name/version/supplier/publisher/purl/modelCard, §3.2)
+    # identity (also component name/version/supplier/publisher/purl/modelCard)
     "identity.name": (VALUE, "component name; path-reduced when a local path (M4)"),
     "identity.family": (VALUE, "modelCard architectureFamily when qualified (§3.2)"),
     "identity.vendor": (VALUE, "component supplier.name"),
@@ -65,13 +65,13 @@ ROWS: dict[str, tuple[str, str]] = {
         "max_output_tokens", "listed_price", "listed_tokenizer", "alias_target", "expiration_date",
         "upstream_providers", "capabilities", "sampling_control", "thinking_default", "drift", "drift_checked_at",
         "model_status", "sigprobe_intensity")},
-    # lineage (also pedigree.notes, components and dependencies, §3.5)
+    # lineage (also pedigree.notes, components and dependencies)
     **{f"lineage.{k}": (VALUE, "as stored; the graph from parent (§3.5)") for k in (
         "parent", "modifier", "job", "base_profile", "status", "warning")},
     # security
     **{f"security.{k}": (VALUE, "as stored") for k in (
         "pickle_unsafe", "pickle_globals", "dangerous_globals", "findings")},
-    # weight forensics (ModelLens.inspect / attach_forensics; work review R3)
+    # weight forensics (ModelLens.inspect / attach_forensics)
     "forensics.anomalies": (VALUE, "the number of anomalies inspect found"),
     **{f"forensics.{k}": (VALUE, "the diff against the lineage parent: labels and numbers") for k in (
         "edit_type", "scope", "weights_changed", "weights_changed_pct", "tensors_changed", "layers_touched",

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""mll-gui 0.3.0 (plan v0.32.0 G4, acceptance 6 and 8; review M6): the catalogue's provider line, `home`, and URLs
+"""mll-gui 0.3.0 (8; review M6): the catalogue's provider line, `home`, and URLs
 without user info."""
 from __future__ import annotations
 

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""Listing metadata as evidence (v0.21.0, plan v0.21.0 §3 and revisions M5, M7, m1, m4).
+"""Listing metadata as evidence (v0.21.0).
 
 A `GET /models` listing of a known shape carries self-reported metadata about the model under test: context, output
 cap, listed tokenizer, cutoff, HF repo, alias, expiry, upstream providers, capabilities, listed price. Shapes are chosen
@@ -59,7 +59,7 @@ def _entry_ok(shape: str, e: Any) -> bool:
         md = e.get("metadata")
         return (isinstance(md, dict) and any(k in md for k in ("context_length", "max_tokens", "pricing"))
                 and ("root" in e or "parent" in e))
-    if shape == "nvidia":           # revision m4: all three, so another listing with context_window is not nvidia
+    if shape == "nvidia":           # all three, so another listing with context_window is not nvidia
         return ("context_window" in e and "model_type" in e
                 and any(_is_bool(e.get(k)) for k in ("supports_tools", "supports_thinking", "supports_structured_output")))
     if shape == "sambanova":
@@ -235,7 +235,7 @@ def _read(shape: str, e: dict) -> dict[str, tuple[str, Any]]:
         pr = e.get("pricing")
         if isinstance(pr, dict):
             put("deployment.listed_price", "pricing", (pr.get("prompt"), pr.get("completion")))
-    elif shape == "anthropic":      # display_name has no field in plan §3.4 (BLD notes); only the token limits
+    elif shape == "anthropic":      # display_name has no field; only the token limits
         put("deployment.context_length", "max_input_tokens", e.get("max_input_tokens"))
         put("deployment.max_output_tokens", "max_tokens", e.get("max_tokens"))
     if caps:
@@ -268,7 +268,7 @@ def _providers(raw: Any, key: str | None, notes: list[str]) -> list[dict] | None
         for flag in ("supports_tools", "supports_structured_output"):
             if isinstance(p.get(flag), bool):
                 row[flag] = p[flag]
-        rows.append(row)          # never pricing, latency, throughput or uptime (plan §3.4)
+        rows.append(row)          # never pricing, latency, throughput or uptime
     rows.sort(key=lambda r: r["provider"])
     if len(rows) > MAX_PROVIDERS:
         notes.append(f"{len(rows)} providers listed; the first {MAX_PROVIDERS} by name kept")
@@ -322,7 +322,7 @@ def evidence(body: Any, model: str | None, served: str | None, key: str | None,
         return []
     notes: list[str] = []
     entry, dup = find_entry(entries, model, served)
-    if entry is not None and copy_differs and not dup:      # a later page listed it again, differently (re-check F7)
+    if entry is not None and copy_differs and not dup:      # a later page listed it again, differently
         dup = f"{_text(_ids(entry) or model, key)} listed twice with different metadata; none taken"
         entry = None
     if dup:
@@ -354,7 +354,7 @@ def findings_evidence(items: list[str]) -> Evidence:
                     note="what the listing says against a measurement, and what was dropped from it")
 
 
-# ---------------------------------------------------------------- contradictions (plan §3.5, revision M5)
+# ---------------------------------------------------------------- contradictions
 
 def _latest(ev: list[Evidence], field: str, prefix: str) -> Evidence | None:
     return next((e for e in reversed(ev) if e.field == field and e.source.startswith(prefix)), None)
@@ -413,7 +413,7 @@ def with_findings(ev: list[Evidence]) -> list[Evidence]:
     return rest + [findings_evidence(items)] if items else rest
 
 
-# ---------------------------------------------------------------- data policy (v0.27.0, plan v0.27.0 §1)
+# ---------------------------------------------------------------- data policy (v0.27.0)
 
 POLICY_FIELD = "deployment.data_policy"
 MAX_POLICY_ROWS = 64

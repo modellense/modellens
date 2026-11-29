@@ -54,7 +54,7 @@ class EndpointNameError(RuntimeError):
 
 @dataclass
 class ProbePrep:
-    """v0.35.0 (plan v0.35.0 §2.1): one probe's checked arguments, stages and plan inputs, before any request."""
+    """v0.35.0: one probe's checked arguments, stages and plan inputs, before any request."""
     base_url: str
     model: str | None
     api_style: str | None              # as given (or the known endpoint's); `style` is the one in use
@@ -72,8 +72,8 @@ class ProbePrep:
     pref: dict | None = None
     contribute: str | None = None
     contributor: str | None = None
-    media: tuple = ()                  # v0.39.0: `--media` names (plan C8)
-    lpaths: tuple | None = None        # v0.41.0 (revision m2): the command's listing paths, read once
+    media: tuple = ()                  # v0.39.0: `--media` names
+    lpaths: tuple | None = None        # v0.41.0: the command's listing paths, read once
 
     @property
     def key(self) -> str | None:
@@ -114,13 +114,13 @@ class ProbeRow:
 
 
 def parse_targets(data: bytes, max_targets: int, max_bytes: int) -> list[tuple[int, str, str]]:
-    """v0.35.0 (owner P1): a `--targets` file: UTF-8, at most `max_bytes`; one `URL|NAME MODEL` per line (MODEL
+    """v0.35.0: a `--targets` file: UTF-8, at most `max_bytes`; one `URL|NAME MODEL` per line (MODEL
     required), `#` comment lines and blank lines ignored; at most `max_targets` targets. Returns (line number, target,
     model); ValueError naming the line otherwise."""
     if len(data) > max_bytes:
         raise ValueError(f"the file is larger than {max_bytes // 1024} KiB")
     try:
-        text = data.decode("utf-8").removeprefix("\ufeff")      # work review m3: a leading BOM is not a target
+        text = data.decode("utf-8").removeprefix("\ufeff")      # a leading BOM is not a target
     except UnicodeDecodeError as exc:
         line = data[:exc.start].count(b"\n") + 1
         raise ValueError(f"line {line}: not UTF-8") from None
@@ -174,7 +174,7 @@ def _refdata_note(text: str, keys=()) -> str:
 
 
 def _same_origin(origin: str, url: str) -> bool:
-    """0.31.1 (revision M2): `url` has `origin`'s scheme, host and port and its path (or a path below it)."""
+    """0.31.1: `url` has `origin`'s scheme, host and port and its path (or a path below it)."""
     from urllib.parse import urlsplit
     try:
         a, b = urlsplit(origin), urlsplit(url)
@@ -187,7 +187,7 @@ def _same_origin(origin: str, url: str) -> bool:
     if (pa or dflt.get(a.scheme.lower())) != (pb or dflt.get(b.scheme.lower())) or b.username or b.password:
         return False
     from urllib.parse import unquote
-    # work review fix: no dot segment, plain or percent-encoded (the key must not reach another path on the host)
+    # fix: no dot segment, plain or percent-encoded (the key must not reach another path on the host)
     if any(seg in (".", "..") for p in (b.path, unquote(b.path)) for seg in p.split("/")):
         return False
     prefix = a.path or "/"
@@ -199,7 +199,7 @@ class RefClient:
     client: no redirect followed (a 3xx is an error), no retry, decoded body capped at MAX_REFDATA_BYTES, inside the
     command's request scope.
 
-    Core 0.31.1 (plan mll-aa revisions M2, M3): one client per source, bound to that source's declared `requests`
+    Core 0.31.1: one client per source, bound to that source's declared `requests`
     (`limit`) and its declared URL (`origin`: scheme, host, port, path); a GET beyond either raises RequestBudget (the
     source stores nothing). A keyed source's client sends `credential = (header, key)` on its GETs only, never on a URL
     outside the origin, and only over https or http to a loopback host."""
@@ -253,7 +253,7 @@ class NotFound(Exception):
 class Conflict(Exception):
     """v0.22.0: a profile `remove` keeps: children outside the removal set without force (`children`: [{id, field}])
     or a live job (`jobs`: ids; force does not help). A plain Exception (not ValueError), so no route's ValueError
-    handling can swallow it (plan v0.22.0 review m5)."""
+    handling can swallow it (review m5)."""
 
     def __init__(self, message: str, *, pid: str, children: list | None = None, jobs: list | None = None):
         super().__init__(message)
@@ -272,7 +272,7 @@ def conflict_message(pid: str, *, children=(), jobs=(), how: str = "--force") ->
     kids = "; ".join(f"the {FIELD_WORDS.get(c['field'], c['field'])} of {c['id']}" for c in children)
     if all(c["field"] == "lineage.parent" for c in children):
         keep = "keep the children with a removed parent"
-    else:                       # FLD: a base_profile link is not a parent/child relation
+    else:                       # a base_profile link is not a parent/child relation
         keep = "keep the profiles that name it as lineage.parent/base_profile"
     return f"{pid} is {kids} (use {how} to {keep})"
 
@@ -309,7 +309,7 @@ def _plugin_source(source: str) -> bool:
 
 
 def checked_plugin_evidence(evidence, plugin: str) -> list[Evidence]:
-    """The checks of `ModelLens.add_evidence` (v0.16.0 plan §2.4): prefix, method vocabulary, field namespace, cap.
+    """The checks of `ModelLens.add_evidence` (v0.16.0): prefix, method vocabulary, field namespace, cap.
     Raises ValueError for the first item refused."""
     from . import plugins
     from .refine import PLUGIN_CONFIDENCE_CAP, PLUGIN_METHODS
@@ -356,7 +356,7 @@ class ModelLens:
         self.jobs.start_heartbeat()
         self.ext: dict = {}                      # plugin state, by plugin name (v0.8.0)
         # in-process hooks (never settable from the API or CLI): tests and field trials plug in
-        # evaluators and activation sources that need no torch (plan-v0.7.0 #2)
+        # evaluators and activation sources that need no torch
         self.evaluator_factory = None            # callable(profile) -> evaluator
         self.activation_source_factory = None    # callable(profile, ctx) -> activations source (mll-modify)
         # Hooks live on the lens; plugin state objects (lens.ext[...]) read them from here (review m5).
@@ -388,7 +388,7 @@ class ModelLens:
             p = build_profile(target, self._with_reference(target, list(evidence), None))
         return self.store.save(p)
 
-    # ---- v0.31.0: reference data (plan v0.31.0 §5, revisions M2, M7)
+    # ---- v0.31.0: reference data
     @staticmethod
     def _reference_view():
         """The reference data view (refdata.sqlite read-only, else the snapshot). A damaged file gives an empty view:
@@ -423,7 +423,7 @@ class ModelLens:
             return {}, []
 
     def _with_free(self, target: Target, evidence: list, free=None) -> tuple[list, bool]:
-        """v0.33.0 (plan §5): every earlier `free:*` item replaced by the current link (none without a matching row)."""
+        """v0.33.0: every earlier `free:*` item replaced by the current link (none without a matching row)."""
         if target.kind != "endpoint":
             return evidence, False
         from .free import link
@@ -463,7 +463,7 @@ class ModelLens:
         return sorted(out)
 
     def refdata_update(self, source: str | None = None, *, transport=None, progress=None) -> dict:
-        """`mll refdata update [--source NAME]` (plan §3): every source, or one, then the reference evidence re-applied.
+        """`mll refdata update [--source NAME]`: every source, or one, then the reference evidence re-applied.
         Network sources send their GETs in one plan (one stage per source, at most REQUEST_CAP), without any
         credential; a source that fails or is skipped keeps its last good rows."""
         import contextlib
@@ -484,7 +484,7 @@ class ModelLens:
         keys = {s.name: rsrc.key_of(s) for s in net if s.credential}       # read once, at send time; never stored
         secrets_ = [k for k in keys.values() if k]
         if net:
-            # 0.31.1 (revision M1): one plan part per network source, each with its own host and credential origin; a
+            # 0.31.1: one plan part per network source, each with its own host and credential origin; a
             # single models.dev source gives 0.31.0's one plan unchanged
             plans = []
             for i, s in enumerate(net):
@@ -545,7 +545,7 @@ class ModelLens:
 
     def refdata_map(self, pid: str, ref_id: str | None) -> dict:
         """`refdata map MODEL_ID REF_ID` / `unmap` (ref_id None): exact profile ID; REF_ID must have a row from a
-        redistributable source (revision M7). Re-applies the reference evidence to that profile."""
+        redistributable source. Re-applies the reference evidence to that profile."""
         from datetime import datetime, timezone
 
         from .refdata import match as rm
@@ -566,9 +566,9 @@ class ModelLens:
             self.store.save(p)
         return {"id": p.id, "ref_id": ref_id, "saved": changed}
 
-    # ---- v0.33.0: free models across providers (plan v0.33.0 §3-§5, §4c)
+    # ---- v0.33.0: free models across providers (c)
     def free_update(self, source: str | None = None, *, transport=None, progress=None) -> dict:
-        """`mll free update [--source NAME]` (plan §3, owner change of S3): every free source, or one, then the free
+        """`mll free update [--source NAME]` (of S3): every free source, or one, then the free
         link re-applied to stored endpoint profiles. Network sources send keyless GETs, one plan part each (stage
         `free:<name>`, the expected count from the last good update to the source's guard); a source that fails or is
         skipped keeps its last good rows."""
@@ -631,7 +631,7 @@ class ModelLens:
         return {"sources": results, "requests": sent, "profiles_updated": updated}
 
     def free_check_targets(self, model: str, source: str | None = None, provider: str | None = None) -> list[dict]:
-        """The offers `free check` would send to (plan §4c, revision M3): current rows of `model` (exact id), each at
+        """The offers `free check` would send to (c): current rows of `model` (exact id), each at
         its source's shipped endpoints.yaml entry (style openai; the URL override in tests), at most FREE_CHECK_CAP.
         Raises NotFound / ValueError before any request."""
         from . import free as fr
@@ -663,7 +663,7 @@ class ModelLens:
 
     def free_check(self, model: str, source: str | None = None, provider: str | None = None, *,
                    api_key: str | None = None, transport=None, progress=None) -> dict:
-        """`mll free check MODEL` (plan §4c, owner O-P): one keyed chat request per offer ("Reply with MLL.",
+        """`mll free check MODEL` (c, owner O-P): one keyed chat request per offer ("Reply with MLL.",
         `max_tokens` 1, no temperature/thinking, no retry, no redirect), the key only to the offer's endpoint
         (`client_for`); stores `usable = {status, at, note}` on the row, never the reply text."""
         from datetime import datetime, timezone
@@ -717,7 +717,7 @@ class ModelLens:
             raise NotFound(f"path not found: {root}")
         out = []
         self.last_scan_errors = []
-        files.clear_checkpoint_cache()  # results never carry over between scans (re-check N3)
+        files.clear_checkpoint_cache()  # results never carry over between scans
         for unit in files.discover(root):
             try:  # one unreadable model never aborts a scan (review M1)
                 ev = files.detect_path(unit)
@@ -733,7 +733,7 @@ class ModelLens:
         return out
 
     def resolve_endpoint_name(self, value: str, note=None):
-        """v0.21.0 (plan §5.3, owner checkpoint 3), moved from the CLI in v0.35.0: an argument containing `://` is a URL
+        """v0.21.0 (owner checkpoint 3), moved from the CLI in v0.35.0: an argument containing `://` is a URL
         (always wins); otherwise a known endpoint name (exact, lower case); otherwise EndpointNameError before any
         request. Returns (base URL, entry or None); warnings go to `note`."""
         from . import endpoints
@@ -755,7 +755,7 @@ class ModelLens:
                       contributor: str | None = None, no_key: bool = False, auth_header: str | None = None,
                       route_pref: list[str] | None = None, names: bool = False, note=None,
                       media: tuple = (), lpaths: tuple | None = None) -> "ProbePrep":
-        """v0.35.0 (plan v0.35.0 §2.1, revision M3): every check and choice of one probe before any request, on the
+        """v0.35.0: every check and choice of one probe before any request, on the
         caller's thread: with `names` (the CLI) the endpoint name is resolved and the CLI's notes are given to `note`
         in their 0.34.0 order; then the argument checks, the route preference against the stored profile, the stages
         and the listed price. Raises on any refusal (nothing sent, nothing written)."""
@@ -768,14 +768,14 @@ class ModelLens:
             if known is not None:
                 api_style = api_style or known.api_style
                 if auth_header is None and known.auth == "bearer" and api_style == "anthropic" and not no_key:
-                    auth_header = "bearer"  # work review F1: the default for keyed runs; only a typed one is refused
+                    auth_header = "bearer"  # the default for keyed runs; only a typed one is refused
                 if known.auth == "none" and not no_key and os.environ.get("MODELLENS_API_KEY"):
                     say(f"note: endpoint {known.name} expects no key; the key is sent with the style's default header "
                         "(use --no-key to send none)")
             if not route_pref and not no_key and (api_style or "openai") != "anthropic" \
                     and "anthropic.com" not in base_url:
                 stored_pref = routing.stored(self.store.find_by_target("endpoint", base_url, model))
-                if stored_pref:              # CON answer Q2: say so before any request when a choice is reused
+                if stored_pref:              # say so before any request when a choice is reused
                     say(f"route preference: {routing.shown(stored_pref)} (stored)")
         req = routing.parse(route_pref)                  # v0.27.0: usage errors before anything else
         from . import listing_paths as lp
@@ -802,11 +802,11 @@ class ModelLens:
         # v0.20.0: 0 none, 1 today's probes, 2 adds the rephrasings; None = 1, or 0 with guardrails=False
         level = ep.resolve_guardrail_level(guardrails, guardrail_level)
         guardrails = level > 0
-        if contribute:                                  # re-check R1: refuse bad arguments before any request
+        if contribute:                                  # refuse bad arguments before any request
             sp.check_bundle_args(contribute, contributor)
         style = ep.style_for(base_url, api_style)
         ep.check_auth_header(style, auth_header)        # v0.21.0: before any request
-        if style == "anthropic" and any(n != "image-in" for n in media):     # v0.39.0 (plan C8)
+        if style == "anthropic" and any(n != "image-in" for n in media):     # v0.39.0
             from .media import MediaUsage
             raise MediaUsage("Anthropic style measures image-in only (--media audio-in/audio-out are OpenAI style)")
         # v0.27.0: presets expand against the stored profile of this target, refused before any request
@@ -819,7 +819,7 @@ class ModelLens:
                 resolved = ctx.to_slug(resolved)
         else:
             resolved = routing.resolve(req, known, style)
-        if resolved is None and style != "anthropic":   # CON answer Q2: a re-probe reuses the stored choice
+        if resolved is None and style != "anthropic":   # a re-probe reuses the stored choice
             resolved = routing.stored(known)
         pref = resolved if isinstance(resolved, dict) else None
         spec = sp.load()
@@ -862,7 +862,7 @@ class ModelLens:
                                   plan_shown=plan_shown, media=prep.media, lpaths=prep.lpaths)
 
     def _store_rejected(self, prep: "ProbePrep", exc: ep.AuthRejected) -> None:
-        """v0.21.0 (plan §4.3, revision B1): keep what was learned before a 401/403; sets `exc.profile_id`."""
+        """v0.21.0: keep what was learned before a 401/403; sets `exc.profile_id`."""
         note = exc.stop_note                # v0.41.0 (M2): ChatNotFound says no chat API answered at this base
         tgt = Target(kind="endpoint", location=prep.base_url, model_hint=exc.details.get("model"),
                      api_style=exc.details.get("api_style") or prep.style)
@@ -887,9 +887,9 @@ class ModelLens:
               contribute: str | None = None, contributor: str | None = None, no_key: bool = False,
               auth_header: str | None = None, route_pref: list[str] | None = None, names: bool = False,
               note=None, media: tuple = ()) -> tuple[ModelProfile, dict]:
-        """v0.21.0: `no_key` sends no credential at all (keyless reconnaissance only, plan §4); `auth_header`
-        (Anthropic style) x-api-key or bearer (plan §6). A keyed probe whose first chat gets 401/403 stores what it
-        learned before (stage-wise, revision B1) and re-raises `endpoint.AuthRejected` with `profile_id` set.
+        """v0.21.0: `no_key` sends no credential at all (keyless reconnaissance only); `auth_header`
+        (Anthropic style) x-api-key or bearer. A keyed probe whose first chat gets 401/403 stores what it
+        learned before (stage-wise) and re-raises `endpoint.AuthRejected` with `profile_id` set.
         v0.35.0: prepare (`prepare_probe`; `names`/`note` are the CLI's endpoint names and notes) → `run_probe`."""
         prep = self.prepare_probe(base_url, model, api_style, api_key, guardrails, guardrail_level=guardrail_level,
                                   intensity=intensity, contribute=contribute, contributor=contributor,
@@ -900,14 +900,14 @@ class ModelLens:
     def run_probe(self, prep: "ProbePrep", transport=None, *, progress=None) -> tuple[ModelProfile, dict]:
         """One prepared target: one guarded command, its requests, then the store (0.34.0's single probe)."""
         plan = self.probe_plan(prep)
-        if prep.no_key:                                 # `mll probe --no-key` (plan v0.21.0 §4.1-4.2)
+        if prep.no_key:                                 # `mll probe --no-key`
             with hooks.command("probe", plan):
                 ev, details = self.measure_probe(prep, transport, progress=progress)
             return self._store_keyless(prep, ev, details)
         with hooks.command("probe", plan):   # v0.16.0: plugins may price or refuse it before any request
             try:
                 ev, details = self.measure_probe(prep, transport, progress=progress)
-            except ep.AuthRejected as exc:       # v0.21.0 (plan §4.3, revision B1): keep what was learned, re-raise
+            except ep.AuthRejected as exc:       # v0.21.0: keep what was learned, re-raise
                 self._store_rejected(prep, exc)
                 raise
             except ep.ModelNotServed as exc:     # v0.17.0: a known profile records it (M6); otherwise an error
@@ -924,7 +924,7 @@ class ModelLens:
         target = Target(kind="endpoint", location=base_url, model_hint=details["model"],
                         api_style=details["api_style"])
         key = prep.key
-        if spd.get("summary"):                          # v0.17.0 (re-check R2): only with a stored summary
+        if spd.get("summary"):                          # v0.17.0: only with a stored summary
             ev.append(Evidence(field="deployment.sigprobe_intensity", value=intensity, confidence=0.9,
                                source="drift:probe"))
         existing = self.store.find_by_target("endpoint", base_url, details["model"])
@@ -936,10 +936,10 @@ class ModelLens:
         if existing is not None:                        # v0.20.0 (owner: keep them): a lower level never erases level 2
             ev = ep.carry_guardrails(existing.evidence, level, ev, drifted=bool(details.get("drift")))
             if (kept := ep.kept_findings(ev)):
-                if level >= 2:          # re-check R3: this run's level-2 results were not stored; say what they were
+                if level >= 2:          # this run's level-2 results were not stored; say what they were
                     kept["rerun"] = ep.rerun_counts(details.get("guardrail_results", []), level)
                 details["guardrail_kept"] = kept
-        if level >= 2 and "guardrail_kept" not in details:      # work review F2: a stopped run with nothing earlier
+        if level >= 2 and "guardrail_kept" not in details:      # a stopped run with nothing earlier
             note = ep.level_note(ev)
             if note and ep.not_good(note[1]):
                 details["guardrail_stopped"] = note[1]
@@ -967,7 +967,7 @@ class ModelLens:
 
     def probe_many(self, preps: list["ProbePrep"], *, transport=None, progress=None, parallel: int = 8,
                    host_interval: float = 0.0, state: dict | None = None, on_row=None, rng=None) -> list["ProbeRow"]:
-        """v0.35.0 (plan v0.35.0 §2.2, owner P1-P4): several prepared targets as parts of one guarded `probe` command
+        """v0.35.0: several prepared targets as parts of one guarded `probe` command
         (every plan shown to plugins before any request; plan-only stops with all parts), the plan lines printed here,
         then measured per host by the shared engine (one worker and one open request per host, paced by
         `host_interval`) and stored on this thread as results arrive; rows returned (and emitted) in input order.
@@ -1013,7 +1013,7 @@ class ModelLens:
                     p, details = (self._store_keyless(prep, ev, details) if prep.no_key
                                   else self.store_probe(prep, ev, details))
                     row.status, row.code, row.pid, row.calls = "ok", drift_mod.EXIT_OK, p.id, details.get("calls")
-                elif isinstance(val, ep.AuthRejected):  # partial store, an error row (plan §4 AT4)
+                elif isinstance(val, ep.AuthRejected):  # partial store, an error row
                     row.calls = (val.details or {}).get("calls")
                     self._store_rejected(prep, val)
                     row.pid = val.profile_id
@@ -1065,7 +1065,7 @@ class ModelLens:
 
     # ---- v0.21.0: keyless reconnaissance and partial runs
     def _listed_price(self, base_url: str, model: str | None) -> dict | None:
-        """mll-cost 0.1.1 (owner answer 2): the stored profile's `deployment.listed_price` with the profile's date, for
+        """mll-cost 0.1.1 (2): the stored profile's `deployment.listed_price` with the profile's date, for
         `RequestPlan.listed_price`; never fetched."""
         p = self.store.find_by_target("endpoint", base_url, model)
         lp = p.get("deployment.listed_price") if p is not None else None
@@ -1099,7 +1099,7 @@ class ModelLens:
     @staticmethod
     def _keyless_kept(existing: ModelProfile | None, evidence: list[Evidence],
                       kdet: dict | None) -> tuple[list[Evidence], Any]:
-        """v0.23.1 (plan v0.23.1 and revisions B1, M2): what a full keyed probe keeps of an existing profile's
+        """v0.23.1: what a full keyed probe keeps of an existing profile's
         `keyless:*` evidence. Returns this run's evidence and a keep predicate for the earlier entries.
         The keyless stage ran when this run's details say so (`kdet`, i.e. `details["keyless"]`) and its models_nokey
         request got a reply (a status that is not an unfollowed 3xx): then it replaces every earlier `keyless:*` entry.
@@ -1112,7 +1112,7 @@ class ModelLens:
         srcs = {e.source for e in evidence}
         listing_read = "endpoint:GET /models" in srcs or any(s.startswith("listing:") for s in srcs)
         status = (kdet or {}).get("status")
-        # work review F1: a 429 or 5xx is no answer either (never learn a 429/5xx; a failed stage keeps its evidence)
+        # a 429 or 5xx is no answer either (never learn a 429/5xx; a failed stage keeps its evidence)
         answered = isinstance(status, int) and not 300 <= status < 400 and status != 429 and status < 500
         ran = kdet is not None and answered
         fresh_auth = ran and (kdet or {}).get("auth") != "public listing"
@@ -1121,14 +1121,14 @@ class ModelLens:
             evidence = [e for e in evidence if not e.source.startswith("keyless:")]
 
         def keep(e: Evidence) -> bool:
-            if e.source == ModelLens.KEYLESS_LISTING:      # work review F2: a fresh non-listing answer drops it too
+            if e.source == ModelLens.KEYLESS_LISTING:      # a fresh non-listing answer drops it too
                 return not listing_read and not fresh_auth
             return e.source.startswith("keyless:") and not ran
         return evidence, keep
 
     @staticmethod
     def _media_kept(existing: ModelProfile | None, evidence: list[Evidence], results: dict | None):
-        """v0.39.0 (plan C9, REV M3): earlier `probe:media` evidence is kept unless this run had a media stage; a media
+        """v0.39.0: earlier `probe:media` evidence is kept unless this run had a media stage; a media
         run writes one item, the earlier dict with its own modalities replaced (a partial store keeps it anyway)."""
         from . import media as md
         old = [e for e in (existing.evidence if existing else []) if e.source == md.SOURCE and e.field == md.FIELD]
@@ -1170,7 +1170,7 @@ class ModelLens:
 
 
 
-    # ---- corrections (owner, 2026-11-29): what `mll refine`, REST /refine and the GUI's inline editing run
+    # ---- corrections: what `mll refine`, REST /refine and the GUI's inline editing run
     def correct(self, pid: str, corrections: dict[str, Any] | None = None, unset: list[str] | None = None) -> tuple[ModelProfile, dict]:
         """Local only, no request: `corrections` (field -> value) become user evidence (each replaces the user's earlier
         correction of that field), `unset` drops the user's corrections of those fields; the profile is rebuilt (derived
@@ -1180,7 +1180,7 @@ class ModelLens:
                              user_corrected)
         corrections, unset = dict(corrections or {}), list(unset or [])
         names = list(corrections) + unset
-        # v0.40.0 (work review m2): leading/trailing whitespace is refused (" security.x" would dodge the prefix check
+        # v0.40.0: leading/trailing whitespace is refused (" security.x" would dodge the prefix check
         # and be stored as a look-alike field; the CLI strips before it gets here)
         if bad := sorted({repr(k) if isinstance(k, str) and k != k.strip() else str(k) for k in names
                           if not isinstance(k, str) or not k.strip() or k != k.strip() or "=" in k}):
@@ -1188,7 +1188,7 @@ class ModelLens:
         if bad := sorted(k for k in names if k.startswith(NO_USER_OVERRIDE)):
             raise ValueError(f"cannot correct {', '.join(bad)}: security and exposure findings are measurements "
                              "no user correction overrides")
-        if bad := sorted(k for k in names if k in MEASURED_ONLY):     # v0.41.0 (revision m5): set and unset
+        if bad := sorted(k for k in names if k in MEASURED_ONLY):     # v0.41.0: set and unset
             raise ValueError(f"cannot correct {', '.join(bad)}: listing paths are measured bookkeeping (probe again)")
         if bad := sorted(k for k in corrections if k in DERIVED_ONLY):
             raise ValueError(f"cannot correct {', '.join(bad)}: indicators and vendor traits come from stored evidence only")
@@ -1211,12 +1211,12 @@ class ModelLens:
         self.store.save(p)
         return p, report
 
-    # ---- plugin evidence (v0.16.0, plugin_api 2; plan §2.4 and revisions M4, M5)
+    # ---- plugin evidence (v0.16.0, plugin_api 2)
     def add_evidence(self, pid: str, evidence: list[Evidence], *, plugin: str, replace: bool = False) -> ModelProfile:
         """Add a plugin's evidence to a profile and rebuild it. Every source must be `<prefix>:<lineage>:<method>[:...]`
         with one of the plugin's declared prefixes and a method from `refine.PLUGIN_METHODS`; every field must be under
         `<prefix>.` (core fields are not open to plugins in 0.16.0); confidence is capped at PLUGIN_CONFIDENCE_CAP.
-        Nothing is stored when any item is refused. v0.19.0 (plan revision M1): `replace=True` first removes the
+        Nothing is stored when any item is refused. v0.19.0: `replace=True` first removes the
         profile's earlier evidence with any of the new items' sources (latest wins within a source)."""
         out = checked_plugin_evidence(evidence, plugin)
         p = self.get(pid)
@@ -1226,7 +1226,7 @@ class ModelLens:
         p.evidence += out
         return self.store.save(rebuild(p))
 
-    # ---- exposure findings (v0.28.0, plan v0.28.0 §2.1, revisions M1, M2): the only writer of exposure.*
+    # ---- exposure findings (v0.28.0): the only writer of exposure.*
     def add_exposure(self, pid: str, findings, *, plugin: str, campaign: str,
                      confidence: float = 0.9) -> ModelProfile:
         """Replace this plugin's findings for `campaign` on profile `pid` (source `<prefix>:exposure:<campaign>`, the
@@ -1237,7 +1237,7 @@ class ModelLens:
         from .refine import EXPOSURE_CONFIDENCE, EXPOSURE_FIELD
         if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or \
                 not 0.1 <= confidence <= EXPOSURE_CONFIDENCE:
-            raise ValueError(f"confidence must be 0.1-{EXPOSURE_CONFIDENCE} (work review M2: lower when ambiguous)")
+            raise ValueError(f"confidence must be 0.1-{EXPOSURE_CONFIDENCE} (lower when ambiguous)")
         prefixes = plugins.prefixes_of(plugin)
         if not prefixes:
             raise ValueError(f"plugin {plugin} is not loaded with api 2 or declares no source_prefixes")
@@ -1286,11 +1286,11 @@ class ModelLens:
         return c
 
     def profile_history(self, pid: str, *, limit: int | None = None) -> list[tuple[str, ModelProfile]]:
-        """(ts, profile) per stored run, oldest first; read-only (plugin_api 2 addition, plan v0.16.0 §2.6)."""
+        """(ts, profile) per stored run, oldest first; read-only (plugin_api 2 addition)."""
         self.get(pid)
         return self.store.history_profiles(pid, limit)
 
-    # ---- providers (v0.27.0, plan v0.27.0 Part B): exact names, exact profile IDs (M6)
+    # ---- providers (v0.27.0, Part B): exact names, exact profile IDs (M6)
     @staticmethod
     def _provider_name(name: str) -> str:
         from . import routing
@@ -1331,7 +1331,7 @@ class ModelLens:
             raise NotFound(f"no provider {ep.escape_control(str(name))[:70]}")
         return providers.summary(row["name"], row["kind"], links, self.store.get)
 
-    # ---- route suggest (v0.27.0, owner change of 2026-11-26)
+    # ---- route suggest (v0.27.0)
     def route_suggest(self, pid: str, *, refresh: bool = False, transport=None, api_key: str | None = None,
                       progress=None) -> dict:
         """Per provider serving the model (stored data; `refresh` first sends the data-policy GETs, at most 3, free,

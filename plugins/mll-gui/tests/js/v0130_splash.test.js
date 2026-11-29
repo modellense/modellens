@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
-// mll-gui 0.13.0 (plan mll-gui v0.13.0 S1-S3 + revisions M1/M2): replaying the start-up splash from the
+// mll-gui 0.13.0: replaying the start-up splash from the
 // header's brand button. AT1 one replay per click, a second while playing ignored; AT2 a fresh pristine overlay, no
 // sessionStorage access, no second /api/start, the auto/exit, skip-key and deadline ends with focus back on the button,
 // the workbench classes unchanged, two replays in a row, the skipped-at-load path; AT3 reduced motion; AT4 without

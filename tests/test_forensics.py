@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.3.0 weight forensics — acceptance tests from plan v0.3.0 (incl. revisions)."""
+"""v0.3.0 weight forensics — acceptance tests incl. revisions."""
 import tracemalloc
 from pathlib import Path
 
@@ -251,7 +251,7 @@ def test_smooth_spectrum_is_not_low_rank(tmp_path):
     assert r["summary"]["label"] == "dense_finetune"
 
 
-# ------------------------------------------------------------------ work-review fixes (work review v0.3.0)
+# ------------------------------------------------------------------ work-review fixes
 
 def _two(tmp_path, ta: dict, tb: dict, da=None, db=None):
     a, b = tmp_path / "a", tmp_path / "b"

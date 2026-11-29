@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
 """mll-cost: cost estimates before API requests, a `--max-cost` cap, a confirmation in the shell, and a local monthly
-ledger of the usage APIs report (plan v0.18.0). Built only on `modellens.plugin_api` 2 (request hooks)."""
+ledger of the usage APIs report. Built only on `modellens.plugin_api` 2 (request hooks)."""
 from __future__ import annotations
 
 __version__ = "0.1.3"
@@ -14,11 +14,11 @@ class CostPlugin:
     api = PLUGIN_API
 
     def __init__(self):
-        self.ready = False            # set by setup(); --max-cost refuses while False (plan B1)
+        self.ready = False            # set by setup; --max-cost refuses while False
         self.lens = None
 
     def setup(self, lens):
-        self.lens = lens              # nothing here can fail (plan B1)
+        self.lens = lens              # nothing here can fail
         self.ready = True
         return {"ready": True}
 

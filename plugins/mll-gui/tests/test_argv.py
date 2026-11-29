@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""§4.4 option injection + revision M3: argv is built only from known params of the command; options as one
+"""option injection +: argv is built only from known params of the command; options as one
 `--opt=value` item, positionals last after `--`; NUL/CR/LF, length and count refused; choices and numbers checked;
 flow-owned flags never from the client; hand-typed ID prefixes replaced by full IDs (M4)."""
 import shlex

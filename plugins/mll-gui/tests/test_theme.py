@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""mll-gui 0.2.3 (plan mll-gui v0.2.3): the Auto / Light / Dark theme switch.
+"""mll-gui 0.2.3: the Auto / Light / Dark theme switch.
 
-T1 palette identity with 0.2.2 (one `light-dark()` per variable), T2 `/theme.js` served from the allow-list, T3 the
+T1 palette identity with 0.2.2 (one `light-dark` per variable), T2 `/theme.js` served from the allow-list, T3 the
 index (blocking head script before the stylesheet, the radio group), T6 WCAG contrast of the pairs the page uses, T7
 the static guards. T4/T5 are node tests (tests/js/theme.test.js, keys.test.js)."""
 import re
@@ -24,19 +24,19 @@ DARK_022 = {"bg": "#16181c", "fg": "#e6e8eb", "muted": "#9aa1ab", "line": "#3034
             "accent": "#7aa2ff", "ok": "#4ac26b", "bad": "#ff7b72", "warn": "#d29922", "warnbg": "#2b2416",
             "sel": "#22304d", "bar": "#7aa2ff", "brand-ink": "#C9CFD8", "brand-accent": "#F2A541"}
 
-# 0.5.0 (plan A7, review M3; AT0: additions only): the visual refresh's tokens, pinned by name. Colour tokens are
+# 0.5.0 (review M3; AT0: additions only): the visual refresh's tokens, pinned by name. Colour tokens are
 # light-dark() pairs (contrast rows below); the scales are plain values.
 NEW_PAIRS_050 = {"hover": ("#eef1f5", "#262a31"), "shadow": ("#0f17201a", "#00000066"),
                  "btn-bg": ("#ffffff", "#23272d"), "btn-line": ("#b9bec6", "#454b54")}
-# 0.6.0 (plan M2; AT0: additions only): the console badges' own text colours, pinned by name
+# 0.6.0 (additions only): the console badges' own text colours, pinned by name
 NEW_PAIRS_060 = {"badge-ok": ("#17702f", "#4ac26b"), "badge-warn": ("#875a00", "#d29922")}
-# 0.7.0 (plan N4; AT8: additions only): the monogram badges' eight backgrounds, pinned by name (text: var(--bg))
+# 0.7.0 (additions only): the monogram badges' eight backgrounds, pinned by name (text: var(--bg))
 NEW_PAIRS_070 = {"mono-0": ("#2457c5", "#7aa2ff"), "mono-1": ("#1a7f37", "#4ac26b"), "mono-2": ("#b42318", "#ff7b72"),
                  "mono-3": ("#7c4dcc", "#c29bff"), "mono-4": ("#8a5a00", "#d29922"), "mono-5": ("#0e6f86", "#39c5cf"),
                  "mono-6": ("#b0306f", "#f778ba"), "mono-7": ("#57606a", "#9aa1ab")}
 PLAIN_050 = {"s1": "4px", "s2": "8px", "s3": "12px", "s4": "16px", "s5": "24px", "radius": "6px", "radius-lg": "8px",
              "fs-sm": "12px", "fs": "14px", "fs-lg": "16px", "fs-xl": "20px",
-             # 0.9.0 (plan S6, AT0): the embedded families lead both stacks; --font-mono is new (test_v090 pins the faces)
+             # 0.9.0: the embedded families lead both stacks; --font-mono is new (test_v090 pins the faces)
              "font": "'Space Grotesk', Inter, 'Helvetica Neue', Arial, system-ui, sans-serif",
              "font-mono": "'JetBrains Mono', ui-monospace, Menlo, monospace"}
 
@@ -152,7 +152,7 @@ def test_index_no_inline_script_or_style():
 
 
 def test_theme_switch_after_the_nav_in_the_header():
-    """0.2.4 (plan v0.30.1 item 2): the three radios became one switch (test_v024 checks its attributes)."""
+    """0.2.4: the three radios became one switch (test_v024 checks its attributes)."""
     header = re.search(r'<header id="top">(.*?)</header>', index(), re.S).group(1)
     nav_end = header.index("</nav>")
     sw = re.search(r'<button\b[^>]*role="switch"[^>]*>', header)
@@ -206,7 +206,7 @@ def resolve(value, theme):
     return value.strip()
 
 
-# body and status text on the grounds it actually appears on (BLD notes list where each one is used)
+# body and status text on the grounds it actually appears on (list where each one is used)
 TEXT_PAIRS = [(f, g) for f in ("fg", "muted", "accent", "ok", "bad", "warn") for g in ("bg", "panel")] + \
              [("fg", "sel"), ("muted", "sel"), ("fg", "warnbg")] + \
              [("fg", "hover"), ("muted", "hover"), ("accent", "hover"), ("fg", "btn-bg"), ("bad", "btn-bg")]   # 0.5.0
@@ -233,7 +233,7 @@ def test_rule_contrast_aa(theme, selector, ground):
     assert r >= 4.5, (theme, selector, round(r, 2))
 
 
-# 0.6.0 (plan M2): each console badge's text on the grounds it appears on: its own background, the console's, and the
+# 0.6.0: each console badge's text on the grounds it appears on: its own background, the console's, and the
 # shown and hovered entry rows
 BADGE_RULES = [".badge.plan", ".badge.running, .badge.stopped", ".badge.ok", ".badge.failed, .badge.refused"]
 
@@ -281,7 +281,7 @@ def test_theme_js_is_guarded_for_node_and_dom_free_at_top_level():
 
 
 def test_confirm_points_are_marked():
-    """CON D5: every plan → confirm button carries data-confirm (BLD notes list them)."""
+    """every plan → confirm button carries data-confirm (list them)."""
     adv = (STATIC / "advanced.js").read_text()
     mod = (STATIC / "tab_modify.js").read_text()
     assert len(re.findall(r'id: "confirm"[^}]*"data-confirm": "1"', adv)) == 2
@@ -290,7 +290,7 @@ def test_confirm_points_are_marked():
     assert len(re.findall(r'"data-confirm"', mod)) == 3
 
 
-# 0.7.0 (plan N4, AT7): each monogram badge's text (the page background) on its own background, both themes
+# 0.7.0: each monogram badge's text (the page background) on its own background, both themes
 MONO_RULES = [f".mono.m{i}" for i in range(8)]
 
 

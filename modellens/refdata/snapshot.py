@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""The shipped snapshot (v0.31.0, plan v0.31.0 §7, D5): creators.yaml plus models.dev's creator-provider rows (models,
+"""The shipped snapshot (v0.31.0): creators.yaml plus models.dev's creator-provider rows (models,
 their own aliases, creator prices) from a recorded body, with models.dev's MIT notice. Redistributable sources only:
 `build` refuses any other. Written by `scripts/refdata_snapshot.py <record>` (no fetch); read when no refdata.sqlite
 exists."""

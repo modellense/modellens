@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
-// mll-gui 0.6.0 (plan mll-gui v0.6.0, acceptance 1-4 and 6): the command palette (filter, keys,
+// mll-gui 0.6.0 (6): the command palette (filter, keys,
 // run), the collapsible side panes and the console height on small windows.
 "use strict";
 const test = require("node:test");

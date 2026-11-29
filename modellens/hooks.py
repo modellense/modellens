@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""Request hooks for plugins (v0.16.0, plugin_api 2; plan v0.16.0 §2.2-2.3 and revisions M2, M3, m4, m5, n1).
+"""Request hooks for plugins (v0.16.0, plugin_api 2).
 
 Before a command sends API requests, every loaded api-2 plugin with `before_requests(plan)` sees a `RequestPlan` and may
 refuse it by raising `Veto`; any other exception refuses too (fail closed). After every HTTP request, plugins with
 `after_request(record)` get a `RequestRecord`; their exceptions are caught and reported once per command.
 
 The plan never carries the API key or the base URL (lesson 31): only the provider style, a host class, the model id
-and a salted key alias. Numpy-free and click-free; no thread is started and no signal touched (DEVELOPMENT §3.17).
+and a salted key alias. Numpy-free and click-free; no thread is started and no signal touched (DEVELOPMENT).
 """
 from __future__ import annotations
 
@@ -42,8 +42,8 @@ class Refused(Exception):
 
 
 class PlanOnly(Exception):
-    """v0.23.0 (plan §1.2): raised instead of entering a command's request scope when `PLAN_ONLY` is set, so no request
-    is ever sent. `record` is the plan document (§1.4). Caught only by the CLI wrapper and the REST handlers; never
+    """v0.23.0: raised instead of entering a command's request scope when `PLAN_ONLY` is set, so no request
+    is ever sent. `record` is the plan document. Caught only by the CLI wrapper and the REST handlers; never
     catch it with a bare `except Exception` around `hooks.command`/`request_scope`."""
 
     def __init__(self, record: dict):
@@ -52,18 +52,18 @@ class PlanOnly(Exception):
 
 
 class PlanOnlyBreach(RuntimeError):
-    """v0.23.0 (revision m5): a request was about to be sent while `PLAN_ONLY` is set; refused, nothing sent."""
+    """v0.23.0: a request was about to be sent while `PLAN_ONLY` is set; refused, nothing sent."""
 
 
 class LocalOnlyBreach(RuntimeError):
-    """v0.24.0 (plan §1.4, revision M6): a request, or a request plan, was about to be made while `LOCAL_ONLY` is set
+    """v0.24.0: a request, or a request plan, was about to be made while `LOCAL_ONLY` is set
     (an exporter runs); refused, nothing sent. Every one raised is counted in the scope, so an exporter that catches it
     is refused all the same."""
 
 
 @dataclass(frozen=True)
 class ExportContext:
-    """v0.24.0 (plan §1.1, plugin_api 2 addition): what an exporter gets beside the profile. `history`: every stored
+    """v0.24.0 (plugin_api 2 addition): what an exporter gets beside the profile. `history`: every stored
     run (ts, profile), oldest first, in full; `lens`: the real ModelLens (read it; plugins are trusted code);
     `generated_at`: the profile's `updated_at` in UTC with `Z` (D5), never the time of the export."""
     history: list
@@ -73,10 +73,10 @@ class ExportContext:
 
 @dataclass(frozen=True)
 class Exporter:
-    """v0.24.0 (plan §1.1, plugin_api 2 addition): one `show --format NAME` output. `export(profile, ctx)` returns the
+    """v0.24.0 (plugin_api 2 addition): one `show --format NAME` output. `export(profile, ctx)` returns the
     whole document as text; it runs locally (no request, no plan) and writes nothing (the core writes `-o`).
 
-    `LOCAL_ONLY` (work review R6) covers the exporter's own context: mll's request paths (`ChatClient`, request scopes,
+    `LOCAL_ONLY`  covers the exporter's own context: mll's request paths (`ChatClient`, request scopes,
     plans) called from it are refused and counted. It does not reach threads the exporter starts (they begin with an
     empty context) or direct `urllib`/`requests`/socket use. Plugins are trusted code: an exporter must not do either."""
     media_type: str                   # e.g. "application/vnd.cyclonedx+json"
@@ -152,13 +152,13 @@ _CLI: contextvars.ContextVar[dict | None] = contextvars.ContextVar("mll_cli", de
 # set by the interactive shell on a terminal around each line it runs (never by `mll shell -r`; review m5)
 SHELL_CONFIRM: contextvars.ContextVar[Callable[[str], bool] | None] = contextvars.ContextVar("mll_shell_confirm",
                                                                                             default=None)
-# v0.23.0 (plan §1.1): set by the CLI wrapper (`--plan-only`) and the REST handlers (`plan_only`) around one command
+# v0.23.0: set by the CLI wrapper (`--plan-only`) and the REST handlers (`plan_only`) around one command
 PLAN_ONLY: contextvars.ContextVar[bool] = contextvars.ContextVar("mll_plan_only", default=False)
 PLAN_LABEL: contextvars.ContextVar[str | None] = contextvars.ContextVar("mll_plan_label", default=None)
 # v0.23.0 F12: set by the CLI's text output; called with the plan document before any plugin sees the plan
 PLAN_HEADER: contextvars.ContextVar[Callable[[dict], None] | None] = contextvars.ContextVar("mll_plan_header",
                                                                                           default=None)
-# v0.24.0 (plan §1.4, revision M6): set around an exporter; {"reason": "export", "breaches": n}. Separate from PLAN_ONLY on
+# v0.24.0: set around an exporter; {"reason": "export", "breaches": n}. Separate from PLAN_ONLY on
 # purpose: export must not start any plan machinery
 LOCAL_ONLY: contextvars.ContextVar[dict | None] = contextvars.ContextVar("mll_local_only", default=None)
 PLAN_VERSION = 1
@@ -234,7 +234,7 @@ def _salt() -> bytes:
 
 def key_alias(key: str | None, *, create: bool = True) -> str:
     """`MODELLENS_KEY_ALIAS`, else `key-` + 12 hex of HMAC-SHA-256(local salt, key) (review n1), else `no-key`.
-    v0.23.0: `create=False` (plan-only) never writes the salt: without one it returns `key-unsalted` (revision n9)."""
+    v0.23.0: `create=False` (plan-only) never writes the salt: without one it returns `key-unsalted`."""
     if os.environ.get("MODELLENS_KEY_ALIAS"):
         return os.environ["MODELLENS_KEY_ALIAS"][:64]
     if not key:
@@ -301,7 +301,7 @@ def make_plan(command: str, base_url: str, provider: str, model: str | None, api
               creds: dict | None = None) -> RequestPlan | None:
     """The plan for this command, or None when no plugin listens (then no salt file is ever created).
 
-    v0.23.0 (plan §1.2-1.3): in plan-only a plan is always built (`plan_only=True`, no confirm, a key alias that never
+    v0.23.0: in plan-only a plan is always built (`plan_only=True`, no confirm, a key alias that never
     writes the salt), and the target's credential origin is kept for the plan document from `auth_header` (the
     explicit one), `profile` (its stored header) and `no_key`; none of these reach the plan itself. v0.27.0: `route_pref`
     (the router `provider` object the run sends; None = the profile's stored one, if any) is shown in the document."""
@@ -352,7 +352,7 @@ def _target_record(plan: RequestPlan) -> dict:
 
 
 def new_record(command: str) -> dict:
-    """An empty plan document (plan §1.4)."""
+    """An empty plan document."""
     return {"plan_only": True, "command": command, "plan_version": PLAN_VERSION, "targets": [], "plugins_ran": [],
             "plugins": {}, "refused": None, "notes": []}
 
@@ -379,7 +379,7 @@ def _run_guard(plan: RequestPlan, record: dict | None = None) -> None:
             except Veto as v:
                 exc = Refused(p.name, str(v) or "vetoed")
                 raise _with_record(exc, record) from None
-            except Exception as e:  # noqa: BLE001 — fail closed (plan §2.2)
+            except Exception as e:  # noqa: BLE001 — fail closed
                 exc = Refused(p.name, f"failed in before_requests: {type(e).__name__}: {e}")
                 raise _with_record(exc, record) from None
             if record is not None and isinstance(ret, dict) and _jsonable(ret):
@@ -410,8 +410,8 @@ def _plan_only_stop(command_name: str, plans: list) -> None:
 
 def guard(plan: RequestPlan | None) -> None:
     """Show the plan to every listening plugin; raises Refused. Plugin commands that send requests call this.
-    v0.23.0 (revision m5): in plan-only it raises PlanOnly after the plugins ran, so a caller never goes on to send.
-    v0.24.0 (revision M6): under LOCAL_ONLY it raises LocalOnlyBreach before any plugin sees the plan."""
+    v0.23.0: in plan-only it raises PlanOnly after the plugins ran, so a caller never goes on to send.
+    v0.24.0: under LOCAL_ONLY it raises LocalOnlyBreach before any plugin sees the plan."""
     check_local("guard a request plan")
     if plan_only():
         _plan_only_stop(current_command() if _COMMAND.get() else (PLAN_LABEL.get() or "library"), [plan])
@@ -421,7 +421,7 @@ def guard(plan: RequestPlan | None) -> None:
 
 
 def stop_if_plan_only(command: str | None = None) -> None:
-    """v0.23.0 (revision B1): for work that sends no request (a local model): in plan-only, raise PlanOnly with the
+    """v0.23.0: for work that sends no request (a local model): in plan-only, raise PlanOnly with the
     note "no API requests (local model)" before anything runs; otherwise nothing."""
     if plan_only():
         _plan_only_stop(command or PLAN_LABEL.get() or current_command(), [])
@@ -430,8 +430,8 @@ def stop_if_plan_only(command: str | None = None) -> None:
 @contextlib.contextmanager
 def command(name: str, plan: RequestPlan | None):
     """The scope of one command: plugins see the plan first (may refuse), then every request is attributed to it.
-    v0.23.0: in plan-only (also with plan=None, revision B1) the body never runs: PlanOnly is raised instead.
-    v0.24.0 (revision M6): under LOCAL_ONLY it raises LocalOnlyBreach before anything runs."""
+    v0.23.0: in plan-only (also with plan=None) the body never runs: PlanOnly is raised instead.
+    v0.24.0: under LOCAL_ONLY it raises LocalOnlyBreach before anything runs."""
     check_local(f"open the request scope of {name}")
     tok = _COMMAND.set({"command": name, "warned": set()})
     try:
@@ -445,7 +445,7 @@ def command(name: str, plan: RequestPlan | None):
 
 @contextlib.contextmanager
 def command_parts(name: str, plans: list):
-    """v0.30.0 (plan v0.30.0 revision B1): the scope of one core command over several plans built by the core (a drift
+    """v0.30.0: the scope of one core command over several plans built by the core (a drift
     sweep or `--repeat`: part i of n each, already carrying their listed price, auth header and route preference).
     Every plan is shown to the plugins once, in order, before any request (mll-cost decides on the total at part n);
     in plan-only the body never runs: PlanOnly carries every part. Under LOCAL_ONLY it raises LocalOnlyBreach."""
@@ -472,9 +472,9 @@ def request_scope(command_name: str, base_url: str, provider: str, model: str | 
     `more`: further targets `(base_url, provider, model, api_key, stages)` of the same command (review F1: `compare` on a
     child and a parent at different hosts or models). Every plan is shown, as part i of n, before any request.
 
-    v0.23.0 (revision M1): `profiles`, keyword-only: one stored profile (or None) per target in target order, used only
+    v0.23.0: `profiles`, keyword-only: one stored profile (or None) per target in target order, used only
     by the core for the plan-only credential origin (its stored auth header); never passed to plugins. In plan-only the
-    body never runs: PlanOnly is raised after every plan was guarded. v0.24.0 (revision M6): under LOCAL_ONLY it raises
+    body never runs: PlanOnly is raised after every plan was guarded. v0.24.0: under LOCAL_ONLY it raises
     LocalOnlyBreach before any plan is built (no salt written, no plugin hook called)."""
     check_local(f"open the request scope of {command_name}")
     targets = [(base_url, provider, model, api_key, stages), *more]

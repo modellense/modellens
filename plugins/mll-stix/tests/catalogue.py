@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""The fixed profile set of the mll-stix golden (plan v0.25.0 §5 S1): mll-stix's own profiles (fixed ids, timestamps and
+"""The fixed profile set of the mll-stix golden: mll-stix's own profiles (fixed ids, timestamps and
 history rows) plus the core's export catalogue (`tests/export_catalogue.py`, history timestamps fixed here).
 
 Regenerate the golden (only when the mapping changes on purpose; review the diff, and bump `ids.MAPPING_VERSION` when
@@ -197,14 +197,14 @@ def build_core(lens, tmp: Path) -> list[str]:
 
 
 def context(lens, p) -> ExportContext:
-    """As the core builds it (generated_at is never used by mll-stix, revision m7)."""
+    """As the core builds it (generated_at is never used by mll-stix)."""
     return ExportContext(history=lens.profile_history(p.id), lens=lens, generated_at="1970-01-01T00:00:00Z")
 
 
 SNAPSHOT_MARK = "snapshot"
 
 
-# CON answer #4 (plan v0.25.0): the snapshot id names the producer, so the golden is generated with both versions
+# the snapshot id names the producer, so the golden is generated with both versions
 # patched to these fixed test values (no golden breaks at a version bump; v0.24.0 M7)
 FIXED_PLUGIN_VERSION = "0.0.0+golden"
 FIXED_CORE_VERSION = "0.0.0+golden-core"
@@ -290,8 +290,7 @@ def golden_unmapped(path: Path = GOLDEN) -> set:
 
 
 def golden_texts(tmpdir: Path, tolerant: bool = True) -> dict:
-    """Every golden case exported with the fixed test versions (CON answer #4). `tolerant` (RULES 18, plan v0.26.1
-    M4): core fields without a mapping row that the golden does not hold are left out, with a warning each; only
+    """Every golden case exported with the fixed test versions. `tolerant`: core fields without a mapping row that the golden does not hold are left out, with a warning each; only
     regenerating the golden (`main`) turns it off."""
     from modellens.plugin_api import ModelLens
     tmpdir.mkdir(parents=True, exist_ok=True)
@@ -308,9 +307,8 @@ def golden_texts(tmpdir: Path, tolerant: bool = True) -> dict:
     return {case: t.replace(str(tmpdir / "files"), "<TMP>") for case, t in texts.items()}
 
 
-# ---------------------------------------------------------------- RULES 18 (plan v0.26.1 §2, revision M4)
 class UnmappedCoreField(UserWarning):
-    """A core field without a mapping row: exported presence-only. Exporters never block a core release (RULES 18),
+    """A core field without a mapping row: exported presence-only. Exporters never block a core release,
     so the tests warn with this instead of failing; mapping the field is a later plugin patch."""
 
 
@@ -349,7 +347,7 @@ def main(argv) -> int:
     out = {case: normalised(text) for case, text in texts.items()}
     Path(argv[0]).write_text(json.dumps({"note": "mll-stix bundles of tests/catalogue.py and the core export catalogue, "
                                                  "exported with mll-stix and core versions patched to fixed test "
-                                                 "values (plan v0.25.0 §5 S1, CON answer #4)",
+                                                 "values",
                                          "versions": {"plugin": FIXED_PLUGIN_VERSION, "core": FIXED_CORE_VERSION},
                                          "mapping_version": ids.MAPPING_VERSION, "cases": out},
                                         indent=2, sort_keys=True, ensure_ascii=True) + "\n")

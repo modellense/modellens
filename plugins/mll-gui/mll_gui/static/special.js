@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
-// mll-gui 0.10.0 (plan v0.37.0 G1, G2): the "Special" view (#/special): a heading, a tab strip of two tabs (Free models,
+// mll-gui 0.10.0: the "Special" view (#/special): a heading, a tab strip of two tabs (Free models,
 // Watchlist) and one panel. The Free tab mounts free.js's view unchanged; the Watchlist tab mounts watchlist.js. The
 // strip is a WAI-ARIA tablist: ←/→ wrap, Home/End jump (focus only), a click, Enter or Space sets the hash (the router
 // re-mounts). #/free is answered by workspace.route with location.replace to #/special/free; this view never redirects.

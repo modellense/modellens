@@ -1,4 +1,4 @@
-# Documented free tiers (ModelLens, Apache-2.0; plan v0.33.0 §4b). Read by `mll free update` as source `tiers`
+# Documented free tiers (ModelLens, Apache-2.0; b). Read by `mll free update` as source `tiers`
 # (basis `documented`, 0 requests) with a strict reader (modellens/free/tiers.py).
 #
 # One row per documented free tier:
@@ -10,10 +10,10 @@
 #   needs_key  optional, true for a keyed-only tier ("needs a key")
 #   note       optional, at most 300 characters
 #
-# CON reads each page on the day and fills the rows; a provider whose page cannot be read is left out. Never write a
+# reads each page on the day and fills the rows; a provider whose page cannot be read is left out. Never write a
 # row from memory. A row read more than 60 days ago is shown as stale.
 tiers:
-  # Gemini API, read by CON on 2026-11-27 from Google's pricing, models and rate-limits pages (ai.google.dev/gemini-api
+  # Gemini API, read on 2026-11-27 from Google's pricing, models and rate-limits pages (ai.google.dev/gemini-api
   # /docs/* redirect to aistudio.google.com/docs/*). Text models whose Free Tier column (Standard tier) says "Free of
   # charge", with the API model codes as both the pricing and the models page show them. Left out: gemini-2.5-pro and
   # gemini-2.5-flash (deprecated; routed to other models on 2026-12-01), Gemma 4 (no model code on the page), non-text

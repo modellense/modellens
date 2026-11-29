@@ -16,7 +16,7 @@ def test_fresh_core_db_has_no_plugin_tables(tmp_path):
     assert not tables & {"gates", "fingerprints"}
 
 
-# v0.27.0 (plan v0.27.0 A8, revision M5): a DB written by tag v0.26.2's code (tests/fixtures/db-v0.26.2.txt)
+# v0.27.0: a DB written by tag v0.26.2's code (tests/fixtures/db-v0.26.2.txt)
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests" / "fixtures" / "db-v0.26.2.sqlite"
 

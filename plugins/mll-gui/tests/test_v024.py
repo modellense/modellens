@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""mll-gui 0.2.4 (plan v0.30.1 items 1, 2, 5, 6; revisions M2, M3, M6): field labels on the real forms (node), the one
+"""mll-gui 0.2.4 (2, 5, 6): field labels on the real forms (node), the one
 theme switch (markup and CSS), pick-list sources per field and `/api/reads/lists` (no secret in any list), long cells."""
 import json
 import re
@@ -49,7 +49,7 @@ def test_a2_one_switch_in_the_header():
     html = (STATIC / "index.html").read_text()
     header = re.search(r'<header id="top">(.*?)</header>', html, re.S).group(1)
     assert "<fieldset" not in header and 'type="radio"' not in header
-    # 0.13.0: the brand replay button is the header's other button (plan mll-gui 0.13.0 S1); one switch only
+    # 0.13.0: the brand replay button is the header's other button; one switch only
     assert re.findall(r'<button\b[^>]*\bid="([^"]+)"', header) == ["brand-replay", "theme-switch"]
     sw = re.findall(r'<button\b[^>]*role="switch"[^>]*>', header)
     assert len(sw) == 1

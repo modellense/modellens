@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.4.0 evaluation harness and regression gate — acceptance tests from plan v0.4.0."""
+"""v0.4.0 evaluation harness and regression gate — acceptance tests."""
 import json
 import stat
 import sys
@@ -202,7 +202,7 @@ def test_api_evaluate_and_list(tmp_path, monkeypatch):
         server.should_exit = True
 
 
-# ------------------------------------------------------------------ work-review fixes (work review v0.4.0)
+# ------------------------------------------------------------------ work-review fixes
 
 @pytest.mark.parametrize("reply,answer,ok", [
     ("\\boxed{-\\frac{3}{4}}", "-0.75", True),       # rev 1: sign kept

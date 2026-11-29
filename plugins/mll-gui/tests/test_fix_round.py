@@ -194,7 +194,7 @@ def test_f3_modify_that_sends_to_a_remote_api_is_refused(modify_served, values):
     rec, c = modify_served
     st, doc = c.jpost("/api/run", {"path": ["modify"], "values": values})
     assert st == 409, doc
-    # 0.2.0 (revision M4): every `modify --apply` is refused here (Modify tab: dry run → apply); still refused
+    # 0.2.0: every `modify --apply` is refused here (Modify tab: dry run → apply); still refused
     assert "use the Modify tab" in doc["error"] or "sends data to a remote API: use the terminal" in doc["error"]
     assert rec.started == []
 
@@ -213,7 +213,7 @@ def test_f3_secret_looking_params_refused(modify_served, item):
 
 
 def test_f3_local_modify_still_runs(modify_served):
-    """0.2.0 (revision M4): a local `modify --apply` now runs only through the Modify tab's dry run → apply; the
+    """0.2.0: a local `modify --apply` now runs only through the Modify tab's dry run → apply; the
     Advanced form keeps dry runs (with the 0.1.0 checks)."""
     rec, c = modify_served
     st, doc = c.jpost("/api/run", {"path": ["modify"], "values": {"pid": FILE_PID, "modifier": "quantize",
@@ -301,7 +301,7 @@ def _fn(js, name):
 
 def test_f7_acks_read_before_the_plan_box_is_cleared():
     body = _fn((STATIC / "advanced.js").read_text(), "doPlan")
-    # 0.5.0 (plan AT0, re-pinned): the plan box moved to the console; the form side is reset by resetPlanSide()
+    # 0.5.0 (re-pinned): the plan box moved to the console; the form side is reset by resetPlanSide
     assert body.index("currentAcks()") < body.index("resetPlanSide()")
 
 

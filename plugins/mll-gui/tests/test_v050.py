@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""mll-gui 0.5.0 (plan mll-gui v0.5.0): acceptance 2 (every command of the 0.4.2 nav reachable in the
+"""mll-gui 0.5.0: (every command of the 0.4.2 nav reachable in the
 folded tree, through node), 3 (`/api/tree` versions), and the static side of 4-8 (one catalogue button, Esc help text,
 no plan box in the form, the console's elements). The node parts are in tests/js/v050.test.js."""
 from __future__ import annotations
@@ -22,7 +22,6 @@ def _labels_042(forms):
     return sorted((g["group"], c["label"], c.get("excluded") or "") for g in forms for c in g["commands"])
 
 
-# ---------------------------------------------------------------- acceptance 2
 def test_every_042_nav_command_is_reachable_in_the_folded_tree():
     from mll_gui import introspect
     node = node_or_skip()
@@ -42,7 +41,6 @@ def test_every_042_nav_command_is_reachable_in_the_folded_tree():
     assert any(lbl == "free check" for _, lbl, _ in got) and any(ex for _, _, ex in got)
 
 
-# ---------------------------------------------------------------- acceptance 3
 def test_api_tree_carries_versions(gui):
     from modellens import plugin_api
     from mll_gui import __version__
@@ -71,7 +69,7 @@ def test_versions_set_only_through_attributes_or_text():
     assert re.search(r'<h1 class="brand" id="brand"', html)
 
 
-# ---------------------------------------------------------------- acceptance 4-6: the static side
+# ----------------------------------------------------------------: the static side
 def test_one_catalogue_open_close_button():
     html = (STATIC / "index.html").read_text()
     assert 'id="cat-all"' in html

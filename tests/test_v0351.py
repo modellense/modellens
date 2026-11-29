@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.35.1 acceptance (plan v0.35.1 AT5 core part, AT6, AT7; review M1, M2): invalid ports refused while `--targets`
+"""v0.35.1 acceptance (core part, AT6, AT7; review M1, M2): invalid ports refused while `--targets`
 is parsed (C1); a target or drift profile cut by Ctrl-C is `stopped` with `requests_sent`, untouched ones `not run`
 (C2); the pacing wait honours the first Ctrl-C on all three paths and is never skipped (C3); the free read surface for
 mll-gui (C4)."""
@@ -163,7 +163,6 @@ def test_AT5_free_sources_and_free_providers(tmp_path, monkeypatch):
     assert Path(fstore.db_path()).is_file()
 
 
-# ---------------------------------------------------------------- work review m3, m4
 
 def test_m3_one_request_is_singular():
     from modellens.service import ProbeRow

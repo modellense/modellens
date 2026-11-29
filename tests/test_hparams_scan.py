@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.26.2: the hyperparams.yaml tag scan and walk are linear (plan v0.26.2 A1-A3, A5)."""
+"""v0.26.2: the hyperparams.yaml tag scan and walk are linear."""
 from __future__ import annotations
 
 import random

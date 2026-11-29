@@ -61,7 +61,7 @@ _CKPT_CACHE: dict[tuple, Any] = {}
 
 
 def failed_unit_evidence(unit: Path, error: str) -> list[Evidence]:
-    """A unit holding pickles whose detection failed still reports as unsafe (re-check R2)."""
+    """A unit holding pickles whose detection failed still reports as unsafe."""
     files_ = [unit] if unit.is_file() else [p for p in unit.iterdir() if p.is_file()]
     if not any(p.suffix.lower() in PICKLE_EXTS for p in files_):
         return []
@@ -75,8 +75,7 @@ def clear_checkpoint_cache() -> None:
 
 
 def read_checkpoint_cached(p: Path):
-    """read_checkpoint, cached within one scan (cleared by clear_checkpoint_cache at scan start;
-    re-check N3) and keyed on (path, size, mtime, inode, ctime) so a swapped file is re-read."""
+    """read_checkpoint, cached within one scan (cleared by clear_checkpoint_cache at scan start) and keyed on (path, size, mtime, inode, ctime) so a swapped file is re-read."""
     from .pickle_safe import read_checkpoint
     try:
         st = p.stat()
@@ -443,7 +442,7 @@ def model_card(path: Path) -> list[Evidence]:
     lowered = [t.lower() for t in tags if isinstance(t, str)] if isinstance(tags, list) else str(tags).lower()
     if any(t in lowered for t in ("abliterated", "uncensored")):
         ev.append(E("guardrails.refusal_style", "card says safety tuning removed", 0.8, s + "tags"))
-    if isinstance(tags, list):                 # v0.37.0 (plan C4): the card's tags as data (strings only; a string = no field)
+    if isinstance(tags, list):                 # v0.37.0: the card's tags as data (strings only; a string = no field)
         from .endpoint import escape_control
         clean = [t.strip().lower()[:CARD_TAG_CHARS] for t in tags
                  if isinstance(t, str) and t.strip() and escape_control(t) == t]
@@ -486,7 +485,7 @@ def pytorch_checkpoints(paths: list[Path], count_parameters: bool, folder: Path)
     for p in paths:
         try:
             info = read_checkpoint_cached(p)
-            _ = info.parameters  # any surprise here must not hide the verdict (re-check R2)
+            _ = info.parameters  # any surprise here must not hide the verdict
         except Exception as exc:  # noqa: BLE001
             from .pickle_safe import CheckpointInfo
             info = CheckpointInfo(path=str(p), is_pickle=True)
@@ -498,7 +497,7 @@ def pytorch_checkpoints(paths: list[Path], count_parameters: bool, folder: Path)
                          "warnings": info.warnings[:3]})
         unsafe |= set(info.unsafe_globals)
         dangerous |= set(info.dangerous_globals)
-        if info.is_pickle and not info.verified:  # fail closed (CON decision after review)
+        if info.is_pickle and not info.verified:  # fail closed (after review)
             unverified = True
             findings.append(f"{p.name}: could not be fully verified ({'; '.join(info.warnings[:2])}); "
                             "treat as unsafe")
@@ -514,7 +513,7 @@ def pytorch_checkpoints(paths: list[Path], count_parameters: bool, folder: Path)
         for n, t in info.tensors.items():
             dtypes[t.dtype] = dtypes.get(t.dtype, 0) + t.numel
             names.append(n)
-    cap = 1000  # stored names per field (re-check m8); the finding keeps the full count
+    cap = 1000  # stored names per field; the finding keeps the full count
     for label, names_ in (("unrecognised", unsafe), ("dangerous", dangerous)):
         if len(names_) > cap:
             findings.append(f"{len(names_)} {label} globals in total; the first {cap} are stored")

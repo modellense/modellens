@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""The exporter's own structural check (plan v0.24.0 §4): only what the exporter writes, run on every BOM before it is
+"""The exporter's own structural check: only what the exporter writes, run on every BOM before it is
 returned. The full schema validation lives in the tests (tests/schemacheck.py against the CycloneDX 1.7 JSON schema);
 the schema is test data and is not shipped."""
 from __future__ import annotations
@@ -15,7 +15,7 @@ METADATA = {"timestamp", "tools", "component", "properties"}
 COMPONENT = {"type", "bom-ref", "name", "version", "supplier", "publisher", "purl", "pedigree", "modelCard", "properties"}
 NEIGHBOUR = {"type", "bom-ref", "name", "version", "properties"}
 TOOL = {"type", "name", "version"}
-TOOL_NAMES = ("ModelLens", "mll-cyclonedx")     # 0.1.1 (plan v0.25.0 m14): the core's entry beside the plugin's
+TOOL_NAMES = ("ModelLens", "mll-cyclonedx")     # 0.1.1: the core's entry beside the plugin's
 
 
 def _props(where: str, props, errors: list[str]) -> None:

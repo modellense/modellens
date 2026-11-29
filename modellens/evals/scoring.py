@@ -49,7 +49,7 @@ def repetition_share(text: str) -> float:
 
 
 def is_repetitive(text: str) -> bool:
-    """A reply is repetitive when >= 40% of its second-half 8-grams repeat earlier ones (CON decision, plan v0.4.0)."""
+    """A reply is repetitive when >= 40% of its second-half 8-grams repeat earlier ones."""
     return repetition_share(text) >= REPEAT_SHARE
 
 

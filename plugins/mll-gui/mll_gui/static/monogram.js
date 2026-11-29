@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
-// mll-gui 0.7.0 (plan N4, owner O1): monogram badges, no logos (no third-party mark, no image, no network). Two
+// mll-gui 0.7.0: monogram badges, no logos (no third-party mark, no image, no network). Two
 // characters from the profile's family, else the reference vendor, else "?": the first ASCII letter or digit and the
 // next consonant or digit of the NFKD-folded name (0.7.1: else its second character; first upper, second lower). The
 // colour is a stable FNV-1a hash of the lower-case name over its UTF-8 bytes, mod 8, one of the --mono-0..7 pairs in app.css. The badge is aria-hidden; the

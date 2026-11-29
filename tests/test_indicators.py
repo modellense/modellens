@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.29.0: provider indicators (plan v0.29.0 A1-A6 as revised: B1, M2-M6).
+"""v0.29.0: provider indicators (B1, M2-M6).
 
 Every test is offline: replies come from `scripts/test_server.py`'s INDICATOR_MODES (own tuple, not STUB_MODES) in
 process (`route_capture.stub`). No new request is sent; nothing writes identity.* from an indicator; printed text never
@@ -108,7 +108,7 @@ def test_a2_passthrough(tmp_path):
 def test_a3_honest_control(tmp_path):
     p = probe(lens(tmp_path), None, HONEST)
     assert p.get(INDICATORS) is None and p.get(SELF_VENDOR) is None and p.get(TRAITS) is None
-    assert not any(e.source in ("derived:indicators", "derived:teacher_identity") or e.source.startswith("trait:")
+    assert not any(e.source == "derived:indicators" or e.source.startswith("trait:")
                    for e in p.evidence)
 
 
@@ -116,7 +116,7 @@ def test_a3_honest_control(tmp_path):
 def test_a4_persona_non_frontier(tmp_path):
     p = probe(lens(tmp_path), "persona-cohere", HONEST)
     assert p.get("guardrails.system_prompt") == "persona likely set (self-report differs from served model)"
-    assert "teacher_identity" not in kinds(p) and p.get(SELF_VENDOR) is None
+    assert p.get(SELF_VENDOR) is None
 
 
 # ---------------------------------------------------------------- A5
@@ -133,8 +133,6 @@ def seven() -> ModelProfile:
             "trait:anthropic-first-party-headers"),
           E("deployment.listing_findings", ["listed tokenizer GPT; measured qwen2.5 (qwen)",
                                             "routing: pinned Acme, served by Other"], 0.6, "listing:findings"),
-          E("deployment.route_findings", ["route: hop 2 is unidentified; not among the listed providers"], 0.9,
-            "route:findings"),
           E("exposure.findings", ["canary: token A seen"], 0.9, "mll-canary:exposure:c1")]
     return ModelProfile(id="bbbb00000001", target=Target(kind="endpoint", location="http://127.0.0.1:8009/v1",
                                                          model_hint="gpt-4o-2024-08-06", api_style="openai"),

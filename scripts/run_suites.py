@@ -56,7 +56,7 @@ EXPECTED_SKIPS = "tests/expected_skips.txt"
 RECORD_NAME = "mll-suites-record.json"
 RECORD_VERSION = 1
 MAX_AGE = 24 * 3600
-# Provisional defaults (BLD, 11 cores / 36 GiB); FLD measures and may change them (plan step 4).
+# Provisional defaults (11 cores / 36 GiB); measures and may change them.
 DEFAULT_JOBS = 4
 DEFAULT_WORKERS = 4
 DEFAULT_MAX_PROCS = 11
@@ -141,7 +141,7 @@ def xdist_available() -> bool:
 
 
 # ---------------------------------------------------------------------------------------------- collection and JUnit
-# Collection output is forced to one node ID per line whatever a suite's addopts/ini say (work review R1): the last
+# Collection output is forced to one node ID per line whatever a suite's addopts/ini say: the last
 # --verbosity wins over any -q/-v in addopts, and -o resets a per-suite verbosity_test_cases.
 COLLECT_ARGS = ["--collect-only", "--verbosity=-1", "-o", "verbosity_test_cases=auto"]
 SUMMARY = re.compile(r"^(?:(\d+)/\d+|(\d+)|(no)) tests? collected\b", re.M)

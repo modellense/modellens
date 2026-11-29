@@ -1,4 +1,4 @@
-# Test fixture (SYNTHETIC values; never a real tier): plan v0.33.0 A11.
+# Test fixture (SYNTHETIC values; never a real tier):.
 tiers:
   - provider: gemini
     models: all

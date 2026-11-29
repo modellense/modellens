@@ -32,7 +32,7 @@ from .secrets import registered, scrub_registered
 
 
 class JSONResponse(_JSONResponse):
-    """v0.28.0 (plan v0.28.0 revision M3): every core REST response is scrubbed of the registered secrets (canary token
+    """v0.28.0: every core REST response is scrubbed of the registered secrets (canary token
     forms as <canary>, literals as ***) on output; the masks contain no JSON metacharacter, so the body stays valid."""
 
     def render(self, content) -> bytes:
@@ -56,7 +56,7 @@ class ProbeReq(BaseModel):
     api_style: str | None = None
     api_key: str | None = None
     guardrails: bool = True
-    # v0.20.0: 0-2 (400 otherwise, and for `guardrails: false` with a level > 0); a strict integer (work review F6:
+    # v0.20.0: 0-2 (400 otherwise, and for `guardrails: false` with a level > 0); a strict integer (
     # `true`, "2" and 2.0 are a 422, as the route's other type errors are)
     guardrail_level: StrictInt | None = None
     auth_header: str | None = None       # v0.21.0: Anthropic style, x-api-key or bearer (400 otherwise)
@@ -85,11 +85,11 @@ class EvalReq(BaseModel):
     system: str | None = None
     limit: int | None = None
     guardrails: bool = False
-    plan_only: bool = False              # v0.23.0 (revision m13)
+    plan_only: bool = False              # v0.23.0
 
 
 def _plan_only_call(fn, *args, **kwargs) -> dict:
-    """v0.23.0 (plan §1.5): run a service call with `hooks.PLAN_ONLY` set inside the worker thread; it stops at its plan
+    """v0.23.0: run a service call with `hooks.PLAN_ONLY` set inside the worker thread; it stops at its plan
     (the document) or a refusal (the 409 handler, with the document's `refused`). Never a profile, history row or job."""
     from . import hooks
     tok = hooks.PLAN_ONLY.set(True)
@@ -108,7 +108,7 @@ def _call(plan_only: bool, fn, *args, **kwargs):
 
 
 def validation_message(exc: ValidationError) -> str:
-    """v0.40.0 (plan review M1): a 422 names the refused field(s) and the error kind only, never an input value (an old
+    """v0.40.0: a 422 names the refused field(s) and the error kind only, never an input value (an old
     client's `{"api_key": ...}` must not come back in a response or a log of it)."""
     parts = []
     for err in exc.errors(include_url=False, include_input=False, include_context=False):
@@ -203,7 +203,7 @@ def create_app(lens: ModelLens | None = None) -> Starlette:
 
     async def list_models(req):
         rows = lens.store.list(req.query_params.get("family"))
-        if "modify" not in lens.ext:             # contrast children without a verdict (plan revision #2)
+        if "modify" not in lens.ext:             # contrast children without a verdict
             for r in rows:
                 p = lens.store.get(r["id"])
                 note = p and lens.unverified_note(p)
@@ -217,7 +217,7 @@ def create_app(lens: ModelLens | None = None) -> Starlette:
     async def get_provider(req):
         return JSONResponse(lens.provider_show(req.path_params["name"]))
 
-    # v0.33.0 (plan §6, D5): free offers, read-only (the same documents as `free list/show/status --json`); model ids
+    # v0.33.0: free offers, read-only (the same documents as `free list/show/status --json`); model ids
     # carry `/` and `:`, so the offer is a query, not a path parameter. No update route (it sends requests).
     def _free_doc(call):
         try:
@@ -242,7 +242,7 @@ def create_app(lens: ModelLens | None = None) -> Starlette:
         from .free import views
         return _free_doc(views.status_doc)
 
-    async def watchlist_doc(req):           # v0.37.0 (plan C6): the `mll watchlist --json` document; read-only
+    async def watchlist_doc(req):           # v0.37.0: the `mll watchlist --json` document; read-only
         from . import watchlist as wl
         try:
             rules, warnings = wl.load()
@@ -339,7 +339,7 @@ def create_app(lens: ModelLens | None = None) -> Starlette:
         Route("/scan", scan, methods=["POST"]),
         Route("/probe", probe, methods=["POST"]),
         Route("/models", list_models),
-        Route("/models/{model_id}", get_model),            # v0.23.0 (plan §2): every path parameter is model_id
+        Route("/models/{model_id}", get_model),            # v0.23.0: every path parameter is model_id
         Route("/models/{model_id}", delete_model, methods=["DELETE"]),      # v0.22.0 (owner: named model_id)
         Route("/models/{model_id}/history", history),
         Route("/models/{model_id}/refine", refine, methods=["POST"]),

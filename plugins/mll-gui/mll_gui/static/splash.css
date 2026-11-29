@@ -1,13 +1,12 @@
 /* SPDX-License-Identifier: Apache-2.0 | Copyright 2026 Filip Palian */
-/* mll-gui 0.9.0 (plan mll-gui v0.9.0 S3/S4): the start-up splash. Loaded after app.css; everything
+/* mll-gui 0.9.0: the start-up splash. Loaded after app.css; everything
    here applies only under html.splash (splash.js sets it in <head>; app.css hides #splash otherwise). Every colour is a
-   literal: the overlay sits on the ink ground in both themes (owner S1-4), so no palette token and color-scheme: dark. The
+   literal: the overlay sits on the ink ground in both themes, so no palette token and color-scheme: dark. The
    sequence is CSS animations that start when the overlay first renders; splash.js only listens to their events. The two
-   timers on #splash move nothing: splash-auto (3.6 s, the auto-dismiss, owner S1-5) and splash-deadline (0 s at 8 s,
-   review M2: hides the overlay even if the script failed). Every element rule is scoped under .scene (work review
-   m1: the workbench's own .log, .prompt, .status … are never restyled) and carries no id, so the reduced-motion block
-   below (owner D4) wins on order with the same specificity. The whitespace rule sits on the boot lines and the
-   prompt, not on the log (work review M1: the source indentation between them must not render). Values from the approved mockup
+   timers on #splash move nothing: splash-auto (3.6 s, the auto-dismiss) and splash-deadline (0 s at 8 s,
+   review M2: hides the overlay even if the script failed). Every element rule is scoped under .scene (the workbench's own .log, .prompt, .status … are never restyled) and carries no id, so the reduced-motion block
+   below  wins on order with the same specificity. The whitespace rule sits on the boot lines and the
+   prompt, not on the log (the source indentation between them must not render). Values from the approved mockup
    (mockup-mll-gui-splash/Main.dc.html); where the plan and the mockup differ, the plan. */
 html.splash #splash { display: block; position: fixed; inset: 0; z-index: 100; overflow: hidden; color-scheme: dark;
                       font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace; font-size: 12px; line-height: 20px;
@@ -29,7 +28,7 @@ html.splash .scene .strip { position: absolute; left: 32px; right: 32px; top: 24
 html.splash .scene .amber { color: #F2A541; }
 html.splash .scene .rule { position: absolute; left: 32px; right: 32px; top: 52px; height: 1px; background: #24303D; animation: fade .4s .1s both; }
 
-/* the mark reveals 0.3–1.95 s (owner D2: it ends on the exact asset; the sweep and the ping are layers of their own,
+/* the mark reveals 0.3–1.95 s (it ends on the exact asset; the sweep and the ping are layers of their own,
    gone by 2.6 s); each drawn stroke ends with a 0 s undash so the closed ring has no seam (review m3) */
 html.splash .scene .centre { position: absolute; left: 0; right: 0; top: 15vh; display: flex; flex-direction: column; align-items: center; }
 html.splash .scene .lens { position: relative; width: 200px; height: 200px; }
@@ -154,7 +153,7 @@ html.splash .scene .scan { position: absolute; inset: 0; pointer-events: none;
 @keyframes splash-deadline { to { visibility: hidden; pointer-events: none } }
 @keyframes splash-exit { to { opacity: 0; transform: scale(1.04); filter: blur(4px) } }
 
-/* S4 (owner D4): under html.splash-reduced every decorative animation stops and its properties sit at their final
+/* S4: under html.splash-reduced every decorative animation stops and its properties sit at their final
    values (the whole mark, the resolved wordmark, filled dots, "ready", the button shown, the boot lines untyped). The two
    timers on #splash are not named here, so the dismissal still comes at 3.6 s or on any key; splash.js then removes the
    overlay at once instead of playing the exit. */

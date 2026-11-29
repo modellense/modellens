@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""Reference data sources (v0.31.0, plan v0.31.0 §2; `RefSource`/`RefRows` are plugin_api 2 additions).
+"""Reference data sources (v0.31.0,; `RefSource`/`RefRows` are plugin_api 2 additions).
 
 A source is `RefSource(name, licence, attribution, redistributable, fetch, load, requests, url)`:
 - `fetch(client)`: a network source sends its GETs through `client.get(url) -> (status, data)` (the core's own client:
@@ -13,7 +13,7 @@ A source is `RefSource(name, licence, attribution, redistributable, fetch, load,
 - `redistributable`: the source's own declaration (the core cannot check it). False keeps every row inside
   refdata.sqlite: never profile evidence, never the snapshot; only `refdata show/status/diff` print them.
 
-Core 0.31.1 (plan mll-aa 0.1.0 §2, revisions M1-M4; all defaulted, nothing changes for a source without them):
+Core 0.31.1 (all defaulted, nothing changes for a source without them):
 - `credential = (header, ENV_VAR)`: the core reads the variable at send time and sends `header: <value>` only to the
   source's own `url` (same scheme, host, port, path), never stores it and scrubs it from every note. Allowed only on an
   https URL, or http to a loopback host (a local stub); the URL has no user info, query or fragment. Variable unset:
@@ -25,7 +25,7 @@ Core 0.31.1 (plan mll-aa 0.1.0 §2, revisions M1-M4; all defaulted, nothing chan
 `RequestBudget` and the source stores nothing.
 
 Built-ins: `creators` (modellens/refdata/creators.yaml, 0 requests) and `models.dev` (one GET). A plugin method
-`refdata_sources()` returns a list of RefSource; names `[a-z][a-z0-9.-]{0,31}`, `creators` and `models.dev` reserved,
+`refdata_sources` returns a list of RefSource; names `[a-z][a-z0-9.-]{0,31}`, `creators` and `models.dev` reserved,
 a name claimed by two plugins is withdrawn from both (as exporters, D1 of v0.24.0).
 """
 from __future__ import annotations
@@ -71,7 +71,7 @@ class RefSource:
 
 
 def key_allowed(url: str) -> str | None:
-    """0.31.1 (revision M3): None when a key may be sent to `url` (https, or http to a loopback host; no user info,
+    """0.31.1: None when a key may be sent to `url` (https, or http to a loopback host; no user info,
     query or fragment), else why not."""
     from urllib.parse import urlsplit
     try:

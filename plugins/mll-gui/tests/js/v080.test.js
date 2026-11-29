@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
-// mll-gui 0.8.0 (plan v0.36.0 §4, AT8): the Chat tab's DOM-free parts: settings, status text, transcript nodes (built
+// mll-gui 0.8.0: the Chat tab's DOM-free parts: settings, status text, transcript nodes (built
 // through `h`, never HTML), the job result reading, key 8 and the deep link.
 "use strict";
 const test = require("node:test");

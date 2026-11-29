@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
-// mll-gui 0.13.0 (plan mll-gui v0.13.0 S4 + revisions M3-M5): readable hover labels on a zoomed-out
+// mll-gui 0.13.0: readable hover labels on a zoomed-out
 // map. AT5 `labelSmall` by scale; the lift follows map.js's own hover (stage pointermove / hover(id)) and the keyboard's
 // arrow cursor, pointer over keyboard; a collapsed bubble too; a zoom change decides again. AT6 lifting never changes the
 // view, pins, collapsed set, selection or the node layer's order; the lift sits in its own layer above the labels, is
@@ -274,7 +274,7 @@ test("AT6 (M4): the keyboard's lift is refreshed across update(); a drag hides i
   } finally { MAP.unmount(); }
 });
 
-// ---------------------------------------------------------------- fix (CON browser check): tooltip vs lifted plate
+// ---------------------------------------------------------------- fix (browser check): tooltip vs lifted plate
 test("fix: the hover tooltip never covers the lifted plate (centre and each stage edge)", () => {
   const work = mountMap();
   try {
