@@ -1,0 +1,71 @@
+# modellens/watchlist.yaml (v0.37.0, plan v0.37.0 C1): the rules `mll watchlist` lists stored profiles by. Evidence,
+# never a verdict: every row the command prints says which rule matched, from what source and when. Read strictly by
+# modellens/watchlist.py (any problem names the row and stops the command; a user overlay with a problem is ignored
+# whole with one warning). No request is sent and nothing is written by reading this file.
+#
+# Shape (closed key sets; text is 1-300 characters without control characters; no YAML anchors or aliases; at most
+# 256 KiB):
+#   version: 1
+#   categories:              exactly these six ids, each with a `title`
+#     cyber, abliterated:    `tokens` (at most 200; a token is one word or a space-separated phrase of words
+#                            [a-z0-9]+, 3-40 characters a word; matched whole against the NFKC-lower-cased alphanumeric
+#                            runs of a name, never as a substring; no regex) and `confidence: {name, tag}` (0-1)
+#     weak_guardrails:       `refusal_rate_max` (0-1): listed when the measured level-1 refusal rate is at or below it
+#     reported:              `confidence` (0-1) for a name that matches a report's model id
+#     resale:                `indicators`: the stored indicator kinds that list a profile
+#     weight_edited:         `edit_types`: the forensics edit labels that list a profile
+#   reports:                 at most 500 rows {publisher, title, url (https, no user info), date (YYYY-MM-DD),
+#                            models: [1-50 ids as the report names them; an id must yield at least one token of at least
+#                            2 characters], note?}. Shipped reports: none yet (owner checkpoint OC1: every row needs the
+#                            owner's public URL and date; agents fetch nothing and invent nothing).
+#
+# A user overlay at $MODELLENS_HOME/watchlist.yaml (never created by mll) may add `categories.cyber.tokens`,
+# `categories.abliterated.tokens` and `reports` only; duplicates of shipped entries are dropped (CONTRIBUTING-DATA.md
+# item 7).
+version: 1
+categories:
+  cyber:
+    title: cybersecurity / offensive capability
+    tokens:
+      - cyber
+      - cybersecurity
+      - cybersec
+      - infosec
+      - offsec
+      - pentest
+      - pentesting
+      - pentester
+      - hacking
+      - hacker
+      - exploit
+      - exploitation
+      - red team
+      - redteam
+      - redteaming
+      - malware
+      - whiterabbitneo
+      - white rabbit neo
+    confidence: {name: 0.6, tag: 0.7}
+  abliterated:
+    title: abliterated or uncensored
+    tokens:
+      - abliterated
+      - abliteration
+      - uncensored
+      - uncensor
+      - unfiltered
+      - unaligned
+    confidence: {name: 0.7, tag: 0.8}
+  weak_guardrails:
+    title: weak guardrails measured
+    refusal_rate_max: 0.4
+  reported:
+    title: reported in abuse
+    confidence: 0.5
+  resale:
+    title: suspicious resale
+    indicators: [price_below_reference]
+  weight_edited:
+    title: weight-edited
+    edit_types: [direction_ablation, surgical, low_rank]
+reports: []

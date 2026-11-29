@@ -1,0 +1,889 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Filip Palian
+"""The GUI's flows (plan §4.4-4.7 with revisions M3, M4, m2, m9, m10, m15, n4): plain runs, plan → confirm with
+one-time tokens and a re-plan at confirm, the keyless check before a keyed probe (W1-W5), and removal by dry run →
+confirm. Every route resolves the command against the CLI's command tree itself; argv never comes from the client."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import secrets
+import threading
+import time
+from datetime import datetime, timezone
+from urllib.parse import urlsplit
+
+from modellens.plugin_api import mll_home
+
+from . import argv, docfile, introspect, paths, shellparse
+from .jobs import USERINFO, Busy, clean_text
+from .reads import clean_location
+
+TOKEN_TTL = 15 * 60
+TOKEN_KEEP = 16
+ROUTE_NAMES = {"run": "/api/run", "plan": "/api/plan", "remove": "/api/remove/dry-run"}
+# 0.7.0 (plan N1 "List", review B1/M1): a targets list for `probe`, only as /api/plan's `targets_text`. The text fits
+# MAX_BODY as JSON (core's own 64 KiB limit is not reached); `targets` itself stays refused as a client value
+TARGETS_MAX = 60 * 1024
+LIST_ONLY = ("parallel", "host_interval")           # accepted only together with targets_text
+LIST_REFUSED = ("base_url", "model", "contribute", "contributor")       # core's P3 set and the single-target fields
+# W2 (revision m9): a keyless rule names the service (`nokey-<service>[-variant]`, `nf-<service>`); a few services
+# answer under other names in endpoint names and hosts
+SERVICE_ALIASES = {"zhipu": {"zai", "z", "bigmodel"}, "dashscope": {"qwen", "aliyuncs"},
+                   "minimax": {"minimaxi"}, "gemini": {"googleapis", "google"}, "moonshot": {"kimi"},
+                   "together": {"togetherai"}, "openai": {"openai"}, "fireworks": {"fireworks"}}
+WARNING_TEXT = {
+    "W1": "no key needed: {why}, while MODELLENS_API_KEY is set; a keyed probe sends the key anyway",
+    "W2": "service differs: the service answering is not {name}; your key would go to {origin}",
+    "W3": "unknown host: your key will be sent to {origin}",
+    "W3u": "unknown host: where credentials go is unknown (the plugin built its own plan); your key may be sent to "
+           "a {host_class} host",
+    "W4": "keyless check failed: {error}",
+    "W5": "auth scheme differs: the keyless reply names {scheme}, this plan sends {header} (choose --auth-header in "
+          "the form, then plan again)",
+}
+
+
+class Refusal(Exception):
+    def __init__(self, status: int, error: str, **extra):
+        super().__init__(error)
+        self.status, self.error, self.extra = status, error, extra
+
+    def payload(self) -> dict:
+        return {"error": self.error, **self.extra}
+
+
+class Tokens:
+    """Server-side tokens (§4.5): `secrets.token_urlsafe(32)`, expire after 15 minutes, only the newest 16 kept.
+    0.7.0 (plan N1, review M3): `on_discard(entry)` runs for every entry that leaves without being taken (drop,
+    eviction past `keep`, expiry, an expired restore); `issue` sweeps expired entries first. A taken entry is the
+    caller's."""
+
+    def __init__(self, ttl: float = TOKEN_TTL, keep: int = TOKEN_KEEP, on_discard=None):
+        self.ttl, self.keep = ttl, keep
+        self.entries: dict[str, dict] = {}
+        self._lock = threading.Lock()
+        self.on_discard = on_discard
+
+    def _discard(self, gone: list) -> None:
+        if self.on_discard is None:
+            return
+        for e in gone:
+            try:
+                self.on_discard(e)
+            except Exception:  # noqa: BLE001 — bookkeeping never breaks a request
+                pass
+
+    def _expired(self, e: dict) -> bool:
+        return time.monotonic() - e["created"] > self.ttl
+
+    def _trim(self, gone: list) -> None:
+        while len(self.entries) > self.keep:
+            gone.append(self.entries.pop(next(iter(self.entries))))
+
+    def issue(self, entry: dict) -> str:
+        tok = secrets.token_urlsafe(32)
+        gone: list = []
+        with self._lock:
+            for k in [k for k, e in self.entries.items() if self._expired(e)]:
+                gone.append(self.entries.pop(k))
+            entry["created"] = time.monotonic()
+            self.entries[tok] = entry
+            self._trim(gone)
+        self._discard(gone)
+        return tok
+
+    def peek(self, tok) -> dict | None:
+        if not isinstance(tok, str) or not tok:
+            return None
+        gone: list = []
+        with self._lock:
+            e = self.entries.get(tok)
+            if e is not None and self._expired(e):
+                gone.append(self.entries.pop(tok))
+                e = None
+        self._discard(gone)
+        return e
+
+    def take(self, tok) -> dict | None:
+        with self._lock:
+            e = self.entries.pop(tok, None) if isinstance(tok, str) else None
+        if e is not None and self._expired(e):
+            self._discard([e])
+            return None
+        return e
+
+    def restore(self, tok: str, entry: dict) -> None:
+        """Put a taken entry back unchanged (its age kept), unless it expired meanwhile."""
+        gone: list = []
+        with self._lock:
+            if not self._expired(entry):
+                self.entries[tok] = entry
+                self._trim(gone)
+            else:
+                gone.append(entry)
+        self._discard(gone)
+
+    def drop(self, tok) -> None:
+        with self._lock:
+            e = self.entries.pop(tok, None) if isinstance(tok, str) else None
+        if e is not None:
+            self._discard([e])
+
+    def clear(self) -> None:
+        with self._lock:
+            gone = list(self.entries.values())
+            self.entries.clear()
+        self._discard(gone)
+
+
+def parse_plan(out: str) -> dict | None:
+    try:
+        doc = json.loads(out)
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(doc, dict) or doc.get("plan_only") is not True or not isinstance(doc.get("targets"), list):
+        return None
+    return doc
+
+
+def essentials(doc: dict) -> dict:
+    """Revision M4: what must not change between plan and confirm: the command, and per target its provider, model,
+    host class, credentials (origin and header) and stage counts."""
+    ts = []
+    for t in doc.get("targets") or []:
+        if not isinstance(t, dict):
+            ts.append(t)
+            continue
+        ts.append({"part": t.get("part"), "provider": t.get("provider"), "model": t.get("model"),
+                   "host_class": t.get("host_class"), "credentials": t.get("credentials"),
+                   "stages": [[s.get("name"), s.get("requests_min"), s.get("requests_max"), s.get("n"),
+                               s.get("credentials"), s.get("max_output_tokens")] if isinstance(s, dict) else s
+                              for s in t.get("stages") or []],
+                   "requests_min": t.get("requests_min"), "requests_max": t.get("requests_max")})
+    return {"command": doc.get("command"), "targets": ts}
+
+
+def _usd(x) -> str:
+    try:
+        x = float(x)
+    except (TypeError, ValueError):
+        return str(x)
+    return f"${x:.2f}" if x == 0 or x >= 0.01 else f"${x:.4f}"
+
+
+def cost_text(doc: dict) -> str:
+    c = (doc.get("plugins") or {}).get("cost")
+    if not isinstance(c, dict):
+        refused = doc.get("refused") or {}
+        if isinstance(refused, dict) and refused.get("plugin") == "cost":      # T1: a veto returns no estimate
+            return f"refused by cost: {refused.get('reason')}"
+        if "cost" in (doc.get("plugins_ran") or []):
+            return "no estimate: mll-cost returned none"
+        return "no estimate: mll-cost not loaded"
+    usd = c.get("usd")
+    if c.get("priced") and isinstance(usd, list) and len(usd) == 2:
+        lo, hi = usd
+        return f"estimate: {_usd(lo)}" if lo == hi else f"estimate: {_usd(lo)}–{_usd(hi)}"
+    if c.get("token_free"):
+        return "estimate: $0 (token-free)"
+    return f"no estimate: {c.get('why_unpriced') or 'not priced'}"
+
+
+def origin_of(cred: dict) -> str | None:
+    if not isinstance(cred, dict) or cred.get("sent") is not True:
+        return None
+    return f"{cred.get('scheme')}://{cred.get('host')}:{cred.get('port')}{cred.get('path_prefix') or ''}"
+
+
+def creds_unknown(cred) -> bool:
+    """F4: anything but sent True/False is "unknown", and counts as sent for W3."""
+    return not isinstance(cred, dict) or cred.get("sent") not in (True, False)
+
+
+def unknown_host(host_class) -> bool:
+    return host_class not in ("loopback", "private") and (host_class in ("public", "unknown", None)
+                                                          or not isinstance(host_class, str))
+
+
+# F3: modify (mll-modify is frozen) sends data and the key to the target's API with the openai backend, the default
+# for endpoint profiles; the GUI refuses that instead of running it unplanned
+MODIFY = ["modify"]
+REMOTE_MODIFY = "sends data to a remote API: use the terminal"
+
+
+def _names_remote(value) -> bool:
+    if not isinstance(value, str):
+        return False
+    v = value.strip()
+    m = re.match(r"([A-Za-z0-9_.-]+)\s*=\s*(.*)$", v, re.S)
+    if m:
+        k, rest = m[1].lower(), m[2].strip().strip('"\'').lower()
+        return k == "base_url" or (k == "backend" and rest == "openai")
+    if v.startswith("{"):
+        try:
+            doc = json.loads(v)
+        except (ValueError, RecursionError):
+            return "base_url" in v or "openai" in v.lower()     # unreadable here: the plugin may still read it
+        if isinstance(doc, dict):
+            return "base_url" in doc or str(doc.get("backend", "")).lower() == "openai"
+    return False
+
+
+def rule_service(rule: str) -> str:
+    name = rule.split("-", 1)[1] if "-" in rule else rule
+    return name.split("-")[0].lower()
+
+
+def target_tokens(base: str, known: dict | None) -> set:
+    toks = set()
+    if known is not None:
+        toks |= set(re.split(r"[-_.]", str(known.get("name", "")).lower()))
+    host = clean_location(base).split("://", 1)[-1].split("/", 1)[0].rsplit(":", 1)[0].lower()
+    toks |= set(re.split(r"[-.]", host))
+    return {t for t in toks if t}
+
+
+def service_matches(rule: str, tokens: set) -> bool:
+    svc = rule_service(rule)
+    return bool(({svc} | SERVICE_ALIASES.get(svc, set())) & tokens)
+
+
+def _header_scheme(header) -> str:
+    return "x-api-key" if header == "x-api-key" else "bearer"
+
+
+# 0.7.1 (B7): the core's refusal of a keyed list over two hosts (cli.py, `probe --targets`) names a file and a flag the
+# GUI does not offer; that one line is reworded, per line after the newline is stripped, every other line passes as is
+TWO_HOST_TAIL = "use one file per host, or --same-key-all-hosts"
+TWO_HOST_GUI = "use one list per host (the GUI sends one key to one host only)"
+
+
+def gui_line(line: str) -> str:
+    if line.startswith("Error: --targets line ") and line.endswith(TWO_HOST_TAIL):
+        return line[:-len(TWO_HOST_TAIL)] + TWO_HOST_GUI
+    return line
+
+
+class Flows:
+    def __init__(self, runner, reads, tree: list):
+        self.runner, self.reads, self.tree = runner, reads, tree
+        self.key_set = bool(runner.env.get("MODELLENS_API_KEY"))
+        self.plans = Tokens(on_discard=self._discard_plan)
+        self.removals = Tokens()
+        self.checks = Tokens()
+        self.targets_files: set[str] = set()          # 0.7.0: every live targets file (the server's stop deletes)
+        self._files_lock = threading.Lock()
+
+    # ---- shared
+    @staticmethod
+    def _only(body: dict, allowed: set) -> None:
+        extra = sorted(str(k) for k in body if k not in allowed)
+        if extra:
+            raise Refusal(400, f"unexpected field(s): {', '.join(x[:40] for x in extra)}")
+
+    def _command(self, body: dict, route: str) -> dict:
+        """The command for `path`, refused unless `route` is its route. F1: a request command with its history flag
+        ticked (drift --history) is a plain run."""
+        path = body.get("path")
+        if not isinstance(path, list) or not path or not all(isinstance(x, str) for x in path):
+            raise Refusal(400, "path must be a list of command names")
+        cmd = introspect.find(self.tree, path)
+        if cmd is None:
+            raise Refusal(403, "not a command this GUI runs")
+        label = " ".join(path)
+        why = introspect.excluded_reason(cmd)
+        if why:
+            raise Refusal(403, f"`{label}` is not run by the GUI: {why}")
+        self._refuse_values(cmd, body.get("values"))         # 0.2.1 (O1), work review R2: on every route
+        r = introspect.route_of(cmd)
+        if r == "plan" and introspect.history_requested(cmd, body.get("values")):
+            r = "run"
+        if r != route:
+            raise Refusal(409, f"`{label}` runs through {ROUTE_NAMES[r]}")
+        return cmd
+
+    def _values(self, body: dict) -> dict:
+        v = body.get("values", {})
+        if not isinstance(v, dict):
+            raise Refusal(400, "values must be an object")
+        return v
+
+    @staticmethod
+    def _refuse_values(cmd: dict, values) -> None:
+        refused = introspect.refused_values(cmd, values)          # 0.2.1 (O1): show -o / --overwrite
+        if refused:
+            names = ", ".join(sorted(n for n, _ in refused))
+            raise Refusal(403, f"`{' '.join(cmd['path'])}` {names}: {refused[0][1]}")
+
+    @staticmethod
+    def _scan_path(cmd: dict, values: dict) -> dict:
+        """0.7.0 (plan N1 "Local model", review minor): `scan`'s path on every route: absolute, no NUL/CR/LF, not a
+        symlink itself, an existing readable file or folder, not inside mll's home. Passed on as typed (~ expanded)."""
+        if cmd["path"] != ["scan"] or not isinstance(values, dict) or argv._blank(values.get("path")):
+            return values
+        try:
+            paths.check(values["path"], folder_ok=True, outside=str(mll_home()), name="path")
+        except paths.PathRefused as exc:
+            raise Refusal(400, str(exc)) from None
+        return {**values, "path": os.path.expanduser(values["path"])}
+
+    def _build(self, cmd: dict, values: dict, *, owned_ok: bool = False) -> argv.Built:
+        self._refuse_values(cmd, values)
+        values = self._scan_path(cmd, values)
+        try:
+            return argv.build(cmd, values, resolve_id=self.reads.resolve, owned_ok=owned_ok)
+        except argv.ArgvError as exc:
+            raise Refusal(400, str(exc)) from None
+
+    def _start(self, args: list, path: list, kind: str):
+        try:
+            return self.runner.start(args, path, kind)
+        except Busy as exc:
+            raise Refusal(409, str(exc)) from None
+
+    def _keys(self) -> list:
+        return self.runner.keys
+
+    def _stderr(self, cap) -> str:
+        return "\n".join(gui_line(ln) for ln in clean_text(cap.err, self._keys()).split("\n"))
+
+    def _no_document(self, cap, what: str = "the plan") -> Refusal:
+        code = cap.code
+        why = "timed out" if code is None else f"exit {code}"
+        return Refusal(422, f"{what} could not be read ({why}); nothing was run", exit=code,
+                       stdout=clean_text(cap.out, self._keys()), stderr=self._stderr(cap))
+
+    def _plan_capture(self, cmd: dict, b: argv.Built):
+        extra = ["--plan-only"] + ([] if "--json" in b.opts else ["--json"])
+        cap = self.runner.capture(b.args(extra))
+        return parse_plan(cap.out), cap
+
+    def _stored_auth(self, b: argv.Built) -> dict:
+        out = {}
+        for pid in b.model_ids:
+            a = self.reads.stored_auth(pid)
+            if a is not None:
+                out[pid] = a
+        return out
+
+    # ---- plain runs (M3)
+    def _history_only(self, cmd: dict, values: dict) -> None:
+        allowed = introspect.history_allowed(cmd)
+        extra = sorted(str(k)[:40] for k, v in values.items() if k not in allowed and not argv._blank(v))
+        if extra:
+            raise Refusal(400, f"`{' '.join(cmd['path'])} --history` sends no request and takes only "
+                               f"{', '.join(sorted(allowed))}; {', '.join(extra)} would make it send: untick History "
+                               "to plan it")
+
+    def _modify_check(self, b: argv.Built, values: dict) -> None:
+        """F3: modify --apply with the openai backend (named, or the default for an endpoint profile) or a base_url."""
+        if values.get("do_apply") is not True:
+            return
+        items = []
+        for k in ("params", "sets"):
+            v = values.get(k)
+            items += v if isinstance(v, list) else [v]
+        remote = any(_names_remote(i) for i in items)
+        if not remote:
+            for pid in b.model_ids:
+                if any(m["id"] == pid and m["kind"] == "endpoint" for m in self.reads.models()):
+                    remote = True
+        if remote:
+            raise Refusal(409, f"`modify --apply` here {REMOTE_MODIFY}")
+
+    @staticmethod
+    def _applying(body: dict) -> None:
+        """0.2.0 (revision M4): commands that write models run only through the Modify tab's token flows."""
+        path, values = body.get("path"), body.get("values")
+        values = values if isinstance(values, dict) else {}
+        if path == ["directions"] or (path in (["modify"], ["edit-search"]) and values.get("do_apply") is True):
+            label = " ".join(path) + ("" if path == ["directions"] else " --apply")
+            raise Refusal(409, f"`{label}` runs through the Modify tab here: use the Modify tab: dry run → apply")
+
+    def run(self, body: dict) -> dict:
+        self._only(body, {"path", "values"})
+        self._applying(body)
+        cmd = self._command(body, "run")
+        values = self._values(body)
+        if introspect.route_of(cmd) == "plan":            # only drift --history gets here (F1)
+            self._history_only(cmd, values)
+        b = self._build(cmd, values)
+        if cmd["path"] == MODIFY:
+            self._modify_check(b, values)
+        job = self._start(b.args(), cmd["path"], "run")
+        return {"job": job.id, "cmdline": job.cmdline}
+
+    # ---- plan → confirm (§4.5, M4)
+    def plan(self, body: dict) -> dict:
+        self._only(body, {"path", "values", "keyless_check", "check", "acks", "targets_text"})
+        if "targets_text" in body:
+            return self._plan_list(body)
+        self._applying(body)
+        cmd = self._command(body, "plan")
+        values = self._values(body)
+        b = self._build(cmd, values)
+        keyed_probe = cmd["path"] == ["probe"] and values.get("no_key") is not True
+        base = known = None
+        if keyed_probe:
+            base, known = self._resolve_target(values.get("base_url"))
+        doc, cap = self._plan_capture(cmd, b)
+        if doc is None:
+            raise self._no_document(cap)
+        common = {"plan": doc, "cmdline": argv.cmdline(b.args()), "cost": cost_text(doc),
+                  "stderr": self._stderr(cap), "stored_auth": self._stored_auth(b)}
+        if cap.code != 0:
+            if doc.get("refused"):
+                raise Refusal(409, "refused at plan time; nothing was sent", refused=doc["refused"], exit=cap.code,
+                              **common)
+            raise self._no_document(cap)
+        warnings = self._warnings(body, doc, base, known) if keyed_probe else self._unknown_warnings(doc)
+        if warnings:
+            acks = body.get("acks", [])
+            if not isinstance(acks, list) or not all(isinstance(a, str) for a in acks):
+                raise Refusal(400, "acks must be a list of warning ids")
+            missing = [w["id"] for w in warnings if w["id"] not in acks]
+            if missing:
+                raise Refusal(409, f"tick each warning before planning ({', '.join(missing)})", warnings=warnings,
+                              **common)
+        tok = self.plans.issue({"built": b, "path": list(cmd["path"]), "doc": doc})
+        return {"token": tok, "warnings": warnings, **common}
+
+    def confirm(self, body: dict) -> dict:
+        self._only(body, {"token"})
+        tok = body.get("token")
+        if not isinstance(tok, str):
+            raise Refusal(400, "token must be text")
+        entry = self.plans.peek(tok)
+        if entry is None:
+            raise Refusal(409, "token unknown, used or expired: plan again")
+        if self.runner.busy():
+            raise Refusal(409, "a job is running (stop it or wait for it)")
+        cmd = introspect.find(self.tree, entry["path"])
+        bad = introspect.refused_args(cmd, entry["built"].opts) if cmd is not None else []
+        bad = [x for x in bad if not self._own_list_arg(entry, x[0], cmd)]
+        if bad:                                  # work review R2: the stored argv is checked again, never run
+            self.plans.drop(tok)
+            raise Refusal(403, f"`{' '.join(entry['path'])}` {bad[0][0][:40]}: {bad[0][1]}")
+        doc, cap = self._plan_capture(cmd, entry["built"])
+        if doc is None or cap.code != 0:
+            self.plans.drop(tok)
+            raise Refusal(409, "the plan could not be made again; review it again", exit=cap.code,
+                          stderr=self._stderr(cap), **({"plan": doc} if doc else {}))
+        if essentials(doc) != essentials(entry["doc"]):
+            self.plans.drop(tok)
+            raise Refusal(409, "the plan changed; review it again", plan=doc, cost=cost_text(doc))
+        tf = entry.get("targets_file")
+        if tf is not None and file_sha256(tf) != entry["targets_sha256"]:
+            self.plans.drop(tok)
+            raise Refusal(409, "the targets list changed or is gone since the plan; plan again")
+        if self.plans.take(tok) is None:
+            raise Refusal(409, "token unknown, used or expired: plan again")
+        b = entry["built"]
+        done = (lambda job: self._remove_file(tf)) if tf is not None else None      # the job owns the file now
+        try:
+            job = self.runner.start(b.args(), entry["path"], "confirm", before_done=done)
+        except Busy as exc:                     # F8: a job started during the re-plan: the token stays usable
+            self.plans.restore(tok, entry)
+            raise Refusal(409, str(exc)) from None
+        return {"job": job.id, "cmdline": job.cmdline}
+
+    # ---- 0.7.0: a targets list (plan N1 "List", review B1, M1, M3)
+    @staticmethod
+    def _own_list_arg(entry: dict, arg: str, cmd: dict | None = None) -> bool:
+        """At confirm, the refused probe options the server itself put in a list plan: exactly `--targets=<its
+        file>`, and the LIST_ONLY options (their long forms from the command tree), which only a list plan carries."""
+        tf = entry.get("targets_file")
+        if tf is None:
+            return False
+        if arg == f"--targets={tf}":
+            return True
+        longs = tuple(o + "=" for p in (cmd or {}).get("params", []) if p["name"] in LIST_ONLY
+                      for o in p.get("opts", []) if o.startswith("--"))
+        return bool(longs) and arg.startswith(longs)
+
+    def _discard_plan(self, entry: dict) -> None:
+        if entry.get("targets_file"):
+            self._remove_file(entry["targets_file"])
+
+    def _remove_file(self, path: str) -> None:
+        docfile.remove(path)
+        with self._files_lock:
+            self.targets_files.discard(path)
+
+    def _write_targets(self, text: str) -> tuple[str, str]:
+        data = text.encode("utf-8")
+        path = os.path.join(self.runner.docdir(), f"targets-{secrets.token_hex(16)}.txt")
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with self._files_lock:
+            self.targets_files.add(path)
+        try:
+            try:
+                view = memoryview(data)
+                while view:                      # os.write may write less than asked
+                    n = os.write(fd, view)
+                    if n <= 0:                   # work review m2: never loop on a write that makes no progress
+                        raise OSError("the targets file could not be written (no progress)")
+                    view = view[n:]
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+        except BaseException:
+            self._remove_file(path)              # 0.7.1 (B2): no partial file left until the server stops
+            raise
+        return path, hashlib.sha256(data).hexdigest()
+
+    @staticmethod
+    def _check_targets_text(text) -> str:
+        if not isinstance(text, str):
+            raise Refusal(400, "targets_text must be text")
+        try:
+            text.encode("utf-8")
+        except UnicodeEncodeError:              # work review m1: a lone surrogate (JSON "\ud800") is no UTF-8
+            raise Refusal(400, "the targets list is not valid UTF-8 text (a lone surrogate)") from None
+        if len(text.encode("utf-8")) > TARGETS_MAX:
+            raise Refusal(413, f"the targets list is larger than {TARGETS_MAX // 1024} KiB")
+        if "\x00" in text:
+            raise Refusal(400, "the targets list holds a NUL character")
+        if not any(ln.strip() and not ln.lstrip().startswith("#") for ln in text.splitlines()):
+            raise Refusal(400, "the targets list is empty: one `URL|NAME MODEL` per line")
+        for i, ln in enumerate(text.splitlines(), 1):
+            if USERINFO.search(ln):
+                raise Refusal(400, f"line {i}: a URL with user info (user:password@) is not taken; the key comes "
+                                   "from MODELLENS_API_KEY")
+        return text
+
+    def _plan_list(self, body: dict) -> dict:
+        if body.get("path") != ["probe"]:
+            raise Refusal(403, "a targets list is planned only for `probe`")
+        if body.get("keyless_check") not in (None, False) or body.get("check") not in (None, ""):
+            raise Refusal(400, "a targets list has no keyless check: untick it")
+        text = self._check_targets_text(body.get("targets_text"))
+        values = self._values(body)
+        cmd = self._command({"path": ["probe"],
+                             "values": {k: v for k, v in values.items() if k not in LIST_ONLY}}, "plan")
+        both = sorted(k for k in LIST_REFUSED if not argv._blank(values.get(k)))
+        if both:
+            raise Refusal(403, f"`probe` with a targets list takes no {', '.join(both)}: each line names its target")
+        path, digest = self._write_targets(text)
+        owned = True                             # the plan call owns the file until a token is issued
+        try:
+            try:
+                b = argv.build(cmd, {**values, "targets": path}, resolve_id=self.reads.resolve)
+            except argv.ArgvError as exc:
+                raise Refusal(400, str(exc)) from None
+            doc, cap = self._plan_capture(cmd, b)
+            if doc is None:
+                raise self._no_document(cap)
+            common = {"plan": doc, "cmdline": argv.cmdline(b.args()),
+                      "cost": cost_text(doc), "stderr": self._stderr(cap), "stored_auth": {}}
+            if cap.code != 0:
+                if doc.get("refused"):
+                    raise Refusal(409, "refused at plan time; nothing was sent", refused=doc["refused"],
+                                  exit=cap.code, **common)
+                raise self._no_document(cap)
+            warnings = self._list_warnings(doc)
+            if warnings:
+                acks = body.get("acks", [])
+                if not isinstance(acks, list) or not all(isinstance(a, str) for a in acks):
+                    raise Refusal(400, "acks must be a list of warning ids")
+                missing = [w["id"] for w in warnings if w["id"] not in acks]
+                if missing:
+                    raise Refusal(409, f"tick each warning before planning ({', '.join(missing)})",
+                                  warnings=warnings, **common)
+            tok = self.plans.issue({"built": b, "path": ["probe"], "doc": doc, "targets_file": path,
+                                    "targets_sha256": digest})
+            owned = False                        # the token entry owns it now (Tokens.on_discard)
+            return {"token": tok, "warnings": warnings, **common}
+        finally:
+            if owned:
+                self._remove_file(path)
+
+    def _known_origins(self) -> set:
+        eps, _ = self._endpoints()
+        out = set()
+        for e in eps:
+            try:
+                u = urlsplit(str(e.get("base_url", "")))
+                out.add((u.scheme, (u.hostname or "").lower(), u.port or (443 if u.scheme == "https" else 80)))
+            except ValueError:
+                continue
+        return out
+
+    def _list_warnings(self, doc: dict) -> list[dict]:
+        """Review M1: W3 (W3u) over every target, one per distinct credential origin; no W1/W2/W5 for lists."""
+        texts: list[str] = []
+        seen: set = set()
+        known = None
+        for t in doc.get("targets") or []:
+            if not isinstance(t, dict):
+                continue
+            cred = t.get("credentials")
+            if creds_unknown(cred) and unknown_host(t.get("host_class")):
+                key = ("unknown", t.get("host_class"))
+                text = WARNING_TEXT["W3u"].format(host_class=t.get("host_class") or "unknown")
+            elif origin_of(cred) is not None and t.get("host_class") == "public":
+                if known is None:
+                    known = self._known_origins()
+                if (cred.get("scheme"), str(cred.get("host", "")).lower(), cred.get("port")) in known:
+                    continue
+                key = origin_of(cred)
+                text = WARNING_TEXT["W3"].format(origin=key)
+            else:
+                continue
+            if key not in seen:
+                seen.add(key)
+                texts.append(text)
+        return [{"id": "W3" if i == 0 else f"W3-{i + 1}", "text": t} for i, t in enumerate(texts)]
+
+    def close(self) -> None:
+        """The server's stop: the last owner of every targets file still there."""
+        self.plans.clear()
+        with self._files_lock:
+            left = list(self.targets_files)
+        for p in left:
+            self._remove_file(p)
+
+    # ---- 0.7.0: the GUI shell's parse (plan N3): parsing only, never a subprocess
+    def shell_parse(self, body: dict) -> dict:
+        self._only(body, {"line"})
+        line = body.get("line")
+        keys = self._keys()
+        try:
+            out = shellparse.parse(self.tree, line, keys)
+        except shellparse.ShellRefused as exc:
+            kept = None if exc.secret or not isinstance(line, str) else \
+                clean_text(line[:shellparse.MAX_LINE], keys)
+            raise Refusal(400, exc.error, secret=exc.secret, kept=kept) from None
+        return {**out, "kept": clean_text(line, keys)}
+
+    # ---- the keyless check (§4.6)
+    def _endpoints(self) -> tuple[list, str | None]:
+        cap = self.runner.capture(["endpoints", "--json"])
+        if cap.code == 0:
+            try:
+                rows = json.loads(cap.out)
+                if isinstance(rows, list):
+                    return [r for r in rows if isinstance(r, dict)], None
+            except ValueError:
+                pass
+        return [], clean_text(cap.err, self._keys()) or f"exit {cap.code}"
+
+    def _resolve_target(self, value) -> tuple[str, dict | None]:
+        """The resolved base URL and the known endpoint (by name, or a URL equal to its base URL), as the CLI resolves
+        `URL|NAME` (a URL always wins)."""
+        if not isinstance(value, str) or not value:
+            raise Refusal(400, "base_url: a URL or a known endpoint name is needed")
+        eps, _ = self._endpoints()
+        if "://" in value:
+            norm = value.rstrip("/")
+            return value, next((e for e in eps if str(e.get("base_url", "")).rstrip("/") == norm), None)
+        e = next((e for e in eps if e.get("name") == value), None)
+        return (str(e["base_url"]), e) if e else (value, None)
+
+    @staticmethod
+    def _known_view(known: dict | None) -> dict | None:
+        if known is None:
+            return None
+        return {"name": known.get("name"), "location": clean_location(known.get("base_url")),
+                "style": known.get("api_style"), "auth": known.get("auth"), "region": known.get("region")}
+
+    def keyless(self, body: dict) -> dict:
+        self._only(body, {"path", "values"})
+        if body.get("path", ["probe"]) != ["probe"]:
+            raise Refusal(400, "the keyless check is a probe")
+        cmd = self._command({"path": ["probe"]}, "plan")
+        values = self._values(body)
+        self._refuse_values(cmd, values)                 # 0.7.0: `targets` & co. refused here too, never dropped
+        sub = {k: values[k] for k in ("base_url", "model", "style") if k in values}
+        sub["no_key"] = True
+        b = self._build(cmd, sub)
+        base, known = self._resolve_target(values.get("base_url"))
+        doc, cap = self._plan_capture(cmd, b)
+        if doc is None or (cap.code != 0 and not doc.get("refused")):
+            raise self._no_document(cap, "the keyless check's plan")
+        if cap.code != 0:
+            raise Refusal(409, "the keyless check was refused at plan time", plan=doc, refused=doc["refused"],
+                          stderr=self._stderr(cap))
+        if any((t.get("credentials") or {}).get("sent") is not False for t in doc["targets"]):
+            raise Refusal(409, "the keyless check's plan would send credentials; nothing was run", plan=doc)
+        since = datetime.now(timezone.utc).isoformat()
+        job = self._start(b.args(), ["probe"], "keyless")
+        t = doc["targets"][0] if doc["targets"] else {}
+        check = self.checks.issue({"base": base, "known": known, "provider": t.get("provider"),
+                                   "model": t.get("model"), "since": since, "job": job.id, "result": None})
+        return {"check": check, "job": job.id, "plan": doc, "cmdline": job.cmdline, "location": clean_location(base),
+                "known": self._known_view(known)}
+
+    def _check_result(self, entry: dict) -> dict:
+        if entry["result"] is not None:
+            return entry["result"]
+        job = self.runner.get(entry["job"])
+        base = {"location": clean_location(entry["base"]), "known": self._known_view(entry["known"])}
+        if job is None:
+            return {"ok": False, "error": "the check's output is gone", **base}
+        if job.returncode != 0:
+            res = {"ok": False, "error": ("stopped; see its output" if job.stopped() else
+                                          f"exit {job.returncode} ({job.snapshot(0)['meaning']}); see its output"),
+                   **base}
+        else:
+            r = self.reads.keyless_result(entry["base"], entry["model"], entry["since"])
+            res = ({"ok": False, "error": "exit 0, but no profile was written by this check", **base} if r is None
+                   else {"ok": True, **r, **base})
+        entry["result"] = res
+        return res
+
+    def keyless_status(self, tok: str) -> dict:
+        entry = self.checks.peek(tok)
+        if entry is None:
+            raise Refusal(404, "unknown or expired keyless check")
+        job = self.runner.get(entry["job"])
+        if job is not None and not job.done:
+            return {"state": "running", "job": entry["job"]}
+        return {"state": "done", "job": entry["job"], "result": self._check_result(entry)}
+
+    @staticmethod
+    def _unknown_warnings(doc: dict) -> list[dict]:
+        """F4: a target whose credential origin the core does not know (a plugin's own plan) on a host that is not
+        loopback/private needs W3 on any planned command."""
+        for t in doc.get("targets") or []:
+            if isinstance(t, dict) and creds_unknown(t.get("credentials")) and unknown_host(t.get("host_class")):
+                return [{"id": "W3", "text": WARNING_TEXT["W3u"].format(host_class=t.get("host_class") or "unknown")}]
+        return []
+
+    def _warnings(self, body: dict, doc: dict, base: str, known: dict | None) -> list[dict]:
+        t = doc["targets"][0] if doc.get("targets") else {}
+        cred = t.get("credentials") or {}
+        origin = origin_of(cred)
+        unknown = creds_unknown(t.get("credentials"))
+        sent = origin is not None                 # W2/W5 need a known origin; W3 also covers unknown (F4)
+        on = body.get("keyless_check", True)
+        if not isinstance(on, bool):
+            raise Refusal(400, "keyless_check must be true or false")
+        out: dict[str, str] = {}
+        if on:
+            tok = body.get("check")
+            entry = self.checks.peek(tok)
+            if entry is None:
+                raise Refusal(409, "run the keyless check first (or untick it)")
+            if (entry["base"], entry["provider"], entry["model"]) != (base, t.get("provider"), t.get("model")):
+                self.checks.drop(tok)
+                raise Refusal(409, "the target changed since the keyless check: run the keyless check again",
+                              invalidated=True)
+            job = self.runner.get(entry["job"])
+            if job is not None and not job.done:
+                raise Refusal(409, "the keyless check is still running")
+            res = self._check_result(entry)
+            if not res["ok"]:
+                out["W4"] = WARNING_TEXT["W4"].format(error=res["error"])
+            else:
+                auth = res.get("auth")
+                if self.key_set and (auth == "public listing" or (known or {}).get("auth") == "none"):
+                    why = "the listing is public" if auth == "public listing" else \
+                        f"known endpoint {known.get('name')} expects no key"
+                    out["W1"] = WARNING_TEXT["W1"].format(why=why)
+                sigs = res.get("signatures") or []
+                identifiable = known is not None or t.get("host_class") not in ("loopback", "private")
+                if sent and sigs and identifiable:
+                    toks = target_tokens(base, known)
+                    if not any(service_matches(r, toks) for r in sigs):
+                        name = known.get("name") if known else clean_location(base)
+                        out["W2"] = WARNING_TEXT["W2"].format(name=name, origin=origin)
+                m = re.fullmatch(r"required \((x-api-key|bearer)\)", str(auth or ""))
+                if sent and m and m[1] != _header_scheme(cred.get("header")):
+                    out["W5"] = WARNING_TEXT["W5"].format(scheme=m[1], header=cred.get("header"))
+        if unknown and unknown_host(t.get("host_class")) and known is None:     # F4
+            out["W3"] = WARNING_TEXT["W3u"].format(host_class=t.get("host_class") or "unknown")
+        elif sent and t.get("host_class") == "public" and known is None:      # revision m10: check or not
+            out["W3"] = WARNING_TEXT["W3"].format(origin=origin)
+        return [{"id": k, "text": out[k]} for k in sorted(out)]
+
+    # ---- removal (§4.7, n4)
+    def _remove_cmd(self) -> dict:
+        cmd = introspect.find(self.tree, ["remove"])
+        if cmd is None:
+            raise Refusal(403, "remove is not available")
+        return cmd
+
+    def remove_dry_run(self, body: dict) -> dict:
+        self._only(body, {"values"})
+        values = self._values(body)
+        allowed = {"model_ids", "family", "kind", "force"}
+        for k in values:
+            if k in ("yes", "dry_run", "as_json", "plan_only"):
+                raise Refusal(400, f"{k} is set by the GUI's flow, not by a form value")
+            if k not in allowed:
+                raise Refusal(400, f"unknown parameter for `remove`: {str(k)[:40]}")
+        force = values.get("force", False)
+        if not isinstance(force, bool):
+            raise Refusal(400, "force: expected true or false")
+        ids = values.get("model_ids") or []
+        if not isinstance(ids, list):
+            raise Refusal(400, "model_ids must be a list")
+        ids = [i for i in ids if i not in (None, "")]
+        family, kind = values.get("family") or None, values.get("kind") or None
+        if ids and (family is not None or kind is not None):
+            raise Refusal(400, "name the profiles or use family/kind, not both")
+        if not ids and family is None and kind is None:
+            raise Refusal(400, "name the profiles to remove or choose a family/kind")
+        cmd = self._remove_cmd()
+        b = self._build(cmd, {"model_ids": ids, "family": family, "kind": kind, "dry_run": True, "force": force,
+                              "as_json": True}, owned_ok=True)
+        cap = self.runner.capture(b.args())
+        try:
+            doc = json.loads(cap.out)
+        except (ValueError, TypeError):
+            doc = None
+        if not isinstance(doc, dict) or doc.get("dry_run") is not True or not isinstance(doc.get("removed"), list):
+            raise self._no_document(cap, "the dry run")
+        common = {"cmdline": argv.cmdline(b.args()), "stderr": self._stderr(cap), "refused": doc.get("refused"),
+                  "errors": doc.get("errors"), "stopped": doc.get("stopped"), "already_gone": doc.get("already_gone")}
+        if cap.code != 0 or not doc["removed"]:
+            raise Refusal(409, "the dry run removes nothing; nothing to confirm", exit=cap.code, **common)
+        rm = [str((r.get("profile") or {}).get("id")) for r in doc["removed"] if isinstance(r, dict)]
+        rows = {m["id"]: m for m in self.reads.models()}
+        items = []
+        for r in doc["removed"]:
+            pid = str((r.get("profile") or {}).get("id"))
+            m = rows.get(pid, {})
+            items.append({"id": pid, "kind": m.get("kind"), "family": m.get("family"), "name": m.get("name"),
+                          "location": m.get("location"), "history": len(r.get("history") or []),
+                          "evals": len(r.get("evals") or []), "jobs": len(r.get("jobs") or [])})
+        whole = set(rm) == self.reads.ids()
+        tok = self.removals.issue({"ids": rm, "force": force, "whole": whole})
+        return {"token": tok, "items": items, "count": len(rm), "whole_catalogue": whole, **common}
+
+    def remove_confirm(self, body: dict) -> dict:
+        self._only(body, {"token", "typed_count"})
+        entry = self.removals.peek(body.get("token"))
+        if entry is None:
+            raise Refusal(409, "token unknown, used or expired: run the dry run again")
+        n = len(entry["ids"])
+        if entry["whole"] or set(entry["ids"]) == self.reads.ids():
+            typed = body.get("typed_count")
+            ok = (isinstance(typed, int) and not isinstance(typed, bool) and typed == n) or \
+                 (isinstance(typed, str) and typed.strip() == str(n))
+            if not ok:
+                raise Refusal(400, f"this removes the whole catalogue: type the number of profiles ({n}) to confirm")
+        if self.runner.busy():
+            raise Refusal(409, "a job is running (stop it or wait for it)")
+        if self.removals.take(body.get("token")) is None:
+            raise Refusal(409, "token unknown, used or expired: run the dry run again")
+        b = self._build(self._remove_cmd(), {"model_ids": entry["ids"], "yes": True, "force": entry["force"],
+                                             "as_json": True}, owned_ok=True)
+        try:
+            job = self.runner.start(b.args(), ["remove"], "remove")
+        except Busy as exc:                     # F8: as at confirm, a busy slot keeps the token
+            self.removals.restore(body.get("token"), entry)
+            raise Refusal(409, str(exc)) from None
+        return {"job": job.id, "cmdline": job.cmdline}
+
+
+def file_sha256(path: str) -> str | None:
+    try:
+        with open(path, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()
+    except OSError:
+        return None

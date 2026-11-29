@@ -1,0 +1,501 @@
+{
+ "captured": "2026-11-20T14:48Z",
+ "by": "the owner, with curl",
+ "method": "one unauthenticated GET <base>/models per base URL",
+ "limits": "bodies only: no status codes, no headers; request ids masked; open listings reduced to shape (top-level keys, per-model key set, count, at most 3 example ids) per the owner's data rules",
+ "note": "for Anthropic-style bases the capture asked <base>/models, not the <base>/v1/models that mll sends",
+ "entries": [
+  {
+   "name": "anthropic",
+   "base_url": "https://api.anthropic.com/v1",
+   "request": "GET https://api.anthropic.com/v1/models (no auth header)",
+   "bytes": 141,
+   "kind": "error body",
+   "body_file": "m_anthropic.txt"
+  },
+  {
+   "name": "gemini",
+   "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+   "request": "GET https://generativelanguage.googleapis.com/v1beta/openai/models (no auth header)",
+   "bytes": 114,
+   "kind": "error body",
+   "body_file": "m_gemini.txt"
+  },
+  {
+   "name": "mistral",
+   "base_url": "https://api.mistral.ai/v1",
+   "request": "GET https://api.mistral.ai/v1/models (no auth header)",
+   "bytes": 29,
+   "kind": "error body",
+   "body_file": "m_mistral.txt"
+  },
+  {
+   "name": "xai",
+   "base_url": "https://api.x.ai/v1",
+   "request": "GET https://api.x.ai/v1/models (no auth header)",
+   "bytes": 77,
+   "kind": "error body",
+   "body_file": "m_xai.txt"
+  },
+  {
+   "name": "cohere",
+   "base_url": "https://api.cohere.ai/compatibility/v1",
+   "request": "GET https://api.cohere.ai/compatibility/v1/models (no auth header)",
+   "bytes": 77,
+   "kind": "error body",
+   "body_file": "m_cohere.txt"
+  },
+  {
+   "name": "perplexity",
+   "base_url": "https://api.perplexity.ai",
+   "request": "GET https://api.perplexity.ai/models (no auth header)",
+   "bytes": 0,
+   "kind": "empty body"
+  },
+  {
+   "name": "deepseek",
+   "base_url": "https://api.deepseek.com",
+   "request": "GET https://api.deepseek.com/models (no auth header)",
+   "bytes": 180,
+   "kind": "error body",
+   "body_file": "m_deepseek.txt"
+  },
+  {
+   "name": "deepseek-anth",
+   "base_url": "https://api.deepseek.com/anthropic",
+   "request": "GET https://api.deepseek.com/anthropic/models (no auth header)",
+   "bytes": 183,
+   "kind": "error body",
+   "body_file": "m_deepseek-anth.txt"
+  },
+  {
+   "name": "moonshot",
+   "base_url": "https://api.moonshot.ai/v1",
+   "request": "GET https://api.moonshot.ai/v1/models (no auth header)",
+   "bytes": 83,
+   "kind": "error body",
+   "body_file": "m_moonshot.txt"
+  },
+  {
+   "name": "moonshot-anth",
+   "base_url": "https://api.moonshot.ai/anthropic",
+   "request": "GET https://api.moonshot.ai/anthropic/models (no auth header)",
+   "bytes": 150,
+   "kind": "error body",
+   "body_file": "m_moonshot-anth.txt"
+  },
+  {
+   "name": "moonshot-cn",
+   "base_url": "https://api.moonshot.cn/v1",
+   "request": "GET https://api.moonshot.cn/v1/models (no auth header)",
+   "bytes": 83,
+   "kind": "error body",
+   "body_file": "m_moonshot-cn.txt"
+  },
+  {
+   "name": "zai",
+   "base_url": "https://api.z.ai/api/paas/v4",
+   "request": "GET https://api.z.ai/api/paas/v4/models (no auth header)",
+   "bytes": 109,
+   "kind": "error body",
+   "body_file": "m_zai.txt"
+  },
+  {
+   "name": "zai-anth",
+   "base_url": "https://api.z.ai/api/anthropic",
+   "request": "GET https://api.z.ai/api/anthropic/models (no auth header)",
+   "bytes": 50,
+   "kind": "error body",
+   "body_file": "m_zai-anth.txt"
+  },
+  {
+   "name": "zai-coding",
+   "base_url": "https://api.z.ai/api/coding/paas/v4",
+   "request": "GET https://api.z.ai/api/coding/paas/v4/models (no auth header)",
+   "bytes": 109,
+   "kind": "error body",
+   "body_file": "m_zai-coding.txt"
+  },
+  {
+   "name": "bigmodel-cn",
+   "base_url": "https://open.bigmodel.cn/api/paas/v4",
+   "request": "GET https://open.bigmodel.cn/api/paas/v4/models (no auth header)",
+   "bytes": 105,
+   "kind": "error body",
+   "body_file": "m_bigmodel-cn.txt"
+  },
+  {
+   "name": "minimax",
+   "base_url": "https://api.minimax.io/v1",
+   "request": "GET https://api.minimax.io/v1/models (no auth header)",
+   "bytes": 232,
+   "kind": "error body",
+   "body_file": "m_minimax.txt"
+  },
+  {
+   "name": "minimax-anth",
+   "base_url": "https://api.minimax.io/anthropic",
+   "request": "GET https://api.minimax.io/anthropic/models (no auth header)",
+   "bytes": 18,
+   "kind": "error body",
+   "body_file": "m_minimax-anth.txt"
+  },
+  {
+   "name": "minimaxi-cn",
+   "base_url": "https://api.minimaxi.com/v1",
+   "request": "GET https://api.minimaxi.com/v1/models (no auth header)",
+   "bytes": 232,
+   "kind": "error body",
+   "body_file": "m_minimaxi-cn.txt"
+  },
+  {
+   "name": "minimaxi-cn-anth",
+   "base_url": "https://api.minimaxi.com/anthropic",
+   "request": "GET https://api.minimaxi.com/anthropic/models (no auth header)",
+   "bytes": 18,
+   "kind": "error body",
+   "body_file": "m_minimaxi-cn-anth.txt"
+  },
+  {
+   "name": "qwen-sg",
+   "base_url": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+   "request": "GET https://dashscope-intl.aliyuncs.com/compatible-mode/v1/models (no auth header)",
+   "bytes": 280,
+   "kind": "error body",
+   "body_file": "m_qwen-sg.txt"
+  },
+  {
+   "name": "qwen-us",
+   "base_url": "https://dashscope-us.aliyuncs.com/compatible-mode/v1",
+   "request": "GET https://dashscope-us.aliyuncs.com/compatible-mode/v1/models (no auth header)",
+   "bytes": 280,
+   "kind": "error body",
+   "body_file": "m_qwen-us.txt"
+  },
+  {
+   "name": "qwen-bj",
+   "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+   "request": "GET https://dashscope.aliyuncs.com/compatible-mode/v1/models (no auth header)",
+   "bytes": 280,
+   "kind": "error body",
+   "body_file": "m_qwen-bj.txt"
+  },
+  {
+   "name": "qwen-hk",
+   "base_url": "https://cn-hongkong.dashscope.aliyuncs.com/compatible-mode/v1",
+   "request": "GET https://cn-hongkong.dashscope.aliyuncs.com/compatible-mode/v1/models (no auth header)",
+   "bytes": 109,
+   "kind": "error body",
+   "body_file": "m_qwen-hk.txt"
+  },
+  {
+   "name": "qwen-anth",
+   "base_url": "https://dashscope-intl.aliyuncs.com/apps/anthropic",
+   "request": "GET https://dashscope-intl.aliyuncs.com/apps/anthropic/models (no auth header)",
+   "bytes": 0,
+   "kind": "empty body"
+  },
+  {
+   "name": "groq",
+   "base_url": "https://api.groq.com/openai/v1",
+   "request": "GET https://api.groq.com/openai/v1/models (no auth header)",
+   "bytes": 96,
+   "kind": "error body",
+   "body_file": "m_groq.txt"
+  },
+  {
+   "name": "together",
+   "base_url": "https://api.together.ai/v1",
+   "request": "GET https://api.together.ai/v1/models (no auth header)",
+   "bytes": 15,
+   "kind": "error body",
+   "body_file": "m_together.txt"
+  },
+  {
+   "name": "together-xyz",
+   "base_url": "https://api.together.xyz/v1",
+   "request": "GET https://api.together.xyz/v1/models (no auth header)",
+   "bytes": 15,
+   "kind": "error body",
+   "body_file": "m_together-xyz.txt"
+  },
+  {
+   "name": "fireworks",
+   "base_url": "https://api.fireworks.ai/inference/v1",
+   "request": "GET https://api.fireworks.ai/inference/v1/models (no auth header)",
+   "bytes": 248,
+   "kind": "error body",
+   "body_file": "m_fireworks.txt"
+  },
+  {
+   "name": "fireworks-anth",
+   "base_url": "https://api.fireworks.ai/inference",
+   "request": "GET https://api.fireworks.ai/inference/models (no auth header)",
+   "bytes": 146,
+   "kind": "error body",
+   "body_file": "m_fireworks-anth.txt"
+  },
+  {
+   "name": "cerebras",
+   "base_url": "https://api.cerebras.ai/v1",
+   "request": "GET https://api.cerebras.ai/v1/models (no auth header)",
+   "bytes": 30,
+   "kind": "error body",
+   "body_file": "m_cerebras.txt"
+  },
+  {
+   "name": "sambanova",
+   "base_url": "https://api.sambanova.ai/v1",
+   "request": "GET https://api.sambanova.ai/v1/models (no auth header)",
+   "bytes": 1205,
+   "kind": "open listing",
+   "top_level_keys": [
+    "data",
+    "object"
+   ],
+   "models": 5,
+   "model_keys": [
+    "context_length",
+    "id",
+    "max_completion_tokens",
+    "object",
+    "owned_by",
+    "pricing",
+    "sn_metadata"
+   ],
+   "nested_keys": {
+    "pricing": [
+     "completion",
+     "input_cache_read",
+     "input_cache_write",
+     "prompt"
+    ],
+    "sn_metadata": []
+   },
+   "example_ids": [
+    "GLM-5.3",
+    "Meta-Llama-3.3-70B-Instruct",
+    "MiniMax-M3.1-Flash"
+   ]
+  },
+  {
+   "name": "deepinfra",
+   "base_url": "https://api.deepinfra.com/v1/openai",
+   "request": "GET https://api.deepinfra.com/v1/openai/models (no auth header)",
+   "bytes": 120354,
+   "kind": "open listing",
+   "top_level_keys": [
+    "data",
+    "object"
+   ],
+   "models": 178,
+   "model_keys": [
+    "created",
+    "id",
+    "metadata",
+    "object",
+    "owned_by",
+    "parent",
+    "root"
+   ],
+   "nested_keys": {
+    "metadata": [
+     "context_length",
+     "default_height",
+     "default_iterations",
+     "default_width",
+     "description",
+     "discount",
+     "max_tokens",
+     "pricing",
+     "tags"
+    ]
+   },
+   "example_ids": [
+    "inclusionAI/Ling-3.0-flash-VL",
+    "Qwen/Qwen3.5-9B",
+    "mistralai/Voxtral-Mini-3B-2507"
+   ]
+  },
+  {
+   "name": "nvidia",
+   "base_url": "https://integrate.api.nvidia.com/v1",
+   "request": "GET https://integrate.api.nvidia.com/v1/models (no auth header)",
+   "bytes": 3328,
+   "kind": "open listing",
+   "top_level_keys": [
+    "data",
+    "object"
+   ],
+   "models": 33,
+   "model_keys": [
+    "context_window",
+    "created",
+    "id",
+    "model_type",
+    "object",
+    "owned_by",
+    "supports_structured_output",
+    "supports_thinking",
+    "supports_tools"
+   ],
+   "nested_keys": {},
+   "example_ids": [
+    "bigcode/starcoder2-15b",
+    "fastino/gliner2-pii",
+    "google/gemma-3-12b-it"
+   ]
+  },
+  {
+   "name": "hf-router",
+   "base_url": "https://router.huggingface.co/v1",
+   "request": "GET https://router.huggingface.co/v1/models (no auth header)",
+   "bytes": 229236,
+   "kind": "open listing",
+   "top_level_keys": [
+    "data",
+    "object"
+   ],
+   "models": 160,
+   "model_keys": [
+    "architecture",
+    "created",
+    "id",
+    "object",
+    "owned_by",
+    "providers"
+   ],
+   "nested_keys": {
+    "architecture": [
+     "input_modalities",
+     "output_modalities"
+    ],
+    "providers[]": [
+     "context_length",
+     "first_token_latency_ms",
+     "is_free",
+     "is_model_author",
+     "pricing",
+     "provider",
+     "provider_name",
+     "quantization",
+     "status",
+     "supports_structured_output",
+     "supports_tools",
+     "throughput",
+     "uptime_last_day_percent"
+    ]
+   },
+   "example_ids": [
+    "Qwen/Qwen3.8-27B",
+    "tencent/Hy4-flash",
+    "thinkingmachines/Inkling-2-Small"
+   ]
+  },
+  {
+   "name": "openrouter",
+   "base_url": "https://openrouter.ai/api/v1",
+   "request": "GET https://openrouter.ai/api/v1/models (no auth header)",
+   "bytes": 926511,
+   "kind": "open listing",
+   "top_level_keys": [
+    "data",
+    "links",
+    "total_count"
+   ],
+   "models": 477,
+   "model_keys": [
+    "alias_target",
+    "architecture",
+    "benchmarks",
+    "canonical_slug",
+    "context_length",
+    "created",
+    "default_parameters",
+    "description",
+    "endpoints",
+    "expiration_date",
+    "hugging_face_id",
+    "id",
+    "knowledge_cutoff",
+    "links",
+    "name",
+    "per_request_limits",
+    "pricing",
+    "reasoning",
+    "supported_parameters",
+    "supported_voices",
+    "top_provider"
+   ],
+   "nested_keys": {
+    "alias_target": [
+     "name",
+     "slug"
+    ],
+    "architecture": [
+     "input_modalities",
+     "instruct_type",
+     "modality",
+     "output_modalities",
+     "tokenizer"
+    ],
+    "benchmarks": [
+     "artificial_analysis",
+     "design_arena"
+    ],
+    "default_parameters": [
+     "frequency_penalty",
+     "presence_penalty",
+     "repetition_penalty",
+     "temperature",
+     "top_k",
+     "top_p"
+    ],
+    "links": [
+     "details"
+    ],
+    "pricing": [
+     "audio",
+     "audio_output",
+     "completion",
+     "image",
+     "image_output",
+     "input_audio_cache",
+     "input_cache_read",
+     "input_cache_write",
+     "input_cache_write_1h",
+     "internal_reasoning",
+     "overrides",
+     "prompt",
+     "web_search"
+    ],
+    "reasoning": [
+     "default_effort",
+     "default_enabled",
+     "mandatory",
+     "supported_efforts",
+     "supports_max_tokens"
+    ],
+    "top_provider": [
+     "context_length",
+     "is_moderated",
+     "max_completion_tokens"
+    ]
+   },
+   "example_ids": [
+    "mistralai/pixtral-large-2502",
+    "google/gemini-4-neon",
+    "google/gemini-4-neon:batch"
+   ],
+   "total_count": 477
+  },
+  {
+   "name": "openrouter-anth",
+   "base_url": "https://openrouter.ai/api",
+   "request": "GET https://openrouter.ai/api/models (no auth header)",
+   "bytes": 44,
+   "kind": "error body",
+   "body_file": "m_openrouter-anth.txt"
+  }
+ ]
+}

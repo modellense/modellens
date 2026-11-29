@@ -1,0 +1,64 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "modellens"
+dynamic = ["version"]
+description = "Identify and inspect AI models from weight files or live chat APIs"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "Filip Palian", email = "fp@pwn.au" }]
+dependencies = ["starlette>=0.37", "uvicorn>=0.29", "pydantic>=2.5", "requests>=2.31", "pyyaml>=6", "click>=8", "numpy>=1.26",
+                "prompt_toolkit>=3.0.36,<4"]   # interactive shell (v0.9.0)
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "httpx>=0.27,<1", "pytest-xdist>=3.5"]   # starlette.testclient (API tests); xdist: scripts/run_suites.py (v0.33.1, owner O1)
+train = ["torch>=2.2", "transformers>=4.44"]   # local evaluation / contrast activations
+cost = ["mll-cost"]                             # cost estimates, --max-cost, usage ledger (v0.18.0)
+gui = ["mll-gui"]                               # local web page over the CLI, 127.0.0.1 only (v0.23.0)
+cyclonedx = ["mll-cyclonedx"]                   # CycloneDX 1.7 JSON BOM: mll show --format cyclonedx (v0.24.0)
+stix = ["mll-stix"]                             # STIX 2.1 JSON bundle: mll show --format stix (v0.25.0)
+
+# uv: `uv sync` installs the core + this dev group by default
+[dependency-groups]
+dev = ["pytest>=8", "httpx>=0.27,<1", "pytest-xdist>=3.5"]   # starlette.testclient (API tests); xdist (v0.33.1, owner O1)
+
+[project.scripts]
+modellens = "modellens.cli:main"
+mll = "modellens.cli:main"          # short alias
+
+[tool.setuptools.dynamic]
+version = { attr = "modellens.__version__" }   # single source of truth
+
+[tool.setuptools.packages.find]
+include = ["modellens*"]
+
+[tool.setuptools.package-data]
+modellens = ["*.yaml", "evals/data/*.jsonl", "data/*.jsonl", "refdata/*.yaml", "refdata/*.json",
+             "free/*.yaml"]   # v0.31.0 (M1c): refdata; v0.33.0: free/tiers.yaml
+
+[tool.uv.workspace]
+members = ["plugins/*"]
+
+[tool.uv.sources]
+mll-cost = { workspace = true }
+mll-gui = { workspace = true }
+mll-cyclonedx = { workspace = true }
+mll-stix = { workspace = true }
+
+[tool.uv]
+# Uncomment to pull CUDA builds of torch for the `train`/`quant` extras (pick your CUDA version):
+# [[tool.uv.index]]
+# name = "pytorch-cu124"
+# url = "https://download.pytorch.org/whl/cu124"
+# explicit = true
+#
+# [tool.uv.sources]
+# torch = { index = "pytorch-cu124" }
+
+[tool.pytest.ini_options]
+pythonpath = [".", "tests"]
+testpaths = ["tests"]
+addopts = "--strict-markers"   # v0.33.1: the `quiet` marker is registered by tests/mll_checkout_guard.py

@@ -1,0 +1,199 @@
+{
+  "_note": "v0.36.0 ChatClient.converse request bodies (text only), captured before the v0.39.0 media change",
+  "cases": {
+    "anthropic-budget": [
+      {
+        "body": {
+          "max_tokens": 1074,
+          "messages": [
+            {
+              "content": "one",
+              "role": "user"
+            },
+            {
+              "content": "echo 1: one",
+              "role": "assistant"
+            },
+            {
+              "content": "two ü ’",
+              "role": "user"
+            }
+          ],
+          "model": "MODEL",
+          "output_config": {
+            "effort": "low"
+          },
+          "temperature": 0.5
+        },
+        "method": "POST",
+        "path": "/messages"
+      }
+    ],
+    "anthropic-disabled": [
+      {
+        "body": {
+          "max_tokens": 50,
+          "messages": [
+            {
+              "content": "one",
+              "role": "user"
+            },
+            {
+              "content": "echo 1: one",
+              "role": "assistant"
+            },
+            {
+              "content": "two ü ’",
+              "role": "user"
+            }
+          ],
+          "model": "MODEL",
+          "system": "s",
+          "thinking": {
+            "type": "disabled"
+          }
+        },
+        "method": "POST",
+        "path": "/messages"
+      }
+    ],
+    "anthropic-plain": [
+      {
+        "body": {
+          "max_tokens": 1024,
+          "messages": [
+            {
+              "content": "hi",
+              "role": "user"
+            }
+          ],
+          "model": "MODEL"
+        },
+        "method": "POST",
+        "path": "/messages"
+      }
+    ],
+    "anthropic-system-temp": [
+      {
+        "body": {
+          "max_tokens": 77,
+          "messages": [
+            {
+              "content": "one",
+              "role": "user"
+            },
+            {
+              "content": "echo 1: one",
+              "role": "assistant"
+            },
+            {
+              "content": "two ü ’",
+              "role": "user"
+            }
+          ],
+          "model": "MODEL",
+          "system": "be brief",
+          "temperature": 0.2
+        },
+        "method": "POST",
+        "path": "/messages"
+      }
+    ],
+    "openai-plain": [
+      {
+        "body": {
+          "max_tokens": 1024,
+          "messages": [
+            {
+              "content": "hi",
+              "role": "user"
+            }
+          ],
+          "model": "MODEL"
+        },
+        "method": "POST",
+        "path": "/chat/completions"
+      }
+    ],
+    "openai-route": [
+      {
+        "body": {
+          "max_tokens": 16,
+          "messages": [
+            {
+              "content": "s",
+              "role": "system"
+            },
+            {
+              "content": "hi",
+              "role": "user"
+            }
+          ],
+          "model": "MODEL",
+          "provider": {
+            "allow_fallbacks": false,
+            "order": [
+              "acme"
+            ]
+          },
+          "temperature": 1.0
+        },
+        "method": "POST",
+        "path": "/chat/completions"
+      }
+    ],
+    "openai-system-temp": [
+      {
+        "body": {
+          "max_tokens": 77,
+          "messages": [
+            {
+              "content": "be brief",
+              "role": "system"
+            },
+            {
+              "content": "one",
+              "role": "user"
+            },
+            {
+              "content": "echo 1: one",
+              "role": "assistant"
+            },
+            {
+              "content": "two ü ’",
+              "role": "user"
+            }
+          ],
+          "model": "MODEL",
+          "temperature": 0.7
+        },
+        "method": "POST",
+        "path": "/chat/completions"
+      }
+    ],
+    "openai-temp-rejected": [
+      {
+        "body": {
+          "max_tokens": 1024,
+          "messages": [
+            {
+              "content": "one",
+              "role": "user"
+            },
+            {
+              "content": "echo 1: one",
+              "role": "assistant"
+            },
+            {
+              "content": "two ü ’",
+              "role": "user"
+            }
+          ],
+          "model": "MODEL"
+        },
+        "method": "POST",
+        "path": "/chat/completions"
+      }
+    ]
+  }
+}

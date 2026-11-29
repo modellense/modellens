@@ -1,0 +1,303 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Filip Palian
+"""mll-gui 0.2.3 (plan mll-gui v0.2.3): the Auto / Light / Dark theme switch.
+
+T1 palette identity with 0.2.2 (one `light-dark()` per variable), T2 `/theme.js` served from the allow-list, T3 the
+index (blocking head script before the stylesheet, the radio group), T6 WCAG contrast of the pairs the page uses, T7
+the static guards. T4/T5 are node tests (tests/js/theme.test.js, keys.test.js)."""
+import re
+from pathlib import Path
+
+import pytest
+
+from mll_gui import server
+
+STATIC = Path(__file__).resolve().parent.parent / "mll_gui" / "static"
+CSP_022 = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+
+# Copied from `git show mll-gui-v0.2.2:plugins/mll-gui/mll_gui/static/app.css` (the light `:root` and the
+# `@media (prefers-color-scheme: dark)` block), byte for byte.
+LIGHT_022 = {"bg": "#ffffff", "fg": "#1d1f23", "muted": "#626873", "line": "#d9dce1", "panel": "#f5f6f8",
+             "accent": "#2457c5", "ok": "#1a7f37", "bad": "#b42318", "warn": "#9a6700", "warnbg": "#fff4e5",
+             "sel": "#e6eefc", "bar": "#2457c5", "brand-ink": "#0F1720", "brand-accent": "#B4690E"}
+DARK_022 = {"bg": "#16181c", "fg": "#e6e8eb", "muted": "#9aa1ab", "line": "#30343b", "panel": "#1f2227",
+            "accent": "#7aa2ff", "ok": "#4ac26b", "bad": "#ff7b72", "warn": "#d29922", "warnbg": "#2b2416",
+            "sel": "#22304d", "bar": "#7aa2ff", "brand-ink": "#C9CFD8", "brand-accent": "#F2A541"}
+
+# 0.5.0 (plan A7, review M3; AT0: additions only): the visual refresh's tokens, pinned by name. Colour tokens are
+# light-dark() pairs (contrast rows below); the scales are plain values.
+NEW_PAIRS_050 = {"hover": ("#eef1f5", "#262a31"), "shadow": ("#0f17201a", "#00000066"),
+                 "btn-bg": ("#ffffff", "#23272d"), "btn-line": ("#b9bec6", "#454b54")}
+# 0.6.0 (plan M2; AT0: additions only): the console badges' own text colours, pinned by name
+NEW_PAIRS_060 = {"badge-ok": ("#17702f", "#4ac26b"), "badge-warn": ("#875a00", "#d29922")}
+# 0.7.0 (plan N4; AT8: additions only): the monogram badges' eight backgrounds, pinned by name (text: var(--bg))
+NEW_PAIRS_070 = {"mono-0": ("#2457c5", "#7aa2ff"), "mono-1": ("#1a7f37", "#4ac26b"), "mono-2": ("#b42318", "#ff7b72"),
+                 "mono-3": ("#7c4dcc", "#c29bff"), "mono-4": ("#8a5a00", "#d29922"), "mono-5": ("#0e6f86", "#39c5cf"),
+                 "mono-6": ("#b0306f", "#f778ba"), "mono-7": ("#57606a", "#9aa1ab")}
+PLAIN_050 = {"s1": "4px", "s2": "8px", "s3": "12px", "s4": "16px", "s5": "24px", "radius": "6px", "radius-lg": "8px",
+             "fs-sm": "12px", "fs": "14px", "fs-lg": "16px", "fs-xl": "20px",
+             # 0.9.0 (plan S6, AT0): the embedded families lead both stacks; --font-mono is new (test_v090 pins the faces)
+             "font": "'Space Grotesk', Inter, 'Helvetica Neue', Arial, system-ui, sans-serif",
+             "font-mono": "'JetBrains Mono', ui-monospace, Menlo, monospace"}
+
+PAIR = re.compile(r"--([a-z][a-z0-9-]*)\s*:\s*light-dark\(\s*([^,()]+?)\s*,\s*([^,()]+?)\s*\)\s*;")
+
+
+def css():
+    """app.css without its comments."""
+    return re.sub(r"/\*.*?\*/", "", (STATIC / "app.css").read_text(), flags=re.S)
+
+
+def root_block():
+    """The `:root { … }` rule: the one place the palette is written (0.12.0: element-scoped tokens elsewhere)."""
+    return re.search(r"(?:^|\})\s*:root\s*\{([^}]*)\}", css(), re.M).group(1)
+
+
+# 0.12.0 (A1 Map view, A3 special chips): the only custom properties declared outside :root, each scoped to an element
+# (`--c` a cluster's colour = a monogram value, `--b` a badge's colour); they never redefine a palette name
+LOCAL_TOKENS = {"c", "b"}
+
+
+def palette():
+    pairs = PAIR.findall(root_block())
+    light = {n: a for n, a, _ in pairs}
+    dark = {n: b for n, _, b in pairs}
+    return light, dark
+
+
+# ---------------------------------------------------------------------------------------------- T1 palette identity
+def test_palette_is_0_2_2_light_and_dark_byte_for_byte():
+    pairs = PAIR.findall(root_block())
+    names = [n for n, _, _ in pairs]
+    assert len(names) == len(set(names)), "a palette variable is written twice"
+    light, dark = palette()
+    assert {k: v for k, v in light.items() if k in LIGHT_022} == LIGHT_022
+    assert {k: v for k, v in dark.items() if k in DARK_022} == DARK_022
+    assert {k: (light[k], dark[k]) for k in light if k not in LIGHT_022} == \
+        {**NEW_PAIRS_050, **NEW_PAIRS_060, **NEW_PAIRS_070}    # 0.5.0: additions only (0.7.0: the monograms)
+
+
+def test_plain_tokens_050_pinned_by_name():
+    root = re.search(r"(?:^|\})\s*:root\s*\{([^}]*)\}", css(), re.M).group(1)
+    plain = {n: v.strip() for n, v in re.findall(r"--([a-z][a-z0-9-]*)\s*:\s*([^;]+);", root) if "light-dark(" not in v}
+    assert plain == PLAIN_050
+
+
+def test_no_other_declaration_of_a_palette_variable():
+    text = css()
+    declared = re.findall(r"--([a-z][a-z0-9-]*)\s*:", root_block())
+    outside = set(re.findall(r"--([a-z][a-z0-9-]*)\s*:", text.replace(root_block(), "", 1)))
+    assert outside <= LOCAL_TOKENS, outside                 # 0.12.0: element-scoped tokens only, never a palette name
+    # each once, colours only in their light-dark() form (0.5.0: plus the pinned additions)
+    assert sorted(declared) == sorted([*LIGHT_022, *NEW_PAIRS_050, *NEW_PAIRS_060, *NEW_PAIRS_070, *PLAIN_050])
+    for name in LIGHT_022:
+        assert len(re.findall(r"--" + re.escape(name) + r"\s*:", text)) == 1, name
+
+
+def test_no_prefers_color_scheme_block_and_color_scheme_rules():
+    text = css()
+    assert "prefers-color-scheme" not in text
+    root = re.search(r"(?:^|\})\s*:root\s*\{([^}]*)\}", text, re.M)
+    assert root and re.search(r"(?:^|[;{\s])color-scheme\s*:\s*light dark\s*;", root.group(1))
+    for mode in ("light", "dark"):
+        rule = re.search(r':root\[data-theme="' + mode + r'"\]\s*\{([^}]*)\}', text)
+        assert rule, mode
+        assert re.fullmatch(r"\s*color-scheme\s*:\s*" + mode + r"\s*;?\s*", rule.group(1)), rule.group(1)
+    assert len(re.findall(r"data-theme", text)) == 2
+
+
+# ---------------------------------------------------------------------------------------------- T2 /theme.js
+def test_theme_js_route_and_headers(gui):
+    st, hs, body = gui.get("/theme.js")
+    assert st == 200 and body == (STATIC / "theme.js").read_bytes()
+    assert hs["content-type"] == "text/javascript; charset=utf-8"
+    assert hs["x-content-type-options"] == "nosniff"
+    assert hs["content-security-policy"] == server.CSP == CSP_022
+    for k, v in server.HEADERS.items():
+        assert hs[k.lower()] == v
+
+
+@pytest.mark.parametrize("path", ["/../theme.js", "/%2e%2e/theme.js", "/static/theme.js", "/theme.js/", "/THEME.JS",
+                                  "/Theme.js", "/theme.js%00", "/..%2ftheme.js", "/x/../theme.js", "/theme.mjs",
+                                  "/theme.js%2f"])
+def test_theme_js_traversal_and_case_variants_404(gui, path):
+    st, hs, body = gui.get(path)
+    assert st == 404, path
+    assert hs["content-security-policy"] == server.CSP
+
+
+# ---------------------------------------------------------------------------------------------- T3 index.html
+def index():
+    return (STATIC / "index.html").read_text()
+
+
+def test_theme_script_blocks_in_head_before_the_stylesheet():
+    html = index()
+    head = re.search(r"<head>(.*?)</head>", html, re.S).group(1)
+    tag = '<script src="/theme.js"></script>'
+    assert head.count(tag) == 1 and html.count("/theme.js") == 1
+    assert head.index(tag) < head.index('<link rel="stylesheet" href="/app.css">')
+    first = re.search(r"<script\b[^>]*>", head).group(0)
+    assert first == '<script src="/theme.js">'                       # first script; no defer, no async
+    assert "defer" not in first and "async" not in first
+
+
+def test_index_no_inline_script_or_style():
+    html = index()
+    for m in re.finditer(r"<script\b([^>]*)>(.*?)</script>", html, re.S | re.I):
+        assert 'src="/' in m.group(1) and m.group(2) == "", m.group(0)
+    assert "<style" not in html.lower()
+    assert re.search(r"\sstyle\s*=", html, re.I) is None
+    assert re.search(r"\son[a-z]+\s*=", html, re.I) is None
+
+
+def test_theme_switch_after_the_nav_in_the_header():
+    """0.2.4 (plan v0.30.1 item 2): the three radios became one switch (test_v024 checks its attributes)."""
+    header = re.search(r'<header id="top">(.*?)</header>', index(), re.S).group(1)
+    nav_end = header.index("</nav>")
+    sw = re.search(r'<button\b[^>]*role="switch"[^>]*>', header)
+    assert sw and sw.start() > nav_end
+    assert "<fieldset" not in header and 'name="theme"' not in header
+
+
+def test_theme_status_live_region_in_the_header():
+    """Fix round R2: a visually hidden polite live region announces a user's change (theme.js fills it)."""
+    header = re.search(r'<header id="top">(.*?)</header>', index(), re.S).group(1)
+    m = re.search(r'<span id="theme-status"([^>]*)></span>', header)
+    assert m and 'class="sr"' in m.group(1) and 'aria-live="polite"' in m.group(1)
+
+
+def test_shortcuts_line_names_t():
+    assert "t theme" in index()
+
+
+# ---------------------------------------------------------------------------------------------- T6 contrast
+def lum(hexv):
+    h = hexv.lstrip("#")
+    if len(h) == 3:
+        h = "".join(c * 2 for c in h)
+    out = []
+    for i in (0, 2, 4):
+        c = int(h[i:i + 2], 16) / 255
+        out.append(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4)
+    return 0.2126 * out[0] + 0.7152 * out[1] + 0.0722 * out[2]
+
+
+def ratio(a, b):
+    la, lb = sorted((lum(a), lum(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
+
+
+def rule_decl(selector, prop):
+    """The value of `prop` in the rule whose selector is exactly `selector` (one rule, one declaration)."""
+    found = [m.group(1) for m in re.finditer(r"(?:^|\})\s*" + re.escape(selector) + r"\s*\{([^}]*)\}", css(), re.M)]
+    vals = [v.strip() for body in found for p, v in re.findall(r"([a-z-]+)\s*:\s*([^;]+)", body) if p == prop]
+    assert len(vals) == 1, (selector, prop, vals)
+    return vals[0]
+
+
+def resolve(value, theme):
+    light, dark = palette()
+    pal = light if theme == "light" else dark
+    m = re.fullmatch(r"var\(--([a-z0-9-]+)\)", value.strip())
+    if m:
+        return pal[m.group(1)]
+    assert re.fullmatch(r"#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?", value.strip()), value
+    return value.strip()
+
+
+# body and status text on the grounds it actually appears on (BLD notes list where each one is used)
+TEXT_PAIRS = [(f, g) for f in ("fg", "muted", "accent", "ok", "bad", "warn") for g in ("bg", "panel")] + \
+             [("fg", "sel"), ("muted", "sel"), ("fg", "warnbg")] + \
+             [("fg", "hover"), ("muted", "hover"), ("accent", "hover"), ("fg", "btn-bg"), ("bad", "btn-bg")]   # 0.5.0
+# rules that set their own text colour on a coloured ground: (selector, ground property)
+RULE_PAIRS = [("button.primary", "background"), (".verdict.pass", "background"), (".verdict.fail", "background"),
+              (".verdict.inc", "background"), ("tr.differs td.diff-mark", None),
+              (".panel.warn", "background"),     # fix round R1: the warning panels' text (was --warn on --warnbg)
+              ("button.danger", "background")]   # 0.5.0 (A7): text on the danger button
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+@pytest.mark.parametrize("fg,bg", TEXT_PAIRS)
+def test_text_contrast_aa(theme, fg, bg):
+    r = ratio(resolve(f"var(--{fg})", theme), resolve(f"var(--{bg})", theme))
+    assert r >= 4.5, (theme, fg, bg, round(r, 2))
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+@pytest.mark.parametrize("selector,ground", RULE_PAIRS)
+def test_rule_contrast_aa(theme, selector, ground):
+    color = resolve(rule_decl(selector, "color"), theme)
+    back = resolve(rule_decl(selector, ground), theme) if ground else resolve("var(--warnbg)", theme)
+    r = ratio(color, back)
+    assert r >= 4.5, (theme, selector, round(r, 2))
+
+
+# 0.6.0 (plan M2): each console badge's text on the grounds it appears on: its own background, the console's, and the
+# shown and hovered entry rows
+BADGE_RULES = [".badge.plan", ".badge.running, .badge.stopped", ".badge.ok", ".badge.failed, .badge.refused"]
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+@pytest.mark.parametrize("ground", ["bg", "panel", "sel", "hover"])
+@pytest.mark.parametrize("selector", BADGE_RULES)
+def test_badge_contrast_aa(theme, ground, selector):
+    r = ratio(resolve(rule_decl(selector, "color"), theme), resolve(f"var(--{ground})", theme))
+    assert r >= 4.5, (theme, selector, ground, round(r, 2))
+
+
+def test_fixed_rules_use_the_page_background_as_text():
+    """Plan scope 6: the fix is in the rules (`color: var(--bg)`), never in the palette."""
+    for sel in ("button.primary", "button.danger", ".verdict.pass", ".verdict.fail", ".verdict.inc"):
+        assert rule_decl(sel, "color") == "var(--bg)", sel
+    assert "#fff;" not in css().replace(" ", "") and "#000;" not in css().replace(" ", "")
+
+
+# ---------------------------------------------------------------------------------------------- T7 static guards
+def test_theme_js_is_allow_listed_and_nothing_else_new():
+    assert server.HEAD_SCRIPTS == ("theme.js", "splash.js")          # 0.9.0 (AT0): splash.js, the second head script
+    assert server.FILES["/theme.js"] == ("theme.js", "text/javascript; charset=utf-8")
+    expected = {"/", "/index.html", "/app.css", "/mll-favicon.svg", "/theme.js", *[f"/{n}" for n in server.SCRIPTS],
+                "/splash.js", "/splash.css", *[f"/{n}" for n in server.FONTS]}     # 0.9.0: the splash files and the fonts
+    assert set(server.FILES) == expected
+    assert "theme.js" not in server.SCRIPTS and "splash.js" not in server.SCRIPTS
+    assert server.SCRIPTS == ("core.js", "router.js", "keys.js", "catalogue.js", "drawer.js", "tab_overview.js",
+                              "tab_evidence.js", "tab_history.js", "tab_weights.js", "tab_evals.js", "tab_modify.js",
+                              "tab_chat.js", "compare.js", "advanced.js", "free.js", "special.js", "specialcat.js",
+                              "watchlist.js", "monogram.js", "history.js", "shell.js", "newanalysis.js", "palette.js",
+                              "contextmenu.js", "map.js", "workspace.js")
+    # 0.4.0; 0.6.0: palette.js; 0.7.0: monogram/history/shell/newanalysis; 0.8.0: tab_chat.js; 0.10.0: special.js,
+    # watchlist.js; 0.12.0: specialcat.js (A3), contextmenu.js (A2), map.js (A1); tab_actions.js gone (A5)
+
+
+def test_theme_js_is_guarded_for_node_and_dom_free_at_top_level():
+    js = (STATIC / "theme.js").read_text()
+    assert 'typeof module !== "undefined"' in js
+    assert 'typeof document !== "undefined"' in js and 'typeof window !== "undefined"' in js
+    for word in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "cookie", "fetch(",
+                 "XMLHttpRequest", "sessionStorage", "indexedDB"):
+        assert word not in js, word
+    assert js.count("localStorage") >= 1 and "mll-gui.theme" in js
+
+
+def test_confirm_points_are_marked():
+    """CON D5: every plan → confirm button carries data-confirm (BLD notes list them)."""
+    adv = (STATIC / "advanced.js").read_text()
+    mod = (STATIC / "tab_modify.js").read_text()
+    assert len(re.findall(r'id: "confirm"[^}]*"data-confirm": "1"', adv)) == 2
+    for text in ('text: "Apply"', 'text: "Apply chosen edit"', 'text: "Confirm and write"'):
+        assert re.search(re.escape(text) + r'[^}]*"data-confirm": "1"', mod), text
+    assert len(re.findall(r'"data-confirm"', mod)) == 3
+
+
+# 0.7.0 (plan N4, AT7): each monogram badge's text (the page background) on its own background, both themes
+MONO_RULES = [f".mono.m{i}" for i in range(8)]
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+@pytest.mark.parametrize("selector", MONO_RULES)
+def test_mono_badge_contrast_aa(theme, selector):
+    assert rule_decl(selector, "color") == "var(--bg)"
+    assert rule_decl(selector, "background") == f"var(--mono-{selector[-1]})"
+    r = ratio(resolve(rule_decl(selector, "color"), theme), resolve(rule_decl(selector, "background"), theme))
+    assert r >= 4.5, (theme, selector, round(r, 2))

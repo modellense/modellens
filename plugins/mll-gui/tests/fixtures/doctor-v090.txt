@@ -1,0 +1,35 @@
+Dependencies:
+  yes  numpy          2.5.5
+       array maths: weight inspect and diff (safetensors and checkpoints),
+         answer fingerprints
+  no   torch
+       PyTorch tensor library: local generation in the worker (evaluate and
+         fingerprint build on model folders), mll-modify workers
+       missing: evaluate and fingerprint build on local model folders stop
+         (endpoints and weight forensics do not need it); add it with `uv sync
+         --extra train` (together with the extras you already use, e.g. `--extra
+         modify`: uv removes the ones you leave out), or point MODELLENS_PYTHON
+         at an environment that has it
+  no   transformers
+       Hugging Face model and tokenizer loading: local generation in the worker,
+         with torch
+       missing: evaluate and fingerprint build on local model folders stop; add
+         it with `uv sync --extra train` (together with the extras you already
+         use, e.g. `--extra modify`: uv removes the ones you leave out), or
+         point MODELLENS_PYTHON at an environment that has it
+  yes  worker_python
+       <checkout>/.venv/bin/python
+         (the default: the current interpreter)
+       the interpreter for worker subprocesses: local generation and plugin
+         workers ($MODELLENS_PYTHON, default the current interpreter)
+
+Plugins:
+  loaded   cost 0.1.2 mll-cost <checkout>/plugins/mll-cost/mll_cost/__init__.py
+           cost folder: not set up (run `mll cost init`)
+  loaded   cyclonedx 0.1.3 mll-cyclonedx <checkout>/plugins/mll-cyclonedx/mll_cyclonedx/__init__.py
+           exporters: cyclonedx (application/vnd.cyclonedx+json, .cdx.json)
+           cyclonedx: CycloneDX 1.7 JSON (application/vnd.cyclonedx+json, .cdx.json); standard library only
+  loaded   stix 0.1.2 mll-stix <checkout>/plugins/mll-stix/mll_stix/__init__.py
+           exporters: stix (application/stix+json, .stix.json)
+           stix: STIX 2.1 JSON bundle (application/stix+json, .stix.json); standard library only
+  loaded   gui 0.8.0 mll-gui <checkout>/plugins/mll-gui/mll_gui/__init__.py

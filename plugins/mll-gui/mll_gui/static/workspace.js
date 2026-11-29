@@ -1,0 +1,427 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Filip Palian
+// mll-gui 0.2.0: the workbench: catalogue pane, the selected model's workspace with its tabs, compare, Advanced,
+// deep links, keys and the analysis panel. Loaded last; boots the page.
+"use strict";
+(function (root) {
+  const M = root.MLL = root.MLL || {};
+  const { el, $, clear, api, show } = M;
+  const ROW_H = 44;
+  const st = { models: [], rows: [], version: null, sel: null, second: null, model: null, tab: "overview",
+               modify: { ok: false, loaded: false, reason: "loading" }, prefill: null, filter: { q: "", kind: "", family: "" },
+               lineage: true, group: true, home: "", closed: M.loadClosed(storage()), view: null, cursor: -1 };
+  const openGuard = M.latestOnly();          // 0.4.2 (G6): a model left with j/k while loading is never painted
+
+  // 0.3.0: the tree's open/closed state; a storage that cannot be read means "all open" (plan v0.32.0 G2)
+  function storage() { try { return root.localStorage; } catch (e) { return null; } }
+
+  // ---------------------------------------------------------------- catalogue
+  const reloadCatalogue = M.makeReloader(() => api("GET", "/api/catalogue"), applyCatalogue,
+                                         (msg) => { $("cat-note").textContent = msg; });
+  M.reloadCatalogue = reloadCatalogue;
+
+  function applyCatalogue(data) {
+    $("cat-note").textContent = "";
+    st.models = data.models || [];
+    st.version = data.version;
+    st.home = typeof data.home === "string" ? data.home : "";
+    const fam = $("f-family"), keep = fam.value;
+    clear(fam).append(el("option", { value: "", text: "all" }));
+    for (const f of Array.from(new Set(st.models.map((m) => m.family).filter(Boolean))).sort()) {
+      fam.append(el("option", { value: f, text: show(f, 60), selected: f === keep }));
+    }
+    renderCatalogue();
+    if (onMap()) {                             // 0.12.0 (plan v0.40.0 B2): a save keeps the map's view; new or gone models remount
+      const change = M.mapChange(M.map.state.models, st.models);
+      if (change === "remount") route();
+      else if (change === "update") M.map.update(st.models);
+    }
+    if (st.model && $("changed-bar")) {        // only while the Workbench shows that model (not on the map)
+      const row = st.models.find((m) => m.model_id === st.model.model_id);
+      const bar = $("changed-bar");
+      if (!row) { bar.hidden = false; bar.textContent = "removed from this catalogue"; }
+      else if (row.updated_at !== st.model.updated_at) {
+        bar.hidden = false; clear(bar).append("this model changed — ", el("button", { type: "button", text: "reload", onclick: () => openModel(st.model.model_id, st.tab) }));
+      }
+    }
+    if (!st.models.length && location.hash === "") showEmpty();
+  }
+
+  function renderCatalogue() {
+    const shown = M.filterModels(st.models, st.filter);
+    const key = st.rows[st.cursor] && st.rows[st.cursor].type === "group" ? st.rows[st.cursor].key : null;
+    const searching = String(st.filter.q || "").trim() !== "";
+    M.treeSearch(st, searching);               // 0.4.2 (G1): a search's toggles change only its own view
+    st.rows = M.catalogueRows(shown, { group: st.group, lineage: st.lineage, home: st.home, closed: st.closed,
+                                       viewClosed: st.view, searching });
+    st.cursor = key ? st.rows.findIndex((r) => r.key === key) : st.rows.findIndex((r) => r.model && r.model.model_id === st.sel);
+    $("cat-count").textContent = shown.length + " of " + st.models.length + " models · newest first";
+    const all = M.allButton(st.rows);                // 0.5.0 (A3): one button, its label follows the closed set
+    $("cat-all").textContent = all.label;
+    $("cat-all").disabled = !st.rows.some((r) => r.type === "group");
+    paintRows();
+  }
+
+  function paintRows() {
+    const list = $("cat-list");
+    const w = M.virtualWindow(st.rows.length, list.scrollTop, ROW_H, list.clientHeight || 600);
+    const nodes = [el("li", { class: "spacer", "aria-hidden": "true", "style-height": (w.start * ROW_H) + "px" })];
+    for (let i = w.start; i < w.end; i++) {
+      const r = st.rows[i];
+      if (r.type === "group") nodes.push(M.renderGroupRow(el, r, { cursor: i === st.cursor }));
+      else nodes.push(M.renderCatalogueRow(el, r, { selected: r.model.model_id === st.sel, second: r.model.model_id === st.second,
+                                                    cursor: i === st.cursor }));
+    }
+    nodes.push(el("li", { class: "spacer", "aria-hidden": "true", "style-height": ((st.rows.length - w.end) * ROW_H) + "px" }));
+    clear(list).append(...nodes);
+    const cur = st.rows[st.cursor];
+    if (cur && st.cursor >= w.start && st.cursor < w.end) list.setAttribute("aria-activedescendant", M.rowId(cur));
+    else list.removeAttribute("aria-activedescendant");
+  }
+
+  function toggleGroup(row, open) {
+    const want = open === undefined ? !row.open : open;
+    M.treeToggle(st, row.key, want, storage());
+    st.cursor = st.rows.indexOf(row);
+    renderCatalogue();
+  }
+
+  function setAll(open) {
+    M.treeSetAll(st, open, open ? [] : M.allGroupKeys(M.filterModels(st.models, st.filter), { lineage: st.lineage, home: st.home }),
+                 storage());
+    renderCatalogue();
+  }
+
+  function scrollTo(i) {
+    const list = $("cat-list");
+    if (i * ROW_H < list.scrollTop || (i + 1) * ROW_H > list.scrollTop + list.clientHeight) list.scrollTop = Math.max(0, i * ROW_H - 2 * ROW_H);
+  }
+
+  // ←/→, Enter and Space only while focus is in the list (review M5): never taken from the rest of the page
+  function onListKey(ev) {
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    const row = st.rows[st.cursor];
+    if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); move(ev.key === "ArrowDown" ? 1 : -1); return; }
+    if (!row) return;
+    if (ev.key === "ArrowLeft") {
+      ev.preventDefault();
+      if (row.type === "group" && row.open) toggleGroup(row, false);
+      else { const p = M.parentGroup(st.rows, st.cursor); if (p >= 0) { st.cursor = p; scrollTo(p); paintRows(); } }
+    } else if (ev.key === "ArrowRight") {
+      ev.preventDefault();
+      if (row.type === "group" && !row.open) toggleGroup(row, true);
+      else if (row.type === "group") move(1);
+    } else if (ev.key === "Enter" || ev.key === " ") {
+      ev.preventDefault();
+      if (row.type === "group") toggleGroup(row);
+      else pick(row.model.model_id);
+    }
+  }
+
+  function onRowClick(ev) {
+    const g = ev.target.closest("li.group");
+    if (g) { const row = st.rows.find((r) => r.type === "group" && M.rowId(r) === g.id); if (row) toggleGroup(row); return; }
+    const li = ev.target.closest("li[data-id]");
+    if (!li) return;
+    const id = li.getAttribute("data-id");
+    if (!M.isModelId(id)) return;
+    if ((ev.shiftKey || ev.ctrlKey || ev.metaKey) && st.sel && st.sel !== id) {
+      st.second = id; paintRows(); location.hash = M.compareHash(st.sel, id); return;
+    }
+    st.second = null;
+    pick(id);
+  }
+
+  // right click on a catalogue row (or Shift-F10 / the menu key on the cursor row): the model's or the group's menu
+  function onRowMenu(ev) {
+    const CM = M.ctxMenu; if (!CM) return;
+    let li = ev.target.closest && ev.target.closest("li.row");
+    if (CM.fromKeyboard(ev) || !li) {
+      const cur = st.rows[st.cursor];
+      li = cur ? document.getElementById(M.rowId(cur)) : null;
+      if (!li) return;
+    }
+    ev.preventDefault();
+    const [x, y] = CM.fromKeyboard(ev) ? CM.anchorOf(li) : [ev.clientX, ev.clientY];
+    if (li.classList.contains("group")) {
+      const row = st.rows.find((r) => r.type === "group" && M.rowId(r) === li.id);
+      if (!row) return;
+      st.cursor = st.rows.indexOf(row); paintRows();
+      CM.show(x, y, [{ heading: show(row.label, 60) + " (" + row.count + ")" },
+        { label: row.open ? "Collapse" : "Expand", hint: row.open ? "←" : "→", run: () => toggleGroup(row) },
+        { sep: true },
+        { label: "Expand all", run: () => setAll(true) },
+        { label: "Collapse all", run: () => setAll(false) }], { label: "group menu" });
+      return;
+    }
+    const id = li.getAttribute("data-id");
+    const m = st.models.find((x) => x.model_id === id);
+    if (!m) return;
+    const selM = st.sel && st.sel !== id ? st.models.find((x) => x.model_id === st.sel) : null;
+    const s = CM.modelItems(m, { ctx, sel: st.sel, selName: selM && CM.displayName(selM), modify: st.modify.loaded });
+    CM.show(x, y, [{ heading: CM.displayName(m) }, s.open,
+      { label: "Show on the map", run: () => { if (onMap()) pick(id); else location.hash = "#/map/" + id; } },
+      { sep: true }, s.compare,
+      st.sel !== id ? { label: "Set as second model", hint: "⇧click", title: "Marks it for Compare (c)",
+                        run: () => { st.second = id; paintRows(); } } : null,
+      { sep: true }, s.forms, s.more, { sep: true }, s.copy, { sep: true }, s.remove], { label: "model menu" });
+  }
+
+  function move(delta) {
+    if (!st.rows.length) return;
+    // 0.3.0: a cursor over every visible row (closed groups have none below them); a group row only highlights
+    if (st.cursor < 0) st.cursor = st.rows.findIndex((r) => r.model && r.model.model_id === st.sel);
+    const i = M.stepCursor(st.rows, st.cursor, delta);
+    st.cursor = i;
+    scrollTo(i);
+    const row = st.rows[i];
+    if (row.type === "group") { paintRows(); return; }
+    pick(row.model.model_id);
+  }
+
+  // ---------------------------------------------------------------- views
+  function work() { if (M.map) M.map.unmount(); const w = $("work"); w.classList.remove("full"); return clear(w); }
+  function onMap() { return M.map && M.map.isMounted() && M.parseHash(location.hash).view === "map" || (M.map && M.map.isMounted() && M.parseHash(location.hash).view === "home"); }
+  // on the map, the catalogue pane picks a node instead of leaving the map
+  function pick(id, tab) { if (onMap()) { st.sel = id; paintRows(); M.map.focusNode(id); } else location.hash = M.modelHash(id, tab || st.tab); }
+
+  function setNav(which) {
+    $("nav-map").classList.toggle("active", which === "map");
+    $("nav-work").classList.toggle("active", which === "work");
+    $("nav-adv").classList.toggle("active", which === "adv");
+    $("nav-special").classList.toggle("active", which === "special");   // 0.10.0: Special (Free and Watchlist tabs)
+    $("nav-new").classList.toggle("active", which === "new");          // 0.7.0 (N1)
+  }
+
+  // 0.7.0 (plan N1): the empty Workbench is the New analysis pane
+  function showEmpty() {
+    setNav("work");
+    const w = work();
+    const pane = el("div");
+    w.append(el("div", { class: "empty" }, el("h2", { text: "The catalogue is empty" }),
+      el("p", { text: "scan a local model or probe an endpoint (or a list of them)" })), pane);
+    M.newAnalysis.mount(pane);
+  }
+
+  function showMessage(text, cls) {
+    setNav("work");
+    work().append(el("p", { class: cls || "bad", text: show(text) }));
+  }
+
+  const ctx = {
+    ids: () => new Set(st.models.map((m) => m.model_id)),
+    get modify() { return st.modify; },
+    onSelect: (id) => { st.sel = id || st.sel; st.cursor = st.rows.findIndex((x) => x.model && x.model.model_id === id); paintRows(); },
+    reloadCatalogue,
+    advanced: (path, values) => { st.prefill = values || null; location.hash = "#/advanced/" + path.join("/"); },
+    analysis: (box, kind, id, opts) => analysisPanel(box, kind, id, opts || {}),
+    reloadModel: () => { if (st.model) openModel(st.model.model_id, st.tab); },     // after an inline correction
+  };
+
+  async function openModel(id, tab) {
+    const current = openGuard();
+    setNav("work");
+    const r = await api("GET", "/api/model/" + id);
+    if (!current()) return;                    // 0.4.2 (G6): another model was asked for meanwhile
+    if (r.status !== 200) { showMessage(r.status === 404 ? "not in this catalogue" : r.data.error); return; }
+    const m = r.data;
+    st.model = m; st.sel = id;
+    st.cursor = st.rows.findIndex((x) => x.model && x.model.model_id === id);
+    paintRows();
+    const tabs = M.tabsFor(m.kind, st.modify.loaded);
+    if (!tabs.some((t) => t.id === tab)) tab = "overview";
+    st.tab = tab;
+    const w = work();
+    const copy = el("button", { type: "button", text: "Copy ID", onclick: () => navigator.clipboard && navigator.clipboard.writeText(m.model_id) });
+    w.append(el("div", { id: "changed-bar", class: "flag", hidden: true }),
+      el("div", { class: "mhead" }, M.monoBadge(el, m), el("h2", { text: show(m.name || m.model_hint || "(no name)", 200) }), el("code", { text: m.model_id }), copy,
+        el("span", { class: "chip", text: show(m.kind, 20) }), m.family ? el("span", { class: "chip", text: "family: " + show(m.family, 60) }) : null,
+        el("span", { class: "muted", text: show(m.location, 400) })),
+      el("p", { class: "muted small", text: "updated " + show(m.updated_at, 40) }));
+    const nav = el("nav", { class: "tabs", role: "tablist", "aria-label": "model tabs" });
+    for (const t of tabs) {
+      nav.append(el("a", { href: M.modelHash(id, t.id), class: t.id === tab ? "active" : "", role: "tab",
+                           "aria-selected": t.id === tab ? "true" : "false" }, t.label, el("span", { class: "k", text: String(t.n) })));
+    }
+    const box = el("div", { class: "tabbox" });
+    w.append(nav, box);
+    const loader = M.tabLoaders[tab];
+    if (loader) await loader(box, m, ctx);
+  }
+
+  async function route() {
+    const r = M.parseHash(location.hash);
+    if (r.view !== "model") openGuard();     // 0.4.2 (G6): a model still loading is dropped
+    if (r.view === "home" || r.view === "map") {
+      if (!st.models.length) return showEmpty();
+      setNav("map");
+      const w = work();
+      return M.map.mount(w, ctx, st.models, r.id || st.sel);
+    }
+    if (r.view === "work") {
+      if (st.sel) return openModel(st.sel, st.tab);
+      if (!st.models.length) return showEmpty();
+      return openModel(st.models[0].model_id, "overview");
+    }
+    if (r.view === "error") return showMessage(r.error);
+    if (r.view === "resolve") {
+      const x = await api("GET", "/api/resolve?prefix=" + encodeURIComponent(r.prefix));
+      if (x.status === 200 && x.data.model_id) { location.replace(M.modelHash(x.data.model_id, r.tab)); return; }
+      return showMessage(M.resolveText(x.status === 200 ? x.data : null));
+    }
+    if (r.view === "model") return openModel(r.id, r.tab);
+    if (r.view === "compare") {
+      setNav("work");
+      st.sel = r.a; st.second = r.b; paintRows();
+      return M.showCompare(work(), r.a, r.b, ctx);
+    }
+    if (r.view === "new") {                     // 0.7.0 (N1): New analysis
+      setNav("new");
+      return M.newAnalysis.mount(work());
+    }
+    if (r.view === "free") {                    // 0.10.0 (G1): the 0.4.0 link lives on as the Special view's Free tab
+      location.replace(M.specialHash("free"));  // special never redirects back: no loop
+      return;
+    }
+    if (r.view === "special") {                 // 0.10.0 (plan v0.37.0 G1, G2): Special = Free and Watchlist tabs
+      setNav("special");
+      return M.special.mount(work(), ctx, r.tab);
+    }
+    if (r.view === "advanced") {
+      setNav("adv");
+      const values = st.prefill; st.prefill = null;
+      return M.advanced.mount(work(), r.path, values);
+    }
+  }
+
+  // ---------------------------------------------------------------- analysis panel (one slot; waits are long-polls)
+  function kvTable(obj) {
+    const tb = el("table", { class: "kv" });
+    for (const [k, v] of Object.entries(obj || {})) {
+      if (v && typeof v === "object" && !Array.isArray(v) && v.list !== undefined && v.total !== undefined) continue;
+      if (k === "tensors" && Array.isArray(v)) continue;                      // shown as its own table below
+      tb.append(el("tr", {}, el("th", { text: show(k, 80) }), el("td", { text: show(v, 4000) })));
+    }
+    return tb;
+  }
+
+  async function analysisPanel(box, kind, id, opts) {
+    let panel = box.querySelector(".analysis[data-tab='" + kind + "']");
+    if (!panel) { panel = el("div", { class: "panel analysis", "data-tab": kind }); box.append(panel); }
+    const q = opts.other ? "&other_model_id=" + opts.other : "";
+    if (!opts.peek) {
+      const body = { kind, model_id: id, refresh: Boolean(opts.refresh) };
+      if (opts.other) body.other_model_id = opts.other;
+      if (kind === "inspect" && $("no-spectral") && $("no-spectral").checked) body.options = { no_spectral: true };
+      const s = await api("POST", "/api/analysis", body);
+      if (s.status === 429) {
+        clear(panel).append(el("p", { class: "warn", text: "waiting: " + show(s.data.busy, 200) + " is running" }),
+          el("button", { type: "button", text: "Retry", onclick: () => analysisPanel(box, kind, id, opts) }));
+        return;
+      }
+      if (s.status !== 200) { clear(panel).append(el("p", { class: "bad", text: show(s.data.error) })); return; }
+    }
+    clear(panel).append(el("p", { class: "muted", text: kind + ": running…" }));
+    let d;
+    for (;;) {
+      const g = await api("GET", "/api/model/" + id + "/analysis/" + kind + "?wait=25" + q);
+      if (g.status !== 200) { clear(panel).append(el("p", { class: "bad", text: show(g.data.error) })); return; }
+      d = g.data;
+      if (d.state !== "running") break;
+      clear(panel).append(el("p", { class: "muted", text: kind + ": running…" }), el("pre", { text: show((d.progress || []).join("\n"), 4000) }));
+    }
+    clear(panel);
+    if (d.state === "none") return;
+    const rerun = el("button", { type: "button", text: "Re-run", onclick: () => analysisPanel(box, kind, id, Object.assign({}, opts, { peek: false, refresh: true })) });
+    panel.append(el("h3", { text: kind }), el("p", { class: "muted" }, "as of " + show(d.as_of, 40) + (d.state === "stale" ? " (the model changed since: re-run)" : "") + " · ", el("code", { text: show(d.cmdline, 400) }), " ", rerun));
+    if (d.state === "error") { panel.append(el("p", { class: "bad", text: show(d.error) }), d.stderr ? el("pre", { text: show(d.stderr, 8000) }) : ""); return; }
+    const sum = d.summary;
+    if (sum && typeof sum === "object" && !Array.isArray(sum)) {
+      panel.append(kvTable(sum));
+      for (const [k, v] of Object.entries(sum)) if (v && typeof v === "object" && v.list !== undefined) panel.append(await listView(id, kind, k, v.total, q));
+      for (const [k, v] of Object.entries(sum)) if (Array.isArray(v) && k === "tensors") panel.append(M.renderTensorRows(el, v));
+    } else panel.append(el("pre", { text: show(sum, 20000) }));
+  }
+
+  async function listView(id, kind, name, total, q) {
+    const wrap = el("div", { class: "listview" });
+    const sort = el("select", { "aria-label": "sort " + name }, el("option", { value: "", text: "stored order" }),
+      ["name", "-numel", "layer", "-fro_norm", "-abs_max", "-spectral_norm"].map((s) => el("option", { value: s, text: s })));
+    let offset = 0;
+    const body = el("div"), info = el("span", { class: "muted" });
+    const prev = el("button", { type: "button", text: "◀" }), next = el("button", { type: "button", text: "▶" });
+    async function load() {
+      const r = await api("GET", "/api/model/" + id + "/analysis/" + kind + "?list=" + encodeURIComponent(name) + "&offset=" + offset + "&limit=200" + (sort.value ? "&sort=" + encodeURIComponent(sort.value) : "") + q);
+      clear(body);
+      if (r.status !== 200 || !r.data.page) { body.append(el("p", { class: "bad", text: show(r.data.error) })); return; }
+      const p = r.data.page;
+      info.textContent = name + ": " + (p.offset + 1) + "–" + (p.offset + p.items.length) + " of " + p.total;
+      body.append(name === "tensors" ? M.renderTensorRows(el, p.items) : el("pre", { text: show(p.items.map((x) => JSON.stringify(x)).join("\n"), 40000) }));
+      prev.disabled = p.offset === 0; next.disabled = p.offset + p.items.length >= p.total;
+    }
+    prev.addEventListener("click", () => { offset = Math.max(0, offset - 200); load(); });
+    next.addEventListener("click", () => { offset += 200; load(); });
+    sort.addEventListener("change", () => { offset = 0; load(); });
+    wrap.append(el("div", { class: "actions" }, el("strong", { text: name + " (" + total + ")" }), sort, prev, next, info), body);
+    await load();
+    return wrap;
+  }
+
+  // ---------------------------------------------------------------- boot
+  async function boot() {
+    M.consoleInit();
+    M.historyInit();                           // 0.7.0 (N2): the console's History tab
+    M.shellInit();                             // 0.7.0 (N3): the shell line
+    const replayBtn = $("brand-replay");       // 0.13.0 (S1/S3): the brand replays the splash (native click only)
+    if (replayBtn) {
+      replayBtn.setAttribute("title", M.brandTitle(""));
+      replayBtn.addEventListener("click", () => { M.replaySplash(replayBtn, document, window); });
+    }
+    $("cat-list").addEventListener("click", onRowClick);
+    $("cat-list").addEventListener("contextmenu", onRowMenu);
+    $("cat-list").addEventListener("scroll", paintRows);
+    $("search").addEventListener("input", () => { st.filter.q = $("search").value; renderCatalogue(); });
+    $("f-kind").addEventListener("change", () => { st.filter.kind = $("f-kind").value; renderCatalogue(); });
+    $("f-family").addEventListener("change", () => { st.filter.family = $("f-family").value; renderCatalogue(); });
+    $("f-lineage").addEventListener("change", () => { st.lineage = $("f-lineage").checked; renderCatalogue(); });
+    $("f-group").addEventListener("change", () => { st.group = $("f-group").checked; renderCatalogue(); });
+    $("cat-all").addEventListener("click", () => setAll(M.allButton(st.rows).open));
+    $("cat-list").addEventListener("keydown", onListKey);
+    $("cat-collapse").addEventListener("click", () => M.togglePaneNamed("catalogue"));      // 0.6.0 (P2)
+    M.applyPanes();
+    document.addEventListener("keydown", (e) => {
+      const a = M.keyAction(M.fromEvent(e));
+      if (!a) return;
+      // 0.6.0 (P1): preventDefault only when the palette opens or closes (Ctrl-K's browser binding otherwise stays)
+      if (a.action === "palette") { e.preventDefault(); M.togglePalette(); }
+      else if (a.action === "closePalette") { e.preventDefault(); M.closePalette(); }
+      else if (a.action === "pane") {                     // 0.6.0 (P2): the current view's side pane
+        e.preventDefault();
+        M.togglePaneNamed(M.paneForView(M.parseHash(location.hash).view));
+      }
+      else if (a.action === "search") { e.preventDefault(); M.openPane("catalogue"); $("search").focus(); }
+      else if (a.action === "next") move(1);
+      else if (a.action === "prev") move(-1);
+      else if (a.action === "toggleConsole") { e.preventDefault(); M.toggleConsole(); }    // 0.5.0 (A4)
+      else if (a.action === "blur" && e.target && typeof e.target.blur === "function") e.target.blur();
+      else if (a.action === "theme" && M.toggleTheme) M.toggleTheme();
+      else if (a.action === "compare" && st.sel && st.second) location.hash = M.compareHash(st.sel, st.second);
+      else if (a.action === "tab" && st.model) {
+        const t = M.tabByNumber(st.model.kind, st.modify.loaded, a.n);
+        if (t) location.hash = M.modelHash(st.model.model_id, t);
+      }
+    });
+    window.addEventListener("hashchange", route);
+    // 0.5.0 (A2): the logo's title names the core and mll-gui (an attribute; the in-process /api/tree, never doctor)
+    const v = await M.advanced.loadTree();
+    $("brand").setAttribute("title", M.advanced.versionTitle(v));
+    if (replayBtn) replayBtn.setAttribute("title", M.brandTitle(M.advanced.versionTitle(v)));
+    const ms = await api("GET", "/api/modify/status");
+    if (ms.status === 200) st.modify = ms.data;
+    await reloadCatalogue();
+    route();
+  }
+
+  M.workspace = { st, openModel, route, analysisPanel, paintRows, setAll };    // 0.6.0: paintRows, setAll (palette)
+  document.addEventListener("DOMContentLoaded", boot);
+})(window);

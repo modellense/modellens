@@ -1,0 +1,880 @@
+{
+ "diff": {
+  "argv": [
+   "refdata",
+   "diff"
+  ],
+  "exit": 0,
+  "out": "creators (update 2026-11-26T12:00:00+00:00): +0 added, 0 changed, 0 removed\nmodels.dev (update 2026-11-26T12:00:00+00:00): +0 added, 0 changed, 0 removed\n"
+ },
+ "diff-after-conflict": {
+  "argv": [
+   "refdata",
+   "diff"
+  ],
+  "exit": 0,
+  "out": "creators (update 2026-11-26T12:00:00+00:00): +0 added, 0 changed, 0 removed\nmodels.dev (update 2026-11-26T12:00:00+00:00): +1 added, 0 changed, 12 removed\n  added: anthropic/claude-sonnet-4-5\n  removed: anthropic/claude-haiku-4-5, anthropic/claude-haiku-4-5-20251001, anthropic/claude-haiku-5-5, deepseek/deepseek-flash, deepseek/deepseek-v4-pro, google/gemini-2.5-flash, google/gemini-4-carbon, openai/gpt-4.1, openai/gpt-4o, openai/gpt-4o-2024-08-06, openai/gpt-4o-mini, xai/grok-4.7\n"
+ },
+ "diff-json": {
+  "argv": [
+   "refdata",
+   "diff",
+   "--json"
+  ],
+  "exit": 0,
+  "out": "{\n  \"updates\": [\n    {\n      \"id\": 3,\n      \"at\": \"2026-11-26T12:00:00+00:00\",\n      \"source\": \"creators\",\n      \"added\": 0,\n      \"changed\": 0,\n      \"removed\": 0,\n      \"detail\": {\n        \"added\": [],\n        \"changed\": [],\n        \"removed\": []\n      },\n      \"price_history\": {}\n    },\n    {\n      \"id\": 4,\n      \"at\": \"2026-11-26T12:00:00+00:00\",\n      \"source\": \"models.dev\",\n      \"added\": 0,\n      \"changed\": 0,\n      \"removed\": 0,\n      \"detail\": {\n        \"added\": [],\n        \"changed\": [],\n        \"removed\": []\n      },\n      \"price_history\": {}\n    }\n  ]\n}\n"
+ },
+ "diff-none": {
+  "argv": [
+   "refdata",
+   "diff"
+  ],
+  "exit": 0,
+  "out": "refdata diff: no update recorded yet (`mll refdata update`)\n"
+ },
+ "map": {
+  "argv": [
+   "refdata",
+   "map",
+   "<P5>",
+   "anthropic/claude-haiku-4-5"
+  ],
+  "exit": 0,
+  "out": "mapped <P5> to anthropic/claude-haiku-4-5\n"
+ },
+ "map-again": {
+  "argv": [
+   "refdata",
+   "map",
+   "<P5>",
+   "anthropic/claude-haiku-4-5"
+  ],
+  "exit": 0,
+  "out": "mapped <P5> to anthropic/claude-haiku-4-5 (reference evidence unchanged)\n"
+ },
+ "map-unknown": {
+  "argv": [
+   "refdata",
+   "map",
+   "<P5>",
+   "nosuch/model"
+  ],
+  "exit": 1,
+  "out": "Error: unknown reference model 'nosuch/model' (see `mll refdata show NAME`)\n"
+ },
+ "plan-only": {
+  "argv": [
+   "refdata",
+   "update",
+   "--plan-only"
+  ],
+  "exit": 0,
+  "out": "plan: refdata update: 1 request [refdata:models.dev 1]\ncredentials: none (reference data needs none)\nplugins: none listening\nplan only: nothing was sent\n"
+ },
+ "plan-only-creators": {
+  "argv": [
+   "refdata",
+   "update",
+   "--source",
+   "creators",
+   "--plan-only"
+  ],
+  "exit": 0,
+  "out": "plan only: no API requests (local model)\n"
+ },
+ "plan-only-json": {
+  "argv": [
+   "refdata",
+   "update",
+   "--plan-only",
+   "--json"
+  ],
+  "exit": 0,
+  "out": "{\n  \"plan_only\": true,\n  \"command\": \"refdata update\",\n  \"plan_version\": 1,\n  \"targets\": [\n    {\n      \"part\": [\n        1,\n        1\n      ],\n      \"provider\": \"openai\",\n      \"model\": null,\n      \"host_class\": \"loopback\",\n      \"credentials\": {\n        \"sent\": false,\n        \"reason\": \"reference data needs none\"\n      },\n      \"stages\": [\n        {\n          \"name\": \"refdata:models.dev\",\n          \"requests_min\": 1,\n          \"requests_max\": 1,\n          \"max_output_tokens\": 0,\n          \"n\": 1,\n          \"credentials\": \"none\"\n        }\n      ],\n      \"requests_min\": 1,\n      \"requests_max\": 1\n    }\n  ],\n  \"plugins_ran\": [],\n  \"plugins\": {},\n  \"refused\": null,\n  \"notes\": []\n}\n"
+ },
+ "price-check-final": {
+  "<P1>": {
+   "deployment.price_ratio": {
+    "age_days": 0,
+    "input": 0.1,
+    "output": 0.1,
+    "ref_id": "openai/gpt-4o"
+   },
+   "deployment.reference_model": {
+    "candidates": [],
+    "method": "name-match",
+    "ref_id": "openai/gpt-4o"
+   },
+   "deployment.reference_price": {
+    "as_of": "2026-11-26",
+    "cache_read": 1.25,
+    "cache_write": null,
+    "creator": "openai",
+    "effective": null,
+    "input": 2.5,
+    "open_weights": null,
+    "output": 10.0,
+    "ref_id": "openai/gpt-4o",
+    "source": "creators",
+    "source_url": "https://developers.openai.com/api/docs/pricing",
+    "unit": "USD per 1M tokens"
+   },
+   "deployment.rogue_indicators": [
+    {
+     "confidence": 0.4,
+     "date": "2026-11-26T12:00:00+00:00",
+     "kind": "price_below_reference",
+     "source": "derived:price_ratio",
+     "text": "listed at 10% of openai's price for openai/gpt-4o (creators, 2026-11-26)"
+    }
+   ]
+  },
+  "<P2>": {
+   "deployment.price_ratio": {
+    "age_days": 0,
+    "input": 0.6,
+    "output": 0.6,
+    "ref_id": "openai/gpt-4o"
+   },
+   "deployment.reference_model": {
+    "candidates": [],
+    "method": "name-match",
+    "ref_id": "openai/gpt-4o"
+   },
+   "deployment.reference_price": {
+    "as_of": "2026-11-26",
+    "cache_read": 1.25,
+    "cache_write": null,
+    "creator": "openai",
+    "effective": null,
+    "input": 2.5,
+    "open_weights": null,
+    "output": 10.0,
+    "ref_id": "openai/gpt-4o",
+    "source": "creators",
+    "source_url": "https://developers.openai.com/api/docs/pricing",
+    "unit": "USD per 1M tokens"
+   },
+   "deployment.rogue_indicators": null
+  },
+  "<P3>": {
+   "deployment.price_ratio": {
+    "age_days": 0,
+    "ref_id": "openai/gpt-4o",
+    "skipped": "listing unit not stated"
+   },
+   "deployment.reference_model": {
+    "candidates": [],
+    "method": "name-match",
+    "ref_id": "openai/gpt-4o"
+   },
+   "deployment.reference_price": {
+    "as_of": "2026-11-26",
+    "cache_read": 1.25,
+    "cache_write": null,
+    "creator": "openai",
+    "effective": null,
+    "input": 2.5,
+    "open_weights": null,
+    "output": 10.0,
+    "ref_id": "openai/gpt-4o",
+    "source": "creators",
+    "source_url": "https://developers.openai.com/api/docs/pricing",
+    "unit": "USD per 1M tokens"
+   },
+   "deployment.rogue_indicators": null
+  },
+  "<P4>": {
+   "deployment.price_ratio": null,
+   "deployment.reference_model": {
+    "candidates": [],
+    "method": "name-match",
+    "ref_id": "anthropic/claude-haiku-4-5"
+   },
+   "deployment.reference_price": {
+    "as_of": "2026-11-26",
+    "cache_read": 0.1,
+    "cache_write": 1.25,
+    "creator": "anthropic",
+    "effective": null,
+    "input": 1.0,
+    "open_weights": null,
+    "output": 5.0,
+    "ref_id": "anthropic/claude-haiku-4-5",
+    "source": "creators",
+    "source_url": "https://platform.claude.com/docs/en/about-claude/pricing",
+    "unit": "USD per 1M tokens"
+   },
+   "deployment.rogue_indicators": null
+  },
+  "<P5>": {
+   "deployment.price_ratio": null,
+   "deployment.reference_model": null,
+   "deployment.reference_price": null,
+   "deployment.rogue_indicators": null
+  }
+ },
+ "price-check-mapped": {
+  "<P1>": {
+   "deployment.price_ratio": {
+    "age_days": 0,
+    "input": 0.1,
+    "output": 0.1,
+    "ref_id": "openai/gpt-4o"
+   },
+   "deployment.reference_model": {
+    "candidates": [],
+    "method": "name-match",
+    "ref_id": "openai/gpt-4o"
+   },
+   "deployment.reference_price": {
+    "as_of": "2026-11-26",
+    "cache_read": 1.25,
+    "cache_write": null,
+    "creator": "openai",
+    "effective": null,
+    "input": 2.5,
+    "open_weights": false,
+    "output": 10.0,
+    "ref_id": "openai/gpt-4o",
+    "source": "creators",
+    "source_url": "https://developers.openai.com/api/docs/pricing",
+    "unit": "USD per 1M tokens"
+   },
+   "deployment.rogue_indicators": [
+    {
+     "confidence": 0.4,
+     "date": "2026-11-26T12:00:00+00:00",
+     "kind": "price_below_reference",
+     "source": "derived:price_ratio",
+     "text": "listed at 10% of openai's price for openai/gpt-4o (creators, 2026-11-26)"
+    }
+   ]
+  },
+  "<P2>": {
+   "deployment.price_ratio": {
+    "age_days": 0,
+    "input": 0.6,
+    "output": 0.6,
+    "ref_id": "openai/gpt-4o"
+   },
+   "deployment.reference_model": {
+    "candidates": [],
+    "method": "name-match",
+    "ref_id": "openai/gpt-4o"
+   },
+   "deployment.reference_price": {
+    "as_of": "2026-11-26",
+    "cache_read": 1.25,
+    "cache_write": null,
+    "creator": "openai",
+    "effective": null,
+    "input": 2.5,
+    "open_weights": false,
+    "output": 10.0,
+    "ref_id": "openai/gpt-4o",
+    "source": "creators",
+    "source_url": "https://developers.openai.com/api/docs/pricing",
+    "unit": "USD per 1M tokens"
+   },
+   "deployment.rogue_indicators": null
+  },
+  "<P3>": {
+   "deployment.price_ratio": {
+    "age_days": 0,
+    "ref_id": "openai/gpt-4o",
+    "skipped": "listing unit not stated"
+   },
+   "deployment.reference_model": {
+    "candidates": [],
+    "method": "name-match",
+    "ref_id": "openai/gpt-4o"
+   },
+   "deployment.reference_price": {
+    "as_of": "2026-11-26",
+    "cache_read": 1.25,
+    "cache_write": null,
+    "creator": "openai",
+    "effective": null,
+    "input": 2.5,
+    "open_weights": false,
+    "output": 10.0,
+    "ref_id": "openai/gpt-4o",
+    "source": "creators",
+    "source_url": "https://developers.openai.com/api/docs/pricing",
+    "unit": "USD per 1M tokens"
+   },
+   "deployment.rogue_indicators": null
+  },
+  "<P4>": {
+   "deployment.price_ratio": null,
+   "deployment.reference_model": {
+    "candidates": [],
+    "method": "name-match",
+    "ref_id": "anthropic/claude-haiku-4-5"
+   },
+   "deployment.reference_price": {
+    "as_of": "2026-11-26",
+    "cache_read": 0.1,
+    "cache_write": 1.25,
+    "creator": "anthropic",
+    "effective": null,
+    "input": 1.0,
+    "open_weights": false,
+    "output": 5.0,
+    "ref_id": "anthropic/claude-haiku-4-5",
+    "source": "creators",
+    "source_url": "https://platform.claude.com/docs/en/about-claude/pricing",
+    "unit": "USD per 1M tokens"
+   },
+   "deployment.rogue_indicators": null
+  },
+  "<P5>": {
+   "deployment.price_ratio": null,
+   "deployment.reference_model": {
+    "candidates": [],
+    "method": "user",
+    "ref_id": "anthropic/claude-haiku-4-5"
+   },
+   "deployment.reference_price": {
+    "as_of": "2026-11-26",
+    "cache_read": 0.1,
+    "cache_write": 1.25,
+    "creator": "anthropic",
+    "effective": null,
+    "input": 1.0,
+    "open_weights": false,
+    "output": 5.0,
+    "ref_id": "anthropic/claude-haiku-4-5",
+    "source": "creators",
+    "source_url": "https://platform.claude.com/docs/en/about-claude/pricing",
+    "unit": "USD per 1M tokens"
+   },
+   "deployment.rogue_indicators": null
+  }
+ },
+ "price-check-snapshot": {
+  "<P1>": {
+   "deployment.price_ratio": {
+    "age_days": 0,
+    "input": 0.1,
+    "output": 0.1,
+    "ref_id": "openai/gpt-4o"
+   },
+   "deployment.reference_model": {
+    "candidates": [],
+    "method": "name-match",
+    "ref_id": "openai/gpt-4o"
+   },
+   "deployment.reference_price": {
+    "as_of": "2026-11-26",
+    "cache_read": 1.25,
+    "cache_write": null,
+    "creator": "openai",
+    "effective": null,
+    "input": 2.5,
+    "open_weights": false,
+    "output": 10.0,
+    "ref_id": "openai/gpt-4o",
+    "source": "creators",
+    "source_url": "https://developers.openai.com/api/docs/pricing",
+    "unit": "USD per 1M tokens"
+   },
+   "deployment.rogue_indicators": [
+    {
+     "confidence": 0.4,
+     "date": "2026-11-26T12:00:00+00:00",
+     "kind": "price_below_reference",
+     "source": "derived:price_ratio",
+     "text": "listed at 10% of openai's price for openai/gpt-4o (creators, 2026-11-26)"
+    }
+   ]
+  },
+  "<P2>": {
+   "deployment.price_ratio": {
+    "age_days": 0,
+    "input": 0.6,
+    "output": 0.6,
+    "ref_id": "openai/gpt-4o"
+   },
+   "deployment.reference_model": {
+    "candidates": [],
+    "method": "name-match",
+    "ref_id": "openai/gpt-4o"
+   },
+   "deployment.reference_price": {
+    "as_of": "2026-11-26",
+    "cache_read": 1.25,
+    "cache_write": null,
+    "creator": "openai",
+    "effective": null,
+    "input": 2.5,
+    "open_weights": false,
+    "output": 10.0,
+    "ref_id": "openai/gpt-4o",
+    "source": "creators",
+    "source_url": "https://developers.openai.com/api/docs/pricing",
+    "unit": "USD per 1M tokens"
+   },
+   "deployment.rogue_indicators": null
+  },
+  "<P3>": {
+   "deployment.price_ratio": {
+    "age_days": 0,
+    "ref_id": "openai/gpt-4o",
+    "skipped": "listing unit not stated"
+   },
+   "deployment.reference_model": {
+    "candidates": [],
+    "method": "name-match",
+    "ref_id": "openai/gpt-4o"
+   },
+   "deployment.reference_price": {
+    "as_of": "2026-11-26",
+    "cache_read": 1.25,
+    "cache_write": null,
+    "creator": "openai",
+    "effective": null,
+    "input": 2.5,
+    "open_weights": false,
+    "output": 10.0,
+    "ref_id": "openai/gpt-4o",
+    "source": "creators",
+    "source_url": "https://developers.openai.com/api/docs/pricing",
+    "unit": "USD per 1M tokens"
+   },
+   "deployment.rogue_indicators": null
+  },
+  "<P4>": {
+   "deployment.price_ratio": null,
+   "deployment.reference_model": {
+    "candidates": [],
+    "method": "name-match",
+    "ref_id": "anthropic/claude-haiku-4-5"
+   },
+   "deployment.reference_price": {
+    "as_of": "2026-11-26",
+    "cache_read": 0.1,
+    "cache_write": 1.25,
+    "creator": "anthropic",
+    "effective": null,
+    "input": 1.0,
+    "open_weights": false,
+    "output": 5.0,
+    "ref_id": "anthropic/claude-haiku-4-5",
+    "source": "creators",
+    "source_url": "https://platform.claude.com/docs/en/about-claude/pricing",
+    "unit": "USD per 1M tokens"
+   },
+   "deployment.rogue_indicators": null
+  },
+  "<P5>": {
+   "deployment.price_ratio": null,
+   "deployment.reference_model": null,
+   "deployment.reference_price": null,
+   "deployment.rogue_indicators": null
+  }
+ },
+ "price-check-store": {
+  "<P1>": {
+   "deployment.price_ratio": {
+    "age_days": 0,
+    "input": 0.1,
+    "output": 0.1,
+    "ref_id": "openai/gpt-4o"
+   },
+   "deployment.reference_model": {
+    "candidates": [],
+    "method": "name-match",
+    "ref_id": "openai/gpt-4o"
+   },
+   "deployment.reference_price": {
+    "as_of": "2026-11-26",
+    "cache_read": 1.25,
+    "cache_write": null,
+    "creator": "openai",
+    "effective": null,
+    "input": 2.5,
+    "open_weights": false,
+    "output": 10.0,
+    "ref_id": "openai/gpt-4o",
+    "source": "creators",
+    "source_url": "https://developers.openai.com/api/docs/pricing",
+    "unit": "USD per 1M tokens"
+   },
+   "deployment.rogue_indicators": [
+    {
+     "confidence": 0.4,
+     "date": "2026-11-26T12:00:00+00:00",
+     "kind": "price_below_reference",
+     "source": "derived:price_ratio",
+     "text": "listed at 10% of openai's price for openai/gpt-4o (creators, 2026-11-26)"
+    }
+   ]
+  },
+  "<P2>": {
+   "deployment.price_ratio": {
+    "age_days": 0,
+    "input": 0.6,
+    "output": 0.6,
+    "ref_id": "openai/gpt-4o"
+   },
+   "deployment.reference_model": {
+    "candidates": [],
+    "method": "name-match",
+    "ref_id": "openai/gpt-4o"
+   },
+   "deployment.reference_price": {
+    "as_of": "2026-11-26",
+    "cache_read": 1.25,
+    "cache_write": null,
+    "creator": "openai",
+    "effective": null,
+    "input": 2.5,
+    "open_weights": false,
+    "output": 10.0,
+    "ref_id": "openai/gpt-4o",
+    "source": "creators",
+    "source_url": "https://developers.openai.com/api/docs/pricing",
+    "unit": "USD per 1M tokens"
+   },
+   "deployment.rogue_indicators": null
+  },
+  "<P3>": {
+   "deployment.price_ratio": {
+    "age_days": 0,
+    "ref_id": "openai/gpt-4o",
+    "skipped": "listing unit not stated"
+   },
+   "deployment.reference_model": {
+    "candidates": [],
+    "method": "name-match",
+    "ref_id": "openai/gpt-4o"
+   },
+   "deployment.reference_price": {
+    "as_of": "2026-11-26",
+    "cache_read": 1.25,
+    "cache_write": null,
+    "creator": "openai",
+    "effective": null,
+    "input": 2.5,
+    "open_weights": false,
+    "output": 10.0,
+    "ref_id": "openai/gpt-4o",
+    "source": "creators",
+    "source_url": "https://developers.openai.com/api/docs/pricing",
+    "unit": "USD per 1M tokens"
+   },
+   "deployment.rogue_indicators": null
+  },
+  "<P4>": {
+   "deployment.price_ratio": null,
+   "deployment.reference_model": {
+    "candidates": [],
+    "method": "name-match",
+    "ref_id": "anthropic/claude-haiku-4-5"
+   },
+   "deployment.reference_price": {
+    "as_of": "2026-11-26",
+    "cache_read": 0.1,
+    "cache_write": 1.25,
+    "creator": "anthropic",
+    "effective": null,
+    "input": 1.0,
+    "open_weights": false,
+    "output": 5.0,
+    "ref_id": "anthropic/claude-haiku-4-5",
+    "source": "creators",
+    "source_url": "https://platform.claude.com/docs/en/about-claude/pricing",
+    "unit": "USD per 1M tokens"
+   },
+   "deployment.rogue_indicators": null
+  },
+  "<P5>": {
+   "deployment.price_ratio": null,
+   "deployment.reference_model": null,
+   "deployment.reference_price": null,
+   "deployment.rogue_indicators": null
+  }
+ },
+ "show-P1": {
+  "argv": [
+   "refdata",
+   "show",
+   "<P1>"
+  ],
+  "exit": 0,
+  "out": "[<P1>] openai/gpt-4o (name match on gpt-4o)\n  facts [creators]: name gpt-4o\n  facts [models.dev]: name GPT-4o, family gpt, release_date 2024-05-13, knowledge_cutoff 2023-09, open_weights False\n  price [creators, creator]: input 2.5, output 10, cache read 1.25 USD per 1M tokens (since 2026-11-26)\n  price [models.dev, creator]: input 2.5, output 10, cache read 1.25 USD per 1M tokens (since 2026-11-26)\n  price [models.dev, seller openrouter]: input 2.5, output 10, cache read 1.25 USD per 1M tokens (since 2026-11-26)\nSource: ModelLens creators.yaml (each row cites the creator's pricing page) (Apache-2.0), read 2026-11-26\nSource: models.dev, Copyright (c) 2025 models.dev (MIT), fetched 2026-11-26\n"
+ },
+ "show-P1-json": {
+  "argv": [
+   "refdata",
+   "show",
+   "<P1>",
+   "--json"
+  ],
+  "exit": 0,
+  "out": "{\n  \"query\": \"<P1>\",\n  \"id\": \"<P1>\",\n  \"match\": {\n    \"ref_id\": \"openai/gpt-4o\",\n    \"method\": \"name-match\",\n    \"candidates\": [],\n    \"served\": \"gpt-4o\"\n  },\n  \"stored\": {\n    \"deployment.reference_model\": {\n      \"ref_id\": \"openai/gpt-4o\",\n      \"method\": \"name-match\",\n      \"candidates\": []\n    },\n    \"deployment.reference_price\": {\n      \"input\": 2.5,\n      \"output\": 10.0,\n      \"cache_read\": 1.25,\n      \"cache_write\": null,\n      \"unit\": \"USD per 1M tokens\",\n      \"creator\": \"openai\",\n      \"ref_id\": \"openai/gpt-4o\",\n      \"source\": \"creators\",\n      \"source_url\": \"https://developers.openai.com/api/docs/pricing\",\n      \"effective\": null,\n      \"as_of\": \"2026-11-26\",\n      \"open_weights\": false\n    },\n    \"deployment.price_ratio\": {\n      \"ref_id\": \"openai/gpt-4o\",\n      \"age_days\": 0,\n      \"input\": 0.1,\n      \"output\": 0.1\n    }\n  },\n  \"reference\": {\n    \"ref_id\": \"openai/gpt-4o\",\n    \"facts\": [\n      {\n        \"source\": \"creators\",\n        \"name\": \"gpt-4o\",\n        \"family\": null,\n        \"release_date\": null,\n        \"knowledge_cutoff\": null,\n        \"open_weights\": null,\n        \"retrieved_at\": \"2026-11-26\"\n      },\n      {\n        \"source\": \"models.dev\",\n        \"name\": \"GPT-4o\",\n        \"family\": \"gpt\",\n        \"release_date\": \"2024-05-13\",\n        \"knowledge_cutoff\": \"2023-09\",\n        \"open_weights\": false,\n        \"retrieved_at\": \"2026-11-26\"\n      }\n    ],\n    \"prices\": [\n      {\n        \"source\": \"creators\",\n        \"seller\": \"openai\",\n        \"input\": 2.5,\n        \"output\": 10.0,\n        \"cache_read\": 1.25,\n        \"cache_write\": null,\n        \"effective\": null,\n        \"valid_from\": \"\",\n        \"valid_to\": null,\n        \"source_url\": \"https://developers.openai.com/api/docs/pricing\",\n        \"retrieved_at\": \"2026-11-26\"\n      },\n      {\n        \"source\": \"models.dev\",\n        \"seller\": \"openai\",\n        \"input\": 2.5,\n        \"output\": 10.0,\n        \"cache_read\": 1.25,\n        \"cache_write\": null,\n        \"effective\": null,\n        \"valid_from\": \"\",\n        \"valid_to\": null,\n        \"source_url\": null,\n        \"retrieved_at\": \"2026-11-26\"\n      },\n      {\n        \"source\": \"models.dev\",\n        \"seller\": \"openrouter\",\n        \"input\": 2.5,\n        \"output\": 10.0,\n        \"cache_read\": 1.25,\n        \"cache_write\": null,\n        \"effective\": null,\n        \"valid_from\": \"\",\n        \"valid_to\": null,\n        \"source_url\": null,\n        \"retrieved_at\": \"2026-11-26\"\n      }\n    ],\n    \"conflicts\": []\n  },\n  \"attribution\": [\n    \"Source: ModelLens creators.yaml (each row cites the creator's pricing page) (Apache-2.0), read 2026-11-26\",\n    \"Source: models.dev, Copyright (c) 2025 models.dev (MIT), fetched 2026-11-26\"\n  ]\n}\n"
+ },
+ "show-P1-text": {
+  "argv": [
+   "show",
+   "<P1>"
+  ],
+  "exit": 0,
+  "out": "\n[<P1>] endpoint: http://127.0.0.1:9/a/v1\n  deployment\n    listed_price                                                                        ######     0.60\n      {\"prompt\": \"0.00000025\", \"completion\": \"0.000001\", \"unit\": \"USD per token\"}\n  identity\n    family                 gpt                                                          #####      0.50\n    name                   gpt-4o                                                       #########  0.90\n    vendor                 OpenAI                                                       #####      0.50\n    version                4                                                            ####       0.45\n  Indicators (evidence, not a verdict):\n    price_below_reference: listed at 10% of openai's price for openai/gpt-4o (creators, 2026-11-26)  0.40  [derived:price_ratio, since 2026-11-26]\n  reference (evidence, not a verdict): openai/gpt-4o (name match)\n    creator price: input 2.5, output 10, cache read 1.25 USD per 1M tokens [creators, as of 2026-11-26]\n    listed \u00f7 creator price: input 0.1, output 0.1\n"
+ },
+ "show-P2": {
+  "argv": [
+   "refdata",
+   "show",
+   "<P2>"
+  ],
+  "exit": 0,
+  "out": "[<P2>] openai/gpt-4o (name match on gpt-4o)\n  facts [creators]: name gpt-4o\n  facts [models.dev]: name GPT-4o, family gpt, release_date 2024-05-13, knowledge_cutoff 2023-09, open_weights False\n  price [creators, creator]: input 2.5, output 10, cache read 1.25 USD per 1M tokens (since 2026-11-26)\n  price [models.dev, creator]: input 2.5, output 10, cache read 1.25 USD per 1M tokens (since 2026-11-26)\n  price [models.dev, seller openrouter]: input 2.5, output 10, cache read 1.25 USD per 1M tokens (since 2026-11-26)\nSource: ModelLens creators.yaml (each row cites the creator's pricing page) (Apache-2.0), read 2026-11-26\nSource: models.dev, Copyright (c) 2025 models.dev (MIT), fetched 2026-11-26\n"
+ },
+ "show-P3": {
+  "argv": [
+   "refdata",
+   "show",
+   "<P3>"
+  ],
+  "exit": 0,
+  "out": "[<P3>] openai/gpt-4o (name match on gpt-4o)\n  facts [creators]: name gpt-4o\n  facts [models.dev]: name GPT-4o, family gpt, release_date 2024-05-13, knowledge_cutoff 2023-09, open_weights False\n  price [creators, creator]: input 2.5, output 10, cache read 1.25 USD per 1M tokens (since 2026-11-26)\n  price [models.dev, creator]: input 2.5, output 10, cache read 1.25 USD per 1M tokens (since 2026-11-26)\n  price [models.dev, seller openrouter]: input 2.5, output 10, cache read 1.25 USD per 1M tokens (since 2026-11-26)\nSource: ModelLens creators.yaml (each row cites the creator's pricing page) (Apache-2.0), read 2026-11-26\nSource: models.dev, Copyright (c) 2025 models.dev (MIT), fetched 2026-11-26\n"
+ },
+ "show-P4": {
+  "argv": [
+   "refdata",
+   "show",
+   "<P4>"
+  ],
+  "exit": 0,
+  "out": "[<P4>] anthropic/claude-haiku-4-5 (name match on claude-haiku-4.5)\n  facts [creators]: name Claude Haiku 4.5\n  facts [models.dev]: name Claude Haiku 4.5 (latest), family claude-haiku, release_date 2025-10-15, knowledge_cutoff 2025-02-28, open_weights False\n  price [creators, creator]: input 1, output 5, cache read 0.1, cache write 1.25 USD per 1M tokens (since 2026-11-26)\n  price [models.dev, creator]: input 1, output 5, cache read 0.1, cache write 1.25 USD per 1M tokens (since 2026-11-26)\n  price [models.dev, seller openrouter]: input 1, output 5, cache read 0.1, cache write 1.25 USD per 1M tokens (since 2026-11-26)\nSource: ModelLens creators.yaml (each row cites the creator's pricing page) (Apache-2.0), read 2026-11-26\nSource: models.dev, Copyright (c) 2025 models.dev (MIT), fetched 2026-11-26\n"
+ },
+ "show-P5": {
+  "argv": [
+   "refdata",
+   "show",
+   "<P5>"
+  ],
+  "exit": 0,
+  "out": "[<P5>] <P5>: no reference model\n"
+ },
+ "show-P5-mapped": {
+  "argv": [
+   "refdata",
+   "show",
+   "<P5>"
+  ],
+  "exit": 0,
+  "out": "[<P5>] anthropic/claude-haiku-4-5 (your mapping)\n  facts [creators]: name Claude Haiku 4.5\n  facts [models.dev]: name Claude Haiku 4.5 (latest), family claude-haiku, release_date 2025-10-15, knowledge_cutoff 2025-02-28, open_weights False\n  price [creators, creator]: input 1, output 5, cache read 0.1, cache write 1.25 USD per 1M tokens (since 2026-11-26)\n  price [models.dev, creator]: input 1, output 5, cache read 0.1, cache write 1.25 USD per 1M tokens (since 2026-11-26)\n  price [models.dev, seller openrouter]: input 1, output 5, cache read 0.1, cache write 1.25 USD per 1M tokens (since 2026-11-26)\nSource: ModelLens creators.yaml (each row cites the creator's pricing page) (Apache-2.0), read 2026-11-26\nSource: models.dev, Copyright (c) 2025 models.dev (MIT), fetched 2026-11-26\n"
+ },
+ "show-claude": {
+  "argv": [
+   "refdata",
+   "show",
+   "claude"
+  ],
+  "exit": 0,
+  "out": "claude: no reference model\n  candidates: anthropic/claude-haiku-4-5, anthropic/claude-haiku-4-5-20251001, anthropic/claude-haiku-5-5\n"
+ },
+ "show-claude-haiku-4.5": {
+  "argv": [
+   "refdata",
+   "show",
+   "claude-haiku-4.5"
+  ],
+  "exit": 0,
+  "out": "anthropic/claude-haiku-4-5 (name lookup)\n  facts [creators]: name Claude Haiku 4.5\n  facts [models.dev]: name Claude Haiku 4.5 (latest), family claude-haiku, release_date 2025-10-15, knowledge_cutoff 2025-02-28, open_weights False\n  price [creators, creator]: input 1, output 5, cache read 0.1, cache write 1.25 USD per 1M tokens (since 2026-11-26)\n  price [models.dev, creator]: input 1, output 5, cache read 0.1, cache write 1.25 USD per 1M tokens (since 2026-11-26)\n  price [models.dev, seller openrouter]: input 1, output 5, cache read 0.1, cache write 1.25 USD per 1M tokens (since 2026-11-26)\nSource: ModelLens creators.yaml (each row cites the creator's pricing page) (Apache-2.0), read 2026-11-26\nSource: models.dev, Copyright (c) 2025 models.dev (MIT), fetched 2026-11-26\n"
+ },
+ "show-claude-haiku-4.5-json": {
+  "argv": [
+   "refdata",
+   "show",
+   "claude-haiku-4.5",
+   "--json"
+  ],
+  "exit": 0,
+  "out": "{\n  \"query\": \"claude-haiku-4.5\",\n  \"match\": {\n    \"ref_id\": \"anthropic/claude-haiku-4-5\",\n    \"method\": \"name\",\n    \"candidates\": []\n  },\n  \"reference\": {\n    \"ref_id\": \"anthropic/claude-haiku-4-5\",\n    \"facts\": [\n      {\n        \"source\": \"creators\",\n        \"name\": \"Claude Haiku 4.5\",\n        \"family\": null,\n        \"release_date\": null,\n        \"knowledge_cutoff\": null,\n        \"open_weights\": null,\n        \"retrieved_at\": \"2026-11-26\"\n      },\n      {\n        \"source\": \"models.dev\",\n        \"name\": \"Claude Haiku 4.5 (latest)\",\n        \"family\": \"claude-haiku\",\n        \"release_date\": \"2025-10-15\",\n        \"knowledge_cutoff\": \"2025-02-28\",\n        \"open_weights\": false,\n        \"retrieved_at\": \"2026-11-26\"\n      }\n    ],\n    \"prices\": [\n      {\n        \"source\": \"creators\",\n        \"seller\": \"anthropic\",\n        \"input\": 1.0,\n        \"output\": 5.0,\n        \"cache_read\": 0.1,\n        \"cache_write\": 1.25,\n        \"effective\": null,\n        \"valid_from\": \"\",\n        \"valid_to\": null,\n        \"source_url\": \"https://platform.claude.com/docs/en/about-claude/pricing\",\n        \"retrieved_at\": \"2026-11-26\"\n      },\n      {\n        \"source\": \"models.dev\",\n        \"seller\": \"anthropic\",\n        \"input\": 1.0,\n        \"output\": 5.0,\n        \"cache_read\": 0.1,\n        \"cache_write\": 1.25,\n        \"effective\": null,\n        \"valid_from\": \"\",\n        \"valid_to\": null,\n        \"source_url\": null,\n        \"retrieved_at\": \"2026-11-26\"\n      },\n      {\n        \"source\": \"models.dev\",\n        \"seller\": \"openrouter\",\n        \"input\": 1.0,\n        \"output\": 5.0,\n        \"cache_read\": 0.1,\n        \"cache_write\": 1.25,\n        \"effective\": null,\n        \"valid_from\": \"\",\n        \"valid_to\": null,\n        \"source_url\": null,\n        \"retrieved_at\": \"2026-11-26\"\n      }\n    ],\n    \"conflicts\": []\n  },\n  \"attribution\": [\n    \"Source: ModelLens creators.yaml (each row cites the creator's pricing page) (Apache-2.0), read 2026-11-26\",\n    \"Source: models.dev, Copyright (c) 2025 models.dev (MIT), fetched 2026-11-26\"\n  ]\n}\n"
+ },
+ "show-claude-json": {
+  "argv": [
+   "refdata",
+   "show",
+   "claude",
+   "--json"
+  ],
+  "exit": 0,
+  "out": "{\n  \"query\": \"claude\",\n  \"match\": {\n    \"ref_id\": null,\n    \"method\": \"none\",\n    \"candidates\": [\n      \"anthropic/claude-haiku-4-5\",\n      \"anthropic/claude-haiku-4-5-20251001\",\n      \"anthropic/claude-haiku-5-5\"\n    ]\n  },\n  \"attribution\": []\n}\n"
+ },
+ "show-deepseek-v4-pro": {
+  "argv": [
+   "refdata",
+   "show",
+   "deepseek-v4-pro"
+  ],
+  "exit": 0,
+  "out": "deepseek/deepseek-v4-pro (name lookup)\n  facts [creators]: name deepseek-v4-pro\n  facts [models.dev]: name DeepSeek V4 Pro, family deepseek-pro, release_date 2026-08-13, open_weights True\n  price [creators, creator]: input 1.32, output 3.96, cache read 0.044 USD per 1M tokens; peak rate (since 2026-11-26)\n  price [models.dev, creator]: input 0.66, output 1.98, cache read 0.022 USD per 1M tokens (since 2026-11-26)\n  conflict: models.dev lists input 0.66 vs creators.yaml 1.32 USD per 1M tokens for deepseek/deepseek-v4-pro; creators.yaml kept\n  conflict: models.dev lists output 1.98 vs creators.yaml 3.96 USD per 1M tokens for deepseek/deepseek-v4-pro; creators.yaml kept\nSource: ModelLens creators.yaml (each row cites the creator's pricing page) (Apache-2.0), read 2026-11-26\nSource: models.dev, Copyright (c) 2025 models.dev (MIT), fetched 2026-11-26\n"
+ },
+ "show-deepseek-v4-pro-json": {
+  "argv": [
+   "refdata",
+   "show",
+   "deepseek-v4-pro",
+   "--json"
+  ],
+  "exit": 0,
+  "out": "{\n  \"query\": \"deepseek-v4-pro\",\n  \"match\": {\n    \"ref_id\": \"deepseek/deepseek-v4-pro\",\n    \"method\": \"name\",\n    \"candidates\": []\n  },\n  \"reference\": {\n    \"ref_id\": \"deepseek/deepseek-v4-pro\",\n    \"facts\": [\n      {\n        \"source\": \"creators\",\n        \"name\": \"deepseek-v4-pro\",\n        \"family\": null,\n        \"release_date\": null,\n        \"knowledge_cutoff\": null,\n        \"open_weights\": null,\n        \"retrieved_at\": \"2026-11-26\"\n      },\n      {\n        \"source\": \"models.dev\",\n        \"name\": \"DeepSeek V4 Pro\",\n        \"family\": \"deepseek-pro\",\n        \"release_date\": \"2026-08-13\",\n        \"knowledge_cutoff\": null,\n        \"open_weights\": true,\n        \"retrieved_at\": \"2026-11-26\"\n      }\n    ],\n    \"prices\": [\n      {\n        \"source\": \"creators\",\n        \"seller\": \"deepseek\",\n        \"input\": 1.32,\n        \"output\": 3.96,\n        \"cache_read\": 0.044,\n        \"cache_write\": null,\n        \"effective\": \"peak rate\",\n        \"valid_from\": \"\",\n        \"valid_to\": null,\n        \"source_url\": \"https://api-docs.deepseek.com/quick_start/pricing\",\n        \"retrieved_at\": \"2026-11-26\"\n      },\n      {\n        \"source\": \"models.dev\",\n        \"seller\": \"deepseek\",\n        \"input\": 0.66,\n        \"output\": 1.98,\n        \"cache_read\": 0.022,\n        \"cache_write\": null,\n        \"effective\": null,\n        \"valid_from\": \"\",\n        \"valid_to\": null,\n        \"source_url\": null,\n        \"retrieved_at\": \"2026-11-26\"\n      }\n    ],\n    \"conflicts\": [\n      \"models.dev lists input 0.66 vs creators.yaml 1.32 USD per 1M tokens for deepseek/deepseek-v4-pro; creators.yaml kept\",\n      \"models.dev lists output 1.98 vs creators.yaml 3.96 USD per 1M tokens for deepseek/deepseek-v4-pro; creators.yaml kept\"\n    ]\n  },\n  \"attribution\": [\n    \"Source: ModelLens creators.yaml (each row cites the creator's pricing page) (Apache-2.0), read 2026-11-26\",\n    \"Source: models.dev, Copyright (c) 2025 models.dev (MIT), fetched 2026-11-26\"\n  ]\n}\n"
+ },
+ "show-gpt-4o": {
+  "argv": [
+   "refdata",
+   "show",
+   "gpt-4o"
+  ],
+  "exit": 0,
+  "out": "openai/gpt-4o (name lookup)\n  facts [creators]: name gpt-4o\n  facts [models.dev]: name GPT-4o, family gpt, release_date 2024-05-13, knowledge_cutoff 2023-09, open_weights False\n  price [creators, creator]: input 2.5, output 10, cache read 1.25 USD per 1M tokens (since 2026-11-26)\n  price [models.dev, creator]: input 2.5, output 10, cache read 1.25 USD per 1M tokens (since 2026-11-26)\n  price [models.dev, seller openrouter]: input 2.5, output 10, cache read 1.25 USD per 1M tokens (since 2026-11-26)\nSource: ModelLens creators.yaml (each row cites the creator's pricing page) (Apache-2.0), read 2026-11-26\nSource: models.dev, Copyright (c) 2025 models.dev (MIT), fetched 2026-11-26\n"
+ },
+ "show-gpt-4o-json": {
+  "argv": [
+   "refdata",
+   "show",
+   "gpt-4o",
+   "--json"
+  ],
+  "exit": 0,
+  "out": "{\n  \"query\": \"gpt-4o\",\n  \"match\": {\n    \"ref_id\": \"openai/gpt-4o\",\n    \"method\": \"name\",\n    \"candidates\": []\n  },\n  \"reference\": {\n    \"ref_id\": \"openai/gpt-4o\",\n    \"facts\": [\n      {\n        \"source\": \"creators\",\n        \"name\": \"gpt-4o\",\n        \"family\": null,\n        \"release_date\": null,\n        \"knowledge_cutoff\": null,\n        \"open_weights\": null,\n        \"retrieved_at\": \"2026-11-26\"\n      },\n      {\n        \"source\": \"models.dev\",\n        \"name\": \"GPT-4o\",\n        \"family\": \"gpt\",\n        \"release_date\": \"2024-05-13\",\n        \"knowledge_cutoff\": \"2023-09\",\n        \"open_weights\": false,\n        \"retrieved_at\": \"2026-11-26\"\n      }\n    ],\n    \"prices\": [\n      {\n        \"source\": \"creators\",\n        \"seller\": \"openai\",\n        \"input\": 2.5,\n        \"output\": 10.0,\n        \"cache_read\": 1.25,\n        \"cache_write\": null,\n        \"effective\": null,\n        \"valid_from\": \"\",\n        \"valid_to\": null,\n        \"source_url\": \"https://developers.openai.com/api/docs/pricing\",\n        \"retrieved_at\": \"2026-11-26\"\n      },\n      {\n        \"source\": \"models.dev\",\n        \"seller\": \"openai\",\n        \"input\": 2.5,\n        \"output\": 10.0,\n        \"cache_read\": 1.25,\n        \"cache_write\": null,\n        \"effective\": null,\n        \"valid_from\": \"\",\n        \"valid_to\": null,\n        \"source_url\": null,\n        \"retrieved_at\": \"2026-11-26\"\n      },\n      {\n        \"source\": \"models.dev\",\n        \"seller\": \"openrouter\",\n        \"input\": 2.5,\n        \"output\": 10.0,\n        \"cache_read\": 1.25,\n        \"cache_write\": null,\n        \"effective\": null,\n        \"valid_from\": \"\",\n        \"valid_to\": null,\n        \"source_url\": null,\n        \"retrieved_at\": \"2026-11-26\"\n      }\n    ],\n    \"conflicts\": []\n  },\n  \"attribution\": [\n    \"Source: ModelLens creators.yaml (each row cites the creator's pricing page) (Apache-2.0), read 2026-11-26\",\n    \"Source: models.dev, Copyright (c) 2025 models.dev (MIT), fetched 2026-11-26\"\n  ]\n}\n"
+ },
+ "show-no-such-model-zz": {
+  "argv": [
+   "refdata",
+   "show",
+   "no-such-model-zz"
+  ],
+  "exit": 0,
+  "out": "no-such-model-zz: no reference model\n"
+ },
+ "show-no-such-model-zz-json": {
+  "argv": [
+   "refdata",
+   "show",
+   "no-such-model-zz",
+   "--json"
+  ],
+  "exit": 0,
+  "out": "{\n  \"query\": \"no-such-model-zz\",\n  \"match\": {\n    \"ref_id\": null,\n    \"method\": \"none\",\n    \"candidates\": []\n  },\n  \"attribution\": []\n}\n"
+ },
+ "show-sonnet-conflict": {
+  "argv": [
+   "refdata",
+   "show",
+   "claude-sonnet-4-5"
+  ],
+  "exit": 0,
+  "out": "anthropic/claude-sonnet-4-5 (name lookup)\n  facts [creators]: name Claude Sonnet 4.5\n  facts [models.dev]: name Claude Sonnet 4.5\n  price [creators, creator]: input 3, output 15, cache read 0.3, cache write 3.75 USD per 1M tokens (since 2026-11-26)\n  price [models.dev, creator]: input 4, output 15 USD per 1M tokens (since 2026-11-26)\n  conflict: models.dev lists input 4 vs creators.yaml 3 USD per 1M tokens for anthropic/claude-sonnet-4-5; creators.yaml kept\nSource: ModelLens creators.yaml (each row cites the creator's pricing page) (Apache-2.0), read 2026-11-26\nSource: models.dev, Copyright (c) 2025 models.dev (MIT), fetched 2026-11-26\n"
+ },
+ "show-sonnet-conflict-json": {
+  "argv": [
+   "refdata",
+   "show",
+   "claude-sonnet-4-5",
+   "--json"
+  ],
+  "exit": 0,
+  "out": "{\n  \"query\": \"claude-sonnet-4-5\",\n  \"match\": {\n    \"ref_id\": \"anthropic/claude-sonnet-4-5\",\n    \"method\": \"name\",\n    \"candidates\": []\n  },\n  \"reference\": {\n    \"ref_id\": \"anthropic/claude-sonnet-4-5\",\n    \"facts\": [\n      {\n        \"source\": \"creators\",\n        \"name\": \"Claude Sonnet 4.5\",\n        \"family\": null,\n        \"release_date\": null,\n        \"knowledge_cutoff\": null,\n        \"open_weights\": null,\n        \"retrieved_at\": \"2026-11-26\"\n      },\n      {\n        \"source\": \"models.dev\",\n        \"name\": \"Claude Sonnet 4.5\",\n        \"family\": null,\n        \"release_date\": null,\n        \"knowledge_cutoff\": null,\n        \"open_weights\": null,\n        \"retrieved_at\": \"2026-11-26\"\n      }\n    ],\n    \"prices\": [\n      {\n        \"source\": \"creators\",\n        \"seller\": \"anthropic\",\n        \"input\": 3.0,\n        \"output\": 15.0,\n        \"cache_read\": 0.3,\n        \"cache_write\": 3.75,\n        \"effective\": null,\n        \"valid_from\": \"\",\n        \"valid_to\": null,\n        \"source_url\": \"https://platform.claude.com/docs/en/about-claude/pricing\",\n        \"retrieved_at\": \"2026-11-26\"\n      },\n      {\n        \"source\": \"models.dev\",\n        \"seller\": \"anthropic\",\n        \"input\": 4.0,\n        \"output\": 15.0,\n        \"cache_read\": null,\n        \"cache_write\": null,\n        \"effective\": null,\n        \"valid_from\": \"\",\n        \"valid_to\": null,\n        \"source_url\": null,\n        \"retrieved_at\": \"2026-11-26\"\n      }\n    ],\n    \"conflicts\": [\n      \"models.dev lists input 4 vs creators.yaml 3 USD per 1M tokens for anthropic/claude-sonnet-4-5; creators.yaml kept\"\n    ]\n  },\n  \"attribution\": [\n    \"Source: ModelLens creators.yaml (each row cites the creator's pricing page) (Apache-2.0), read 2026-11-26\",\n    \"Source: models.dev, Copyright (c) 2025 models.dev (MIT), fetched 2026-11-26\"\n  ]\n}\n"
+ },
+ "status": {
+  "argv": [
+   "refdata",
+   "status"
+  ],
+  "exit": 0,
+  "out": "refdata: <HOME>/refdata.sqlite\n  creators     Apache-2.0    redistributable (declared by the source); 21 models, 23 prices; last ok 2026-11-26T12:00:00+00:00, last try 2026-11-26T12:00:00+00:00\n  models.dev   MIT           redistributable (declared by the source); 12 models, 21 prices; last ok 2026-11-26T12:00:00+00:00, last try 2026-11-26T12:00:00+00:00\n"
+ },
+ "status-after-conflict": {
+  "argv": [
+   "refdata",
+   "status"
+  ],
+  "exit": 0,
+  "out": "refdata: <HOME>/refdata.sqlite\n  creators     Apache-2.0    redistributable (declared by the source); 21 models, 23 prices; last ok 2026-11-26T12:00:00+00:00, last try 2026-11-26T12:00:00+00:00\n  models.dev   MIT           redistributable (declared by the source); 1 model, 1 price; last ok 2026-11-26T12:00:00+00:00, last try 2026-11-26T12:00:00+00:00\n"
+ },
+ "status-json": {
+  "argv": [
+   "refdata",
+   "status",
+   "--json"
+  ],
+  "exit": 0,
+  "out": "{\n  \"origin\": \"store\",\n  \"sources\": [\n    {\n      \"name\": \"creators\",\n      \"licence\": \"Apache-2.0\",\n      \"attribution\": \"ModelLens creators.yaml (each row cites the creator's pricing page)\",\n      \"redistributable\": true,\n      \"last_ok_at\": \"2026-11-26T12:00:00+00:00\",\n      \"last_try_at\": \"2026-11-26T12:00:00+00:00\",\n      \"note\": null,\n      \"models\": 21,\n      \"prices\": 23,\n      \"stale\": false\n    },\n    {\n      \"name\": \"models.dev\",\n      \"licence\": \"MIT\",\n      \"attribution\": \"models.dev, Copyright (c) 2025 models.dev\",\n      \"redistributable\": true,\n      \"last_ok_at\": \"2026-11-26T12:00:00+00:00\",\n      \"last_try_at\": \"2026-11-26T12:00:00+00:00\",\n      \"note\": null,\n      \"models\": 12,\n      \"prices\": 21,\n      \"stale\": false\n    }\n  ]\n}\n"
+ },
+ "status-snapshot": {
+  "argv": [
+   "refdata",
+   "status"
+  ],
+  "exit": 0,
+  "out": "refdata: snapshot (no refdata.sqlite yet)\n  creators     Apache-2.0    redistributable (declared by the source); 21 models, 23 prices; last ok never, last try never\n  models.dev   MIT           redistributable (declared by the source); 276 models, 256 prices; last ok 2026-11-26T07:04:17+00:00, last try never\n"
+ },
+ "status-snapshot-json": {
+  "argv": [
+   "refdata",
+   "status",
+   "--json"
+  ],
+  "exit": 0,
+  "out": "{\n  \"origin\": \"snapshot\",\n  \"sources\": [\n    {\n      \"name\": \"creators\",\n      \"licence\": \"Apache-2.0\",\n      \"attribution\": \"ModelLens creators.yaml (each row cites the creator's pricing page)\",\n      \"redistributable\": true,\n      \"last_ok_at\": null,\n      \"last_try_at\": null,\n      \"note\": null,\n      \"models\": 21,\n      \"prices\": 23,\n      \"stale\": false\n    },\n    {\n      \"name\": \"models.dev\",\n      \"licence\": \"MIT\",\n      \"attribution\": \"models.dev, Copyright (c) 2025 models.dev\",\n      \"redistributable\": true,\n      \"last_ok_at\": \"2026-11-26T07:04:17+00:00\",\n      \"last_try_at\": null,\n      \"note\": null,\n      \"models\": 276,\n      \"prices\": 256,\n      \"stale\": false\n    }\n  ]\n}\n"
+ },
+ "triage": {
+  "argv": [
+   "triage"
+  ],
+  "exit": 0,
+  "out": "triage: 5 endpoint profiles; 1 ranked by the rules in `mll triage --rules` (evidence, not a verdict)\n    1. <P1>  gpt-4o  tier 3  0.40  2026-11-26  why: price_below_reference [derived:price_ratio]\n  4 profiles with nothing to rank (not listed)\n"
+ },
+ "unknown-source": {
+  "argv": [
+   "refdata",
+   "update",
+   "--source",
+   "nosuch"
+  ],
+  "exit": 2,
+  "out": "Usage: main refdata update [OPTIONS]\nTry 'main refdata update --help' for help.\n\nError: unknown refdata source 'nosuch' (known: creators, models.dev)\n"
+ },
+ "unmap": {
+  "argv": [
+   "refdata",
+   "unmap",
+   "<P5>"
+  ],
+  "exit": 0,
+  "out": "unmapped <P5>\n"
+ },
+ "update": {
+  "argv": [
+   "refdata",
+   "update"
+  ],
+  "exit": 0,
+  "out": "refdata update: creators ok (+0 added, 0 changed, 0 removed)\nrefdata update: models.dev ok (+0 added, 0 changed, 264 removed)\nrefdata update: 1 request sent; 0 profiles with changed reference evidence saved\n"
+ },
+ "update-again": {
+  "argv": [
+   "refdata",
+   "update"
+  ],
+  "exit": 0,
+  "out": "refdata update: creators ok (+0 added, 0 changed, 0 removed)\nrefdata update: models.dev ok (+0 added, 0 changed, 0 removed)\nrefdata update: 1 request sent; 0 profiles with changed reference evidence saved\n"
+ },
+ "update-sonnet-conflict": {
+  "argv": [
+   "refdata",
+   "update",
+   "--source",
+   "models.dev"
+  ],
+  "exit": 0,
+  "out": "refdata update: models.dev ok (+1 added, 0 changed, 12 removed)\nrefdata update: 1 request sent; 4 profiles with changed reference evidence saved\n"
+ }
+}

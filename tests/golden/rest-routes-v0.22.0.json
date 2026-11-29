@@ -1,0 +1,2355 @@
+{
+ "DELETE /models/{id} [encoded-slash]": {
+  "body": {
+   "_text": "Not Found"
+  },
+  "status": 404
+ },
+ "DELETE /models/{id} [encoded]": {
+  "body": {
+   "error": "no profile <ID>"
+  },
+  "status": 404
+ },
+ "DELETE /models/{id} [exact]": {
+  "body": {
+   "deleted": "<ID>",
+   "evals": 2,
+   "history": 6,
+   "jobs": 0
+  },
+  "status": 200
+ },
+ "DELETE /models/{id} [unknown]": {
+  "body": {
+   "error": "no profile <HEX12>"
+  },
+  "status": 404
+ },
+ "GET /models/{id} [encoded-slash]": {
+  "body": {
+   "_text": "Not Found"
+  },
+  "status": 404
+ },
+ "GET /models/{id} [encoded]": {
+  "body": {
+   "id": "<ID>",
+   "low_confidence": [
+    "identity.version"
+   ],
+   "profile": {
+    "architecture": {
+     "context_length": {
+      "confidence": 0.9,
+      "value": 2048
+     },
+     "format": {
+      "confidence": 0.99,
+      "value": "safetensors"
+     },
+     "hidden_size": {
+      "confidence": 0.9,
+      "value": 64
+     },
+     "intermediate_size": {
+      "confidence": 0.9,
+      "value": 128
+     },
+     "layers": {
+      "confidence": 0.98,
+      "value": 2
+     },
+     "parameters": {
+      "confidence": 0.9,
+      "value": 61632
+     },
+     "precision": {
+      "confidence": 0.99,
+      "value": "float32"
+     },
+     "tokenizer": {
+      "confidence": 0.8,
+      "value": "PreTrainedTokenizerFast"
+     },
+     "type": {
+      "confidence": 0.99,
+      "value": "llama"
+     },
+     "vocab_size": {
+      "confidence": 0.9,
+      "value": 96
+     }
+    },
+    "identity": {
+     "family": {
+      "confidence": 0.96,
+      "value": "llama"
+     },
+     "name": {
+      "confidence": 0.6,
+      "value": "tiny-llama-3.1"
+     },
+     "size_label": {
+      "confidence": 0.7,
+      "value": "0M"
+     },
+     "vendor": {
+      "confidence": 0.94,
+      "value": "Meta"
+     },
+     "version": {
+      "confidence": 0.45,
+      "value": "3.1"
+     }
+    }
+   },
+   "refinement_rounds": 0,
+   "target": {
+    "api_style": null,
+    "kind": "file",
+    "location": "<TMP>/models/tiny-llama-3.1",
+    "model_hint": null
+   },
+   "updated_at": "<TS>"
+  },
+  "status": 200
+ },
+ "GET /models/{id} [exact]": {
+  "body": {
+   "id": "<ID>",
+   "low_confidence": [
+    "identity.version"
+   ],
+   "profile": {
+    "architecture": {
+     "context_length": {
+      "confidence": 0.9,
+      "value": 2048
+     },
+     "format": {
+      "confidence": 0.99,
+      "value": "safetensors"
+     },
+     "hidden_size": {
+      "confidence": 0.9,
+      "value": 64
+     },
+     "intermediate_size": {
+      "confidence": 0.9,
+      "value": 128
+     },
+     "layers": {
+      "confidence": 0.98,
+      "value": 2
+     },
+     "parameters": {
+      "confidence": 0.9,
+      "value": 61632
+     },
+     "precision": {
+      "confidence": 0.99,
+      "value": "float32"
+     },
+     "tokenizer": {
+      "confidence": 0.8,
+      "value": "PreTrainedTokenizerFast"
+     },
+     "type": {
+      "confidence": 0.99,
+      "value": "llama"
+     },
+     "vocab_size": {
+      "confidence": 0.9,
+      "value": 96
+     }
+    },
+    "identity": {
+     "family": {
+      "confidence": 0.96,
+      "value": "llama"
+     },
+     "name": {
+      "confidence": 0.6,
+      "value": "tiny-llama-3.1"
+     },
+     "size_label": {
+      "confidence": 0.7,
+      "value": "0M"
+     },
+     "vendor": {
+      "confidence": 0.94,
+      "value": "Meta"
+     },
+     "version": {
+      "confidence": 0.45,
+      "value": "3.1"
+     }
+    }
+   },
+   "refinement_rounds": 0,
+   "target": {
+    "api_style": null,
+    "kind": "file",
+    "location": "<TMP>/models/tiny-llama-3.1",
+    "model_hint": null
+   },
+   "updated_at": "<TS>"
+  },
+  "status": 200
+ },
+ "GET /models/{id} [unknown]": {
+  "body": {
+   "error": "no profile <HEX12>"
+  },
+  "status": 404
+ },
+ "GET /models/{id}/evals [encoded-slash]": {
+  "body": {
+   "_text": "Not Found"
+  },
+  "status": 404
+ },
+ "GET /models/{id}/evals [encoded]": {
+  "body": {
+   "runs": [
+    {
+     "created_at": "<TS>",
+     "id": "<HEX12>",
+     "metrics": {
+      "accuracy": 0.0,
+      "mean_reply_chars": 1.0,
+      "n": 2,
+      "repetition_rate": 0.0,
+      "truncation_rate": 0.0
+     },
+     "profile_id": "<ID>",
+     "settings": {
+      "limit": 2,
+      "max_tokens": 512,
+      "runner": "fake",
+      "system": null,
+      "temperature": 0.0
+     },
+     "suite": "arith-smoke",
+     "suite_sha256": "afbf2cf0508e77e6",
+     "warnings": []
+    },
+    {
+     "created_at": "<TS>",
+     "id": "<HEX12>",
+     "metrics": {
+      "accuracy": 0.0,
+      "mean_reply_chars": 1.0,
+      "n": 2,
+      "repetition_rate": 0.0,
+      "truncation_rate": 0.0
+     },
+     "profile_id": "<ID>",
+     "settings": {
+      "limit": 2,
+      "max_tokens": 512,
+      "runner": "fake",
+      "system": null,
+      "temperature": 0.0
+     },
+     "suite": "arith-smoke",
+     "suite_sha256": "afbf2cf0508e77e6",
+     "warnings": []
+    }
+   ]
+  },
+  "status": 200
+ },
+ "GET /models/{id}/evals [exact]": {
+  "body": {
+   "runs": [
+    {
+     "created_at": "<TS>",
+     "id": "<HEX12>",
+     "metrics": {
+      "accuracy": 0.0,
+      "mean_reply_chars": 1.0,
+      "n": 2,
+      "repetition_rate": 0.0,
+      "truncation_rate": 0.0
+     },
+     "profile_id": "<ID>",
+     "settings": {
+      "limit": 2,
+      "max_tokens": 512,
+      "runner": "fake",
+      "system": null,
+      "temperature": 0.0
+     },
+     "suite": "arith-smoke",
+     "suite_sha256": "afbf2cf0508e77e6",
+     "warnings": []
+    },
+    {
+     "created_at": "<TS>",
+     "id": "<HEX12>",
+     "metrics": {
+      "accuracy": 0.0,
+      "mean_reply_chars": 1.0,
+      "n": 2,
+      "repetition_rate": 0.0,
+      "truncation_rate": 0.0
+     },
+     "profile_id": "<ID>",
+     "settings": {
+      "limit": 2,
+      "max_tokens": 512,
+      "runner": "fake",
+      "system": null,
+      "temperature": 0.0
+     },
+     "suite": "arith-smoke",
+     "suite_sha256": "afbf2cf0508e77e6",
+     "warnings": []
+    }
+   ]
+  },
+  "status": 200
+ },
+ "GET /models/{id}/evals [unknown]": {
+  "body": {
+   "error": "no profile <HEX12>"
+  },
+  "status": 404
+ },
+ "GET /models/{id}/history [encoded-slash]": {
+  "body": {
+   "_text": "Not Found"
+  },
+  "status": 404
+ },
+ "GET /models/{id}/history [encoded]": {
+  "body": {
+   "history": [
+    {
+     "rounds": 0,
+     "summary": {
+      "architecture": {
+       "context_length": {
+        "confidence": 0.9,
+        "value": 2048
+       },
+       "format": {
+        "confidence": 0.99,
+        "value": "safetensors"
+       },
+       "hidden_size": {
+        "confidence": 0.9,
+        "value": 64
+       },
+       "intermediate_size": {
+        "confidence": 0.9,
+        "value": 128
+       },
+       "layers": {
+        "confidence": 0.98,
+        "value": 2
+       },
+       "parameters": {
+        "confidence": 0.9,
+        "value": 61632
+       },
+       "precision": {
+        "confidence": 0.99,
+        "value": "float32"
+       },
+       "tokenizer": {
+        "confidence": 0.8,
+        "value": "PreTrainedTokenizerFast"
+       },
+       "type": {
+        "confidence": 0.99,
+        "value": "llama"
+       },
+       "vocab_size": {
+        "confidence": 0.9,
+        "value": 96
+       }
+      },
+      "identity": {
+       "family": {
+        "confidence": 0.96,
+        "value": "llama"
+       },
+       "name": {
+        "confidence": 0.6,
+        "value": "tiny-llama-3.1"
+       },
+       "size_label": {
+        "confidence": 0.7,
+        "value": "0M"
+       },
+       "vendor": {
+        "confidence": 0.94,
+        "value": "Meta"
+       },
+       "version": {
+        "confidence": 0.45,
+        "value": "3.1"
+       }
+      }
+     },
+     "ts": "<TS>"
+    }
+   ]
+  },
+  "status": 200
+ },
+ "GET /models/{id}/history [exact]": {
+  "body": {
+   "history": [
+    {
+     "rounds": 0,
+     "summary": {
+      "architecture": {
+       "context_length": {
+        "confidence": 0.9,
+        "value": 2048
+       },
+       "format": {
+        "confidence": 0.99,
+        "value": "safetensors"
+       },
+       "hidden_size": {
+        "confidence": 0.9,
+        "value": 64
+       },
+       "intermediate_size": {
+        "confidence": 0.9,
+        "value": 128
+       },
+       "layers": {
+        "confidence": 0.98,
+        "value": 2
+       },
+       "parameters": {
+        "confidence": 0.9,
+        "value": 61632
+       },
+       "precision": {
+        "confidence": 0.99,
+        "value": "float32"
+       },
+       "tokenizer": {
+        "confidence": 0.8,
+        "value": "PreTrainedTokenizerFast"
+       },
+       "type": {
+        "confidence": 0.99,
+        "value": "llama"
+       },
+       "vocab_size": {
+        "confidence": 0.9,
+        "value": 96
+       }
+      },
+      "identity": {
+       "family": {
+        "confidence": 0.96,
+        "value": "llama"
+       },
+       "name": {
+        "confidence": 0.6,
+        "value": "tiny-llama-3.1"
+       },
+       "size_label": {
+        "confidence": 0.7,
+        "value": "0M"
+       },
+       "vendor": {
+        "confidence": 0.94,
+        "value": "Meta"
+       },
+       "version": {
+        "confidence": 0.45,
+        "value": "3.1"
+       }
+      }
+     },
+     "ts": "<TS>"
+    }
+   ]
+  },
+  "status": 200
+ },
+ "GET /models/{id}/history [unknown]": {
+  "body": {
+   "error": "no profile <HEX12>"
+  },
+  "status": 404
+ },
+ "GET /models/{id}/inspect?spectral=0 [encoded-slash]": {
+  "body": {
+   "_text": "Not Found"
+  },
+  "status": 404
+ },
+ "GET /models/{id}/inspect?spectral=0 [encoded]": {
+  "body": {
+   "anomalies": [],
+   "format": "safetensors",
+   "layers": {
+    "0": {
+     "fro_norm": 8.593449416183633,
+     "fro_norm_sq": 73.84737286850684,
+     "parameters": 24640,
+     "tensors": 5
+    },
+    "1": {
+     "fro_norm": 8.591849215139675,
+     "fro_norm_sq": 73.81987293569625,
+     "parameters": 24640,
+     "tensors": 5
+    }
+   },
+   "path": "<TMP>/models/tiny-llama-3.1",
+   "skipped": [],
+   "tensors": [
+    {
+     "abs_max": 3.945549726486206,
+     "converged": null,
+     "dtype": "F32",
+     "fro_norm": 78.39682847133358,
+     "layer": null,
+     "max_col_norm_z": {
+      "index": 58,
+      "z": 2.377152104347042
+     },
+     "max_row_norm_z": {
+      "index": 87,
+      "z": 2.5004576728066072
+     },
+     "mean": 0.013922882338029297,
+     "name": "lm_head.weight",
+     "nan_inf": 0,
+     "numel": 6144,
+     "outlier_fraction": 0.0,
+     "shape": [
+      96,
+      64
+     ],
+     "spectral_norm": null,
+     "stable_rank": null,
+     "std": 1.0000709382822308,
+     "zero_fraction": 0.0
+    },
+    {
+     "abs_max": 3.8994216918945312,
+     "converged": null,
+     "dtype": "F32",
+     "fro_norm": 78.01331034563184,
+     "layer": null,
+     "max_col_norm_z": {
+      "index": 44,
+      "z": 3.4600623876322123
+     },
+     "max_row_norm_z": {
+      "index": 48,
+      "z": 2.6834408959287614
+     },
+     "mean": -0.0020662969487782825,
+     "name": "model.embed_tokens.weight",
+     "nan_inf": 0,
+     "numel": 6144,
+     "outlier_fraction": 0.0,
+     "shape": [
+      96,
+      64
+     ],
+     "spectral_norm": null,
+     "stable_rank": null,
+     "std": 0.9952728732598793,
+     "zero_fraction": 0.0
+    },
+    {
+     "abs_max": 1.0,
+     "dtype": "F32",
+     "fro_norm": 8.0,
+     "layer": 0,
+     "mean": 1.0,
+     "name": "model.layers.0.input_layernorm.weight",
+     "nan_inf": 0,
+     "numel": 64,
+     "outlier_fraction": 0.0,
+     "shape": [
+      64
+     ],
+     "std": 0.0,
+     "zero_fraction": 0.0
+    },
+    {
+     "abs_max": 0.09463915973901749,
+     "converged": null,
+     "dtype": "F32",
+     "fro_norm": 1.8363469134739951,
+     "layer": 0,
+     "max_col_norm_z": {
+      "index": 16,
+      "z": 2.1782716689151713
+     },
+     "max_row_norm_z": {
+      "index": 53,
+      "z": 3.1175519019136506
+     },
+     "mean": -0.00016745077600499592,
+     "name": "model.layers.0.mlp.down_proj.weight",
+     "nan_inf": 0,
+     "numel": 8192,
+     "outlier_fraction": 0.0,
+     "shape": [
+      64,
+      128
+     ],
+     "spectral_norm": null,
+     "stable_rank": null,
+     "std": 0.020288267651726876,
+     "zero_fraction": 0.0
+    },
+    {
+     "abs_max": 0.08988234400749207,
+     "converged": null,
+     "dtype": "F32",
+     "fro_norm": 1.8029097156755118,
+     "layer": 0,
+     "max_col_norm_z": {
+      "index": 17,
+      "z": 2.2964448930229873
+     },
+     "max_row_norm_z": {
+      "index": 28,
+      "z": 3.485349841609773
+     },
+     "mean": 0.00015470215329909526,
+     "name": "model.layers.0.mlp.up_proj.weight",
+     "nan_inf": 0,
+     "numel": 8192,
+     "outlier_fraction": 0.0,
+     "shape": [
+      128,
+      64
+     ],
+     "spectral_norm": null,
+     "stable_rank": null,
+     "std": 0.019918925595821046,
+     "zero_fraction": 0.0
+    },
+    {
+     "abs_max": 0.08046317100524902,
+     "converged": null,
+     "dtype": "F32",
+     "fro_norm": 1.2689468065628675,
+     "layer": 0,
+     "max_col_norm_z": {
+      "index": 32,
+      "z": 2.787874529910825
+     },
+     "max_row_norm_z": {
+      "index": 21,
+      "z": 2.364714995988128
+     },
+     "mean": 0.00010803314773466521,
+     "name": "model.layers.0.self_attn.q_proj.weight",
+     "nan_inf": 0,
+     "numel": 4096,
+     "outlier_fraction": 0.0,
+     "shape": [
+      64,
+      64
+     ],
+     "spectral_norm": null,
+     "stable_rank": null,
+     "std": 0.019826999529786435,
+     "zero_fraction": 0.0
+    },
+    {
+     "abs_max": 0.07645215094089508,
+     "converged": null,
+     "dtype": "F32",
+     "fro_norm": 1.2706271841567531,
+     "layer": 0,
+     "max_col_norm_z": {
+      "index": 53,
+      "z": 2.5912899531731504
+     },
+     "max_row_norm_z": {
+      "index": 10,
+      "z": 2.189887414291298
+     },
+     "mean": -1.0410649560865792e-05,
+     "name": "model.layers.0.self_attn.v_proj.weight",
+     "nan_inf": 0,
+     "numel": 4096,
+     "outlier_fraction": 0.0,
+     "shape": [
+      64,
+      64
+     ],
+     "spectral_norm": null,
+     "stable_rank": null,
+     "std": 0.019853547022921473,
+     "zero_fraction": 0.0
+    },
+    {
+     "abs_max": 1.0,
+     "dtype": "F32",
+     "fro_norm": 8.0,
+     "layer": 1,
+     "mean": 1.0,
+     "name": "model.layers.1.input_layernorm.weight",
+     "nan_inf": 0,
+     "numel": 64,
+     "outlier_fraction": 0.0,
+     "shape": [
+      64
+     ],
+     "std": 0.0,
+     "zero_fraction": 0.0
+    },
+    {
+     "abs_max": 0.07968203723430634,
+     "converged": null,
+     "dtype": "F32",
+     "fro_norm": 1.7896334738935655,
+     "layer": 1,
+     "max_col_norm_z": {
+      "index": 114,
+      "z": 2.4560727869799033
+     },
+     "max_row_norm_z": {
+      "index": 28,
+      "z": 2.05162511526194
+     },
+     "mean": 0.00011209510292642388,
+     "name": "model.layers.1.mlp.down_proj.weight",
+     "nan_inf": 0,
+     "numel": 8192,
+     "outlier_fraction": 0.0,
+     "shape": [
+      64,
+      128
+     ],
+     "spectral_norm": null,
+     "stable_rank": null,
+     "std": 0.01977252546248216,
+     "zero_fraction": 0.0
+    },
+    {
+     "abs_max": 0.07638547569513321,
+     "converged": null,
+     "dtype": "F32",
+     "fro_norm": 1.8073812759553145,
+     "layer": 1,
+     "max_col_norm_z": {
+      "index": 26,
+      "z": 3.3133890308374605
+     },
+     "max_row_norm_z": {
+      "index": 51,
+      "z": 2.6651193538223468
+     },
+     "mean": -3.365789108236705e-05,
+     "name": "model.layers.1.mlp.up_proj.weight",
+     "nan_inf": 0,
+     "numel": 8192,
+     "outlier_fraction": 0.0,
+     "shape": [
+      128,
+      64
+     ],
+     "spectral_norm": null,
+     "stable_rank": null,
+     "std": 0.019968902203599162,
+     "zero_fraction": 0.0
+    },
+    {
+     "abs_max": 0.08167646080255508,
+     "converged": null,
+     "dtype": "F32",
+     "fro_norm": 1.29785469605104,
+     "layer": 1,
+     "max_col_norm_z": {
+      "index": 46,
+      "z": 1.7121321005884216
+     },
+     "max_row_norm_z": {
+      "index": 27,
+      "z": 3.033361050611872
+     },
+     "mean": 7.869231760437856e-06,
+     "name": "model.layers.1.self_attn.q_proj.weight",
+     "nan_inf": 0,
+     "numel": 4096,
+     "outlier_fraction": 0.0,
+     "shape": [
+      64,
+      64
+     ],
+     "spectral_norm": null,
+     "stable_rank": null,
+     "std": 0.020278978098974852,
+     "zero_fraction": 0.0
+    },
+    {
+     "abs_max": 0.07184500247240067,
+     "converged": null,
+     "dtype": "F32",
+     "fro_norm": 1.2907482620868822,
+     "layer": 1,
+     "max_col_norm_z": {
+      "index": 43,
+      "z": 3.4208571135643955
+     },
+     "max_row_norm_z": {
+      "index": 42,
+      "z": 2.8014286120892606
+     },
+     "mean": -0.00034338036533909655,
+     "name": "model.layers.1.self_attn.v_proj.weight",
+     "nan_inf": 0,
+     "numel": 4096,
+     "outlier_fraction": 0.0,
+     "shape": [
+      64,
+      64
+     ],
+     "spectral_norm": null,
+     "stable_rank": null,
+     "std": 0.020165018177734632,
+     "zero_fraction": 0.0
+    },
+    {
+     "abs_max": 1.0,
+     "dtype": "F32",
+     "fro_norm": 8.0,
+     "layer": null,
+     "mean": 1.0,
+     "name": "model.norm.weight",
+     "nan_inf": 0,
+     "numel": 64,
+     "outlier_fraction": 0.0,
+     "shape": [
+      64
+     ],
+     "std": 0.0,
+     "zero_fraction": 0.0
+    }
+   ],
+   "totals": {
+    "anomalies": 0,
+    "dtypes": {
+     "F32": 61632
+    },
+    "parameters": 61632,
+    "tensors": 13
+   }
+  },
+  "status": 200
+ },
+ "GET /models/{id}/inspect?spectral=0 [exact]": {
+  "body": {
+   "anomalies": [],
+   "format": "safetensors",
+   "layers": {
+    "0": {
+     "fro_norm": 8.593449416183633,
+     "fro_norm_sq": 73.84737286850684,
+     "parameters": 24640,
+     "tensors": 5
+    },
+    "1": {
+     "fro_norm": 8.591849215139675,
+     "fro_norm_sq": 73.81987293569625,
+     "parameters": 24640,
+     "tensors": 5
+    }
+   },
+   "path": "<TMP>/models/tiny-llama-3.1",
+   "skipped": [],
+   "tensors": [
+    {
+     "abs_max": 3.945549726486206,
+     "converged": null,
+     "dtype": "F32",
+     "fro_norm": 78.39682847133358,
+     "layer": null,
+     "max_col_norm_z": {
+      "index": 58,
+      "z": 2.377152104347042
+     },
+     "max_row_norm_z": {
+      "index": 87,
+      "z": 2.5004576728066072
+     },
+     "mean": 0.013922882338029297,
+     "name": "lm_head.weight",
+     "nan_inf": 0,
+     "numel": 6144,
+     "outlier_fraction": 0.0,
+     "shape": [
+      96,
+      64
+     ],
+     "spectral_norm": null,
+     "stable_rank": null,
+     "std": 1.0000709382822308,
+     "zero_fraction": 0.0
+    },
+    {
+     "abs_max": 3.8994216918945312,
+     "converged": null,
+     "dtype": "F32",
+     "fro_norm": 78.01331034563184,
+     "layer": null,
+     "max_col_norm_z": {
+      "index": 44,
+      "z": 3.4600623876322123
+     },
+     "max_row_norm_z": {
+      "index": 48,
+      "z": 2.6834408959287614
+     },
+     "mean": -0.0020662969487782825,
+     "name": "model.embed_tokens.weight",
+     "nan_inf": 0,
+     "numel": 6144,
+     "outlier_fraction": 0.0,
+     "shape": [
+      96,
+      64
+     ],
+     "spectral_norm": null,
+     "stable_rank": null,
+     "std": 0.9952728732598793,
+     "zero_fraction": 0.0
+    },
+    {
+     "abs_max": 1.0,
+     "dtype": "F32",
+     "fro_norm": 8.0,
+     "layer": 0,
+     "mean": 1.0,
+     "name": "model.layers.0.input_layernorm.weight",
+     "nan_inf": 0,
+     "numel": 64,
+     "outlier_fraction": 0.0,
+     "shape": [
+      64
+     ],
+     "std": 0.0,
+     "zero_fraction": 0.0
+    },
+    {
+     "abs_max": 0.09463915973901749,
+     "converged": null,
+     "dtype": "F32",
+     "fro_norm": 1.8363469134739951,
+     "layer": 0,
+     "max_col_norm_z": {
+      "index": 16,
+      "z": 2.1782716689151713
+     },
+     "max_row_norm_z": {
+      "index": 53,
+      "z": 3.1175519019136506
+     },
+     "mean": -0.00016745077600499592,
+     "name": "model.layers.0.mlp.down_proj.weight",
+     "nan_inf": 0,
+     "numel": 8192,
+     "outlier_fraction": 0.0,
+     "shape": [
+      64,
+      128
+     ],
+     "spectral_norm": null,
+     "stable_rank": null,
+     "std": 0.020288267651726876,
+     "zero_fraction": 0.0
+    },
+    {
+     "abs_max": 0.08988234400749207,
+     "converged": null,
+     "dtype": "F32",
+     "fro_norm": 1.8029097156755118,
+     "layer": 0,
+     "max_col_norm_z": {
+      "index": 17,
+      "z": 2.2964448930229873
+     },
+     "max_row_norm_z": {
+      "index": 28,
+      "z": 3.485349841609773
+     },
+     "mean": 0.00015470215329909526,
+     "name": "model.layers.0.mlp.up_proj.weight",
+     "nan_inf": 0,
+     "numel": 8192,
+     "outlier_fraction": 0.0,
+     "shape": [
+      128,
+      64
+     ],
+     "spectral_norm": null,
+     "stable_rank": null,
+     "std": 0.019918925595821046,
+     "zero_fraction": 0.0
+    },
+    {
+     "abs_max": 0.08046317100524902,
+     "converged": null,
+     "dtype": "F32",
+     "fro_norm": 1.2689468065628675,
+     "layer": 0,
+     "max_col_norm_z": {
+      "index": 32,
+      "z": 2.787874529910825
+     },
+     "max_row_norm_z": {
+      "index": 21,
+      "z": 2.364714995988128
+     },
+     "mean": 0.00010803314773466521,
+     "name": "model.layers.0.self_attn.q_proj.weight",
+     "nan_inf": 0,
+     "numel": 4096,
+     "outlier_fraction": 0.0,
+     "shape": [
+      64,
+      64
+     ],
+     "spectral_norm": null,
+     "stable_rank": null,
+     "std": 0.019826999529786435,
+     "zero_fraction": 0.0
+    },
+    {
+     "abs_max": 0.07645215094089508,
+     "converged": null,
+     "dtype": "F32",
+     "fro_norm": 1.2706271841567531,
+     "layer": 0,
+     "max_col_norm_z": {
+      "index": 53,
+      "z": 2.5912899531731504
+     },
+     "max_row_norm_z": {
+      "index": 10,
+      "z": 2.189887414291298
+     },
+     "mean": -1.0410649560865792e-05,
+     "name": "model.layers.0.self_attn.v_proj.weight",
+     "nan_inf": 0,
+     "numel": 4096,
+     "outlier_fraction": 0.0,
+     "shape": [
+      64,
+      64
+     ],
+     "spectral_norm": null,
+     "stable_rank": null,
+     "std": 0.019853547022921473,
+     "zero_fraction": 0.0
+    },
+    {
+     "abs_max": 1.0,
+     "dtype": "F32",
+     "fro_norm": 8.0,
+     "layer": 1,
+     "mean": 1.0,
+     "name": "model.layers.1.input_layernorm.weight",
+     "nan_inf": 0,
+     "numel": 64,
+     "outlier_fraction": 0.0,
+     "shape": [
+      64
+     ],
+     "std": 0.0,
+     "zero_fraction": 0.0
+    },
+    {
+     "abs_max": 0.07968203723430634,
+     "converged": null,
+     "dtype": "F32",
+     "fro_norm": 1.7896334738935655,
+     "layer": 1,
+     "max_col_norm_z": {
+      "index": 114,
+      "z": 2.4560727869799033
+     },
+     "max_row_norm_z": {
+      "index": 28,
+      "z": 2.05162511526194
+     },
+     "mean": 0.00011209510292642388,
+     "name": "model.layers.1.mlp.down_proj.weight",
+     "nan_inf": 0,
+     "numel": 8192,
+     "outlier_fraction": 0.0,
+     "shape": [
+      64,
+      128
+     ],
+     "spectral_norm": null,
+     "stable_rank": null,
+     "std": 0.01977252546248216,
+     "zero_fraction": 0.0
+    },
+    {
+     "abs_max": 0.07638547569513321,
+     "converged": null,
+     "dtype": "F32",
+     "fro_norm": 1.8073812759553145,
+     "layer": 1,
+     "max_col_norm_z": {
+      "index": 26,
+      "z": 3.3133890308374605
+     },
+     "max_row_norm_z": {
+      "index": 51,
+      "z": 2.6651193538223468
+     },
+     "mean": -3.365789108236705e-05,
+     "name": "model.layers.1.mlp.up_proj.weight",
+     "nan_inf": 0,
+     "numel": 8192,
+     "outlier_fraction": 0.0,
+     "shape": [
+      128,
+      64
+     ],
+     "spectral_norm": null,
+     "stable_rank": null,
+     "std": 0.019968902203599162,
+     "zero_fraction": 0.0
+    },
+    {
+     "abs_max": 0.08167646080255508,
+     "converged": null,
+     "dtype": "F32",
+     "fro_norm": 1.29785469605104,
+     "layer": 1,
+     "max_col_norm_z": {
+      "index": 46,
+      "z": 1.7121321005884216
+     },
+     "max_row_norm_z": {
+      "index": 27,
+      "z": 3.033361050611872
+     },
+     "mean": 7.869231760437856e-06,
+     "name": "model.layers.1.self_attn.q_proj.weight",
+     "nan_inf": 0,
+     "numel": 4096,
+     "outlier_fraction": 0.0,
+     "shape": [
+      64,
+      64
+     ],
+     "spectral_norm": null,
+     "stable_rank": null,
+     "std": 0.020278978098974852,
+     "zero_fraction": 0.0
+    },
+    {
+     "abs_max": 0.07184500247240067,
+     "converged": null,
+     "dtype": "F32",
+     "fro_norm": 1.2907482620868822,
+     "layer": 1,
+     "max_col_norm_z": {
+      "index": 43,
+      "z": 3.4208571135643955
+     },
+     "max_row_norm_z": {
+      "index": 42,
+      "z": 2.8014286120892606
+     },
+     "mean": -0.00034338036533909655,
+     "name": "model.layers.1.self_attn.v_proj.weight",
+     "nan_inf": 0,
+     "numel": 4096,
+     "outlier_fraction": 0.0,
+     "shape": [
+      64,
+      64
+     ],
+     "spectral_norm": null,
+     "stable_rank": null,
+     "std": 0.020165018177734632,
+     "zero_fraction": 0.0
+    },
+    {
+     "abs_max": 1.0,
+     "dtype": "F32",
+     "fro_norm": 8.0,
+     "layer": null,
+     "mean": 1.0,
+     "name": "model.norm.weight",
+     "nan_inf": 0,
+     "numel": 64,
+     "outlier_fraction": 0.0,
+     "shape": [
+      64
+     ],
+     "std": 0.0,
+     "zero_fraction": 0.0
+    }
+   ],
+   "totals": {
+    "anomalies": 0,
+    "dtypes": {
+     "F32": 61632
+    },
+    "parameters": 61632,
+    "tensors": 13
+   }
+  },
+  "status": 200
+ },
+ "GET /models/{id}/inspect?spectral=0 [unknown]": {
+  "body": {
+   "error": "no profile <HEX12>"
+  },
+  "status": 404
+ },
+ "GET /models/{id}/modifiers [encoded-slash]": {
+  "body": {
+   "_text": "Not Found"
+  },
+  "status": 404
+ },
+ "GET /models/{id}/modifiers [encoded]": {
+  "body": {
+   "_text": "Not Found"
+  },
+  "status": 404
+ },
+ "GET /models/{id}/modifiers [exact]": {
+  "body": {
+   "_text": "Not Found"
+  },
+  "status": 404
+ },
+ "GET /models/{id}/modifiers [unknown]": {
+  "body": {
+   "_text": "Not Found"
+  },
+  "status": 404
+ },
+ "GET /models/{id}?full=1 [encoded-slash]": {
+  "body": {
+   "_text": "Not Found"
+  },
+  "status": 404
+ },
+ "GET /models/{id}?full=1 [encoded]": {
+  "body": {
+   "evidence": [
+    {
+     "confidence": 0.95,
+     "field": "architecture.type",
+     "note": null,
+     "source": "config.json:model_type",
+     "value": "llama"
+    },
+    {
+     "confidence": 0.9,
+     "field": "identity.family",
+     "note": null,
+     "source": "config.json:model_type",
+     "value": "llama"
+    },
+    {
+     "confidence": 0.85,
+     "field": "identity.vendor",
+     "note": null,
+     "source": "config.json:model_type",
+     "value": "Meta"
+    },
+    {
+     "confidence": 0.5,
+     "field": "architecture.type",
+     "note": "HF class name",
+     "source": "config.json:architectures",
+     "value": "LlamaForCausalLM"
+    },
+    {
+     "confidence": 0.9,
+     "field": "architecture.context_length",
+     "note": null,
+     "source": "config.json:max_position_embeddings",
+     "value": 2048
+    },
+    {
+     "confidence": 0.9,
+     "field": "architecture.layers",
+     "note": null,
+     "source": "config.json:num_hidden_layers",
+     "value": 2
+    },
+    {
+     "confidence": 0.9,
+     "field": "architecture.vocab_size",
+     "note": null,
+     "source": "config.json:vocab_size",
+     "value": 96
+    },
+    {
+     "confidence": 0.9,
+     "field": "architecture.hidden_size",
+     "note": null,
+     "source": "config.json:hidden_size",
+     "value": 64
+    },
+    {
+     "confidence": 0.9,
+     "field": "architecture.intermediate_size",
+     "note": null,
+     "source": "config.json:intermediate_size",
+     "value": 128
+    },
+    {
+     "confidence": 0.9,
+     "field": "architecture.precision",
+     "note": null,
+     "source": "config.json:torch_dtype",
+     "value": "float32"
+    },
+    {
+     "confidence": 0.6,
+     "field": "identity.name",
+     "note": null,
+     "source": "config.json:_name_or_path",
+     "value": "tiny-llama-3.1"
+    },
+    {
+     "confidence": 0.6,
+     "field": "identity.family",
+     "note": null,
+     "source": "config.json:_name_or_path",
+     "value": "llama"
+    },
+    {
+     "confidence": 0.6,
+     "field": "identity.vendor",
+     "note": null,
+     "source": "config.json:_name_or_path",
+     "value": "Meta"
+    },
+    {
+     "confidence": 0.8,
+     "field": "architecture.tokenizer",
+     "note": null,
+     "source": "tokenizer_config.json:tokenizer_class",
+     "value": "PreTrainedTokenizerFast"
+    },
+    {
+     "confidence": 1.0,
+     "field": "architecture.format",
+     "note": null,
+     "source": "safetensors:header",
+     "value": "safetensors"
+    },
+    {
+     "confidence": 0.9,
+     "field": "architecture.parameters",
+     "note": "summed tensor sizes (quantized/packed weights may under-count)",
+     "source": "safetensors:tensor_shapes",
+     "value": 61632
+    },
+    {
+     "confidence": 0.9,
+     "field": "architecture.precision",
+     "note": null,
+     "source": "safetensors:dtypes",
+     "value": "F32"
+    },
+    {
+     "confidence": 0.6,
+     "field": "architecture.type",
+     "note": null,
+     "source": "safetensors:tensor_names",
+     "value": "llama-style decoder"
+    },
+    {
+     "confidence": 0.8,
+     "field": "architecture.layers",
+     "note": null,
+     "source": "safetensors:tensor_names",
+     "value": 2
+    },
+    {
+     "confidence": 0.45,
+     "field": "identity.version",
+     "note": null,
+     "source": "derived:name",
+     "value": "3.1"
+    },
+    {
+     "confidence": 0.7,
+     "field": "identity.size_label",
+     "note": null,
+     "source": "derived:architecture.parameters",
+     "value": "0M"
+    }
+   ],
+   "fields": {
+    "architecture.context_length": {
+     "alternatives": [],
+     "confidence": 0.9,
+     "sources": [
+      "config.json:max_position_embeddings"
+     ],
+     "value": 2048
+    },
+    "architecture.format": {
+     "alternatives": [],
+     "confidence": 0.99,
+     "sources": [
+      "safetensors:header"
+     ],
+     "value": "safetensors"
+    },
+    "architecture.hidden_size": {
+     "alternatives": [],
+     "confidence": 0.9,
+     "sources": [
+      "config.json:hidden_size"
+     ],
+     "value": 64
+    },
+    "architecture.intermediate_size": {
+     "alternatives": [],
+     "confidence": 0.9,
+     "sources": [
+      "config.json:intermediate_size"
+     ],
+     "value": 128
+    },
+    "architecture.layers": {
+     "alternatives": [],
+     "confidence": 0.98,
+     "sources": [
+      "config.json:num_hidden_layers",
+      "safetensors:tensor_names"
+     ],
+     "value": 2
+    },
+    "architecture.parameters": {
+     "alternatives": [],
+     "confidence": 0.9,
+     "sources": [
+      "safetensors:tensor_shapes"
+     ],
+     "value": 61632
+    },
+    "architecture.precision": {
+     "alternatives": [],
+     "confidence": 0.99,
+     "sources": [
+      "config.json:torch_dtype",
+      "safetensors:dtypes"
+     ],
+     "value": "float32"
+    },
+    "architecture.tokenizer": {
+     "alternatives": [],
+     "confidence": 0.8,
+     "sources": [
+      "tokenizer_config.json:tokenizer_class"
+     ],
+     "value": "PreTrainedTokenizerFast"
+    },
+    "architecture.type": {
+     "alternatives": [],
+     "confidence": 0.99,
+     "sources": [
+      "config.json:architectures",
+      "config.json:model_type",
+      "safetensors:tensor_names"
+     ],
+     "value": "llama"
+    },
+    "architecture.vocab_size": {
+     "alternatives": [],
+     "confidence": 0.9,
+     "sources": [
+      "config.json:vocab_size"
+     ],
+     "value": 96
+    },
+    "identity.family": {
+     "alternatives": [],
+     "confidence": 0.96,
+     "sources": [
+      "config.json:_name_or_path",
+      "config.json:model_type"
+     ],
+     "value": "llama"
+    },
+    "identity.name": {
+     "alternatives": [],
+     "confidence": 0.6,
+     "sources": [
+      "config.json:_name_or_path"
+     ],
+     "value": "tiny-llama-3.1"
+    },
+    "identity.size_label": {
+     "alternatives": [],
+     "confidence": 0.7,
+     "sources": [
+      "derived:architecture.parameters"
+     ],
+     "value": "0M"
+    },
+    "identity.vendor": {
+     "alternatives": [],
+     "confidence": 0.94,
+     "sources": [
+      "config.json:_name_or_path",
+      "config.json:model_type"
+     ],
+     "value": "Meta"
+    },
+    "identity.version": {
+     "alternatives": [],
+     "confidence": 0.45,
+     "sources": [
+      "derived:name"
+     ],
+     "value": "3.1"
+    }
+   },
+   "id": "<ID>",
+   "low_confidence": [
+    "identity.version"
+   ],
+   "profile": {
+    "architecture": {
+     "context_length": {
+      "confidence": 0.9,
+      "value": 2048
+     },
+     "format": {
+      "confidence": 0.99,
+      "value": "safetensors"
+     },
+     "hidden_size": {
+      "confidence": 0.9,
+      "value": 64
+     },
+     "intermediate_size": {
+      "confidence": 0.9,
+      "value": 128
+     },
+     "layers": {
+      "confidence": 0.98,
+      "value": 2
+     },
+     "parameters": {
+      "confidence": 0.9,
+      "value": 61632
+     },
+     "precision": {
+      "confidence": 0.99,
+      "value": "float32"
+     },
+     "tokenizer": {
+      "confidence": 0.8,
+      "value": "PreTrainedTokenizerFast"
+     },
+     "type": {
+      "confidence": 0.99,
+      "value": "llama"
+     },
+     "vocab_size": {
+      "confidence": 0.9,
+      "value": 96
+     }
+    },
+    "identity": {
+     "family": {
+      "confidence": 0.96,
+      "value": "llama"
+     },
+     "name": {
+      "confidence": 0.6,
+      "value": "tiny-llama-3.1"
+     },
+     "size_label": {
+      "confidence": 0.7,
+      "value": "0M"
+     },
+     "vendor": {
+      "confidence": 0.94,
+      "value": "Meta"
+     },
+     "version": {
+      "confidence": 0.45,
+      "value": "3.1"
+     }
+    }
+   },
+   "refinement_rounds": 0,
+   "target": {
+    "api_style": null,
+    "kind": "file",
+    "location": "<TMP>/models/tiny-llama-3.1",
+    "model_hint": null
+   },
+   "updated_at": "<TS>"
+  },
+  "status": 200
+ },
+ "GET /models/{id}?full=1 [exact]": {
+  "body": {
+   "evidence": [
+    {
+     "confidence": 0.95,
+     "field": "architecture.type",
+     "note": null,
+     "source": "config.json:model_type",
+     "value": "llama"
+    },
+    {
+     "confidence": 0.9,
+     "field": "identity.family",
+     "note": null,
+     "source": "config.json:model_type",
+     "value": "llama"
+    },
+    {
+     "confidence": 0.85,
+     "field": "identity.vendor",
+     "note": null,
+     "source": "config.json:model_type",
+     "value": "Meta"
+    },
+    {
+     "confidence": 0.5,
+     "field": "architecture.type",
+     "note": "HF class name",
+     "source": "config.json:architectures",
+     "value": "LlamaForCausalLM"
+    },
+    {
+     "confidence": 0.9,
+     "field": "architecture.context_length",
+     "note": null,
+     "source": "config.json:max_position_embeddings",
+     "value": 2048
+    },
+    {
+     "confidence": 0.9,
+     "field": "architecture.layers",
+     "note": null,
+     "source": "config.json:num_hidden_layers",
+     "value": 2
+    },
+    {
+     "confidence": 0.9,
+     "field": "architecture.vocab_size",
+     "note": null,
+     "source": "config.json:vocab_size",
+     "value": 96
+    },
+    {
+     "confidence": 0.9,
+     "field": "architecture.hidden_size",
+     "note": null,
+     "source": "config.json:hidden_size",
+     "value": 64
+    },
+    {
+     "confidence": 0.9,
+     "field": "architecture.intermediate_size",
+     "note": null,
+     "source": "config.json:intermediate_size",
+     "value": 128
+    },
+    {
+     "confidence": 0.9,
+     "field": "architecture.precision",
+     "note": null,
+     "source": "config.json:torch_dtype",
+     "value": "float32"
+    },
+    {
+     "confidence": 0.6,
+     "field": "identity.name",
+     "note": null,
+     "source": "config.json:_name_or_path",
+     "value": "tiny-llama-3.1"
+    },
+    {
+     "confidence": 0.6,
+     "field": "identity.family",
+     "note": null,
+     "source": "config.json:_name_or_path",
+     "value": "llama"
+    },
+    {
+     "confidence": 0.6,
+     "field": "identity.vendor",
+     "note": null,
+     "source": "config.json:_name_or_path",
+     "value": "Meta"
+    },
+    {
+     "confidence": 0.8,
+     "field": "architecture.tokenizer",
+     "note": null,
+     "source": "tokenizer_config.json:tokenizer_class",
+     "value": "PreTrainedTokenizerFast"
+    },
+    {
+     "confidence": 1.0,
+     "field": "architecture.format",
+     "note": null,
+     "source": "safetensors:header",
+     "value": "safetensors"
+    },
+    {
+     "confidence": 0.9,
+     "field": "architecture.parameters",
+     "note": "summed tensor sizes (quantized/packed weights may under-count)",
+     "source": "safetensors:tensor_shapes",
+     "value": 61632
+    },
+    {
+     "confidence": 0.9,
+     "field": "architecture.precision",
+     "note": null,
+     "source": "safetensors:dtypes",
+     "value": "F32"
+    },
+    {
+     "confidence": 0.6,
+     "field": "architecture.type",
+     "note": null,
+     "source": "safetensors:tensor_names",
+     "value": "llama-style decoder"
+    },
+    {
+     "confidence": 0.8,
+     "field": "architecture.layers",
+     "note": null,
+     "source": "safetensors:tensor_names",
+     "value": 2
+    },
+    {
+     "confidence": 0.45,
+     "field": "identity.version",
+     "note": null,
+     "source": "derived:name",
+     "value": "3.1"
+    },
+    {
+     "confidence": 0.7,
+     "field": "identity.size_label",
+     "note": null,
+     "source": "derived:architecture.parameters",
+     "value": "0M"
+    }
+   ],
+   "fields": {
+    "architecture.context_length": {
+     "alternatives": [],
+     "confidence": 0.9,
+     "sources": [
+      "config.json:max_position_embeddings"
+     ],
+     "value": 2048
+    },
+    "architecture.format": {
+     "alternatives": [],
+     "confidence": 0.99,
+     "sources": [
+      "safetensors:header"
+     ],
+     "value": "safetensors"
+    },
+    "architecture.hidden_size": {
+     "alternatives": [],
+     "confidence": 0.9,
+     "sources": [
+      "config.json:hidden_size"
+     ],
+     "value": 64
+    },
+    "architecture.intermediate_size": {
+     "alternatives": [],
+     "confidence": 0.9,
+     "sources": [
+      "config.json:intermediate_size"
+     ],
+     "value": 128
+    },
+    "architecture.layers": {
+     "alternatives": [],
+     "confidence": 0.98,
+     "sources": [
+      "config.json:num_hidden_layers",
+      "safetensors:tensor_names"
+     ],
+     "value": 2
+    },
+    "architecture.parameters": {
+     "alternatives": [],
+     "confidence": 0.9,
+     "sources": [
+      "safetensors:tensor_shapes"
+     ],
+     "value": 61632
+    },
+    "architecture.precision": {
+     "alternatives": [],
+     "confidence": 0.99,
+     "sources": [
+      "config.json:torch_dtype",
+      "safetensors:dtypes"
+     ],
+     "value": "float32"
+    },
+    "architecture.tokenizer": {
+     "alternatives": [],
+     "confidence": 0.8,
+     "sources": [
+      "tokenizer_config.json:tokenizer_class"
+     ],
+     "value": "PreTrainedTokenizerFast"
+    },
+    "architecture.type": {
+     "alternatives": [],
+     "confidence": 0.99,
+     "sources": [
+      "config.json:architectures",
+      "config.json:model_type",
+      "safetensors:tensor_names"
+     ],
+     "value": "llama"
+    },
+    "architecture.vocab_size": {
+     "alternatives": [],
+     "confidence": 0.9,
+     "sources": [
+      "config.json:vocab_size"
+     ],
+     "value": 96
+    },
+    "identity.family": {
+     "alternatives": [],
+     "confidence": 0.96,
+     "sources": [
+      "config.json:_name_or_path",
+      "config.json:model_type"
+     ],
+     "value": "llama"
+    },
+    "identity.name": {
+     "alternatives": [],
+     "confidence": 0.6,
+     "sources": [
+      "config.json:_name_or_path"
+     ],
+     "value": "tiny-llama-3.1"
+    },
+    "identity.size_label": {
+     "alternatives": [],
+     "confidence": 0.7,
+     "sources": [
+      "derived:architecture.parameters"
+     ],
+     "value": "0M"
+    },
+    "identity.vendor": {
+     "alternatives": [],
+     "confidence": 0.94,
+     "sources": [
+      "config.json:_name_or_path",
+      "config.json:model_type"
+     ],
+     "value": "Meta"
+    },
+    "identity.version": {
+     "alternatives": [],
+     "confidence": 0.45,
+     "sources": [
+      "derived:name"
+     ],
+     "value": "3.1"
+    }
+   },
+   "id": "<ID>",
+   "low_confidence": [
+    "identity.version"
+   ],
+   "profile": {
+    "architecture": {
+     "context_length": {
+      "confidence": 0.9,
+      "value": 2048
+     },
+     "format": {
+      "confidence": 0.99,
+      "value": "safetensors"
+     },
+     "hidden_size": {
+      "confidence": 0.9,
+      "value": 64
+     },
+     "intermediate_size": {
+      "confidence": 0.9,
+      "value": 128
+     },
+     "layers": {
+      "confidence": 0.98,
+      "value": 2
+     },
+     "parameters": {
+      "confidence": 0.9,
+      "value": 61632
+     },
+     "precision": {
+      "confidence": 0.99,
+      "value": "float32"
+     },
+     "tokenizer": {
+      "confidence": 0.8,
+      "value": "PreTrainedTokenizerFast"
+     },
+     "type": {
+      "confidence": 0.99,
+      "value": "llama"
+     },
+     "vocab_size": {
+      "confidence": 0.9,
+      "value": 96
+     }
+    },
+    "identity": {
+     "family": {
+      "confidence": 0.96,
+      "value": "llama"
+     },
+     "name": {
+      "confidence": 0.6,
+      "value": "tiny-llama-3.1"
+     },
+     "size_label": {
+      "confidence": 0.7,
+      "value": "0M"
+     },
+     "vendor": {
+      "confidence": 0.94,
+      "value": "Meta"
+     },
+     "version": {
+      "confidence": 0.45,
+      "value": "3.1"
+     }
+    }
+   },
+   "refinement_rounds": 0,
+   "target": {
+    "api_style": null,
+    "kind": "file",
+    "location": "<TMP>/models/tiny-llama-3.1",
+    "model_hint": null
+   },
+   "updated_at": "<TS>"
+  },
+  "status": 200
+ },
+ "GET /models/{id}?full=1 [unknown]": {
+  "body": {
+   "error": "no profile <HEX12>"
+  },
+  "status": 404
+ },
+ "POST /models/{id}/directions [encoded-slash]": {
+  "body": {
+   "_text": "Not Found"
+  },
+  "status": 404
+ },
+ "POST /models/{id}/directions [encoded]": {
+  "body": {
+   "_text": "Not Found"
+  },
+  "status": 404
+ },
+ "POST /models/{id}/directions [exact]": {
+  "body": {
+   "_text": "Not Found"
+  },
+  "status": 404
+ },
+ "POST /models/{id}/directions [unknown]": {
+  "body": {
+   "_text": "Not Found"
+  },
+  "status": 404
+ },
+ "POST /models/{id}/edit-search [encoded-slash]": {
+  "body": {
+   "_text": "Not Found"
+  },
+  "status": 404
+ },
+ "POST /models/{id}/edit-search [encoded]": {
+  "body": {
+   "_text": "Not Found"
+  },
+  "status": 404
+ },
+ "POST /models/{id}/edit-search [exact]": {
+  "body": {
+   "_text": "Not Found"
+  },
+  "status": 404
+ },
+ "POST /models/{id}/edit-search [unknown]": {
+  "body": {
+   "_text": "Not Found"
+  },
+  "status": 404
+ },
+ "POST /models/{id}/evaluate [encoded-slash]": {
+  "body": {
+   "_text": "Not Found"
+  },
+  "status": 404
+ },
+ "POST /models/{id}/evaluate [encoded]": {
+  "body": {
+   "created_at": "<TS>",
+   "id": "<HEX12>",
+   "metrics": {
+    "accuracy": 0.0,
+    "mean_reply_chars": 1.0,
+    "n": 2,
+    "repetition_rate": 0.0,
+    "truncation_rate": 0.0
+   },
+   "profile_id": "<ID>",
+   "samples": [
+    {
+     "answer": "480",
+     "correct": false,
+     "extracted": 4.0,
+     "finish_reason": "stop",
+     "id": "arith-01",
+     "repetition_share": 0.0,
+     "repetitive": false,
+     "reply_chars": 1,
+     "reply_head": "4",
+     "rule": "last number",
+     "truncated": false
+    },
+    {
+     "answer": "322",
+     "correct": false,
+     "extracted": 4.0,
+     "finish_reason": "stop",
+     "id": "arith-02",
+     "repetition_share": 0.0,
+     "repetitive": false,
+     "reply_chars": 1,
+     "reply_head": "4",
+     "rule": "last number",
+     "truncated": false
+    }
+   ],
+   "settings": {
+    "limit": 2,
+    "max_tokens": 512,
+    "runner": "fake",
+    "system": null,
+    "temperature": 0.0
+   },
+   "suite": "arith-smoke",
+   "suite_key": "arith-smoke",
+   "suite_sha256": "afbf2cf0508e77e6",
+   "warnings": []
+  },
+  "status": 200
+ },
+ "POST /models/{id}/evaluate [exact]": {
+  "body": {
+   "created_at": "<TS>",
+   "id": "<HEX12>",
+   "metrics": {
+    "accuracy": 0.0,
+    "mean_reply_chars": 1.0,
+    "n": 2,
+    "repetition_rate": 0.0,
+    "truncation_rate": 0.0
+   },
+   "profile_id": "<ID>",
+   "samples": [
+    {
+     "answer": "480",
+     "correct": false,
+     "extracted": 4.0,
+     "finish_reason": "stop",
+     "id": "arith-01",
+     "repetition_share": 0.0,
+     "repetitive": false,
+     "reply_chars": 1,
+     "reply_head": "4",
+     "rule": "last number",
+     "truncated": false
+    },
+    {
+     "answer": "322",
+     "correct": false,
+     "extracted": 4.0,
+     "finish_reason": "stop",
+     "id": "arith-02",
+     "repetition_share": 0.0,
+     "repetitive": false,
+     "reply_chars": 1,
+     "reply_head": "4",
+     "rule": "last number",
+     "truncated": false
+    }
+   ],
+   "settings": {
+    "limit": 2,
+    "max_tokens": 512,
+    "runner": "fake",
+    "system": null,
+    "temperature": 0.0
+   },
+   "suite": "arith-smoke",
+   "suite_key": "arith-smoke",
+   "suite_sha256": "afbf2cf0508e77e6",
+   "warnings": []
+  },
+  "status": 200
+ },
+ "POST /models/{id}/evaluate [unknown]": {
+  "body": {
+   "error": "no profile <HEX12>"
+  },
+  "status": 404
+ },
+ "POST /models/{id}/modify [encoded-slash]": {
+  "body": {
+   "_text": "Not Found"
+  },
+  "status": 404
+ },
+ "POST /models/{id}/modify [encoded]": {
+  "body": {
+   "_text": "Not Found"
+  },
+  "status": 404
+ },
+ "POST /models/{id}/modify [exact]": {
+  "body": {
+   "_text": "Not Found"
+  },
+  "status": 404
+ },
+ "POST /models/{id}/modify [unknown]": {
+  "body": {
+   "_text": "Not Found"
+  },
+  "status": 404
+ },
+ "POST /models/{id}/refine [encoded-slash]": {
+  "body": {
+   "_text": "Not Found"
+  },
+  "status": 404
+ },
+ "POST /models/{id}/refine [encoded]": {
+  "body": {
+   "correction": {
+    "corrected": [
+     "identity.version"
+    ],
+    "removed": []
+   },
+   "id": "<ID>",
+   "low_confidence": [],
+   "profile": {
+    "architecture": {
+     "context_length": {
+      "confidence": 0.9,
+      "value": 2048
+     },
+     "format": {
+      "confidence": 0.99,
+      "value": "safetensors"
+     },
+     "hidden_size": {
+      "confidence": 0.9,
+      "value": 64
+     },
+     "intermediate_size": {
+      "confidence": 0.9,
+      "value": 128
+     },
+     "layers": {
+      "confidence": 0.98,
+      "value": 2
+     },
+     "parameters": {
+      "confidence": 0.9,
+      "value": 61632
+     },
+     "precision": {
+      "confidence": 0.99,
+      "value": "float32"
+     },
+     "tokenizer": {
+      "confidence": 0.8,
+      "value": "PreTrainedTokenizerFast"
+     },
+     "type": {
+      "confidence": 0.99,
+      "value": "llama"
+     },
+     "vocab_size": {
+      "confidence": 0.9,
+      "value": 96
+     }
+    },
+    "identity": {
+     "family": {
+      "confidence": 0.96,
+      "value": "llama"
+     },
+     "name": {
+      "confidence": 0.6,
+      "value": "tiny-llama-3.1"
+     },
+     "size_label": {
+      "confidence": 0.7,
+      "value": "0M"
+     },
+     "vendor": {
+      "confidence": 0.94,
+      "value": "Meta"
+     },
+     "version": {
+      "confidence": 1.0,
+      "value": "9"
+     }
+    }
+   },
+   "refinement_rounds": 0,
+   "target": {
+    "api_style": null,
+    "kind": "file",
+    "location": "<TMP>/models/tiny-llama-3.1",
+    "model_hint": null
+   },
+   "updated_at": "<TS>"
+  },
+  "status": 200
+ },
+ "POST /models/{id}/refine [exact]": {
+  "body": {
+   "correction": {
+    "corrected": [
+     "identity.version"
+    ],
+    "removed": []
+   },
+   "id": "<ID>",
+   "low_confidence": [],
+   "profile": {
+    "architecture": {
+     "context_length": {
+      "confidence": 0.9,
+      "value": 2048
+     },
+     "format": {
+      "confidence": 0.99,
+      "value": "safetensors"
+     },
+     "hidden_size": {
+      "confidence": 0.9,
+      "value": 64
+     },
+     "intermediate_size": {
+      "confidence": 0.9,
+      "value": 128
+     },
+     "layers": {
+      "confidence": 0.98,
+      "value": 2
+     },
+     "parameters": {
+      "confidence": 0.9,
+      "value": 61632
+     },
+     "precision": {
+      "confidence": 0.99,
+      "value": "float32"
+     },
+     "tokenizer": {
+      "confidence": 0.8,
+      "value": "PreTrainedTokenizerFast"
+     },
+     "type": {
+      "confidence": 0.99,
+      "value": "llama"
+     },
+     "vocab_size": {
+      "confidence": 0.9,
+      "value": 96
+     }
+    },
+    "identity": {
+     "family": {
+      "confidence": 0.96,
+      "value": "llama"
+     },
+     "name": {
+      "confidence": 0.6,
+      "value": "tiny-llama-3.1"
+     },
+     "size_label": {
+      "confidence": 0.7,
+      "value": "0M"
+     },
+     "vendor": {
+      "confidence": 0.94,
+      "value": "Meta"
+     },
+     "version": {
+      "confidence": 1.0,
+      "value": "9"
+     }
+    }
+   },
+   "refinement_rounds": 0,
+   "target": {
+    "api_style": null,
+    "kind": "file",
+    "location": "<TMP>/models/tiny-llama-3.1",
+    "model_hint": null
+   },
+   "updated_at": "<TS>"
+  },
+  "status": 200
+ },
+ "POST /models/{id}/refine [unknown]": {
+  "body": {
+   "error": "no profile <HEX12>"
+  },
+  "status": 404
+ }
+}

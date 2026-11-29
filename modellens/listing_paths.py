@@ -1,0 +1,446 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Filip Palian
+"""Generic listing paths (v0.41.0, plan v0.41.0 G1-G4 and its revisions M1-M5, m1-m5, n1).
+
+`mll probe` asks a host what it lists besides `/models`: one GET per path of `service_probes.yaml`'s `listing_paths:`
+section (plus the user's additive overlay `$MODELLENS_HOME/listing_paths.yaml`, never created), keyless at
+`--intensity >= 1` (always under `--no-key`) and keyed at `--intensity >= 2`. Every path is relative to the request base
+(`endpoint.request_base`) and checked under it; `base: root` entries are sent only when the request base has no path.
+Each reply is classified by its shape (`classify`, pure, never raises), never by vendor. Rows are stored per auth part
+(`catalogue:paths:none`, `catalogue:paths:key`); when this run stored no `/models` ids, the first listing gives
+`deployment.available_models` (`catalogue:<path>`, 0.6, below a `/models` listing).
+"""
+from __future__ import annotations
+
+import os
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit, urlunsplit
+
+from .refine import LISTING_PATHS, LISTING_PATHS_KEY, LISTING_PATHS_NONE
+from .schemas import Evidence
+from .secrets import scrub
+
+ID_RE = re.compile(r"^[a-z0-9_]{1,40}$")
+PATH_RE = re.compile(r"^/[A-Za-z0-9/_.-]{1,79}$")
+BASES = ("root", "any")
+ENTRY_KEYS = {"id", "path", "base"}
+MAX_PATHS = 16                    # shipped + overlay
+OVERLAY_FILE = "listing_paths.yaml"
+OVERLAY_MAX_BYTES = 64 * 1024
+ID_KEYS = ("id", "modelId", "model_id", "model", "name", "inferenceProfileId", "slug")
+NOT_LIST_KEYS = ("error", "errors", "messages", "detail")         # revision m1: never a listing
+NEXT_KEYS = ("nextToken", "next", "next_page")                    # revision m1: a paged reply (page 1 only is read)
+AUTH_WORDS = ("unauthori", "forbidden", "credential", "signature", "api key", "api-key", "missing authentication")
+ID_SHARE = 0.9
+ID_MAX = 200
+MAX_MODELS = 1000                 # endpoint.MAX_MODELS
+TEXT_SCAN = 65536
+CONFIDENCE = 0.9
+MODELS_CONFIDENCE = 0.6
+STAGE_NOKEY = "listing paths (no key)"
+STAGE_KEY = "listing paths"
+CLASSES = ("listing", "listing (first page)", "listing (empty)", "auth required", "not found", "redirect",
+           "rate limited", "error", "other")
+LISTING_CLASSES = ("listing", "listing (first page)")
+MODELS_SOURCES = {"endpoint:GET /models", "keyless:GET /models"}
+SOURCE_PREFIX = "catalogue:"
+NO_CHAT_NOTE = "no chat API answered at this base"
+
+
+class ListingPathError(ValueError):
+    """A `listing_paths` entry (shipped file or overlay) does not validate; the message names it."""
+
+
+@dataclass(frozen=True)
+class ListingPath:
+    id: str
+    path: str
+    base: str = "any"
+
+
+@dataclass(frozen=True)
+class Planned:
+    """One listing path that applies to this base: the URL sent and its path as sent."""
+    id: str
+    path: str
+    url: str
+    sent: str
+
+
+@dataclass
+class Result:
+    cls: str
+    status: int | None
+    count: int | None = None
+    list_key: str | None = None
+    id_key: str | None = None
+    ids: list[str] = field(default_factory=list)
+
+
+# ---------------------------------------------------------------- validation (G1, M1, m3, m4)
+
+def check_entry(d: Any, where: str) -> ListingPath:
+    if not isinstance(d, dict) or set(d) - ENTRY_KEYS or not {"id", "path"} <= set(d):
+        raise ListingPathError(f"{where}: an entry holds id, path and optionally base")
+    lid, path, base = d.get("id"), d.get("path"), d.get("base", "any")
+    if not isinstance(lid, str) or not ID_RE.fullmatch(lid):
+        raise ListingPathError(f"{where}: id must be 1-40 of a-z, 0-9, _")
+    if not isinstance(path, str) or not PATH_RE.fullmatch(path):
+        raise ListingPathError(f"{where} ({lid}): path must start with /, be at most 80 characters of A-Z a-z 0-9 / _ . -")
+    segs = path.split("/")[1:]
+    if "//" in path or any(s in (".", "..") for s in segs) or not any(segs):
+        raise ListingPathError(f"{where} ({lid}): path has an empty, . or .. segment")
+    if segs[0] == "models":
+        raise ListingPathError(f"{where} ({lid}): paths under /models are the models probe's")
+    if base not in BASES:
+        raise ListingPathError(f"{where} ({lid}): base must be root or any")
+    return ListingPath(lid, path, base)
+
+
+def validate(raw: Any, where: str = "listing_paths") -> list[ListingPath]:
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise ListingPathError(f"{where}: must be a list")
+    out = [check_entry(d, f"{where}[{i}]") for i, d in enumerate(raw)]
+    if len({p.id for p in out}) != len(out):
+        raise ListingPathError(f"{where}: duplicate ids")
+    if len({p.path for p in out}) != len(out):
+        raise ListingPathError(f"{where}: duplicate paths")
+    if len(out) > MAX_PATHS:
+        raise ListingPathError(f"{where}: at most {MAX_PATHS} paths")
+    return out
+
+
+def overlay_path() -> Path:
+    """`$MODELLENS_HOME/listing_paths.yaml` (default ~/.modellens); never created."""
+    return Path(os.environ.get("MODELLENS_HOME") or "~/.modellens").expanduser() / OVERLAY_FILE
+
+
+def _secret_shaped(path: str) -> bool:
+    return scrub(path) != path or any(scrub(s) != s for s in path.split("/") if s)
+
+
+def _read_overlay(p: Path) -> list[ListingPath]:
+    import yaml
+    try:                                      # work review m1: the size is checked before anything is read
+        with p.open("rb") as fh:
+            if os.fstat(fh.fileno()).st_size > OVERLAY_MAX_BYTES:
+                raise ListingPathError(f"larger than {OVERLAY_MAX_BYTES} bytes")
+            raw = fh.read(OVERLAY_MAX_BYTES + 1)
+    except OSError as exc:
+        raise ListingPathError(f"cannot read: {type(exc).__name__}") from None
+    if len(raw) > OVERLAY_MAX_BYTES:
+        raise ListingPathError(f"larger than {OVERLAY_MAX_BYTES} bytes")
+    try:
+        doc = yaml.safe_load(raw.decode("utf-8"))
+    except (UnicodeDecodeError, yaml.YAMLError):
+        raise ListingPathError("not valid UTF-8 YAML") from None
+    if not isinstance(doc, dict) or set(doc) - {"version", "listing_paths"} or doc.get("version", 1) != 1:
+        raise ListingPathError("top level must hold listing_paths (and version 1) only")
+    entries = [check_entry(d, f"listing_paths[{i}]") for i, d in enumerate(doc.get("listing_paths") or [])]
+    if (bad := next((e.id for e in entries if _secret_shaped(e.path)), None)) is not None:
+        raise ListingPathError(f"listing_paths ({bad}): the path looks like it holds a secret")
+    return entries
+
+
+def load(spec: Any = None) -> tuple[tuple[ListingPath, ...], list[str]]:
+    """(paths, warnings): the shipped list (a bad file raises before any request) plus the overlay's additions (an id
+    or path already present is skipped; at most MAX_PATHS in all; a bad overlay is one warning and ignored whole).
+    Read once per command (revision m2): the same list feeds the plan, the counts and the send."""
+    if spec is None:
+        from . import service_probes as sp
+        spec = sp.load()
+    paths = list(spec.listing_paths)
+    up = overlay_path()
+    if not up.is_file():
+        return tuple(paths), []
+    try:
+        extra = _read_overlay(up)
+    except ListingPathError as exc:
+        return tuple(paths), [f"{up}: overlay ignored ({exc}); the shipped listing paths still apply"]
+    warnings: list[str] = []
+    dropped = 0
+    for e in extra:
+        if any(e.id == p.id or e.path == p.path for p in paths):
+            continue
+        if len(paths) >= MAX_PATHS:
+            dropped += 1
+            continue
+        paths.append(e)
+    if dropped:
+        warnings.append(f"{up}: {dropped} listing path(s) past the limit of {MAX_PATHS} dropped")
+    return tuple(paths), warnings
+
+
+def overlay_status() -> tuple[Path, int | None] | None:
+    """For `mll doctor`: None without an overlay, else (file, paths added) or (file, None) when it is ignored."""
+    up = overlay_path()
+    if not up.is_file():
+        return None
+    from . import service_probes as sp
+    shipped = len(sp.load().listing_paths)
+    paths, warnings = load()
+    if any("overlay ignored" in w for w in warnings):
+        return up, None
+    return up, len(paths) - shipped
+
+
+# ---------------------------------------------------------------- which paths apply (M1)
+
+def applicable(paths, base_url: str, style: str) -> list[Planned]:
+    """The listing paths sent to this base, in order: relative to the request base (no query, no user info), `root`
+    entries only when the request base has no path, an entry starting with the base's own last segment skipped, and
+    the URL checked under the base as requests would send it (anything else is never sent and never counted)."""
+    from .detectors.endpoint import prepared_under_base, request_base
+    try:
+        u = urlsplit(request_base(base_url, style))
+        netloc = u.netloc.rpartition("@")[2]
+    except ValueError:
+        return []
+    segs = [s for s in u.path.split("/") if s]
+    base_path = u.path.rstrip("/")
+    base = urlunsplit((u.scheme, netloc, base_path, "", ""))
+    out = []
+    for p in paths:
+        if p.base == "root" and segs:
+            continue
+        if segs and p.path.strip("/").split("/")[0] == segs[-1]:
+            continue
+        url = urlunsplit((u.scheme, netloc, base_path + p.path, "", ""))
+        if not prepared_under_base(base, url):
+            continue
+        out.append(Planned(p.id, p.path, url, base_path + p.path))
+    return out
+
+
+def parts(paths, base_url: str, style: str, intensity: int, keyed: bool, no_key: bool = False
+          ) -> tuple[list[Planned], list[Planned]]:
+    """(keyless part, keyed part): keyless at intensity >= 1 or always under --no-key; keyed at intensity >= 2 with a
+    key (never under --no-key)."""
+    planned = applicable(paths, base_url, style)
+    nokey = planned if (no_key or intensity >= 1) else []
+    key = planned if (not no_key and keyed and intensity >= 2) else []
+    return nokey, key
+
+
+# ---------------------------------------------------------------- classification (G3, m1)
+
+def _clean_id(v: str, keys) -> str | None:
+    from .detectors.endpoint import escape_control
+    s = escape_control(scrub(v, keys))
+    return s if 0 < len(s) <= ID_MAX else None
+
+
+def _clean_key(v: str | None, keys) -> str | None:
+    """Work review M1: a list key is API text too: scrub (the key in use) → escape → cut; empty = None."""
+    from .detectors.endpoint import escape_control
+    if v is None:
+        return None
+    s = escape_control(scrub(v, keys))[:ID_MAX]
+    return s or None
+
+
+def _items(data: Any) -> tuple[list | None, str | None]:
+    """The container of a listing: a top-level list of objects, or the one key of a dict whose value is a list of
+    objects (error keys excluded). (None, None) otherwise."""
+    if isinstance(data, list):
+        return (data, None) if all(isinstance(x, dict) for x in data) else (None, None)
+    if not isinstance(data, dict):
+        return None, None
+    cands = [k for k, v in data.items() if isinstance(k, str) and k not in NOT_LIST_KEYS and isinstance(v, list)
+             and all(isinstance(x, dict) for x in v)]
+    if len(cands) != 1:
+        return None, None
+    return data[cands[0]], cands[0]
+
+
+def _paged(data: Any) -> bool:
+    if not isinstance(data, dict):
+        return False
+    return data.get("has_more") is True or any(data.get(k) not in (None, "", False, [], {}) for k in NEXT_KEYS)
+
+
+def classify(status: int | None, headers: dict | None, data: Any, key: str | None = None) -> Result:
+    """One reply's class by its shape (pure; never raises on any input)."""
+    try:
+        return _classify(status, headers, data, key)
+    except Exception:  # noqa: BLE001 — a classifier never raises; an unreadable reply is an error
+        return Result("error", status if isinstance(status, int) else None)
+
+
+def _classify(status: int | None, headers: dict | None, data: Any, key: str | None) -> Result:
+    from .detectors.endpoint import canonical_text, truncated
+    if not isinstance(status, int) or isinstance(status, bool):
+        return Result("error", None)
+    if 300 <= status < 400:
+        return Result("redirect", status)
+    if status == 429:
+        return Result("rate limited", status)
+    if status in (401, 403):
+        return Result("auth required", status)
+    if status in (404, 405, 410):
+        return Result("not found", status)
+    if 400 <= status < 500:
+        text = scrub(canonical_text(data)[:TEXT_SCAN], [key]).lower()
+        hdr = " ".join(str(v) for k, v in (headers or {}).items() if str(k).lower() == "www-authenticate").lower()
+        return Result("auth required" if hdr or any(w in text for w in AUTH_WORDS) else "other", status)
+    if status >= 500:
+        return Result("error", status)
+    if not 200 <= status < 300:
+        return Result("other", status)
+    if truncated(data) or (isinstance(data, dict) and "_text" in data):
+        return Result("error", status)
+    items, list_key = _items(data)
+    if items is None:
+        return Result("other", status)
+    list_key = _clean_key(list_key, [key])
+    if not items:
+        return Result("listing (empty)", status, count=0, list_key=list_key)
+    id_key = next((k for k in ID_KEYS
+                   if sum(1 for x in items if isinstance(x.get(k), str)) >= ID_SHARE * len(items)), None)
+    if id_key is None:
+        return Result("other", status)
+    keys = [key]
+    ids, seen = [], set()
+    for x in items:
+        v = x.get(id_key)
+        if not isinstance(v, str):
+            continue
+        c = _clean_id(v, keys)
+        if c is None or c in seen:
+            continue
+        seen.add(c)
+        ids.append(c)
+        if len(ids) > MAX_MODELS:
+            break
+    cls = "listing (first page)" if _paged(data) else "listing"
+    return Result(cls, status, count=len(items), list_key=list_key, id_key=id_key, ids=ids)
+
+
+# ---------------------------------------------------------------- the stages (G2) and evidence (G4)
+
+@dataclass
+class PartRun:
+    auth: str                                   # "none" | "key"
+    rows: list[dict] = field(default_factory=list)
+    results: list[tuple[Planned, Result]] = field(default_factory=list)
+    sent: int = 0
+    notes: list[str] = field(default_factory=list)
+
+
+def run_part(client: Any, planned: list[Planned], keyed: bool) -> PartRun:
+    """Send one part: one GET per planned path (no body, no retry, no redirect followed, not timed); replies kept in
+    `client.path_replies` only. A 429 ends the part (the rest is not sent, noted). A transport error is class `error`."""
+    from . import hooks
+    run = PartRun("key" if keyed else "none")
+    for i, pl in enumerate(planned):
+        run.sent += 1
+        try:
+            status, headers, data = client.path_get(pl.sent, pl.url, auth=keyed)
+        except (hooks.PlanOnlyBreach, hooks.LocalOnlyBreach):
+            raise
+        except Exception:  # noqa: BLE001 — one failed GET never ends the part
+            status, headers, data = None, {}, None
+        res = classify(status, headers, data, client.api_key)
+        row: dict[str, Any] = {"path": pl.sent, "auth": run.auth, "status": status, "class": res.cls}
+        if res.count is not None:
+            row["count"] = res.count
+        if res.list_key is not None:
+            row["list_key"] = res.list_key
+        if res.id_key is not None:
+            row["id_key"] = res.id_key
+        run.rows.append(row)
+        run.results.append((pl, res))
+        if res.cls == "rate limited":
+            left = len(planned) - i - 1
+            if left:
+                run.notes.append(f"stopped at HTTP 429 on GET {pl.sent}; {left} path(s) not sent")
+            break
+    return run
+
+
+def _model_listed(run: PartRun, model: str | None) -> str | None:
+    if not model:
+        return None
+    return next((pl.sent for pl, r in run.results if model in r.ids), None)
+
+
+def evidence(runs: list[PartRun], model: str | None, have_models: bool) -> list[Evidence]:
+    """`deployment.listing_paths` per part that sent at least one request, and (D3) `deployment.available_models` from
+    the first listing (keyed before keyless, then path order) when this run stored no `/models` ids."""
+    out: list[Evidence] = []
+    for run in runs:
+        if not run.sent:
+            continue
+        notes = list(run.notes)
+        if (hit := _model_listed(run, model)) is not None:
+            notes.append(f"model under test listed at GET {hit}")
+        out.append(Evidence(field=LISTING_PATHS, value=run.rows, confidence=CONFIDENCE,
+                            source=LISTING_PATHS_KEY if run.auth == "key" else LISTING_PATHS_NONE,
+                            note="; ".join(notes) or None))
+    if have_models:
+        return out
+    for run in sorted(runs, key=lambda r: r.auth != "key"):
+        for pl, r in run.results:
+            if r.cls in LISTING_CLASSES and r.ids:
+                part = "key" if run.auth == "key" else "no key"
+                src = f"{SOURCE_PREFIX}{pl.sent}"
+                note = f"listed at GET {pl.sent} ({part}); below a /models listing"
+                out.append(Evidence(field="deployment.available_models", value=r.ids[:MAX_MODELS],
+                                    confidence=MODELS_CONFIDENCE, source=src, note=note))
+                capped = (f"first {MAX_MODELS} of {r.count} stored" if len(r.ids) > MAX_MODELS
+                          else "first page only; the API lists more" if r.cls == "listing (first page)" else None)
+                if capped:
+                    out.append(Evidence(field="deployment.available_models_capped", value=capped,
+                                        confidence=MODELS_CONFIDENCE, source=src, note=note))
+                return out
+    return out
+
+
+def has_models(ev: list[Evidence]) -> bool:
+    """Whether this run stored `/models` ids (keyed or keyless)."""
+    return any(e.field == "deployment.available_models" and e.source in MODELS_SOURCES and e.value for e in ev)
+
+
+def models_source(source: str) -> bool:
+    """A `catalogue:<path>` source (ids from a listing path)."""
+    return source.startswith(SOURCE_PREFIX + "/")
+
+
+def _part_source(e: Evidence) -> str:
+    return LISTING_PATHS_KEY if "(key)" in (e.note or "") else LISTING_PATHS_NONE
+
+
+def replaced(e: Evidence, new_sources: set[str]) -> bool:
+    """Revision M4: whether a run with evidence sources `new_sources` replaces the earlier `catalogue:*` item `e`.
+    Rows: only by a run that sent the same part. `catalogue:<path>` ids: by a run that stored `/models` ids, or one that
+    sent the part they came from."""
+    if not e.source.startswith(SOURCE_PREFIX):
+        return False
+    if e.source in (LISTING_PATHS_NONE, LISTING_PATHS_KEY):
+        return e.source in new_sources
+    if models_source(e.source):
+        return bool(MODELS_SOURCES & new_sources) or _part_source(e) in new_sources
+    return e.source in new_sources
+
+
+def line(row: dict) -> str:
+    """`GET /foundation-models (no key): auth required (HTTP 403)`; escaped."""
+    from .detectors.endpoint import escape_control as esc
+    part = "key" if row.get("auth") == "key" else "no key"
+    cls = str(row.get("class"))
+    st = row.get("status")
+    text = f"GET {row.get('path')} ({part}): {cls}"
+    if cls in LISTING_CLASSES and isinstance(row.get("count"), int):
+        n = row["count"]
+        where = ".".join(str(x) for x in (row.get("list_key"), row.get("id_key")) if x)
+        text += f", {n} item{'' if n == 1 else 's'}" + (f" under {where}" if where else "")
+    elif cls == "listing (empty)" and row.get("list_key"):
+        text += f" under {row['list_key']}"
+    elif st is not None:
+        text += f" (HTTP {st})"
+    return esc(text)

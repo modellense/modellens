@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ModelLens workbench</title>
+<link rel="icon" href="/mll-favicon.svg" type="image/svg+xml">
+<script src="/theme.js"></script>
+<script src="/splash.js"></script>
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/splash.css">
+<script src="/core.js" defer></script>
+<script src="/router.js" defer></script>
+<script src="/keys.js" defer></script>
+<script src="/catalogue.js" defer></script>
+<script src="/drawer.js" defer></script>
+<script src="/tab_overview.js" defer></script>
+<script src="/tab_evidence.js" defer></script>
+<script src="/tab_history.js" defer></script>
+<script src="/tab_weights.js" defer></script>
+<script src="/tab_evals.js" defer></script>
+<script src="/tab_modify.js" defer></script>
+<script src="/tab_chat.js" defer></script>
+<script src="/compare.js" defer></script>
+<script src="/advanced.js" defer></script>
+<script src="/free.js" defer></script>
+<script src="/special.js" defer></script>
+<script src="/specialcat.js" defer></script>
+<script src="/watchlist.js" defer></script>
+<script src="/monogram.js" defer></script>
+<script src="/history.js" defer></script>
+<script src="/shell.js" defer></script>
+<script src="/newanalysis.js" defer></script>
+<script src="/palette.js" defer></script>
+<script src="/contextmenu.js" defer></script>
+<script src="/map.js" defer></script>
+<script src="/workspace.js" defer></script>
+</head>
+<body>
+<div id="splash" role="dialog" aria-modal="true" aria-label="ModelLens is starting" tabindex="-1">
+  <div class="scene" id="splash-scene">
+    <div class="rain rain-l" id="splash-rain-l" aria-hidden="true"></div>
+    <div class="rain rain-r" id="splash-rain-r" aria-hidden="true"></div>
+    <div class="strip" aria-hidden="true"><span><span class="amber">MLL</span> // workbench</span><span>bind 127.0.0.1 · single-user</span></div>
+    <div class="rule" aria-hidden="true"></div>
+    <div class="centre">
+      <div class="lens" aria-hidden="true">
+        <div class="sweep"></div>
+        <svg class="mark" viewBox="0 0 240 240"><circle class="draw ring" cx="105" cy="105" r="76" fill="none" stroke="#F4F3EE" stroke-width="13" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/><line class="draw handle" x1="161" y1="161" x2="214" y2="214" stroke="#F4F3EE" stroke-width="22" stroke-linecap="round" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/><path class="draw arc1" d="M97.0 118.9 A16 16 0 1 1 113.0 118.9" fill="none" stroke="#F2A541" stroke-width="7" stroke-linecap="round" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/><path class="spin arc2" d="M90.0 131.0 A30 30 0 1 1 120.0 131.0" fill="none" stroke="#F4F3EE" stroke-width="7" stroke-linecap="round" stroke-dasharray="0.1 11"/><path class="draw arc3" d="M83.0 143.1 A44 44 0 1 1 127.0 143.1" fill="none" stroke="#F4F3EE" stroke-width="7" stroke-linecap="round" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/><path class="spin arc4" d="M76.0 155.2 A58 58 0 1 1 134.0 155.2" fill="none" stroke="#F4F3EE" stroke-width="7" stroke-linecap="round" stroke-dasharray="0.1 11"/><circle class="pop dot" cx="105" cy="105" r="5" fill="#F2A541"/></svg>
+        <div class="ping"></div>
+      </div>
+      <h1 class="word" id="splash-word" aria-label="ModelLens"><span class="g key" data-ch="M" aria-hidden="true">M</span><span class="g" data-ch="o" aria-hidden="true">o</span><span class="g" data-ch="d" aria-hidden="true">d</span><span class="g" data-ch="e" aria-hidden="true">e</span><span class="g key" data-ch="L" aria-hidden="true">L</span><span class="g key" data-ch="L" aria-hidden="true">L</span><span class="g" data-ch="e" aria-hidden="true">e</span><span class="g" data-ch="n" aria-hidden="true">n</span><span class="g" data-ch="s" aria-hidden="true">s</span></h1>
+      <p class="tagline">identify AI models from weights or live chat APIs</p>
+      <div class="progress" aria-hidden="true">
+        <div class="dots"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+        <div class="status"><span class="st st1">booting</span><span class="st st2">fingerprinting the lens…</span><span class="st st3">ready</span></div>
+      </div>
+      <button type="button" id="splash-open" class="open">Open workbench ↵</button>
+    </div>
+    <div class="log" id="splash-log" aria-hidden="true">
+      <div class="bl"><span class="bt ok">[ ok ]</span><span class="txt"> gui         serving on <span id="splash-host"></span></span></div>
+      <div class="prompt" id="splash-prompt"><span>mll&gt; </span><span class="caret"></span></div>
+    </div>
+    <div class="corner" aria-hidden="true"><div>Apache-2.0 · local only</div><div class="hint">any key to skip</div></div>
+    <div class="scan" aria-hidden="true"></div>
+  </div>
+</div>
+<header id="top">
+  <h1 class="brand" id="brand" aria-label="ModelLens" title="ModelLens"><button type="button" id="brand-replay" class="brand-replay" aria-label="Play the start-up animation" title="Play the start-up animation"><img src="/mll-favicon.svg" alt="" width="32" height="32"><span class="wordmark"><span class="mll">M</span>ode<span class="mll">L</span><span class="mll">L</span>ens</span></button></h1>
+  <nav aria-label="views" class="views">
+    <a href="#/" id="nav-map">Map</a>
+    <a href="#/work" id="nav-work">Workbench</a>
+    <a href="#/special" id="nav-special">Special</a>
+    <a href="#/advanced" id="nav-adv">Advanced</a>
+    <a href="#/new" id="nav-new">New</a>
+  </nav>
+  <button type="button" role="switch" id="theme-switch" class="switch" aria-checked="false" aria-label="Dark theme" title="Dark theme (t)"><span class="track" aria-hidden="true"><span class="knob"></span></span><span class="sw-text" aria-hidden="true">Dark</span></button>
+  <span id="theme-status" class="sr" aria-live="polite"></span>
+  <span id="key-set" class="muted">single-user machine only (O3): see the Advanced start page</span>
+</header>
+<div id="layout">
+  <aside id="catalogue" aria-label="catalogue">
+    <button type="button" id="cat-collapse" class="small-btn pane-btn" aria-expanded="true" aria-controls="cat-body" aria-label="Hide the catalogue ( [ )" title="Hide the catalogue ( [ )">«</button>
+    <div id="cat-body">
+    <label for="search" class="sr">Search models</label>
+    <input id="search" type="search" placeholder="Search ID, name, family, location  ( / )" autocomplete="off">
+    <div class="filters">
+      <label>Kind <select id="f-kind"><option value="">all</option><option value="file">file</option><option value="endpoint">endpoint</option></select></label>
+      <label>Family <select id="f-family"><option value="">all</option></select></label>
+      <label><input type="checkbox" id="f-lineage" checked> Lineage</label>
+      <label><input type="checkbox" id="f-group" checked> Group</label>
+      <button type="button" id="cat-all" class="small-btn">Collapse all</button>
+    </div>
+    <p class="muted small" id="cat-count"></p>
+    <p class="warn small" id="cat-note"></p>
+    <ul id="cat-list" role="tree" aria-label="models" tabindex="0"></ul>
+    <p class="muted small">Click selects · Shift/Ctrl-click adds a second model for compare · right-click (Shift-F10) for a menu · j/k move · ←/→ close/open a group · 1–6 tabs · c compare · t theme · p palette (⌘K / Ctrl-K) · [ pane · Esc console</p>
+    </div>
+  </aside>
+  <main id="work" aria-live="polite"><p class="muted">Loading…</p></main>
+</div>
+<section id="console" class="hidden" aria-label="console">
+  <div id="console-handle" role="separator" aria-orientation="horizontal" aria-label="Resize the console (↑/↓)" tabindex="0"></div>
+  <div class="console-head" id="console-head">
+    <div role="tablist" aria-label="console views" class="console-tabs"><button type="button" role="tab" id="ctab-console" aria-selected="true" aria-controls="console-body" tabindex="0">Console</button><button type="button" role="tab" id="ctab-history" aria-selected="false" aria-controls="history-pane" tabindex="-1">History</button></div>
+    <span id="console-title"></span>
+    <code id="console-cmd"></code>
+    <span id="console-status"></span>
+    <button type="button" id="console-copy" hidden>Copy command</button>
+    <button type="button" id="console-stop" class="danger" disabled>Stop</button>
+    <button type="button" id="console-toggle" aria-expanded="false" aria-controls="console-body">Show / hide (Esc)</button>
+  </div>
+  <div class="console-body" id="console-body">
+    <ul id="console-list" aria-label="console entries"></ul>
+    <div id="console-out" class="log" aria-live="polite"></div>
+    <div id="history-pane" role="tabpanel" aria-labelledby="ctab-history" hidden></div>
+    <div id="console-shell" class="shell-bar">
+      <label for="shell-input" class="prompt">mll&gt;</label>
+      <input id="shell-input" type="text" maxlength="4096" autocomplete="off" spellcheck="false" placeholder="type an mll command and press Enter (↑/↓ recall this session's lines; Esc leaves the field)">
+      <button type="button" id="shell-confirm" data-confirm="1" disabled hidden>Confirm and run</button>
+      <span id="shell-status" class="status" aria-live="polite"></span>
+      <div id="shell-acks"></div>
+    </div>
+  </div>
+</section>
+<datalist id="dl-models"></datalist>
+<datalist id="dl-endpoints"></datalist>
+<datalist id="dl-packs"></datalist>
+</body>
+</html>

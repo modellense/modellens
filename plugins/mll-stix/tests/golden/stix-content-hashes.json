@@ -1,0 +1,12 @@
+{
+  "extension-definition": {
+    "1.0.0": "8eb0611482e470027feecfeb5e82c4cbf127ed199e956ae402d506da91f3ae4a"
+  },
+  "identity": {
+    "2026-11-25T00:00:00.000000Z": "0a276e6b7a8c6a19356dc1b4e1341dea4877c89f414fa13176a4f4230f96dae8"
+  },
+  "note": "append-only: sdo_sro = sha256 of the canonical SDO/SRO content of the S1 catalogue per MAPPING_VERSION (producer versions and bundle id normalised; tests/catalogue.py sdo_sro_hash); identity keyed by ids.IDENTITY_CREATED, extension-definition by ids.SCHEMA_VERSION. A changed hash under an existing key fails S14: bump the constant instead. Pinned for the first community release (MAPPING_VERSION 2).",
+  "sdo_sro": {
+    "2": "dda4d9a2d1cbcbf0ca0f40dfe847f9cd1e5321998a4d310e4b35e569c187a407"
+  }
+}

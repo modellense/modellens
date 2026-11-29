@@ -1,0 +1,1367 @@
+{
+ "captured": "2026-11-20T22:17:52+00:00",
+ "by": "FLD, field_trial.py 0.21.0 (MODELLENS_FIELD_KEYLESS=1), owner-approved 2026-11-21",
+ "method": "one GET per URL without any credential (no authorization, no x-api-key, no cookie, no netrc, no proxy variables), one attempt, no retries, no redirects followed, 30 s timeout, decoded body read up to 8 MiB with mll's own reader (endpoint.read_capped); the headers mll sends without a key (content-type, anthropic-version for Anthropic style) plus requests' defaults",
+ "requests_sent": 45,
+ "limits": "status, three response headers (content-type, www-authenticate, server); error bodies kept with request ids, ids, uuids, hex runs of 16+, long mixed tokens of 24+, IPv4 addresses and the echoed user agent masked, cut at 4096 characters; open listings reduced to shape (top-level keys, per-model key set, nested key sets, count, at most 3 example ids); no full catalogue kept",
+ "rules_hit_unmasked": "which keyless rules (service_probes.yaml at the trialled commit) the unmasked body hit at capture time; the register re-computes the hits from the kept masked bodies",
+ "entries": [
+  {
+   "name": "anthropic",
+   "form": "<base>/models",
+   "request": "GET https://api.anthropic.com/v1/models (no credentials)",
+   "status": 401,
+   "ms": 336,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "anthropic-version",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json",
+    "server": "cloudflare"
+   },
+   "bytes": 141,
+   "truncated": false,
+   "rules_hit_unmasked": [
+    "nokey-anthropic"
+   ],
+   "kind": "body",
+   "body_file": "m_anthropic.txt",
+   "body_cut_at_4096": false
+  },
+  {
+   "name": "gemini",
+   "form": "<base>/models",
+   "request": "GET https://generativelanguage.googleapis.com/v1beta/openai/models (no credentials)",
+   "status": 404,
+   "ms": 257,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "server": "scaffolding on HTTPServer2"
+   },
+   "bytes": 114,
+   "truncated": false,
+   "rules_hit_unmasked": [
+    "nf-gemini"
+   ],
+   "kind": "body",
+   "body_file": "m_gemini.txt",
+   "body_cut_at_4096": false
+  },
+  {
+   "name": "mistral",
+   "form": "<base>/models",
+   "request": "GET https://api.mistral.ai/v1/models (no credentials)",
+   "status": 401,
+   "ms": 337,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json",
+    "server": "cloudflare"
+   },
+   "bytes": 29,
+   "truncated": false,
+   "rules_hit_unmasked": [
+    "nokey-mistral"
+   ],
+   "kind": "body",
+   "body_file": "m_mistral.txt",
+   "body_cut_at_4096": false
+  },
+  {
+   "name": "xai",
+   "form": "<base>/models",
+   "request": "GET https://api.x.ai/v1/models (no credentials)",
+   "status": 401,
+   "ms": 288,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json",
+    "server": "cloudflare"
+   },
+   "bytes": 77,
+   "truncated": false,
+   "rules_hit_unmasked": [
+    "nokey-xai"
+   ],
+   "kind": "body",
+   "body_file": "m_xai.txt",
+   "body_cut_at_4096": false
+  },
+  {
+   "name": "cohere",
+   "form": "<base>/models",
+   "request": "GET https://api.cohere.ai/compatibility/v1/models (no credentials)",
+   "status": 401,
+   "ms": 244,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json",
+    "server": "envoy"
+   },
+   "bytes": 77,
+   "truncated": false,
+   "rules_hit_unmasked": [
+    "nokey-cohere"
+   ],
+   "kind": "body",
+   "body_file": "m_cohere.txt",
+   "body_cut_at_4096": false
+  },
+  {
+   "name": "perplexity",
+   "form": "<base>/models",
+   "request": "GET https://api.perplexity.ai/models (no credentials)",
+   "status": 404,
+   "ms": 277,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "text/plain; charset=utf-8",
+    "server": "cloudflare"
+   },
+   "bytes": 0,
+   "truncated": false,
+   "rules_hit_unmasked": [],
+   "kind": "empty body"
+  },
+  {
+   "name": "deepseek",
+   "form": "<base>/models",
+   "request": "GET https://api.deepseek.com/models (no credentials)",
+   "status": 401,
+   "ms": 232,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json",
+    "server": "elb"
+   },
+   "bytes": 180,
+   "truncated": false,
+   "rules_hit_unmasked": [
+    "nokey-deepseek"
+   ],
+   "kind": "body",
+   "body_file": "m_deepseek.txt",
+   "body_cut_at_4096": false
+  },
+  {
+   "name": "deepseek-anth",
+   "form": "<base>/models",
+   "request": "GET https://api.deepseek.com/anthropic/models (no credentials)",
+   "status": 401,
+   "ms": 224,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "anthropic-version",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json",
+    "server": "elb"
+   },
+   "bytes": 183,
+   "truncated": false,
+   "rules_hit_unmasked": [
+    "nokey-deepseek"
+   ],
+   "kind": "body",
+   "body_file": "m_deepseek-anth.txt",
+   "body_cut_at_4096": false
+  },
+  {
+   "name": "moonshot",
+   "form": "<base>/models",
+   "request": "GET https://api.moonshot.ai/v1/models (no credentials)",
+   "status": 401,
+   "ms": 251,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "server": "cloudflare"
+   },
+   "bytes": 83,
+   "truncated": false,
+   "rules_hit_unmasked": [
+    "nokey-moonshot"
+   ],
+   "kind": "body",
+   "body_file": "m_moonshot.txt",
+   "body_cut_at_4096": false
+  },
+  {
+   "name": "moonshot-anth",
+   "form": "<base>/models",
+   "request": "GET https://api.moonshot.ai/anthropic/models (no credentials)",
+   "status": 404,
+   "ms": 205,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "anthropic-version",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "server": "cloudflare"
+   },
+   "bytes": 162,
+   "truncated": false,
+   "rules_hit_unmasked": [
+    "nf-moonshot"
+   ],
+   "kind": "body",
+   "body_file": "m_moonshot-anth.txt",
+   "body_cut_at_4096": false
+  },
+  {
+   "name": "moonshot-cn",
+   "form": "<base>/models",
+   "request": "GET https://api.moonshot.cn/v1/models (no credentials)",
+   "status": 401,
+   "ms": 1893,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json; charset=utf-8"
+   },
+   "bytes": 83,
+   "truncated": false,
+   "rules_hit_unmasked": [
+    "nokey-moonshot"
+   ],
+   "kind": "body",
+   "body_file": "m_moonshot-cn.txt",
+   "body_cut_at_4096": false
+  },
+  {
+   "name": "zai",
+   "form": "<base>/models",
+   "request": "GET https://api.z.ai/api/paas/v4/models (no credentials)",
+   "status": 401,
+   "ms": 738,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json"
+   },
+   "bytes": 109,
+   "truncated": false,
+   "rules_hit_unmasked": [
+    "nokey-zhipu"
+   ],
+   "kind": "body",
+   "body_file": "m_zai.txt",
+   "body_cut_at_4096": false
+  },
+  {
+   "name": "zai-anth",
+   "form": "<base>/models",
+   "request": "GET https://api.z.ai/api/anthropic/models (no credentials)",
+   "status": 200,
+   "ms": 487,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "anthropic-version",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json"
+   },
+   "bytes": 50,
+   "truncated": false,
+   "rules_hit_unmasked": [
+    "nf-zhipu"
+   ],
+   "kind": "200 non-listing body",
+   "body_file": "m_zai-anth.txt",
+   "body_cut_at_4096": false
+  },
+  {
+   "name": "zai-coding",
+   "form": "<base>/models",
+   "request": "GET https://api.z.ai/api/coding/paas/v4/models (no credentials)",
+   "status": 401,
+   "ms": 511,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json"
+   },
+   "bytes": 109,
+   "truncated": false,
+   "rules_hit_unmasked": [
+    "nokey-zhipu"
+   ],
+   "kind": "body",
+   "body_file": "m_zai-coding.txt",
+   "body_cut_at_4096": false
+  },
+  {
+   "name": "bigmodel-cn",
+   "form": "<base>/models",
+   "request": "GET https://open.bigmodel.cn/api/paas/v4/models (no credentials)",
+   "status": 401,
+   "ms": 757,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json"
+   },
+   "bytes": 105,
+   "truncated": false,
+   "rules_hit_unmasked": [
+    "nokey-zhipu"
+   ],
+   "kind": "body",
+   "body_file": "m_bigmodel-cn.txt",
+   "body_cut_at_4096": false
+  },
+  {
+   "name": "minimax",
+   "form": "<base>/models",
+   "request": "GET https://api.minimax.io/v1/models (no credentials)",
+   "status": 401,
+   "ms": 267,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json; charset=utf-8"
+   },
+   "bytes": 232,
+   "truncated": false,
+   "rules_hit_unmasked": [
+    "nokey-minimax"
+   ],
+   "kind": "body",
+   "body_file": "m_minimax.txt",
+   "body_cut_at_4096": false
+  },
+  {
+   "name": "minimax-anth",
+   "form": "<base>/models",
+   "request": "GET https://api.minimax.io/anthropic/models (no credentials)",
+   "status": 404,
+   "ms": 287,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "anthropic-version",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "text/plain"
+   },
+   "bytes": 18,
+   "truncated": false,
+   "rules_hit_unmasked": [
+    "nf-minimax"
+   ],
+   "kind": "body",
+   "body_file": "m_minimax-anth.txt",
+   "body_cut_at_4096": false
+  },
+  {
+   "name": "minimaxi-cn",
+   "form": "<base>/models",
+   "request": "GET https://api.minimaxi.com/v1/models (no credentials)",
+   "status": 401,
+   "ms": 656,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json; charset=utf-8"
+   },
+   "bytes": 232,
+   "truncated": false,
+   "rules_hit_unmasked": [
+    "nokey-minimax"
+   ],
+   "kind": "body",
+   "body_file": "m_minimaxi-cn.txt",
+   "body_cut_at_4096": false
+  },
+  {
+   "name": "minimaxi-cn-anth",
+   "form": "<base>/models",
+   "request": "GET https://api.minimaxi.com/anthropic/models (no credentials)",
+   "status": 404,
+   "ms": 573,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "anthropic-version",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "text/plain"
+   },
+   "bytes": 18,
+   "truncated": false,
+   "rules_hit_unmasked": [
+    "nf-minimax"
+   ],
+   "kind": "body",
+   "body_file": "m_minimaxi-cn-anth.txt",
+   "body_cut_at_4096": false
+  },
+  {
+   "name": "qwen-sg",
+   "form": "<base>/models",
+   "request": "GET https://dashscope-intl.aliyuncs.com/compatible-mode/v1/models (no credentials)",
+   "status": 401,
+   "ms": 485,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json",
+    "server": "istio-envoy"
+   },
+   "bytes": 280,
+   "truncated": false,
+   "rules_hit_unmasked": [
+    "nokey-dashscope-bearer"
+   ],
+   "kind": "body",
+   "body_file": "m_qwen-sg.txt",
+   "body_cut_at_4096": false
+  },
+  {
+   "name": "qwen-us",
+   "form": "<base>/models",
+   "request": "GET https://dashscope-us.aliyuncs.com/compatible-mode/v1/models (no credentials)",
+   "status": 401,
+   "ms": 1178,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json",
+    "server": "istio-envoy"
+   },
+   "bytes": 280,
+   "truncated": false,
+   "rules_hit_unmasked": [
+    "nokey-dashscope-bearer"
+   ],
+   "kind": "body",
+   "body_file": "m_qwen-us.txt",
+   "body_cut_at_4096": false
+  },
+  {
+   "name": "qwen-bj",
+   "form": "<base>/models",
+   "request": "GET https://dashscope.aliyuncs.com/compatible-mode/v1/models (no credentials)",
+   "status": 401,
+   "ms": 958,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json",
+    "server": "istio-envoy"
+   },
+   "bytes": 280,
+   "truncated": false,
+   "rules_hit_unmasked": [
+    "nokey-dashscope-bearer"
+   ],
+   "kind": "body",
+   "body_file": "m_qwen-bj.txt",
+   "body_cut_at_4096": false
+  },
+  {
+   "name": "qwen-hk",
+   "form": "<base>/models",
+   "request": "GET https://cn-hongkong.dashscope.aliyuncs.com/compatible-mode/v1/models (no credentials)",
+   "status": 401,
+   "ms": 879,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json",
+    "server": "istio-envoy"
+   },
+   "bytes": 109,
+   "truncated": false,
+   "rules_hit_unmasked": [
+    "nokey-dashscope-hk"
+   ],
+   "kind": "body",
+   "body_file": "m_qwen-hk.txt",
+   "body_cut_at_4096": false
+  },
+  {
+   "name": "qwen-anth",
+   "form": "<base>/models",
+   "request": "GET https://dashscope-intl.aliyuncs.com/apps/anthropic/models (no credentials)",
+   "status": 404,
+   "ms": 332,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "anthropic-version",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "server": "istio-envoy"
+   },
+   "bytes": 0,
+   "truncated": false,
+   "rules_hit_unmasked": [],
+   "kind": "empty body"
+  },
+  {
+   "name": "groq",
+   "form": "<base>/models",
+   "request": "GET https://api.groq.com/openai/v1/models (no credentials)",
+   "status": 401,
+   "ms": 201,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json",
+    "server": "cloudflare"
+   },
+   "bytes": 96,
+   "truncated": false,
+   "rules_hit_unmasked": [
+    "nokey-groq"
+   ],
+   "kind": "body",
+   "body_file": "m_groq.txt",
+   "body_cut_at_4096": false
+  },
+  {
+   "name": "together",
+   "form": "<base>/models",
+   "request": "GET https://api.together.ai/v1/models (no credentials)",
+   "status": 401,
+   "ms": 276,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "text/plain; charset=utf-8",
+    "server": "cloudflare"
+   },
+   "bytes": 15,
+   "truncated": false,
+   "rules_hit_unmasked": [
+    "nokey-together"
+   ],
+   "kind": "body",
+   "body_file": "m_together.txt",
+   "body_cut_at_4096": false
+  },
+  {
+   "name": "together-xyz",
+   "form": "<base>/models",
+   "request": "GET https://api.together.xyz/v1/models (no credentials)",
+   "status": 401,
+   "ms": 225,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "text/plain; charset=utf-8",
+    "server": "cloudflare"
+   },
+   "bytes": 15,
+   "truncated": false,
+   "rules_hit_unmasked": [
+    "nokey-together"
+   ],
+   "kind": "body",
+   "body_file": "m_together-xyz.txt",
+   "body_cut_at_4096": false
+  },
+  {
+   "name": "fireworks",
+   "form": "<base>/models",
+   "request": "GET https://api.fireworks.ai/inference/v1/models (no credentials)",
+   "status": 401,
+   "ms": 681,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json"
+   },
+   "bytes": 248,
+   "truncated": false,
+   "rules_hit_unmasked": [
+    "nokey-fireworks"
+   ],
+   "kind": "body",
+   "body_file": "m_fireworks.txt",
+   "body_cut_at_4096": false
+  },
+  {
+   "name": "fireworks-anth",
+   "form": "<base>/models",
+   "request": "GET https://api.fireworks.ai/inference/models (no credentials)",
+   "status": 404,
+   "ms": 656,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "anthropic-version",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json"
+   },
+   "bytes": 146,
+   "truncated": false,
+   "rules_hit_unmasked": [
+    "nf-fireworks"
+   ],
+   "kind": "body",
+   "body_file": "m_fireworks-anth.txt",
+   "body_cut_at_4096": false
+  },
+  {
+   "name": "cerebras",
+   "form": "<base>/models",
+   "request": "GET https://api.cerebras.ai/v1/models (no credentials)",
+   "status": 403,
+   "ms": 423,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json",
+    "server": "cloudflare"
+   },
+   "bytes": 30,
+   "truncated": false,
+   "rules_hit_unmasked": [
+    "nokey-cerebras"
+   ],
+   "kind": "body",
+   "body_file": "m_cerebras.txt",
+   "body_cut_at_4096": false
+  },
+  {
+   "name": "sambanova",
+   "form": "<base>/models",
+   "request": "GET https://api.sambanova.ai/v1/models (no credentials)",
+   "status": 200,
+   "ms": 489,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json"
+   },
+   "bytes": 1205,
+   "truncated": false,
+   "rules_hit_unmasked": [],
+   "kind": "open listing",
+   "top_level_keys": [
+    "data",
+    "object"
+   ],
+   "models": 5,
+   "model_keys": [
+    "context_length",
+    "id",
+    "max_completion_tokens",
+    "object",
+    "owned_by",
+    "pricing",
+    "sn_metadata"
+   ],
+   "nested_keys": {
+    "pricing": [
+     "completion",
+     "input_cache_read",
+     "input_cache_write",
+     "prompt"
+    ],
+    "sn_metadata": []
+   },
+   "example_ids": [
+    "GLM-5.3",
+    "Meta-Llama-3.3-70B-Instruct",
+    "MiniMax-M3.1-Flash"
+   ]
+  },
+  {
+   "name": "deepinfra",
+   "form": "<base>/models",
+   "request": "GET https://api.deepinfra.com/v1/openai/models (no credentials)",
+   "status": 200,
+   "ms": 869,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json",
+    "server": "uvicorn"
+   },
+   "bytes": 120354,
+   "truncated": false,
+   "rules_hit_unmasked": [],
+   "kind": "open listing",
+   "top_level_keys": [
+    "data",
+    "object"
+   ],
+   "models": 178,
+   "model_keys": [
+    "created",
+    "id",
+    "metadata",
+    "object",
+    "owned_by",
+    "parent",
+    "root"
+   ],
+   "nested_keys": {
+    "metadata": [
+     "context_length",
+     "default_height",
+     "default_iterations",
+     "default_width",
+     "description",
+     "discount",
+     "max_tokens",
+     "pricing",
+     "tags"
+    ]
+   },
+   "example_ids": [
+    "ByteDance/Seed-1.8",
+    "ResembleAI/chatterbox-turbo",
+    "black-forest-labs/FLUX-1.1-pro"
+   ]
+  },
+  {
+   "name": "nvidia",
+   "form": "<base>/models",
+   "request": "GET https://integrate.api.nvidia.com/v1/models (no credentials)",
+   "status": 200,
+   "ms": 382,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json"
+   },
+   "bytes": 3328,
+   "truncated": false,
+   "rules_hit_unmasked": [],
+   "kind": "open listing",
+   "top_level_keys": [
+    "data",
+    "object"
+   ],
+   "models": 33,
+   "model_keys": [
+    "context_window",
+    "created",
+    "id",
+    "model_type",
+    "object",
+    "owned_by",
+    "supports_structured_output",
+    "supports_thinking",
+    "supports_tools"
+   ],
+   "nested_keys": {},
+   "example_ids": [
+    "bigcode/starcoder2-15b",
+    "fastino/gliner2-pii",
+    "google/gemma-3-12b-it"
+   ]
+  },
+  {
+   "name": "hf-router",
+   "form": "<base>/models",
+   "request": "GET https://router.huggingface.co/v1/models (no credentials)",
+   "status": 200,
+   "ms": 404,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json; charset=utf-8"
+   },
+   "bytes": 209416,
+   "truncated": false,
+   "rules_hit_unmasked": [],
+   "kind": "open listing",
+   "top_level_keys": [
+    "data",
+    "object"
+   ],
+   "models": 159,
+   "model_keys": [
+    "architecture",
+    "created",
+    "id",
+    "object",
+    "owned_by",
+    "providers"
+   ],
+   "nested_keys": {
+    "architecture": [
+     "input_modalities",
+     "output_modalities"
+    ],
+    "providers[]": [
+     "context_length",
+     "first_token_latency_ms",
+     "is_free",
+     "is_model_author",
+     "pricing",
+     "provider",
+     "provider_name",
+     "quantization",
+     "status",
+     "supports_structured_output",
+     "supports_tools",
+     "throughput",
+     "uptime_last_day_percent"
+    ]
+   },
+   "example_ids": [
+    "Qwen/Qwen3.8-27B",
+    "tencent/Hy4",
+    "thinkingmachines/Inkling-2-Small"
+   ]
+  },
+  {
+   "name": "openrouter",
+   "form": "<base>/models",
+   "request": "GET https://openrouter.ai/api/v1/models (no credentials)",
+   "status": 200,
+   "ms": 60,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json",
+    "server": "cloudflare"
+   },
+   "bytes": 923576,
+   "truncated": false,
+   "rules_hit_unmasked": [],
+   "kind": "open listing",
+   "top_level_keys": [
+    "data",
+    "links",
+    "total_count"
+   ],
+   "models": 476,
+   "model_keys": [
+    "alias_target",
+    "architecture",
+    "benchmarks",
+    "canonical_slug",
+    "context_length",
+    "created",
+    "default_parameters",
+    "description",
+    "endpoints",
+    "expiration_date",
+    "hugging_face_id",
+    "id",
+    "knowledge_cutoff",
+    "links",
+    "name",
+    "per_request_limits",
+    "pricing",
+    "reasoning",
+    "supported_parameters",
+    "supported_voices",
+    "top_provider"
+   ],
+   "nested_keys": {
+    "alias_target": [
+     "name",
+     "slug"
+    ],
+    "architecture": [
+     "input_modalities",
+     "instruct_type",
+     "modality",
+     "output_modalities",
+     "tokenizer"
+    ],
+    "benchmarks": [
+     "artificial_analysis",
+     "design_arena"
+    ],
+    "default_parameters": [
+     "frequency_penalty",
+     "presence_penalty",
+     "repetition_penalty",
+     "temperature",
+     "top_k",
+     "top_p"
+    ],
+    "links": [
+     "details"
+    ],
+    "pricing": [
+     "audio",
+     "audio_output",
+     "completion",
+     "image",
+     "image_output",
+     "input_audio_cache",
+     "input_cache_read",
+     "input_cache_write",
+     "input_cache_write_1h",
+     "internal_reasoning",
+     "overrides",
+     "prompt",
+     "web_search"
+    ],
+    "reasoning": [
+     "default_effort",
+     "default_enabled",
+     "mandatory",
+     "supported_efforts",
+     "supports_max_tokens"
+    ],
+    "top_provider": [
+     "context_length",
+     "is_moderated",
+     "max_completion_tokens"
+    ]
+   },
+   "example_ids": [
+    "mistralai/pixtral-large-2502",
+    "google/gemini-4-neon",
+    "google/gemini-4-neon:batch"
+   ],
+   "total_count": 476
+  },
+  {
+   "name": "openrouter-anth",
+   "form": "<base>/models",
+   "request": "GET https://openrouter.ai/api/models (no credentials)",
+   "status": 404,
+   "ms": 292,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "anthropic-version",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json",
+    "server": "cloudflare"
+   },
+   "bytes": 44,
+   "truncated": false,
+   "rules_hit_unmasked": [
+    "nf-openrouter"
+   ],
+   "kind": "body",
+   "body_file": "m_openrouter-anth.txt",
+   "body_cut_at_4096": false
+  },
+  {
+   "name": "deepseek-anth",
+   "form": "<base>/v1/models (what mll sends)",
+   "request": "GET https://api.deepseek.com/anthropic/v1/models (no credentials)",
+   "status": 401,
+   "ms": 263,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "anthropic-version",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json",
+    "server": "elb"
+   },
+   "bytes": 183,
+   "truncated": false,
+   "rules_hit_unmasked": [
+    "nokey-deepseek"
+   ],
+   "kind": "body",
+   "body_file": "m_deepseek-anth-v1.txt",
+   "body_cut_at_4096": false
+  },
+  {
+   "name": "moonshot-anth",
+   "form": "<base>/v1/models (what mll sends)",
+   "request": "GET https://api.moonshot.ai/anthropic/v1/models (no credentials)",
+   "status": 404,
+   "ms": 288,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "anthropic-version",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "server": "cloudflare"
+   },
+   "bytes": 165,
+   "truncated": false,
+   "rules_hit_unmasked": [
+    "nf-moonshot"
+   ],
+   "kind": "body",
+   "body_file": "m_moonshot-anth-v1.txt",
+   "body_cut_at_4096": false
+  },
+  {
+   "name": "zai-anth",
+   "form": "<base>/v1/models (what mll sends)",
+   "request": "GET https://api.z.ai/api/anthropic/v1/models (no credentials)",
+   "status": 200,
+   "ms": 494,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "anthropic-version",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json"
+   },
+   "bytes": 109,
+   "truncated": false,
+   "rules_hit_unmasked": [],
+   "kind": "200 non-listing body",
+   "body_file": "m_zai-anth-v1.txt",
+   "body_cut_at_4096": false
+  },
+  {
+   "name": "minimax-anth",
+   "form": "<base>/v1/models (what mll sends)",
+   "request": "GET https://api.minimax.io/anthropic/v1/models (no credentials)",
+   "status": 401,
+   "ms": 630,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "anthropic-version",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json; charset=utf-8"
+   },
+   "bytes": 207,
+   "truncated": false,
+   "rules_hit_unmasked": [],
+   "kind": "body",
+   "body_file": "m_minimax-anth-v1.txt",
+   "body_cut_at_4096": false
+  },
+  {
+   "name": "minimaxi-cn-anth",
+   "form": "<base>/v1/models (what mll sends)",
+   "request": "GET https://api.minimaxi.com/anthropic/v1/models (no credentials)",
+   "status": 401,
+   "ms": 528,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "anthropic-version",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json; charset=utf-8"
+   },
+   "bytes": 207,
+   "truncated": false,
+   "rules_hit_unmasked": [],
+   "kind": "body",
+   "body_file": "m_minimaxi-cn-anth-v1.txt",
+   "body_cut_at_4096": false
+  },
+  {
+   "name": "qwen-anth",
+   "form": "<base>/v1/models (what mll sends)",
+   "request": "GET https://dashscope-intl.aliyuncs.com/apps/anthropic/v1/models (no credentials)",
+   "status": 404,
+   "ms": 346,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "anthropic-version",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "server": "istio-envoy"
+   },
+   "bytes": 0,
+   "truncated": false,
+   "rules_hit_unmasked": [],
+   "kind": "empty body"
+  },
+  {
+   "name": "fireworks-anth",
+   "form": "<base>/v1/models (what mll sends)",
+   "request": "GET https://api.fireworks.ai/inference/v1/models (no credentials)",
+   "status": 401,
+   "ms": 676,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "anthropic-version",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json"
+   },
+   "bytes": 248,
+   "truncated": false,
+   "rules_hit_unmasked": [
+    "nokey-fireworks"
+   ],
+   "kind": "body",
+   "body_file": "m_fireworks-anth-v1.txt",
+   "body_cut_at_4096": false
+  },
+  {
+   "name": "openrouter-anth",
+   "form": "<base>/v1/models (what mll sends)",
+   "request": "GET https://openrouter.ai/api/v1/models (no credentials)",
+   "status": 200,
+   "ms": 195,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "anthropic-version",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json",
+    "server": "cloudflare"
+   },
+   "bytes": 4408,
+   "truncated": false,
+   "rules_hit_unmasked": [],
+   "kind": "open listing",
+   "top_level_keys": [
+    "data",
+    "first_id",
+    "has_more",
+    "last_id"
+   ],
+   "models": 20,
+   "model_keys": [
+    "capabilities",
+    "created_at",
+    "display_name",
+    "id",
+    "max_input_tokens",
+    "max_tokens",
+    "type"
+   ],
+   "nested_keys": {},
+   "example_ids": [
+    "anthropic/mistralai/pixtral-large-2502",
+    "anthropic/google/gemini-4-neon[1m]",
+    "anthropic/openai/gpt-6.2-astra-pro"
+   ]
+  },
+  {
+   "name": "openai",
+   "form": "<base>/models (control for DashScope's text)",
+   "request": "GET https://api.openai.com/v1/models (no credentials)",
+   "status": 401,
+   "ms": 245,
+   "headers_sent": [
+    "accept",
+    "accept-encoding",
+    "connection",
+    "content-type",
+    "user-agent"
+   ],
+   "headers": {
+    "content-type": "application/json",
+    "www-authenticate": "Bearer realm=\"OpenAI API\"",
+    "server": "cloudflare"
+   },
+   "bytes": 151,
+   "truncated": false,
+   "rules_hit_unmasked": [],
+   "kind": "body",
+   "body_file": "m_openai.txt",
+   "body_cut_at_4096": false
+  }
+ ]
+}

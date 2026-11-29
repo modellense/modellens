@@ -1,0 +1,34 @@
+top type dict providers 326
+models 10049 with canonical 8772 provider==vendor 190
+provider keys {'id': 326, 'env': 326, 'npm': 326, 'api': 301, 'name': 326, 'doc': 326, 'models': 326}
+model keys {'id': 10049, 'name': 10049, 'description': 10049, 'attachment': 10049, 'reasoning': 10049, 'tool_call': 10049, 'release_date': 10049, 'last_updated': 10049, 'modalities': 10049, 'open_weights': 10049, 'limit': 10049, 'family': 9774, 'temperature': 9731, 'cost': 9599, 'canonical_model_id': 8772, 'reasoning_options': 8056, 'structured_output': 7554, 'knowledge': 5733, 'interleaved': 1749, 'provider': 901, 'status': 861, 'type': 439, 'experimental': 158}
+cost keys {'input': 9599, 'output': 9599, 'cache_read': 7324, 'cache_write': 2405, 'tiers': 992, 'context_over_200k': 794, 'reasoning': 195, 'input_audio': 185, 'output_audio': 16}
+input price min/median/max 0 0.55 140 n<0.001 nonzero 0
+top vendors [('openai', 1712), ('alibaba', 1009), ('anthropic', 997), ('zhipuai', 841), ('google', 805), ('deepseek', 724), ('moonshotai', 485), ('meta', 281), ('mistral', 265), ('minimax', 264), ('xai', 241), ('nvidia', 159), ('xiaomi', 126), ('tencent', 100), ('bytedance-seed', 89)]
+anthropic 18 models; sample:
+   claude-opus-4-8 {'canonical_model_id': None, 'family': 'claude-opus', 'release_date': '2026-05-28', 'knowledge': '2026-01', 'open_weights': False, 'cost': {'input': 5, 'output': 25, 'cache_read': 0.5, 'cache_write': 6.25}}
+   claude-sonnet-5 {'canonical_model_id': None, 'family': 'claude-sonnet', 'release_date': '2026-06-29', 'knowledge': '2026-01-31', 'open_weights': False, 'cost': {'input': 2, 'output': 10, 'cache_read': 0.2, 'cache_write': 2.5}}
+openai 46 models; sample:
+   gpt-6.2-astra {'canonical_model_id': 'openai/gpt-6.2-astra', 'family': 'gpt-astra', 'release_date': '2026-11-17', 'knowledge': '2026-05-18', 'open_weights': False, 'cost': {'input': 8, 'output': 40, 'cache_read': 0.4, 'cache_write': 10, 'tiers': [{'input': 16, 'output': 60, 'cache_read': 0.8, 'cache_write': 20, 'tier': {'type': 'context', 'size': 272000}}], 'context_over_200k': {'input': 16, 'output': 60, 'cache_read': 0.8, 'cache_write': 20}}}
+   gpt-5-pro {'canonical_model_id': None, 'family': 'gpt-pro', 'release_date': '2025-10-06', 'knowledge': '2024-09-30', 'open_weights': False, 'cost': {'input': 15, 'output': 120}}
+google 36 models; sample:
+   gemini-pro-latest {'canonical_model_id': 'google/gemini-3.1-pro-preview', 'family': 'gemini-pro', 'release_date': '2026-02-19', 'knowledge': '2025-01', 'open_weights': False, 'cost': {'input': 2, 'output': 12, 'cache_read': 0.2, 'tiers': [{'input': 4, 'output': 18, 'cache_read': 0.4, 'tier': {'type': 'context', 'size': 200000}}], 'context_over_200k': {'input': 4, 'output': 18, 'cache_read': 0.4}}}
+   gemini-2.5-flash-preview-tts {'canonical_model_id': None, 'family': 'gemini-tts-flash', 'release_date': '2025-05-01', 'knowledge': '2025-01', 'open_weights': False, 'cost': {'input': 0.5, 'output': 10}}
+deepseek 4 models; sample:
+   deepseek-v4-flash-vision-exp {'canonical_model_id': 'deepseek/deepseek-v4.1-flash-1017', 'family': 'deepseek-flash', 'release_date': '2026-10-17', 'knowledge': '2025-05', 'open_weights': True, 'cost': {'input': 0.15, 'output': 0.6, 'reasoning': 0.6, 'cache_read': 0.003}}
+   deepseek-v4-pro {'canonical_model_id': 'deepseek/deepseek-v4-pro-0813', 'family': 'deepseek-pro', 'release_date': '2026-08-13', 'knowledge': None, 'open_weights': True, 'cost': {'input': 0.66, 'output': 1.98, 'reasoning': 1.98, 'cache_read': 0.022}}
+xai 11 models; sample:
+   grok-4.20-0309-reasoning {'canonical_model_id': None, 'family': 'grok', 'release_date': '2026-03-09', 'knowledge': None, 'open_weights': False, 'cost': {'input': 1.25, 'output': 2.5, 'cache_read': 0.2, 'tiers': [{'input': 2.5, 'output': 5, 'cache_read': 0.4, 'tier': {'type': 'context', 'size': 200000}}], 'context_over_200k': {'input': 2.5, 'output': 5, 'cache_read': 0.4}}}
+   grok-imagine-video-1.5 {'canonical_model_id': 'xai/grok-imagine-video-1.5', 'family': 'grok-imagine-video', 'release_date': '2026-05-30', 'knowledge': None, 'open_weights': False, 'cost': None}
+openrouter 372 models; sample:
+   inference-net/schematron-v2-turbo {'canonical_model_id': 'inference-net/schematron-v2-turbo', 'family': 'schematron-turbo', 'release_date': '2026-04-16', 'knowledge': None, 'open_weights': False, 'cost': {'input': 0.03, 'output': 0.15, 'cache_read': 0.03}}
+   inference-net/schematron-v2-small {'canonical_model_id': 'inference-net/schematron-v2-small', 'family': 'schematron-small', 'release_date': '2026-04-16', 'knowledge': None, 'open_weights': False, 'cost': {'input': 0.05, 'output': 0.23, 'cache_read': 0.05}}
+anth claude-haiku-4-5 anthropic/claude-haiku-4-5 {'input': 1, 'output': 5, 'cache_read': 0.1, 'cache_write': 1.25}
+anth claude-sonnet-4-5-20250929 None {'input': 3, 'output': 15, 'cache_read': 0.3, 'cache_write': 3.75}
+anth claude-sonnet-4-5 anthropic/claude-sonnet-4-5 {'input': 3, 'output': 15, 'cache_read': 0.3, 'cache_write': 3.75}
+anth claude-haiku-4-5-20251001 None {'input': 1, 'output': 5, 'cache_read': 0.1, 'cache_write': 1.25}
+oai gpt-4o None {'input': 2.5, 'output': 10, 'cache_read': 1.25}
+oai gpt-4o-mini None {'input': 0.15, 'output': 0.6, 'cache_read': 0.075}
+oai gpt-4.1 None {'input': 2, 'output': 8, 'cache_read': 0.5}
+oai gpt-4o-2024-08-06 None {'input': 2.5, 'output': 10, 'cache_read': 1.25}
+openrouter ids sample ['~anthropic/claude-haiku-latest', 'anthropic/claude-haiku-5.5', 'anthropic/claude-haiku-4.5']

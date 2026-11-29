@@ -1,0 +1,30 @@
+# Documented free tiers (ModelLens, Apache-2.0; plan v0.33.0 §4b). Read by `mll free update` as source `tiers`
+# (basis `documented`, 0 requests) with a strict reader (modellens/free/tiers.py).
+#
+# One row per documented free tier:
+#   provider   a shipped endpoints.yaml name
+#   models     provider model ids, or `all`
+#   limits     quoted from the provider's own page, at most 300 characters
+#   url        the provider's own page (https)
+#   read       the YYYY-MM-DD the page was read
+#   needs_key  optional, true for a keyed-only tier ("needs a key")
+#   note       optional, at most 300 characters
+#
+# CON reads each page on the day and fills the rows; a provider whose page cannot be read is left out. Never write a
+# row from memory. A row read more than 60 days ago is shown as stale.
+tiers:
+  # Gemini API, read by CON on 2026-11-27 from Google's pricing, models and rate-limits pages (ai.google.dev/gemini-api
+  # /docs/* redirect to aistudio.google.com/docs/*). Text models whose Free Tier column (Standard tier) says "Free of
+  # charge", with the API model codes as both the pricing and the models page show them. Left out: gemini-2.5-pro and
+  # gemini-2.5-flash (deprecated; routed to other models on 2026-12-01), Gemma 4 (no model code on the page), non-text
+  # models. Not free: gemini-4-carbon, gemini-4-argon, gemini-4-neon, gemini-3.1-pro-preview.
+  - provider: gemini
+    models: [gemini-4-hydrogen, gemini-3.8-flash, gemini-3.6-flash, gemini-3.5-flash-lite, gemini-3.1-flash-lite,
+             gemini-3-flash-preview, gemini-2.5-flash-lite]
+    limits: "Standard tier only (Batch, Flex and Priority are not free). Per-model free limits are shown in AI Studio,
+      not in the docs; limits apply per project, not per key; daily quotas reset at midnight Pacific time."
+    url: 'https://aistudio.google.com/docs/pricing'
+    read: '2026-11-27'
+    needs_key: true
+    note: "Free-tier content is used to improve Google's products (per model: Yes for every model listed here). The
+      free tier needs an active Google AI Studio project or free trial."

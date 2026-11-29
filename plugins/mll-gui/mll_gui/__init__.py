@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Filip Palian
+"""mll-gui: a local web page over the mll CLI (plan v0.23.0 §4). Built only on `modellens.plugin_api` 2.
+
+`mll gui` serves static files and a small JSON API on 127.0.0.1 only. Every command runs as an `mll …` subprocess built
+from the CLI's own command tree (`plugin_api.command_tree()`); a command that sends API requests is always planned
+first (`--plan-only --json`) and runs only after a confirm with a one-time token."""
+from __future__ import annotations
+
+import click
+
+__version__ = "0.13.0"
+PLUGIN_API = 2
+
+O3_WARNING = ("single-user machine only: while it runs, any local process that can reach 127.0.0.1:{port} can use this "
+              "GUI and the key it was started with; while a chat session is open, a process that obtains its id can "
+              "send prompts with that key until the session ends (0.8.0)")
+
+
+def gui_command():
+    @click.command("gui")
+    @click.option("--port", type=click.IntRange(0, 65535), default=0, show_default=True,
+                  help="port on 127.0.0.1 (0 = a free one); the address is always 127.0.0.1")
+    @click.option("--open", "open_browser", is_flag=True, help="open the page in the default browser")
+    @click.option("--no-splash", "no_splash", is_flag=True,
+                  help="skip the start-up splash screen (0.9.0: shown once per browser tab otherwise)")
+    @click.pass_obj
+    def gui(lens, port, open_browser, no_splash):
+        """[mll-gui] A local web page over the CLI (127.0.0.1 only): forms for every command, the plan of a
+        request-sending command before anything is sent, a keyless check before a keyed probe, removal with a dry
+        run first. Single-user machines only: any local process can use it and your key while it runs."""
+        from modellens.plugin_api import in_shell
+        if in_shell():
+            raise click.UsageError("`gui` is not available inside the shell")
+        from . import server
+        try:
+            code = server.run(lens, port, open_browser, no_splash=no_splash)
+        except server.PortInUse as exc:
+            raise click.ClickException(str(exc)) from None
+        raise SystemExit(code)
+    return gui
+
+
+class GuiPlugin:
+    name = "gui"
+    version = __version__
+    api = PLUGIN_API
+
+    def commands(self):
+        return [gui_command()]
+
+
+plugin = GuiPlugin()

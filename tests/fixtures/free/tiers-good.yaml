@@ -1,0 +1,14 @@
+# Test fixture (SYNTHETIC values; never a real tier): plan v0.33.0 A11.
+tiers:
+  - provider: gemini
+    models: all
+    limits: "synthetic: 10 requests per minute"
+    url: https://example.test/free-tier
+    read: 2026-01-01
+    needs_key: true
+    note: "fixture row"
+  - provider: groq
+    models: [synthetic-model-a, synthetic-model-b]
+    limits: "synthetic: 100 requests per day"
+    url: https://example.test/groq-free
+    read: 2026-11-27

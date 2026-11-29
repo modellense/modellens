@@ -1,0 +1,217 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Filip Palian
+"""Forms from the CLI's own command tree (plan §4.3, revisions M3, M5, m1, n2). Nothing here is a list of commands:
+groups, commands and params come from `plugin_api.command_tree()`; only the GUI's own rules are named here (which
+commands it never runs, which flags its flows set)."""
+from __future__ import annotations
+
+import re
+
+# commands the GUI never runs (§4.3): a second server, the shell, itself; `!` exists only in the shell
+EXCLUDED = {"serve": "a network server: use the terminal", "shell": "the interactive shell: use the terminal",
+            "gui": "this GUI", "!": "shell only",
+            # 0.8.0 (plan v0.36.0 G4): owned by the model's Chat tab (plan → confirm → a server-side session)
+            "chat": "owned by the Chat tab: open the model and use its Chat tab (key 8)"}
+SECRET_REASON = "takes a secret: use the terminal"
+# flags the flows set (§4.5-4.7, M3): never ordinary fields, refused when a client sends them
+FLOW_OWNED = ("yes", "force", "dry_run", "plan_only")
+REMOVE = ("remove",)
+# 0.2.1 (owner answer O1 to plan v0.24.0 review B2): params the GUI never renders and refuses (403) when a client
+# sends them, by command path. `show -o FILE [--overwrite]` writes or replaces a file; `--format` (stdout) stays
+WRITE_REASON = "writing files from the GUI is not offered; use the terminal"
+# core 0.35.0 (plan v0.35.0 §6, owner P1): multi-target probes are terminal-only (a file path chosen in a form is
+# outside the GUI's path rules); URL|NAME stays required in the probe form (`REQUIRED_ARGS`)
+TARGETS_REASON = ("a targets list is planned in New analysis → List (one key per host), never as a form value "
+                  "(or in the terminal: `mll probe --targets FILE`)")      # 0.7.0 (work review m2)
+REFUSED_PARAMS = {("show",): {"o": WRITE_REASON, "overwrite": WRITE_REASON},
+                  ("probe",): {"targets": TARGETS_REASON, "parallel": TARGETS_REASON, "host_interval": TARGETS_REASON,
+                               "same_key": TARGETS_REASON}}
+REQUIRED_ARGS = {("probe",): {"base_url"}}
+# F1 (CON decision): a request command whose history view sends no request runs through /api/run when this flag is
+# ticked, with only these parameters (anything that would make it send is refused)
+HISTORY_RUN = {("drift",): ("show_history", frozenset({"pid", "show_history", "limit", "as_json", "verbose", "quiet"}))}
+_TOKEN = re.compile(r"[A-Z0-9_]+")
+
+
+def is_model_id(metavar) -> bool:
+    """Revision n2: MODEL_ID as a token of the metavar (CHILD_MODEL_ID, [PARENT_MODEL_ID], URL|MODEL_ID|PATH)."""
+    if not metavar:
+        return False
+    return any(t == "MODEL_ID" or t.endswith("_MODEL_ID") for t in _TOKEN.findall(str(metavar)))
+
+
+def find(tree: list, path) -> dict | None:
+    """The command entry for `path` (a list of names), or None."""
+    if not isinstance(path, list) or not path or not all(isinstance(p, str) for p in path):
+        return None
+    for g in tree:
+        for c in g["commands"]:
+            if c["path"] == path:
+                return c
+    return None
+
+
+def excluded_reason(cmd: dict) -> str | None:
+    if cmd["path"][0] in EXCLUDED:
+        return EXCLUDED[cmd["path"][0]]
+    if any(p.get("secret") for p in cmd["params"]):
+        return SECRET_REASON
+    return None
+
+
+def route_of(cmd: dict) -> str | None:
+    """run | plan | remove, or None for an excluded command."""
+    if excluded_reason(cmd):
+        return None
+    if tuple(cmd["path"]) == REMOVE:
+        return "remove"
+    return "plan" if cmd.get("sends_requests") else "run"
+
+
+def history_flag(cmd: dict) -> str | None:
+    rule = HISTORY_RUN.get(tuple(cmd["path"]))
+    if rule is None or not any(p["name"] == rule[0] for p in cmd["params"]):
+        return None
+    return rule[0]
+
+
+def history_requested(cmd: dict, values) -> bool:
+    flag = history_flag(cmd)
+    return flag is not None and isinstance(values, dict) and values.get(flag) is True
+
+
+def history_allowed(cmd: dict) -> frozenset:
+    return HISTORY_RUN[tuple(cmd["path"])][1]
+
+
+def is_flow_owned(cmd: dict, p: dict) -> bool:
+    if p.get("plan_json") or p["name"] in FLOW_OWNED:
+        return True
+    return tuple(cmd["path"]) == REMOVE and p["name"] == "as_json"     # remove --json is the flow's (§4.7)
+
+
+def refused_param(cmd: dict, p: dict) -> str | None:
+    """0.2.1: why this param of this command is never offered by the GUI, or None."""
+    return REFUSED_PARAMS.get(tuple(cmd["path"]), {}).get(p["name"])
+
+
+def refused_values(cmd: dict, values) -> list[tuple[str, str]]:
+    """0.2.1: (name, reason) of every refused param a client sent with a value argv would render. Blank is exactly
+    `argv._blank` (None, "", False, []): work review R2, `0`/`0.0` compare equal to False but are rendered (`-o0`)."""
+    if not isinstance(values, dict):
+        return []
+    from .argv import _blank
+    rules = REFUSED_PARAMS.get(tuple(cmd["path"]), {})
+    return [(k, rules[k]) for k, v in values.items() if k in rules and not _blank(v)]
+
+
+def refused_args(cmd: dict, opts) -> list[tuple[str, str]]:
+    """Work review R2 (defence in depth at confirm): (option, reason) for every built option of a refused param
+    (`--flag`, `--opt=value`, or a short option with its value attached, `-oVALUE`)."""
+    rules = REFUSED_PARAMS.get(tuple(cmd["path"]), {})
+    out = []
+    for p in cmd["params"]:
+        if p["name"] not in rules:
+            continue
+        for flag in (o for o in p.get("opts", []) if o.startswith("-")):
+            short = not flag.startswith("--")
+            for a in opts:
+                if a == flag or a.startswith(flag + "=") or (short and a.startswith(flag)):
+                    out.append((a, rules[p["name"]]))
+    return out
+
+
+# 0.2.4 (plan v0.30.1 item 5): fields whose valid values are known locally get a pick-list from /api/reads/lists.
+# (source, strict): strict = only listed values are valid (a <select>); otherwise free text is valid too (a combo box)
+LIST_SOURCES = ("providers", "suites", "families", "route_pref", "formats",
+                "guardrail_levels", "packs",
+                "free_sources", "free_providers")      # 0.4.2 (G7); 0.12.0: guardrail_levels_refine gone (refine corrects)
+FREE_LISTS = (("free", "list"), ("free", "show"), ("free", "check"), ("free", "update"))   # 0.6.0 (F1): update
+_PROVIDER_FIELDS = {("provider", "show"): {"name": True}, ("provider", "unlink"): {"name": True},
+                    ("provider", "link"): {"name": False}, ("provider", "rename"): {"old": True, "new": False}}
+
+
+def list_source(cmd: dict, p: dict):
+    """(source, strict) for a field with locally known values, or None. Never a model ID (the catalogue does that)."""
+    path, name, opts = tuple(cmd["path"]), p["name"], p.get("opts", [])
+    if is_model_id(p.get("metavar")):
+        return None
+    if path in _PROVIDER_FIELDS and name in _PROVIDER_FIELDS[path]:
+        return "providers", _PROVIDER_FIELDS[path][name]
+    if path in FREE_LISTS and "--source" in opts:            # 0.4.2 (G7): the core's free source names only
+        return "free_sources", True
+    if path in FREE_LISTS and "--provider" in opts:          # 0.4.2 (G7): the stored free offers' providers
+        return "free_providers", False
+    if "--provider" in opts:                     # drift/triage filter stored providers; canary's ledger may name others
+        return "providers", path in (("drift",), ("triage",))
+    if "--suite" in opts:
+        return "suites", False                   # a suite file path is valid too
+    if "--family" in opts:
+        return "families", False
+    if "--route-pref" in opts:
+        return "route_pref", False
+    if path == ("show",) and "--format" in opts:
+        return "formats", True
+    if "--guardrail-level" in opts:
+        return "guardrail_levels", True
+    if path[:1] == ("pack",) and name == "pack_id" and p["param"] == "argument":
+        return "packs", True
+    if path == ("match",) and "--pack" in opts:
+        return "packs", True
+    return None
+
+
+def _packs_loaded(tree: list) -> bool:
+    return find(tree, ["pack", "list"]) is not None
+
+
+def _widget(cmd: dict, p: dict, packs: bool) -> str:
+    if p["kind"] == "flag":
+        return "checkbox"
+    if p["kind"] == "multiple":
+        return "repeat"
+    if list_source(cmd, p) is not None and not (packs and "--pack" in p.get("opts", [])):
+        return "list"
+    if p["kind"] == "choice":
+        return "select"
+    if p["kind"] in ("int", "float"):
+        return "number"
+    if is_model_id(p.get("metavar")):
+        return "model"
+    if packs and "--pack" in p.get("opts", []):
+        return "pack"
+    tokens = set(_TOKEN.findall(str(p.get("metavar") or "")))
+    if cmd["path"] == ["probe"] and p["param"] == "argument" and {"URL", "NAME"} <= tokens:
+        return "endpoint"
+    return "text"
+
+
+def field(cmd: dict, p: dict, packs: bool) -> dict:
+    opts = [o for o in p.get("opts", []) if o.startswith("-")]
+    out = {"name": p["name"], "param": p["param"], "kind": p["kind"], "widget": _widget(cmd, p, packs),
+           "opt": max(opts, key=len) if opts else None, "choices": p.get("choices"), "default": p.get("default"),
+           "required": bool(p.get("required")) or p["name"] in REQUIRED_ARGS.get(tuple(cmd["path"]), ()),
+           "help": p.get("help"), "metavar": p.get("metavar"),
+           "multiple": p["kind"] == "multiple", "model": is_model_id(p.get("metavar"))}
+    src = list_source(cmd, p)
+    out["source"], out["strict"] = (src if src else (None, False))
+    for k in ("min", "max"):
+        if k in p:
+            out[k] = p[k]
+    return out
+
+
+def form(cmd: dict, packs: bool) -> dict:
+    why = excluded_reason(cmd)
+    fields = [] if why else [field(cmd, p, packs) for p in cmd["params"]
+                             if not p.get("hidden") and not is_flow_owned(cmd, p) and not refused_param(cmd, p)]
+    return {"path": list(cmd["path"]), "label": " ".join(cmd["path"]), "help": cmd.get("help"),
+            "epilog": cmd.get("epilog"), "plugin": cmd.get("plugin"), "sends_requests": bool(cmd.get("sends_requests")),
+            "route": route_of(cmd), "excluded": why, "fields": fields,
+            "has_force": tuple(cmd["path"]) == REMOVE, "history_flag": None if why else history_flag(cmd)}
+
+
+def forms(tree: list) -> list[dict]:
+    """[{group, commands: [form]}] in `mll --help` order."""
+    packs = _packs_loaded(tree)
+    return [{"group": g["group"], "commands": [form(c, packs) for c in g["commands"]]} for g in tree]

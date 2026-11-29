@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Filip Palian
+// mll-gui 0.2.0: Overview: fields with confidence (bar and number) and conflicts, deployment flags, lineage.
+"use strict";
+(function (root) {
+  const M = root.MLL = root.MLL || {};
+
+  function link(h, id, ids, text) {
+    // only lineage parent/children that resolve to a stored profile become links (§3.3)
+    if (M.isModelId(id) && ids && ids.has(id)) return h("a", { href: M.modelHash(id, "overview"), text: M.show(text || id, 80) });
+    return h("code", { text: M.show(id, 80) });
+  }
+
+  // owner (2026-11-29): a field's runner-up value is a conflict only when it is strong: scored at least STRONG and at
+  // least half the field's confidence. A proxy/CDN host next to the provider is a second layer on the path, not a rival
+  // host; anything else is a weaker "also reported" value (often a model's self-report). Evidence wording, no verdict.
+  const STRONG = 0.5;
+  const LAYER_FIELDS = new Set(["deployment.host"]);
+  function isLayer(v) { return /\((proxy|cdn)\)\s*$/i.test(String(v || "")); }
+  function conflictKind(f) {
+    const c = (f && f.conflicts || [])[0];
+    if (!c) return null;
+    if (LAYER_FIELDS.has(f.field) && (isLayer(c.value) || isLayer(f.value))) return "layer";
+    const s = typeof c.score === "number" ? c.score : 0, conf = typeof f.confidence === "number" ? f.confidence : 1;
+    return s >= STRONG && s >= 0.5 * conf ? "conflict" : "weak";
+  }
+  function altText(c) {
+    return M.show(c.value, 200) + " (" + M.show((c.sources || []).join(", "), 200) + ", " +
+      (typeof c.score === "number" ? c.score.toFixed(2) : "?") + ")";
+  }
+
+  // owner (2026-11-29): inline editing. A field's value can be corrected in place (✎), the user's correction reverted
+  // (↺), and a conflict's or a weaker value taken with "Use this value": each runs `mll refine MODEL_ID --set/--unset`,
+  // local, no request. `opts.edit` adds the controls (data-* attributes; load() wires them, so this stays DOM-free).
+  function useBtn(h, f, opts, i) {
+    return opts && opts.edit && f.editable !== false ? h("button", { type: "button", class: "tiny-btn fx-use", "data-i": String(i),
+      title: "Store this value as your correction of " + M.show(f.field, 80) + " (mll refine --set; no request)", text: "Use this value" }) : null;
+  }
+
+  function renderOverview(h, m, ids, opts) {
+    const fields = m.fields || [];
+    const top = [], weak = [];
+    fields.forEach((f, i) => {
+      const kind = conflictKind(f), c = kind && f.conflicts[0];
+      if (kind === "conflict") {
+        top.push(h("div", { class: "flag bad" }, h("strong", { text: "Conflict ⚠ " }),
+          M.show(f.field, 120) + ": " + M.show(f.value, 200) + " vs " + altText(c), " ", useBtn(h, f, opts, i)));
+      } else if (kind === "layer") {
+        const outer = isLayer(c.value) ? c : { value: f.value, sources: f.sources, score: f.confidence };
+        const inner = isLayer(c.value) ? f.value : c.value;
+        top.push(h("div", { class: "flag note" }, h("strong", { text: "Two layers " }),
+          M.show(f.field, 120) + ": " + M.show(inner, 200) + " behind " + altText(outer) + ": both on the path, not a conflict"));
+      } else if (kind === "weak") {
+        weak.push(h("li", {}, h("code", { text: M.show(f.field, 120) }), ": " + M.show(f.value, 200) + "; also reported " + altText(c), " ",
+                    useBtn(h, f, opts, i)));
+      }
+    });
+    if (weak.length) top.push(h("details", { class: "also-reported muted small" },
+      h("summary", { text: "Also reported, weaker (" + weak.length + "): other values from low-confidence sources such as the model's own answer" }),
+      h("ul", {}, weak)));
+    const edit = Boolean(opts && opts.edit);
+    const fx = (f, i) => edit ? h("span", { class: "fx" },
+      f.editable === false ? h("span", { class: "muted small", title: M.show(f.locked || "not editable", 200), text: "🔒" })
+        : h("button", { type: "button", class: "icon tiny fx-edit", "data-i": String(i), title: "Edit (your correction; no request)", "aria-label": "Edit " + M.show(f.field, 80), text: "✎" }),
+      f.user ? h("button", { type: "button", class: "icon tiny fx-revert", "data-i": String(i), title: "Revert: remove your correction (mll refine --unset)", "aria-label": "Revert " + M.show(f.field, 80), text: "↺" }) : null) : null;
+    const rows = (m.fields || []).map((f, i) => h("tr", { "data-i": String(i), class: f.user ? "user-corrected" : null },
+      h("td", {}, h("code", { text: M.show(f.field, 200) }), fx(f, i),
+        f.user ? h("span", { class: "chip mine", title: "Your correction: it outranks the measured and claimed evidence, which stays stored", text: "your correction" }) : null),
+      M.longCell(h, M.show(f.value) + (conflictKind(f) === "conflict" ? " ⚠" : "")),
+      h("td", {}, M.confidence(h, f.confidence)),
+      M.longCell(h, M.show((f.sources || []).join(", "), 300), "muted")));
+    const table = M.evTable(h, h("tr", {}, h("th", { text: "Field" }), h("th", { text: "Value" }),
+                                   h("th", { text: "Confidence" }), h("th", { text: "Sources" })), rows);
+    const lin = m.lineage || {};
+    const parts = [h("strong", { text: "Lineage " })];
+    if (lin.parent_model_id) {
+      parts.push("parent: ", link(h, lin.parent_model_id, ids), lin.parent_missing ? " (removed)" : "");
+    } else parts.push("no parent");
+    if (lin.status) parts.push(" · status: " + M.show(lin.status, 80));
+    const kids = lin.children || [];
+    parts.push(" · children: ");
+    if (!kids.length) parts.push("none");
+    kids.forEach((k, i) => { if (i) parts.push(", "); parts.push(link(h, k.model_id, ids)); });
+    const flags = Object.entries(m.flags || {}).map(([k, v]) => h("li", {}, h("code", { text: M.show(k, 120) }), " " + M.show(v, 400)));
+    return h("div", { class: "overview" }, top, table,
+             flags.length ? h("div", { class: "panel" }, h("h3", { text: "Deployment" }), h("ul", {}, flags)) : null,
+             h("div", { class: "panel" }, parts));
+  }
+
+  // ---------------------------------------------------------------- corrections (the page)
+  // one `mll refine` run through /api/run (local: the server runs it in the job slot); the job's end by the existing
+  // long-poll, never a timer; the last error line on failure
+  async function runRefine(id, sets, unsets) {
+    const values = { pid: id };
+    if (sets && sets.length) values.sets = sets;
+    if (unsets && unsets.length) values.unsets = unsets;
+    const r = await M.api("POST", "/api/run", { path: ["refine"], values });
+    if (r.status !== 200) return { ok: false, error: refineError(r.status, r.data) };
+    let since = 0, err = "";
+    for (;;) {
+      const g = await M.api("GET", "/api/jobs/" + encodeURIComponent(r.data.job) + "?since=" + since + "&wait=25");
+      if (g.status !== 200) return { ok: false, error: (g.data && g.data.error) || "lost" };
+      for (const ln of g.data.lines || []) if (ln.s === "err" && String(ln.t).trim()) err = ln.t;
+      since = g.data.next;
+      if (g.data.done) return g.data.exit === 0 ? { ok: true } : { ok: false, error: err || ("exit " + g.data.exit) };
+    }
+  }
+  // why a save did not start, in plain words (plan v0.40.0 m4: the job slot holds one command at a time)
+  function refineError(status, data) {
+    if (status === 409) return "another command is running (see the console); save again when it has finished";
+    return (data && data.error) || ("HTTP " + status);
+  }
+  // a typed value as `--set FIELD=VALUE`: the CLI reads JSON, so a text field is sent as a JSON string (stays text)
+  function setArg(f, text) {
+    if (typeof f.value === "string" || f.value === null || f.value === undefined) return f.field + "=" + JSON.stringify(text);
+    return f.field + "=" + text;
+  }
+  // work review n1: a value is one line (the command line refuses CR/LF): trailing line breaks are dropped, inner ones
+  // are refused here with a plain message instead of the server's generic one
+  function editValue(raw) {
+    const text = String(raw).replace(/[\r\n]+$/, "");
+    if (/[\r\n]/.test(text)) return { error: "one line only: remove the line breaks (JSON fits on one line)" };
+    return { text };
+  }
+  function editText(v) { return typeof v === "string" ? v : JSON.stringify(v); }
+
+  function wire(node, m, ctx) {
+    const fields = m.fields || [];
+    const status = M.el("p", { class: "muted small fx-status", "aria-live": "polite" });
+    node.prepend(status);
+    const after = async (res, what) => {
+      if (!res.ok) { status.className = "bad small fx-status"; status.textContent = what + " failed: " + M.show(res.error, 400); return false; }
+      status.className = "ok small fx-status"; status.textContent = what + ": saved";
+      if (M.reloadCatalogue) M.reloadCatalogue();
+      if (ctx && ctx.reloadModel) ctx.reloadModel();
+      return true;
+    };
+    node.addEventListener("click", async (ev) => {
+      const b = ev.target.closest && ev.target.closest("button.fx-edit, button.fx-revert, button.fx-use");
+      if (!b || b.disabled) return;
+      const f = fields[Number(b.getAttribute("data-i"))];
+      if (!f) return;
+      if (b.classList.contains("fx-revert")) {
+        b.disabled = true; status.textContent = "reverting " + f.field + "…";
+        await after(await runRefine(m.model_id, [], [f.field]), "Revert " + f.field);
+        b.disabled = false; return;
+      }
+      if (b.classList.contains("fx-use")) {
+        const alt = (f.conflicts || [])[0]; if (!alt) return;
+        b.disabled = true; status.textContent = "saving " + f.field + "…";
+        await after(await runRefine(m.model_id, [f.field + "=" + JSON.stringify(alt.value)], []), f.field + " = " + M.show(alt.value, 80));
+        b.disabled = false; return;
+      }
+      openEditor(b.closest("tr"), f);
+    });
+    function openEditor(tr, f) {
+      if (!tr || tr.classList.contains("editing")) return;
+      tr.classList.add("editing");
+      const cell = tr.children[1];
+      const keep = Array.from(cell.childNodes);
+      const multi = typeof f.value !== "string" || String(f.value).length > 60;
+      const input = M.el(multi ? "textarea" : "input", { class: "fx-input", "aria-label": "new value of " + M.show(f.field, 80),
+                                                         rows: multi ? "3" : undefined, value: editText(f.value) });
+      const hint = M.el("div", { class: "muted small", text: (typeof f.value === "string" ? "text" : "JSON (number, list, object) or text") + ", one line only" });
+      const save = M.el("button", { type: "button", class: "primary small-btn", text: "Save" });
+      const cancel = M.el("button", { type: "button", class: "small-btn", text: "Cancel" });
+      const close = () => { tr.classList.remove("editing"); M.clear(cell).append(...keep); };
+      const doSave = async () => {
+        const ev = editValue(input.value);
+        if (ev.error) { hint.className = "bad small"; hint.textContent = ev.error; return; }
+        const text = ev.text;
+        if (!text.trim()) { hint.className = "bad small"; hint.textContent = "empty: type a value, or Cancel (↺ removes your correction)"; return; }
+        if (text === editText(f.value)) { close(); return; }
+        save.disabled = cancel.disabled = input.disabled = true;
+        status.textContent = "saving " + f.field + "…";
+        const ok = await after(await runRefine(m.model_id, [setArg(f, text)], []), f.field);
+        if (!ok) { save.disabled = cancel.disabled = input.disabled = false; return; }
+        close();
+      };
+      save.addEventListener("click", doSave);
+      cancel.addEventListener("click", close);
+      input.addEventListener("keydown", (ev) => {
+        ev.stopPropagation();                                   // the page's keys never see typing here
+        if (ev.key === "Escape") { ev.preventDefault(); close(); }
+        else if (ev.key === "Enter" && (!multi || ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); doSave(); }
+      });
+      M.clear(cell).append(M.el("div", { class: "fx-editor" }, input, M.el("div", { class: "fx-row" }, save, cancel, hint)));
+      input.focus(); if (input.select) input.select();
+    }
+  }
+
+  async function load(box, m, ctx) {
+    const node = renderOverview(M.el, m, ctx.ids(), { edit: true });
+    wire(node, m, ctx);
+    box.append(node);
+    if (m.lineage && m.lineage.parent_model_id && ctx.modify.ok) {
+      const g = await M.api("GET", "/api/model/" + m.model_id + "/gates");
+      if (g.status === 200 && g.data.available && g.data.gates.length) box.append(M.renderGate(M.el, g.data.gates[0]));
+    }
+  }
+
+  const out = { renderOverview, conflictKind, setArg, refineError, runRefine, editValue };
+  Object.assign(M, out);
+  M.tabLoaders = Object.assign(M.tabLoaders || {}, { overview: load });
+  if (typeof module !== "undefined") module.exports = out;
+})(typeof window !== "undefined" ? window : globalThis);

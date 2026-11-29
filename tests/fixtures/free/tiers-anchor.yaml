@@ -1,0 +1,3 @@
+tiers:
+  - &row {provider: gemini, models: all, limits: "x", url: "https://example.test/p", read: 2026-11-27}
+  - *row

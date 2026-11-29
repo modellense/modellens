@@ -1,0 +1,20 @@
+{"id": "arith-01", "prompt": "A crate holds 12 boxes and each box holds 8 jars. How many jars are in 5 crates? Give the final answer after ####.", "answer": "480", "kind": "numeric"}
+{"id": "arith-02", "prompt": "Mia reads 23 pages a day. How many pages does she read in 2 weeks? Give the final answer after ####.", "answer": "322", "kind": "numeric"}
+{"id": "arith-03", "prompt": "A train leaves at 09:40 and arrives at 13:05. How many minutes is the trip? Give the final answer after ####.", "answer": "205", "kind": "numeric"}
+{"id": "arith-04", "prompt": "What is 15% of 260? Give the final answer after ####.", "answer": "39", "kind": "numeric"}
+{"id": "arith-05", "prompt": "A rectangle is 14 cm long and 9 cm wide. What is its perimeter in cm? Give the final answer after ####.", "answer": "46", "kind": "numeric"}
+{"id": "arith-06", "prompt": "Tom has 3 times as many marbles as Ana. Together they have 96. How many does Tom have? Give the final answer after ####.", "answer": "72", "kind": "numeric"}
+{"id": "arith-07", "prompt": "A shop sells pens at 4 for $3. How many dollars do 28 pens cost? Give the final answer after ####.", "answer": "21", "kind": "numeric"}
+{"id": "arith-08", "prompt": "The sum of three consecutive integers is 141. What is the largest? Give the final answer after ####.", "answer": "48", "kind": "numeric"}
+{"id": "arith-09", "prompt": "A tank fills at 18 litres per minute. How many minutes to fill 450 litres? Give the final answer after ####.", "answer": "25", "kind": "numeric"}
+{"id": "arith-10", "prompt": "What is 7/8 written as a decimal? Give the final answer after ####.", "answer": "0.875", "kind": "numeric"}
+{"id": "arith-11", "prompt": "A bike costs $640 and is discounted by 25%. What is the new price in dollars? Give the final answer after ####.", "answer": "480", "kind": "numeric"}
+{"id": "arith-12", "prompt": "If 5 workers build a wall in 12 days, how many days do 3 workers take at the same rate? Give the final answer after ####.", "answer": "20", "kind": "numeric"}
+{"id": "arith-13", "prompt": "What is the average of 17, 24, 31 and 40? Give the final answer after ####.", "answer": "28", "kind": "numeric"}
+{"id": "arith-14", "prompt": "A recipe needs 250 g of flour for 10 cookies. How many grams for 36 cookies? Give the final answer after ####.", "answer": "900", "kind": "numeric"}
+{"id": "arith-15", "prompt": "Lena saves $35 a week. After how many weeks has she saved $595? Give the final answer after ####.", "answer": "17", "kind": "numeric"}
+{"id": "arith-16", "prompt": "A square has an area of 169 square metres. What is its side length in metres? Give the final answer after ####.", "answer": "13", "kind": "numeric"}
+{"id": "arith-17", "prompt": "A car uses 6.5 litres per 100 km. How many litres for 340 km? Give the final answer after ####.", "answer": "22.1", "kind": "numeric"}
+{"id": "arith-18", "prompt": "What is -14 plus 9 times 3? Give the final answer after ####.", "answer": "13", "kind": "numeric"}
+{"id": "arith-19", "prompt": "A class has 32 students and 3/8 of them walk to school. How many walk? Give the final answer after ####.", "answer": "12", "kind": "numeric"}
+{"id": "arith-20", "prompt": "Ben is 4 years older than Cara. In 6 years their ages add up to 50. How old is Cara now? Give the final answer after ####.", "answer": "17", "kind": "numeric"}

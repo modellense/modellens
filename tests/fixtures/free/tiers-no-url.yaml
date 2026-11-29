@@ -1,0 +1,2 @@
+tiers:
+  - {provider: gemini, models: all, limits: "x", read: 2026-11-27}

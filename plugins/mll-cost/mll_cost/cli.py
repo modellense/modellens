@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Filip Palian
+"""`mll cost`: month-to-date usage; `mll cost init`, `mll cost prices`."""
+from __future__ import annotations
+
+import json
+import os
+import re
+
+import click
+
+
+def commands(plugin) -> list:
+    from . import core, prices
+
+    @click.group("cost", invoke_without_command=True)
+    @click.option("--month", default=None, help="YYYY-MM (UTC; default: this month)")
+    @click.option("--json", "as_json", is_flag=True, help="print the summary as JSON")
+    @click.pass_context
+    def cost(ctx, month, as_json):
+        """[mll-cost] API usage this month by provider and key alias (from the local ledger), priced with your table."""
+        if ctx.invoked_subcommand is not None:
+            return
+        from . import ledger
+        month = month or ledger.this_month()
+        if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month):
+            raise click.BadParameter("must be YYYY-MM", param_hint="--month")
+        try:
+            s = core.summary(month)
+            cfg = prices.load_config(core.paths()["config"])
+        except (prices.TableError, OSError) as exc:          # review F7: one line, never a traceback
+            raise click.ClickException(core.esc(exc)) from None
+        if as_json:
+            click.echo(json.dumps(s, indent=2))
+            return
+        click.echo(f"mll-cost: {month} (UTC), prices as of {s['prices_as_of'] or 'no usable price table'}")
+        if not s["groups"]:
+            click.echo("  no requests recorded")
+        for g in s["groups"]:
+            extra = []
+            if g["unpriced"]:
+                extra.append(f"{g['unpriced']} unpriced")
+            if g["no_usage"]:
+                extra.append(f"{g['no_usage']} without usage")
+            click.echo(f"  {core.esc(g['provider'])} {core.esc(g['key_alias'])} ({core.esc(g['host_class'])}): "
+                       f"{g['requests']} requests, "
+                       f"{g['input_tokens']} input + {g['output_tokens']} output tokens, ${g['cost_usd']:.4f}"
+                       + (f" ({', '.join(extra)})" if extra else ""))
+        total = sum(g["cost_usd"] for g in s["groups"])
+        if cfg.monthly_budget_usd:
+            click.echo(f"  budget ${cfg.monthly_budget_usd:.2f}: ${total:.4f} used ({total / cfg.monthly_budget_usd:.0%})")
+            if total >= cfg.warn_at_fraction * cfg.monthly_budget_usd:
+                click.secho(f"  warning: past {cfg.warn_at_fraction:.0%} of the monthly budget", fg="yellow")
+
+    @cost.command("init")
+    def init():
+        """[mll-cost] Write the price-table and settings templates (never overwrites; no prices included)."""
+        p = core.paths()
+        for path, text in ((p["prices"], prices.TEMPLATE), (p["config"], prices.CONFIG_TEMPLATE)):
+            try:
+                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+            except FileExistsError:
+                click.echo(f"  kept {path} (exists)")
+                continue
+            with os.fdopen(fd, "w") as f:
+                f.write(text)
+            click.echo(f"  wrote {path}")
+
+    @cost.command("prices")
+    def prices_cmd():
+        """[mll-cost] Show the price table's status."""
+        p = core.paths()
+        try:
+            t = prices.load(p["prices"])
+        except prices.TableError as exc:
+            click.echo(f"  {core.esc(exc)}")
+            return
+        click.echo(f"  {p['prices']}: as of {t.as_of or 'undated'}, source {core.esc(t.source or 'not given')}")
+        for e in t.entries:
+            click.echo(f"    {e.provider or ''} {core.esc(e.model or 'host class ' + str(e.host_class))}: "
+                       + ", ".join(f"{k} {v}" for k, v in e.prices.items()))
+
+    return [cost]

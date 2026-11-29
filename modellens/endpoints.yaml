@@ -1,0 +1,503 @@
+# ModelLens known endpoints (v0.21.0): `mll probe NAME` fills the base URL, the API style and the default auth
+# header (`--auth-header` and `--style` win). Seeded from the base URLs of the owner's keyless capture of 2026-11-20
+# (tests/fixtures/fld/records/keyless-models-2026-11-20/record.json), plus api.openai.com and four local servers. `docs` is
+# each provider's API reference as BLD knew it (not fetched). `auth`: the header the endpoint expects (x-api-key,
+# bearer) or none (a local server without keys; a keyed probe still sends the style's default and says so). No keys,
+# no prices. Your own entries go in $MODELLENS_HOME/endpoints.yaml (same format; a shipped name there is ignored).
+# v0.27.0: `kind` (storefront, the default, or router) is what a provider link from this entry says (`mll provider`).
+# v0.41.0: the last 113 entries come from the owner's list of 2026-11-29 and are not verified (facts: base URL only;
+# `docs` is optional and they have none).
+# Validated before use (modellens/endpoints.py).
+version: 1
+endpoints:
+  - name: anthropic
+    base_url: 'https://api.anthropic.com/v1'
+    api_style: anthropic
+    auth: x-api-key
+    docs: 'https://docs.anthropic.com/en/api/overview'
+  - name: gemini
+    base_url: 'https://generativelanguage.googleapis.com/v1beta/openai'
+    api_style: openai
+    auth: bearer
+    docs: 'https://ai.google.dev/gemini-api/docs/openai'
+  - name: mistral
+    base_url: 'https://api.mistral.ai/v1'
+    api_style: openai
+    auth: bearer
+    docs: 'https://docs.mistral.ai/api/'
+  - name: xai
+    base_url: 'https://api.x.ai/v1'
+    api_style: openai
+    auth: bearer
+    docs: 'https://docs.x.ai/docs/api-reference'
+  - name: cohere
+    base_url: 'https://api.cohere.ai/compatibility/v1'
+    api_style: openai
+    auth: bearer
+    docs: 'https://docs.cohere.com/docs/compatibility-api'
+  - name: perplexity
+    base_url: 'https://api.perplexity.ai'
+    api_style: openai
+    auth: bearer
+    docs: 'https://docs.perplexity.ai/api-reference/chat-completions-post'
+  - name: deepseek
+    base_url: 'https://api.deepseek.com'
+    api_style: openai
+    auth: bearer
+    docs: 'https://api-docs.deepseek.com/api/deepseek-api'
+  - name: deepseek-anth
+    base_url: 'https://api.deepseek.com/anthropic'
+    api_style: anthropic
+    auth: x-api-key
+    docs: 'https://api-docs.deepseek.com/guides/anthropic_api'
+  - name: moonshot
+    base_url: 'https://api.moonshot.ai/v1'
+    api_style: openai
+    auth: bearer
+    region: 'global'
+    docs: 'https://platform.moonshot.ai/docs/api/chat'
+  - name: moonshot-anth
+    base_url: 'https://api.moonshot.ai/anthropic'
+    api_style: anthropic
+    auth: bearer
+    region: 'global'
+    docs: 'https://platform.moonshot.ai/docs/guide/agent-support'
+  - name: moonshot-cn
+    base_url: 'https://api.moonshot.cn/v1'
+    api_style: openai
+    auth: bearer
+    region: 'China'
+    docs: 'https://platform.moonshot.cn/docs/api/chat'
+  - name: zai
+    base_url: 'https://api.z.ai/api/paas/v4'
+    api_style: openai
+    auth: bearer
+    region: 'global'
+    docs: 'https://docs.z.ai/api-reference/introduction'
+  - name: zai-anth
+    base_url: 'https://api.z.ai/api/anthropic'
+    api_style: anthropic
+    auth: bearer
+    region: 'global'
+    docs: 'https://docs.z.ai/scenario-example/develop-tools/claude'
+  - name: zai-coding
+    base_url: 'https://api.z.ai/api/coding/paas/v4'
+    api_style: openai
+    auth: bearer
+    region: 'global'
+    docs: 'https://docs.z.ai/devpack/overview'
+  - name: bigmodel-cn
+    base_url: 'https://open.bigmodel.cn/api/paas/v4'
+    api_style: openai
+    auth: bearer
+    region: 'China'
+    docs: 'https://docs.bigmodel.cn/api-reference/'
+  - name: minimax
+    base_url: 'https://api.minimax.io/v1'
+    api_style: openai
+    auth: bearer
+    region: 'global'
+    docs: 'https://platform.minimax.io/docs/api-reference/text-openai-api'
+  - name: minimax-anth
+    base_url: 'https://api.minimax.io/anthropic'
+    api_style: anthropic
+    auth: x-api-key
+    region: 'global'
+    docs: 'https://platform.minimax.io/docs/api-reference/text-anthropic-api'
+  - name: minimaxi-cn
+    base_url: 'https://api.minimaxi.com/v1'
+    api_style: openai
+    auth: bearer
+    region: 'China'
+    docs: 'https://platform.minimaxi.com/docs/api-reference/text-openai-api'
+  - name: minimaxi-cn-anth
+    base_url: 'https://api.minimaxi.com/anthropic'
+    api_style: anthropic
+    auth: x-api-key
+    region: 'China'
+    docs: 'https://platform.minimaxi.com/docs/api-reference/text-anthropic-api'
+  - name: qwen-sg
+    base_url: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1'
+    api_style: openai
+    auth: bearer
+    region: 'Singapore'
+    docs: 'https://www.alibabacloud.com/help/en/model-studio/compatibility-of-openai-with-dashscope'
+  - name: qwen-us
+    base_url: 'https://dashscope-us.aliyuncs.com/compatible-mode/v1'
+    api_style: openai
+    auth: bearer
+    region: 'US (Virginia)'
+    docs: 'https://www.alibabacloud.com/help/en/model-studio/compatibility-of-openai-with-dashscope'
+  - name: qwen-bj
+    base_url: 'https://dashscope.aliyuncs.com/compatible-mode/v1'
+    api_style: openai
+    auth: bearer
+    region: 'China (Beijing)'
+    docs: 'https://help.aliyun.com/zh/model-studio/compatibility-of-openai-with-dashscope'
+  - name: qwen-hk
+    base_url: 'https://cn-hongkong.dashscope.aliyuncs.com/compatible-mode/v1'
+    api_style: openai
+    auth: bearer
+    region: 'China (Hong Kong)'
+    docs: 'https://www.alibabacloud.com/help/en/model-studio/compatibility-of-openai-with-dashscope'
+  - name: qwen-anth
+    base_url: 'https://dashscope-intl.aliyuncs.com/apps/anthropic'
+    api_style: anthropic
+    auth: x-api-key
+    region: 'Singapore'
+    docs: 'https://www.alibabacloud.com/help/en/model-studio/anthropic-api-messages'
+  - name: groq
+    base_url: 'https://api.groq.com/openai/v1'
+    api_style: openai
+    auth: bearer
+    docs: 'https://console.groq.com/docs/api-reference'
+  - name: together
+    base_url: 'https://api.together.ai/v1'
+    api_style: openai
+    auth: bearer
+    docs: 'https://docs.together.ai/reference/chat-completions-1'
+  - name: together-xyz
+    base_url: 'https://api.together.xyz/v1'
+    api_style: openai
+    auth: bearer
+    docs: 'https://docs.together.ai/reference/chat-completions-1'
+  - name: fireworks
+    base_url: 'https://api.fireworks.ai/inference/v1'
+    api_style: openai
+    auth: bearer
+    docs: 'https://docs.fireworks.ai/api-reference/introduction'
+  - name: fireworks-anth
+    base_url: 'https://api.fireworks.ai/inference'
+    api_style: anthropic
+    auth: x-api-key
+    docs: 'https://docs.fireworks.ai/api-reference/introduction'
+  - name: cerebras
+    base_url: 'https://api.cerebras.ai/v1'
+    api_style: openai
+    auth: bearer
+    docs: 'https://inference-docs.cerebras.ai/api-reference/chat-completions'
+  - name: sambanova
+    base_url: 'https://api.sambanova.ai/v1'
+    api_style: openai
+    auth: bearer
+    docs: 'https://docs.sambanova.ai/cloud/api-reference/overview'
+  - name: deepinfra
+    base_url: 'https://api.deepinfra.com/v1/openai'
+    api_style: openai
+    auth: bearer
+    docs: 'https://deepinfra.com/docs/openai_api'
+  - name: nvidia
+    base_url: 'https://integrate.api.nvidia.com/v1'
+    api_style: openai
+    auth: bearer
+    docs: 'https://docs.api.nvidia.com/nim/reference/llm-apis'
+  - name: hf-router
+    base_url: 'https://router.huggingface.co/v1'
+    api_style: openai
+    auth: bearer
+    docs: 'https://huggingface.co/docs/inference-providers/index'
+    kind: router
+  - name: openrouter
+    base_url: 'https://openrouter.ai/api/v1'
+    api_style: openai
+    auth: bearer
+    docs: 'https://openrouter.ai/docs/api-reference/overview'
+    kind: router
+  - name: openrouter-anth
+    base_url: 'https://openrouter.ai/api'
+    api_style: anthropic
+    auth: x-api-key
+    docs: 'https://openrouter.ai/docs/api-reference/overview'
+    kind: router
+  - name: openai
+    base_url: 'https://api.openai.com/v1'
+    api_style: openai
+    auth: bearer
+    docs: 'https://platform.openai.com/docs/api-reference'
+  # v0.33.0 (owner list of 2026-11-27): further providers; docs links as the owner gave them (not fetched). Regions
+  # added only where the URL names one (CON). Cloudflare left out: its base URL needs the user's account id; put it
+  # in $MODELLENS_HOME/endpoints.yaml with the id filled in.
+  - name: siliconflow
+    base_url: 'https://api.siliconflow.com/v1'
+    api_style: openai
+    auth: bearer
+    docs: 'https://docs.siliconflow.com/en/userguide/quickstart'
+  - name: siliconflow-cn
+    base_url: 'https://api.siliconflow.cn/v1'
+    api_style: openai
+    auth: bearer
+    region: 'China'
+    docs: 'https://docs.siliconflow.cn/docs/userguide/quickstart'
+  - name: siliconflow-anth
+    base_url: 'https://api.siliconflow.com'
+    api_style: anthropic
+    auth: x-api-key
+    docs: 'https://docs.siliconflow.com/en/usercases/use-siliconcloud-in-ClaudeCode.md'
+  - name: nebius
+    base_url: 'https://api.tokenfactory.nebius.com/v1'
+    api_style: openai
+    auth: bearer
+    docs: 'https://docs.tokenfactory.nebius.com/quickstart'
+  - name: novita
+    base_url: 'https://api.novita.ai/openai/v1'
+    api_style: openai
+    auth: bearer
+    docs: 'https://docs.novita.ai/api-reference/model-apis-llm-create-chat-completion'
+  - name: chutes
+    base_url: 'https://llm.chutes.ai/v1'
+    api_style: openai
+    auth: bearer
+    docs: 'https://www.chutes.ai/docs/help/faq'
+  - name: featherless
+    base_url: 'https://api.featherless.ai/v1'
+    api_style: openai
+    auth: bearer
+    docs: 'https://featherless.ai/docs/api-overview-and-common-options'
+  - name: friendli
+    base_url: 'https://api.friendli.ai/serverless/v1'
+    api_style: openai
+    auth: bearer
+    docs: 'https://friendli.ai/docs/guides/model-apis/quickstart'
+  - name: hyperbolic
+    base_url: 'https://api.hyperbolic.ai/inference/v1'
+    api_style: openai
+    auth: bearer
+    docs: 'https://www.hyperbolic.ai/docs/inference/overview'
+  - name: venice
+    base_url: 'https://api.venice.ai/api/v1'
+    api_style: openai
+    auth: bearer
+    docs: 'https://docs.venice.ai/guides/overview'
+  - name: scaleway
+    base_url: 'https://api.scaleway.ai/v1'
+    api_style: openai
+    auth: bearer
+    docs: 'https://www.scaleway.com/en/docs/generative-apis/api-cli/using-generative-apis/'
+  - name: ovhcloud
+    base_url: 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1'
+    api_style: openai
+    auth: bearer
+    docs: 'https://docs.ovhcloud.com/en/guides/public-cloud/ai-machine-learning/ai-endpoints-responses-api'
+  - name: stepfun
+    base_url: 'https://api.stepfun.ai/v1'
+    api_style: openai
+    auth: bearer
+    docs: 'https://platform.stepfun.ai/'
+  - name: yi
+    base_url: 'https://api.01.ai/v1'
+    api_style: openai
+    auth: bearer
+    docs: 'https://platform.01.ai/docs'
+  - name: baichuan
+    base_url: 'https://api.baichuan-ai.com/v1'
+    api_style: openai
+    auth: bearer
+    docs: 'https://platform.baichuan-ai.com/docs/medical'
+  - name: fireworks-us
+    base_url: 'https://us.api.fireworks.ai/inference/v1'
+    api_style: openai
+    auth: bearer
+    region: 'US'
+    docs: 'https://docs.fireworks.ai/serverless/us-only-serverless.md'
+  - name: fireworks-us-anth
+    base_url: 'https://us.api.fireworks.ai/inference'
+    api_style: anthropic
+    auth: bearer
+    region: 'US'
+    docs: 'https://docs.fireworks.ai/tools-sdks/anthropic-compatibility.md'
+  - name: ollama-cloud
+    base_url: 'https://ollama.com/v1'
+    api_style: openai
+    auth: bearer
+    docs: 'https://docs.ollama.com/api/openai-compatibility'
+  - name: ollama-cloud-anth
+    base_url: 'https://ollama.com'
+    api_style: anthropic
+    auth: bearer
+    docs: 'https://docs.ollama.com/api/anthropic-compatibility'
+  - name: qwen-us-anth
+    base_url: 'https://dashscope-us.aliyuncs.com/apps/anthropic'
+    api_style: anthropic
+    auth: x-api-key
+    region: 'US (Virginia)'
+    docs: 'https://www.alibabacloud.com/help/en/model-studio/base-url'
+  - name: qwen-bj-anth
+    base_url: 'https://dashscope.aliyuncs.com/apps/anthropic'
+    api_style: anthropic
+    auth: x-api-key
+    region: 'China (Beijing)'
+    docs: 'https://www.alibabacloud.com/help/en/model-studio/base-url'
+  - name: qwen-hk-anth
+    base_url: 'https://cn-hongkong.dashscope.aliyuncs.com/apps/anthropic'
+    api_style: anthropic
+    auth: x-api-key
+    region: 'China (Hong Kong)'
+    docs: 'https://www.alibabacloud.com/help/en/model-studio/base-url'
+  - name: qwen-coding-sg
+    base_url: 'https://coding-intl.dashscope.aliyuncs.com/v1'
+    api_style: openai
+    auth: bearer
+    region: 'Singapore'
+    docs: 'https://www.alibabacloud.com/help/en/model-studio/base-url'
+  - name: qwen-coding-sg-anth
+    base_url: 'https://coding-intl.dashscope.aliyuncs.com/apps/anthropic'
+    api_style: anthropic
+    auth: x-api-key
+    region: 'Singapore'
+    docs: 'https://www.alibabacloud.com/help/en/model-studio/base-url'
+  - name: qwen-token-sg
+    base_url: 'https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1'
+    api_style: openai
+    auth: bearer
+    region: 'Singapore'
+    docs: 'https://www.alibabacloud.com/help/en/model-studio/base-url'
+  - name: qwen-token-sg-anth
+    base_url: 'https://token-plan.ap-southeast-1.maas.aliyuncs.com/apps/anthropic'
+    api_style: anthropic
+    auth: x-api-key
+    region: 'Singapore'
+    docs: 'https://www.alibabacloud.com/help/en/model-studio/base-url'
+  - name: ollama
+    base_url: 'http://127.0.0.1:11434/v1'
+    api_style: openai
+    auth: none
+    region: 'local'
+    docs: 'https://github.com/ollama/ollama/blob/main/docs/openai.md'
+    local: true
+  - name: lm-studio
+    base_url: 'http://127.0.0.1:1234/v1'
+    api_style: openai
+    auth: none
+    region: 'local'
+    docs: 'https://lmstudio.ai/docs/app/api/endpoints/openai'
+    local: true
+  - name: vllm
+    base_url: 'http://127.0.0.1:8000/v1'
+    api_style: openai
+    auth: none
+    region: 'local'
+    docs: 'https://docs.vllm.ai/en/latest/serving/openai_compatible_server.html'
+    local: true
+  - name: llama-cpp
+    base_url: 'http://127.0.0.1:8080/v1'
+    api_style: openai
+    auth: none
+    region: 'local'
+    docs: 'https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md'
+    local: true
+  # v0.41.0 (plan v0.41.0 §8): from the owner's list of 2026-11-29 (tests/fixtures/endpoints-2026-11-29.txt), in its
+  # order, minus the 9 base URLs already above. Not verified: facts are the base URL only (OpenAI style, bearer, no
+  # docs). Names: the host's registrable label, qualified on a clash (tests/test_v0410_endpoints.py regenerates them).
+  - {name: abacus, base_url: 'https://routellm.abacus.ai/v1', api_style: openai, auth: bearer}
+  - {name: abliteratedllm, base_url: 'https://api.abliteratedllm.dev/v1', api_style: openai, auth: bearer}
+  - {name: above, base_url: 'https://api.above.dev/v1', api_style: openai, auth: bearer}
+  - {name: aiand, base_url: 'https://api.aiand.com/v1', api_style: openai, auth: bearer}
+  - {name: aigrow, base_url: 'https://aigrow.gg/v1', api_style: openai, auth: bearer}
+  - {name: aimlapi, base_url: 'https://api.aimlapi.com/v1', api_style: openai, auth: bearer}
+  - {name: aipowergrid, base_url: 'https://api.aipowergrid.io/v1', api_style: openai, auth: bearer}
+  - {name: aliyuncs, base_url: 'https://coding.dashscope.aliyuncs.com/v1', api_style: openai, auth: bearer}
+  - {name: ambient, base_url: 'https://api.ambient.xyz/v1', api_style: openai, auth: bearer}
+  - {name: heossi, base_url: 'https://api.bee.heossi.com/bee', api_style: openai, auth: bearer}
+  - {name: bumo, base_url: 'https://router.bumo.ai/v1', api_style: openai, auth: bearer}
+  - {name: cedarllm, base_url: 'https://api.cedarllm.com/v1', api_style: openai, auth: bearer}
+  - {name: cerebras-public, base_url: 'https://api.cerebras.ai/public/v1', api_style: openai, auth: bearer}
+  - {name: cheapllm, base_url: 'https://cheapllm.shop/v1', api_style: openai, auth: bearer}
+  - {name: cline, base_url: 'https://api.cline.bot/api/v1', api_style: openai, auth: bearer}
+  - {name: commandcode, base_url: 'https://api.commandcode.ai/provider/v1', api_style: openai, auth: bearer}
+  - {name: concentrate, base_url: 'https://api.concentrate.ai/v1', api_style: openai, auth: bearer}
+  - {name: confidential, base_url: 'https://api.confidential.ai/v1', api_style: openai, auth: bearer}
+  - {name: coralbricks, base_url: 'https://inference.coralbricks.ai/v1', api_style: openai, auth: bearer}
+  - {name: cortecs, base_url: 'https://api.cortecs.ai/v1', api_style: openai, auth: bearer}
+  - {name: dothoosh, base_url: 'https://gateway.dothoosh.com/v1', api_style: openai, auth: bearer}
+  - {name: tracerml, base_url: 'https://echo.tracerml.ai/v1', api_style: openai, auth: bearer}
+  - {name: edenai, base_url: 'https://api.edenai.run/v3', api_style: openai, auth: bearer}
+  - {name: empiriolabs, base_url: 'https://api.empiriolabs.ai/v1', api_style: openai, auth: bearer}
+  - {name: engy, base_url: 'https://api.engy.ai/v1', api_style: openai, auth: bearer}
+  - {name: entrim, base_url: 'https://api.entrim.ai/v1', api_style: openai, auth: bearer}
+  - {name: fastrouter, base_url: 'https://go.fastrouter.ai/api/v1', api_style: openai, auth: bearer}
+  - {name: freemodel, base_url: 'https://cc.freemodel.dev/v1', api_style: openai, auth: bearer}
+  - {name: gisoo, base_url: 'https://gisoo.pro/api/v1', api_style: openai, auth: bearer}
+  - {name: helicone, base_url: 'https://ai-gateway.helicone.ai/v1', api_style: openai, auth: bearer}
+  - {name: hubris, base_url: 'https://api.hubris.pw/v1', api_style: openai, auth: bearer}
+  - {name: charm, base_url: 'https://hyper.charm.land/v1', api_style: openai, auth: bearer}
+  - {name: impossibl, base_url: 'https://api.impossibl.com/v1', api_style: openai, auth: bearer}
+  - {name: inceptionlabs, base_url: 'https://api.inceptionlabs.ai/v1', api_style: openai, auth: bearer}
+  - {name: inceptron, base_url: 'https://api.inceptron.io/v1', api_style: openai, auth: bearer}
+  - {name: inco, base_url: 'https://api.inco.ai/v1', api_style: openai, auth: bearer}
+  - {name: inferall, base_url: 'https://api.inferall.ai/v1', api_style: openai, auth: bearer}
+  - {name: inferenceapis, base_url: 'https://api.inferenceapis.com/v1', api_style: openai, auth: bearer}
+  - {name: infersia, base_url: 'https://api.infersia.com/v1', api_style: openai, auth: bearer}
+  - {name: intelligence, base_url: 'https://api.intelligence.io.solutions/api/v1', api_style: openai, auth: bearer}
+  - {name: isoquant, base_url: 'https://api.isoquant.ai/v1', api_style: openai, auth: bearer}
+  - {name: iteracompute, base_url: 'https://api.iteracompute.com/v1', api_style: openai, auth: bearer}
+  - {name: jiekou, base_url: 'https://api.jiekou.ai/openai', api_style: openai, auth: bearer}
+  - {name: joingonka, base_url: 'https://gate.joingonka.ai/v1', api_style: openai, auth: bearer}
+  - {name: keln, base_url: 'https://api.keln.ai/v1', api_style: openai, auth: bearer}
+  - {name: kenari, base_url: 'https://kenari.id/v1', api_style: openai, auth: bearer}
+  - {name: kilo, base_url: 'https://api.kilo.ai/api/gateway', api_style: openai, auth: bearer}
+  - {name: kitani, base_url: 'https://api.kitani.ai/v1', api_style: openai, auth: bearer}
+  - {name: klavo, base_url: 'https://api.klavo.ru/v1', api_style: openai, auth: bearer}
+  - {name: koscompute, base_url: 'https://api.koscompute.com/v1', api_style: openai, auth: bearer}
+  - {name: inference, base_url: 'https://router.inference.ai.exchange/v1', api_style: openai, auth: bearer}
+  - {name: llmgateway, base_url: 'https://api.llmgateway.io/v1', api_style: openai, auth: bearer}
+  - {name: llmtr, base_url: 'https://llmtr.com/v1', api_style: openai, auth: bearer}
+  - {name: logits, base_url: 'https://api.logits.com/v1', api_style: openai, auth: bearer}
+  - {name: lowrouter, base_url: 'https://api.lowrouter.ai/v1', api_style: openai, auth: bearer}
+  - {name: lucidquery, base_url: 'https://api.lucidquery.com/v1', api_style: openai, auth: bearer}
+  - {name: mallardai, base_url: 'https://api.mallardai.co.uk/v1', api_style: openai, auth: bearer}
+  - {name: meganova, base_url: 'https://api.meganova.ai/v1', api_style: openai, auth: bearer}
+  - {name: meragpt, base_url: 'https://meragpt.com/v1', api_style: openai, auth: bearer}
+  - {name: moark, base_url: 'https://moark.com/v1', api_style: openai, auth: bearer}
+  - {name: modelscope, base_url: 'https://api-inference.modelscope.cn/v1', api_style: openai, auth: bearer}
+  - {name: moneo, base_url: 'https://api.moneo.one/v1', api_style: openai, auth: bearer}
+  - {name: munito, base_url: 'https://api.munito.ai/inference/v1', api_style: openai, auth: bearer}
+  - {name: munito-eu, base_url: 'https://api.eu.munito.ai/inference/v1', api_style: openai, auth: bearer}
+  - {name: nano-gpt, base_url: 'https://nano-gpt.com/api/v1', api_style: openai, auth: bearer}
+  - {name: near, base_url: 'https://cloud-api.near.ai/v1', api_style: openai, auth: bearer}
+  - {name: neuralwatt, base_url: 'https://api.neuralwatt.com/v1', api_style: openai, auth: bearer}
+  - {name: nokeep, base_url: 'https://nokeep.ai/v1', api_style: openai, auth: bearer}
+  - {name: novita-openai, base_url: 'https://api.novita.ai/openai', api_style: openai, auth: bearer}
+  - {name: obscurify, base_url: 'https://obscurify.ai/v1', api_style: openai, auth: bearer}
+  - {name: ofox, base_url: 'https://api.ofox.ai/v1', api_style: openai, auth: bearer}
+  - {name: opencode, base_url: 'https://opencode.ai/inference/openai/v1', api_style: openai, auth: bearer}
+  - {name: opencode-go, base_url: 'https://opencode.ai/inference/go/openai/v1', api_style: openai, auth: bearer}
+  - {name: orcarouter, base_url: 'https://api.orcarouter.ai/v1', api_style: openai, auth: bearer}
+  - {name: paretoinference, base_url: 'https://api.paretoinference.com/v1', api_style: openai, auth: bearer}
+  - {name: phala, base_url: 'https://inference.phala.com/v1', api_style: openai, auth: bearer}
+  - {name: phase, base_url: 'https://router.phase.xyz/v1', api_style: openai, auth: bearer}
+  - {name: fastino, base_url: 'https://api.fastino.ai/v1', api_style: openai, auth: bearer}
+  - {name: poe, base_url: 'https://api.poe.com/v1', api_style: openai, auth: bearer}
+  - {name: powerspring, base_url: 'https://api.powerspring.eu/v1', api_style: openai, auth: bearer}
+  - {name: pinference, base_url: 'https://api.pinference.ai/api/v1', api_style: openai, auth: bearer}
+  - {name: qnaigc, base_url: 'https://api.qnaigc.com/v1', api_style: openai, auth: bearer}
+  - {name: rayline, base_url: 'https://api.rayline.ai/v1', api_style: openai, auth: bearer}
+  - {name: regolo, base_url: 'https://api.regolo.ai/v1', api_style: openai, auth: bearer}
+  - {name: requesty, base_url: 'https://router.requesty.ai/v1', api_style: openai, auth: bearer}
+  - {name: routing, base_url: 'https://api.routing.run/v1', api_style: openai, auth: bearer}
+  - {name: runcrate, base_url: 'https://api.runcrate.ai/v1', api_style: openai, auth: bearer}
+  - {name: privatedeskai, base_url: 'https://api.privatedeskai.com/v1', api_style: openai, auth: bearer}
+  - {name: sarvam, base_url: 'https://api.sarvam.ai/v2', api_style: openai, auth: bearer}
+  - {name: scx, base_url: 'https://api.scx.ai/v1', api_style: openai, auth: bearer}
+  - {name: sokkan, base_url: 'https://router.sokkan.ch/v1', api_style: openai, auth: bearer}
+  - {name: sparrowcodes, base_url: 'https://api.sparrowcodes.com/v1', api_style: openai, auth: bearer}
+  - {name: stdcmpt, base_url: 'https://api.stdcmpt.com/v1', api_style: openai, auth: bearer}
+  - {name: synthetic, base_url: 'https://api.synthetic.new/openai/v1', api_style: openai, auth: bearer}
+  - {name: thegrid, base_url: 'https://api.thegrid.ai/v1', api_style: openai, auth: bearer}
+  - {name: tinfoil, base_url: 'https://inference.tinfoil.sh/v1', api_style: openai, auth: bearer}
+  - {name: tokenify, base_url: 'https://api.tokenify.dev/v1', api_style: openai, auth: bearer}
+  - {name: tokenlab, base_url: 'https://api.tokenlab.sh/v1', api_style: openai, auth: bearer}
+  - {name: tokenwatt, base_url: 'https://api.tokenwatt.io/v1', api_style: openai, auth: bearer}
+  - {name: trustedrouter, base_url: 'https://api.trustedrouter.com/v1', api_style: openai, auth: bearer}
+  - {name: umans, base_url: 'https://api.code.umans.ai/v1', api_style: openai, auth: bearer}
+  - {name: unorouter, base_url: 'https://api.unorouter.com/v1', api_style: openai, auth: bearer}
+  - {name: unrestricted, base_url: 'https://api.unrestricted.sh/v1', api_style: openai, auth: bearer}
+  - {name: uplinkswitch, base_url: 'https://api.uplinkswitch.com/v1', api_style: openai, auth: bearer}
+  - {name: vispark, base_url: 'https://api.lab.vispark.in/v1', api_style: openai, auth: bearer}
+  - {name: vultrinference, base_url: 'https://api.vultrinference.com/v1', api_style: openai, auth: bearer}
+  - {name: wafer, base_url: 'https://pass.wafer.ai/v1', api_style: openai, auth: bearer}
+  - {name: runanywhere, base_url: 'https://inference.runanywhere.ai/v1', api_style: openai, auth: bearer}
+  - {name: xpersona, base_url: 'https://www.xpersona.co/v1', api_style: openai, auth: bearer}
+  - {name: zenifra, base_url: 'https://ai.zenifra.com/v1', api_style: openai, auth: bearer}
+  - {name: zerogpu, base_url: 'https://api.zerogpu.ai/v1', api_style: openai, auth: bearer}
+  - {name: submodel, base_url: 'https://llm.submodel.ai/v1', api_style: openai, auth: bearer}
+  - {name: ai21, base_url: 'https://api.ai21.com/studio/v1', api_style: openai, auth: bearer}

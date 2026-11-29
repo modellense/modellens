@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+*.db
+modellens_output/
+dist/
+build/
+*.egg-info/
+tests/fixtures/fld/runs/
+.DS_Store
+node_modules/

@@ -1,0 +1,154 @@
+Third-party files distributed with ModelLens (mll)
+
+ModelLens and its plugins are licensed under the Apache License 2.0 (see LICENSE and NOTICE). Files
+listed here were written by others, keep their own licence and notice, and are not relicensed.
+
+Vendored files: the CycloneDX 1.7 JSON schemas and the OASIS STIX 2.1 JSON schemas (test data only, not
+shipped); the Space Grotesk and JetBrains Mono web fonts shipped with the mll-gui plugin (mll-gui 0.9.0, served
+to the local page only, with their SIL Open Font License texts beside them); derived data listed below (models.dev
+reference data).
+
+Format of an entry:
+  path:        <path in this repository>
+  source:      <URL or repository@commit>
+  sha256:      <digest of the file as vendored>
+  licence:     <SPDX identifier>
+  notice:      <copyright notice, verbatim>
+
+------------------------------------------------------------------------------------------
+models.dev reference data (derived data shipped with the core, v0.31.0)
+
+  path:        modellens/refdata/snapshot.json
+               (models.dev's creator-provider rows: model ids, names, families, release and knowledge dates,
+               open-weights flags and base prices, beside ModelLens's own creators.yaml rows; built by
+               scripts/refdata_snapshot.py from the recorded reply below; also carries this notice)
+  source:      https://models.dev/api.json, one GET on 2026-11-26T07:04:17Z (owner-approved record,
+               tests/fixtures/fld/records/modelsdev-2026-11-26/api.json.gz, sha256
+               0a93fa52761a70bc4f96eaea50586c3e1abe477ec41cc9c99a0b639b8afad4ef); github.com/anomalyco/models.dev
+  sha256:      d437846e47f40dbce00650f0615aa7d8de948159a5cc8fc743bb35fb004b81ba (the snapshot as shipped)
+  licence:     MIT
+  notice:      Copyright (c) 2025 models.dev
+
+  Licence text (MIT, with the notice above as recorded from the repository's LICENSE):
+
+    MIT License
+
+    Copyright (c) 2025 models.dev
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
+
+------------------------------------------------------------------------------------------
+Space Grotesk web font (shipped with the mll-gui plugin, mll-gui 0.9.0; the upstream woff2 files unmodified, served
+by `mll gui` to its own page on 127.0.0.1 only)
+
+  path:        plugins/mll-gui/mll_gui/static/SpaceGrotesk-Regular.woff2 (weight 400)
+  sha256:      c6620e3d49a9f9dba3be3aa93c89d6d5a51096cb1c616d2691edb630551d5da5
+  path:        plugins/mll-gui/mll_gui/static/SpaceGrotesk-Bold.woff2 (weight 700)
+  sha256:      06d705cebbab916f0c0fe82b6c6f4cae06aa07fd6f5ee078421206040326ef63
+  path:        plugins/mll-gui/mll_gui/licences/OFL-SpaceGrotesk.txt (the repository's OFL.txt, kept beside the files)
+  sha256:      564ce565c371c5e5bbf286006565a7c9aa55a9f56e7ca58d56e05d649dd61a72
+  source:      floriankarsten/space-grotesk@2.0.0 (tag 2.0.0, release 2020-10-29, commit
+               7220f5d04813fe83babe76d4fd23e02275021280): fonts/woff2/static/SpaceGrotesk-Regular.woff2,
+               fonts/woff2/static/SpaceGrotesk-Bold.woff2 and OFL.txt, fetched by the owner on 2026-11-28 from
+               https://raw.githubusercontent.com/floriankarsten/space-grotesk/2.0.0/ (files kept as fetched, never
+               edited or subset)
+  licence:     OFL-1.1 (SIL Open Font License 1.1, no Reserved Font Name)
+  notice:      Copyright 2020 The Space Grotesk Project Authors (https://github.com/floriankarsten/space-grotesk)
+
+------------------------------------------------------------------------------------------
+JetBrains Mono web font (shipped with the mll-gui plugin, mll-gui 0.9.0; the upstream woff2 files unmodified, served by
+`mll gui` to its own page on 127.0.0.1 only)
+
+  path:        plugins/mll-gui/mll_gui/static/JetBrainsMono-Regular.woff2 (weight 400)
+  sha256:      a9cb1cd82332b23a47e3a1239d25d13c86d16c4220695e34b243effa999f45f2
+  path:        plugins/mll-gui/mll_gui/static/JetBrainsMono-SemiBold.woff2 (weight 600)
+  sha256:      918edad542a1da608fd2ba8daebaff9ac802309103fe760eed465b8b4e47faf1
+  path:        plugins/mll-gui/mll_gui/licences/OFL-JetBrainsMono.txt (the repository's OFL.txt, kept beside the files)
+  sha256:      30f0c136e3c88e422d0791acd97238870f9054a9729bc34cf2ff0d4ed8cac4ad
+  source:      JetBrains/JetBrainsMono@v2.304 (tag v2.304, release 2023-01-14, commit
+               cd5227bd1f61dff3bbd6c814ceaf7ffd95e947d9): fonts/webfonts/JetBrainsMono-Regular.woff2,
+               fonts/webfonts/JetBrainsMono-SemiBold.woff2 and OFL.txt, fetched by the owner on 2026-11-28 from
+               https://raw.githubusercontent.com/JetBrains/JetBrainsMono/v2.304/ (files kept as fetched, never edited
+               or subset)
+  licence:     OFL-1.1 (SIL Open Font License 1.1, no Reserved Font Name)
+  notice:      Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+
+------------------------------------------------------------------------------------------
+CycloneDX 1.7 JSON schemas (test data of the mll-cyclonedx plugin, v0.24.0; not shipped: tests/ is outside the
+package, so no wheel or sdist of mll_cyclonedx contains them)
+
+  path:        plugins/mll-cyclonedx/tests/schema/bom-1.7.schema.json
+  sha256:      73308edec3ab2d38bfffd993e96a042b594314143b6971a6e9ed98bbb6bd76ce
+  path:        plugins/mll-cyclonedx/tests/schema/spdx.schema.json
+  sha256:      4b345e2329f209f34e960ae2a8e7cb46a166907e6a45e94978565925dc47b359
+  path:        plugins/mll-cyclonedx/tests/schema/jsf-0.82.schema.json
+  sha256:      8bae002c25e723db7ee1f26afde680ae1a2b1a8f6b4b4b0fd65dc3becb090aae
+  path:        plugins/mll-cyclonedx/tests/schema/cryptography-defs.schema.json
+  sha256:      77ab2f4779ed626e03399ebd3c4cf1189e6651a5430af56979ef637beadad09d
+  path:        plugins/mll-cyclonedx/tests/schema/LICENSE (the repository's licence, kept beside the files)
+  sha256:      6c29f22a4a7385285c6f579ec9f33c5e989f00739d6b257243a0b082ec9447ae
+  source:      CycloneDX/specification@5fee6af48d43c751dc6a5b31138f06af2b10bac5, schema/ (downloaded once on
+               2026-11-23 with the owner's approval; files kept as fetched, never edited; see
+               plugins/mll-cyclonedx/tests/schema/PROVENANCE.md)
+  licence:     Apache-2.0
+  notice:      Copyright OWASP Foundation (from the repository's LICENSE, Apache License 2.0, kept verbatim in
+               plugins/mll-cyclonedx/tests/schema/LICENSE)
+
+------------------------------------------------------------------------------------------
+OASIS STIX 2.1 JSON schemas (test data of the mll-stix plugin, v0.25.0; not shipped: tests/ is outside the package,
+so no wheel or sdist of mll_stix contains them)
+
+  path:        plugins/mll-stix/tests/schema/schemas/ (42 files under common/, observables/, sdos/, sros/; each
+               file's sha256 is listed in plugins/mll-stix/tests/schema/PROVENANCE.md, checked by a test)
+  path:        plugins/mll-stix/tests/schema/LICENSE (the repository's licence, kept beside the files)
+  sha256:      6a23b2cdf8fc03e855944a1edcce357100c4fa5d14cb0274bab1aaf85f4c44a5
+  source:      oasis-open/cti-stix2-json-schemas@c4f8d589acf2bdb3783655c89e0ffb6e150006ae (branch stix2.1;
+               downloaded once on 2026-11-25 with the owner's approval; files kept as fetched, never edited; see
+               plugins/mll-stix/tests/schema/PROVENANCE.md)
+  licence:     BSD-3-Clause
+  notice:      Copyright (c) [2016], OASIS Open (from the repository's LICENSE, kept verbatim in
+               plugins/mll-stix/tests/schema/LICENSE):
+
+    Copyright (c) [2016], OASIS Open
+    All rights reserved.
+
+    Redistribution and use in source and binary forms, with or without
+    modification, are permitted provided that the following conditions are met:
+
+    * Redistributions of source code must retain the above copyright notice, this
+      list of conditions and the following disclaimer.
+
+    * Redistributions in binary form must reproduce the above copyright notice,
+      this list of conditions and the following disclaimer in the documentation
+      and/or other materials provided with the distribution.
+
+    * Neither the name of the copyright holder nor the names of its
+      contributors may be used to endorse or promote products derived from
+      this software without specific prior written permission.
+
+    THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+    AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+    IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+    DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+    FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+    DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+    SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+    CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+    OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+    OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

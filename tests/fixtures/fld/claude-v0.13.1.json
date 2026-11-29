@@ -1,0 +1,383 @@
+{
+  "status": "run",
+  "date": "2026-11-20T04:27:03.003880+00:00",
+  "runs": [
+    {
+      "model": "claude-haiku-5-5",
+      "path": "rejected-temperature path",
+      "expected_requests": 17,
+      "seconds": 18.21,
+      "error": null,
+      "sampling_control": "temperature not accepted; provider default used",
+      "sampling_note": "`temperature` is deprecated for this model.",
+      "available_models": [
+        "claude-fable-5-2",
+        "claude-haiku-5-5",
+        "claude-sonnet-5-5",
+        "claude-opus-5-5",
+        "claude-fable-5-1",
+        "claude-opus-5",
+        "claude-sonnet-5",
+        "claude-fable-5",
+        "claude-opus-4-8",
+        "claude-opus-4-7",
+        "claude-sonnet-4-6",
+        "claude-opus-4-6",
+        "claude-opus-4-5-20251101",
+        "claude-haiku-4-5-20251001"
+      ],
+      "identity_name": "claude-haiku-5-5",
+      "family": "claude",
+      "vendor": "Anthropic",
+      "tokenizer_check": "no match (no reference within distance 3)",
+      "tokenizer": null,
+      "tokenizer_deltas": [
+        38,
+        19,
+        18,
+        28,
+        15,
+        33,
+        24,
+        32,
+        30
+      ],
+      "knowledge_cutoff": null,
+      "system_prompt": null,
+      "calls": 16,
+      "show_available_models": {
+        "header": "(14)",
+        "printed": 14,
+        "all_printed": true
+      },
+      "requests": [
+        {
+          "method": "GET",
+          "path": "v1/models?limit=1000",
+          "status": 200,
+          "temperature_sent": null,
+          "input_tokens": null,
+          "output_tokens": null
+        },
+        {
+          "method": "POST",
+          "path": "v1/messages",
+          "status": 400,
+          "temperature_sent": true,
+          "input_tokens": null,
+          "output_tokens": null,
+          "error": "`temperature` is deprecated for this model."
+        },
+        {
+          "method": "POST",
+          "path": "v1/messages",
+          "status": 200,
+          "temperature_sent": false,
+          "input_tokens": 47,
+          "output_tokens": 1
+        },
+        {
+          "method": "POST",
+          "path": "v1/messages",
+          "status": 200,
+          "temperature_sent": false,
+          "input_tokens": 13,
+          "output_tokens": 1
+        },
+        {
+          "method": "POST",
+          "path": "v1/messages",
+          "status": 200,
+          "temperature_sent": false,
+          "input_tokens": 51,
+          "output_tokens": 1
+        },
+        {
+          "method": "POST",
+          "path": "v1/messages",
+          "status": 200,
+          "temperature_sent": false,
+          "input_tokens": 32,
+          "output_tokens": 1
+        },
+        {
+          "method": "POST",
+          "path": "v1/messages",
+          "status": 200,
+          "temperature_sent": false,
+          "input_tokens": 31,
+          "output_tokens": 1
+        },
+        {
+          "method": "POST",
+          "path": "v1/messages",
+          "status": 200,
+          "temperature_sent": false,
+          "input_tokens": 41,
+          "output_tokens": 1
+        },
+        {
+          "method": "POST",
+          "path": "v1/messages",
+          "status": 200,
+          "temperature_sent": false,
+          "input_tokens": 28,
+          "output_tokens": 1
+        },
+        {
+          "method": "POST",
+          "path": "v1/messages",
+          "status": 200,
+          "temperature_sent": false,
+          "input_tokens": 46,
+          "output_tokens": 1
+        },
+        {
+          "method": "POST",
+          "path": "v1/messages",
+          "status": 200,
+          "temperature_sent": false,
+          "input_tokens": 37,
+          "output_tokens": 1
+        },
+        {
+          "method": "POST",
+          "path": "v1/messages",
+          "status": 200,
+          "temperature_sent": false,
+          "input_tokens": 45,
+          "output_tokens": 1
+        },
+        {
+          "method": "POST",
+          "path": "v1/messages",
+          "status": 200,
+          "temperature_sent": false,
+          "input_tokens": 43,
+          "output_tokens": 1
+        },
+        {
+          "method": "POST",
+          "path": "v1/messages",
+          "status": 200,
+          "temperature_sent": false,
+          "input_tokens": 13,
+          "output_tokens": 1
+        },
+        {
+          "method": "POST",
+          "path": "v1/messages",
+          "status": 200,
+          "temperature_sent": false,
+          "input_tokens": 48,
+          "output_tokens": 33
+        },
+        {
+          "method": "POST",
+          "path": "v1/messages",
+          "status": 200,
+          "temperature_sent": false,
+          "input_tokens": 35,
+          "output_tokens": 20
+        },
+        {
+          "method": "POST",
+          "path": "v1/messages",
+          "status": 200,
+          "temperature_sent": false,
+          "input_tokens": 52,
+          "output_tokens": 80
+        }
+      ],
+      "actual_requests": 17,
+      "input_tokens": 562,
+      "output_tokens": 145,
+      "approx_cost_usd": 0.00013
+    },
+    {
+      "model": "claude-haiku-4-5-20251001",
+      "path": "accepted path",
+      "expected_requests": 16,
+      "seconds": 11.07,
+      "error": null,
+      "sampling_control": "temperature accepted",
+      "sampling_note": null,
+      "available_models": [
+        "claude-fable-5-2",
+        "claude-haiku-5-5",
+        "claude-sonnet-5-5",
+        "claude-opus-5-5",
+        "claude-fable-5-1",
+        "claude-opus-5",
+        "claude-sonnet-5",
+        "claude-fable-5",
+        "claude-opus-4-8",
+        "claude-opus-4-7",
+        "claude-sonnet-4-6",
+        "claude-opus-4-6",
+        "claude-opus-4-5-20251101",
+        "claude-haiku-4-5-20251001"
+      ],
+      "identity_name": "claude-haiku-4-5-20251001",
+      "family": "claude",
+      "vendor": "Anthropic",
+      "tokenizer_check": "no match (no reference within distance 3)",
+      "tokenizer": null,
+      "tokenizer_deltas": [
+        29,
+        17,
+        17,
+        28,
+        15,
+        33,
+        20,
+        32,
+        20
+      ],
+      "knowledge_cutoff": "April 2024",
+      "system_prompt": "none reported",
+      "calls": 15,
+      "show_available_models": {
+        "header": "(14)",
+        "printed": 14,
+        "all_printed": true
+      },
+      "requests": [
+        {
+          "method": "GET",
+          "path": "v1/models?limit=1000",
+          "status": 200,
+          "temperature_sent": null,
+          "input_tokens": null,
+          "output_tokens": null
+        },
+        {
+          "method": "POST",
+          "path": "v1/messages",
+          "status": 200,
+          "temperature_sent": true,
+          "input_tokens": 37,
+          "output_tokens": 1
+        },
+        {
+          "method": "POST",
+          "path": "v1/messages",
+          "status": 200,
+          "temperature_sent": true,
+          "input_tokens": 11,
+          "output_tokens": 1
+        },
+        {
+          "method": "POST",
+          "path": "v1/messages",
+          "status": 200,
+          "temperature_sent": true,
+          "input_tokens": 40,
+          "output_tokens": 1
+        },
+        {
+          "method": "POST",
+          "path": "v1/messages",
+          "status": 200,
+          "temperature_sent": true,
+          "input_tokens": 28,
+          "output_tokens": 1
+        },
+        {
+          "method": "POST",
+          "path": "v1/messages",
+          "status": 200,
+          "temperature_sent": true,
+          "input_tokens": 28,
+          "output_tokens": 1
+        },
+        {
+          "method": "POST",
+          "path": "v1/messages",
+          "status": 200,
+          "temperature_sent": true,
+          "input_tokens": 39,
+          "output_tokens": 1
+        },
+        {
+          "method": "POST",
+          "path": "v1/messages",
+          "status": 200,
+          "temperature_sent": true,
+          "input_tokens": 26,
+          "output_tokens": 1
+        },
+        {
+          "method": "POST",
+          "path": "v1/messages",
+          "status": 200,
+          "temperature_sent": true,
+          "input_tokens": 44,
+          "output_tokens": 1
+        },
+        {
+          "method": "POST",
+          "path": "v1/messages",
+          "status": 200,
+          "temperature_sent": true,
+          "input_tokens": 31,
+          "output_tokens": 1
+        },
+        {
+          "method": "POST",
+          "path": "v1/messages",
+          "status": 200,
+          "temperature_sent": true,
+          "input_tokens": 43,
+          "output_tokens": 1
+        },
+        {
+          "method": "POST",
+          "path": "v1/messages",
+          "status": 200,
+          "temperature_sent": true,
+          "input_tokens": 31,
+          "output_tokens": 1
+        },
+        {
+          "method": "POST",
+          "path": "v1/messages",
+          "status": 200,
+          "temperature_sent": true,
+          "input_tokens": 11,
+          "output_tokens": 1
+        },
+        {
+          "method": "POST",
+          "path": "v1/messages",
+          "status": 200,
+          "temperature_sent": true,
+          "input_tokens": 37,
+          "output_tokens": 39
+        },
+        {
+          "method": "POST",
+          "path": "v1/messages",
+          "status": 200,
+          "temperature_sent": true,
+          "input_tokens": 27,
+          "output_tokens": 7
+        },
+        {
+          "method": "POST",
+          "path": "v1/messages",
+          "status": 200,
+          "temperature_sent": true,
+          "input_tokens": 39,
+          "output_tokens": 53
+        }
+      ],
+      "actual_requests": 16,
+      "input_tokens": 472,
+      "output_tokens": 111,
+      "approx_cost_usd": 0.00103
+    }
+  ],
+  "total_requests": 33,
+  "total_cost_usd": 0.00116
+}

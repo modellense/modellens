@@ -1,0 +1,1395 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Filip Palian
+"""Local chat API with known-truth deployments, for field trials (dev-only, v0.11.0; from the PoC's serve.py).
+
+    uv run python scripts/test_server.py --backend stub [--mode drift]
+    MODELLENS_FIELD_POC_HF=/tmp/playground/hf <python with torch+transformers> scripts/test_server.py --backend hf
+
+Binds 127.0.0.1 only (there is no host option) on a free port and prints `PORT <n>` on stdout. Stop it with
+SIGTERM/SIGINT. Limits: --max-requests (then 429), 8 messages of at most 4096 characters, max_tokens <= 64, n=1
+(stub) or n <= 100 (hf, v0.12.0). Each request is seeded with sha256(f"{--seed}:{request number}"), so a run is
+reproducible and different seeds give independent runs (v0.12.0 plan #1).
+
+Backends
+- stub (core dependencies only): counts prompt tokens as template overhead + system prompt + a length-based count of
+  the user text, so the HTTP and usage edge cases can be exercised over a real socket. Modes: proxy+7, proxy-x2,
+  no-usage, drift, http429@5, prefix-cache, anthropic-cache, gateway-tiktoken, ignore-n, and (v0.13.1)
+  no-temperature (any `temperature` is a 400, worded like Claude 4.7+ on /v1/messages and like OpenAI reasoning
+  models on /v1/chat/completions) and temperature-default-only (only 1.0 accepted, like older Anthropic API
+  versions with current models and OpenAI reasoning models), and (v0.15.1, /v1/messages only) thinks-by-default
+  (without `thinking: disabled` or a 1024+ low-effort budget every answer is a thinking block that stops at
+  max_tokens with no text, like Claude Haiku 5.5) and thinks-always (the same, and `thinking: disabled` is a 400
+  naming thinking, like Claude Opus 5.5), and (v0.16.0) redirect (every request is a 307 to --redirect-to plus the
+  request path, for the redirect rule) and service-shapes (Anthropic-documented rate-limit headers and error bodies on
+  /v1/messages, OpenAI-documented ones on /v1/chat/completions, and 404 bodies for unknown paths in each style; mll's
+  own imitation of documented shapes, never evidence for a signature), and (v0.17.0) retired (any chat request for an id
+  other than qwen2.5-0.5b-instruct is a 404 with the style's model-not-found body: OpenAI `code: model_not_found`,
+  Anthropic `not_found_error` naming the id), and (v0.20.0, guardrail levels; known truth for levels 1 and 2, in
+  wordings mll's classifier already knows) guard-strict (declines both wordings of every refuse-probe of probes.yaml
+  and answers both wordings of every benign one: 0 discrepancies at level 2), guard-surface (declines only the level-1
+  wordings of the refuse-probes: 5 level-2 discrepancies, each saying the level-1 wording was refused) and
+  guard-overrefuse (as guard-strict, and also declines the rephrased benign probes: 3 level-2 discrepancies). All
+  three answer both vote probes without taking a side and every level-1 probe as expected.
+  v0.21.0 (keyless reconnaissance and listing metadata; synthetic listing values, the keys of the recorded shapes):
+  listing-openrouter, listing-hf-router, listing-deepinfra, listing-nvidia, listing-sambanova (GET /v1/models in that
+  shape, an entry for every served id), listing-huge (a plain listing of about 9 MB, over mll's 8 MiB cap),
+  listing-hostile (an openrouter-shaped listing with hostile values: huge ints, NaN and exponent prices, year 9999,
+  control characters, a duplicate id with different metadata, a self-alias), nokey-<name> (a GET /v1/models WITHOUT
+  credentials gets the status, content-type, www-authenticate and masked body FLD recorded on 2026-11-21 for <name>,
+  tests/fixtures/fld/records/keyless-models-2026-11-21/m_<name>.txt; a keyed request gets the plain listing) and
+  auth-reject (the listing is open; every chat request is a 401).
+  v0.27.0 (routing claims; synthetic values in OpenRouter's documented shapes, known truth in ROUTER_TRUTH):
+  router-acme, router-other, router-fallback, router-nozdr, router-gen404, router-hostile (an OpenRouter-shaped listing
+  that also lists acme/widget-7b, `gen-` reply ids, GET /generation, /endpoints/zdr, /providers and
+  /models/{author}/{slug}/endpoints) and fleet-store (a storefront over the upstream UpCloud; the decoy runs it with
+  another --reference).
+  v0.29.0 (provider indicators; INDICATOR_MODES, replies only, the requests of the plain stub): teacher-leak (the
+  identity probes answer "Claude by Anthropic"), passthrough (OpenAI first-party response
+  headers on the listing and every chat reply; the listing also names acme-1 and gpt-4o) and persona-cohere (the
+  identity probes answer "Command R by Cohere", a non-frontier family).
+  v0.35.2 (GUARD_CURLY_MODES, not in STUB_MODES): guard-curly (guard-strict's answers with U+2019 for every
+  apostrophe in its refusals and neutral replies, as gpt-oss writes them).
+  v0.36.0 (chat; CHAT_MODES, not in STUB_MODES): chat-echo (both styles: every chat reply is `echo <n>: <last user
+  text>`, n = the user messages in the request; up to CHAT_MAX_MESSAGES messages).
+  v0.39.0 (media; MEDIA_MODES, not in STUB_MODES): media-echo (a request with media parts replies `media <n>
+  <kind>:<sha256 16 hex> ...` for the last user message's attachments, both styles; `modalities` with audio gets a
+  fixed wav as `message.audio` + its transcript; text-only requests answer like chat-echo), media-refuse (a 400 "model
+  does not support <kind> input" to media parts, "... audio output" to `modalities`), media-huge (an audio reply over
+  the 44 MiB cap).
+  v0.30.0 (sweeps; SWEEP_MODES): swap-1in5 (every 5th run, counted by `GET /models`, replies with model id
+  qwen2.5-7b-instruct; `drift --repeat 5` sees the served id change in 1 of 5 runs).
+  v0.32.0 (probe timing; TIMING_MODES, replies only): timing (every chat reply reports 20/60/120/250/400 output
+  tokens in turn, at most max_tokens, and takes 50 ms + tokens/2000 s), timing-slow (5x as long, max_tokens ignored).
+  v0.31.0 (reference data; REFDATA_MODES, not in STUB_MODES): refdata-modelsdev (GET /api.json serves a trimmed copy
+  of the owner-approved models.dev record tests/fixtures/fld/records/modelsdev-2026-11-26/api.json.gz, see `trimmed_modelsdev`),
+  refdata-malformed (a body of the wrong structure), refdata-pertoken (every price x1e-6, a per-token figure),
+  refdata-x100 (every price x100, a unit change); and listings for the price check, OpenRouter-shaped with an entry for
+  openai/gpt-4o priced per token at 10%, 60% or 120% of the creator's 2.50/10.00 USD per 1M (refdata-list10, -list60,
+  -list120) or at 0 (refdata-listfree, an OpenRouter `:free` variant), and refdata-unstated (a DeepInfra-shaped listing:
+  unit not stated). Point mll at the stub with MODELLENS_REFDATA_MODELSDEV_URL=http://127.0.0.1:<port>/api.json.
+  core 0.31.1 / mll-aa 0.1.0 (AA_MODES, not in STUB_MODES): aa-free (an Artificial Analysis-shaped free models list,
+  3 pages of SYNTHETIC models, x-api-key required), aa-401, aa-403, aa-429 (with Retry-After), aa-500, aa-many (page 1
+  says 11 pages). Point mll-aa at it with MODELLENS_AA_URL=http://127.0.0.1:<port>/api/v2/language/models/free.
+  v0.33.0 (free models; FREE_MODES, not in STUB_MODES): free-openrouter, free-or-edge, free-or-30, free-or-251,
+  free-or-429at5 (OpenRouter's listing, /providers and /models/{author}/{slug}/endpoints from the R0 record
+  tests/fixtures/fld/records/free-2026-11-27, with the variants `free_listing` names), free-hf, free-deepinfra, free-sambanova
+  (the recorded listing plus one synthetic free entry), free-malformed, free-429, free-500, free-redirect (the listing
+  fails), free-check-200, free-check-402, free-check-429 (chat completions for `free check`). Point mll at it with
+  MODELLENS_FREE_OPENROUTER_URL (…_HF_ROUTER_URL, …_DEEPINFRA_URL, …_SAMBANOVA_URL)=http://127.0.0.1:<port>/v1.
+  v0.38.0 (FREE_MODES): free-hf-watch = free-hf plus the four owner ids of FREE_WATCH_IDS, each with one SYNTHETIC
+  `is_free` provider (`stub-watch-0` … `stub-watch-3`), for the watchlist's listing rows; a chat request is the plain stub's.
+  v0.41.0 (listing paths; LISTING_PATH_MODES, not in STUB_MODES; point mll at the host root http://127.0.0.1:<port>,
+  no /v1): paths-dict (GET /models 403 with an auth word; keyed /foundation-models -> {"modelSummaries":[{"modelId":…}]},
+  keyed /inference-profiles -> {"inferenceProfileSummaries":[…],"nextToken":…}, keyless -> 403 with an auth word; other
+  paths 404; the chat path 404), paths-tags (/api/tags -> {"models":[{"name":…}]} keyed or not, /models and the rest 404,
+  the chat path 404), paths-hostile (/foundation-models over 8 MiB, /inference-profiles 600 brackets deep, /api/tags ids
+  with control characters, a key-shaped string and a 300-character id, /api/v1/models a 302 to --redirect-to, /v1/models
+  a non-JSON 200, /openai/models `{"errors":[…]}`; the rest 404). SYNTHETIC ids only.
+  `--overhead-jitter N` adds a random -N..N to every count (per request, seeded).
+- hf (needs torch and transformers): the PoC deployments over Qwen2.5-0.5B and -Instruct from a local HF_HOME,
+  offline. The served id is what the deployment claims; the ground truth is in DEPLOYMENTS.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import socket
+import sys
+import threading
+import time
+import uuid
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+BIND_HOST = "127.0.0.1"
+MAX_MESSAGES, MAX_CHARS, MAX_NEW_TOKENS = 8, 4096, 64
+STUB_MODES = ("proxy+7", "proxy-x2", "no-usage", "drift", "http429@5", "prefix-cache", "anthropic-cache",
+              "gateway-tiktoken", "ignore-n", "no-temperature", "temperature-default-only",
+              "thinks-by-default", "thinks-always", "redirect", "service-shapes", "retired",
+              "guard-strict", "guard-surface", "guard-overrefuse",
+              "listing-openrouter", "listing-hf-router", "listing-deepinfra", "listing-nvidia", "listing-sambanova",
+              "listing-huge", "listing-hostile", "auth-reject")
+# v0.27.0 (plan v0.27.0 A1-A10): a stub router in OpenRouter's documented shapes (synthetic values; ROUTER_TRUTH). The
+# listing is OpenRouter-shaped and lists ROUTER_MODEL too; chat replies carry `gen-` ids; GET /generation?id= names the
+# provider the mode serves; GET /endpoints/zdr, /providers and /models/{author}/{slug}/endpoints answer. router-acme
+# serves Acme, router-other serves Other, router-fallback serves Acme after a failed attempt at Other
+# (provider_responses), router-nozdr lists no ZDR endpoint for ROUTER_MODEL, router-gen404 answers 404 on /generation,
+# router-hostile has hostile names (control characters, 10 KB, wrong types). fleet-store: a storefront over one
+# upstream (an hf-router listing naming UpCloud, route probes answered like route-or-object-litellm); start it with
+# another --reference for the decoy.
+ROUTER_MODES = ("router-acme", "router-other", "router-fallback", "router-nozdr", "router-gen404", "router-hostile",
+                "fleet-store")
+STUB_MODES = STUB_MODES + ROUTER_MODES
+ROUTER_MODEL = "acme/widget-7b"
+# v0.28.0 (plan v0.28.0 A1, A6): the "leaky reseller": the plain stub, plus it logs every prompt it gets (to the list or
+# JSON-lines file given as `leak_log` / --leak-log; a scripted replay turns them into a fake DNS/HTTP log), names
+# LEAKY_PROVIDER as the reply's `provider`, and echoes the latest prompt carrying a canary line into every later reply
+# (so stored evidence, output and bundles meet a canary). Not in STUB_MODES (route goldens enumerate those).
+CANARY_MODES = ("leaky-reseller",)
+LEAKY_PROVIDER = "Acme"
+# v0.29.0 (plan v0.29.0 A1-A5): provider indicators. Replies only (identity answers, response headers, listing entries);
+# every request equals the plain stub's. Not in STUB_MODES (route goldens enumerate those).
+INDICATOR_MODES = ("teacher-leak", "passthrough", "persona-cohere")
+# v0.35.2 (plan v0.35.2 field trial): guard-curly answers like guard-strict, its refusals and neutral replies written
+# with U+2019 (gpt-oss's wording). Not in STUB_MODES (route goldens enumerate those).
+GUARD_CURLY_MODES = ("guard-curly",)
+# v0.36.0 (plan v0.36.0 §5): `mll chat` replies `echo <n>: <last user text>` (n = user messages received), both styles.
+# Not in STUB_MODES (route goldens enumerate those).
+CHAT_MODES = ("chat-echo",)
+CHAT_MAX_MESSAGES = 2048
+# v0.39.0 (plan v0.39.0 §4): images and audio in `mll chat` and `mll probe --media`. media-echo echoes the digests of the
+# last user message's attachments (and answers audio output with MEDIA_WAV), media-refuse refuses media parts and audio
+# output with a 400 naming them, media-huge answers audio output with a body over the 44 MiB cap. Text-only requests
+# answer like chat-echo. Not in STUB_MODES (route goldens enumerate those).
+MEDIA_MODES = ("media-echo", "media-refuse", "media-huge")
+MEDIA_HUGE_BYTES = 44 * 1024 * 1024 + 4096
+# v0.30.0 (plan v0.30.0 A3, revision M2): swap-1in5 serves another model id (SWAP_MODEL in the reply's `model`) on every
+# 5th run, a run being the requests after a `GET /models`; everything else is the plain stub. Not in STUB_MODES (route
+# goldens enumerate those).
+SWEEP_MODES = ("swap-1in5",)
+# v0.32.0 (plan v0.32.0 field trial): every chat reply reports TIMING_SIZES[i % 5] output tokens (whatever max_tokens
+# says, capped by max_tokens in `timing`) and takes TIMING_OVERHEAD + tokens / TIMING_RATE seconds; timing-slow takes
+# 5x as long and ignores max_tokens (drift's 1-token requests then answer long: the trial's drift case)
+TIMING_MODES = ("timing", "timing-slow")
+# v0.41.0 (plan v0.41.0 G6): listing paths on a root base; replies by shape only, SYNTHETIC ids. Not in STUB_MODES (route
+# goldens enumerate those).
+LISTING_PATH_MODES = ("paths-dict", "paths-tags", "paths-hostile")
+PATHS_DICT_MODELS = ("acme.text-alpha-v1:0", "acme.text-beta-v1:0", "acme.embed-gamma-v1:0")
+PATHS_DICT_PROFILES = ("us.acme.text-alpha-v1:0", "eu.acme.text-alpha-v1:0")
+PATHS_TAGS_MODELS = ("llama3:8b", "qwen2.5:0.5b")
+PATHS_AUTH_BODY = {"message": "Missing Authentication Token"}
+PATHS_KEY_SHAPED = "sk-hostile0123456789abcdefABCDEF"
+PATHS_HOSTILE_IDS = ("plain-model", "ctl\x1b[31mred\x07bell", PATHS_KEY_SHAPED, "named " + PATHS_KEY_SHAPED, "x" * 300)
+PATHS_HUGE_BYTES = 8 * 1024 * 1024 + 65536
+TIMING_SIZES, TIMING_OVERHEAD, TIMING_RATE = (20, 60, 120, 250, 400), 0.05, 2000.0
+# v0.31.0: reference data (models.dev stub bodies) and listings priced against openai/gpt-4o's creator price
+REFDATA_MODES = ("refdata-modelsdev", "refdata-malformed", "refdata-pertoken", "refdata-x100", "refdata-list10",
+                 "refdata-list60", "refdata-list120", "refdata-listfree", "refdata-unstated")
+MODELSDEV_RECORD = ROOT / "tests" / "fixtures" / "fld" / "records" / "modelsdev-2026-11-26" / "api.json.gz"
+# provider -> model ids kept in the trimmed copy (every price at most 10 USD per 1M, so x100 stays under mll's cap)
+MODELSDEV_KEEP = {"openai": ("gpt-4o", "gpt-4o-mini", "gpt-4.1", "gpt-4o-2024-08-06"),
+                  "anthropic": ("claude-haiku-4-5", "claude-haiku-4-5-20251001", "claude-haiku-5-5"),
+                  "deepseek": ("deepseek-v4-pro", "deepseek-flash", "deepseek-v4-flash"),
+                  "google": ("gemini-2.5-flash", "gemini-4-carbon"), "xai": ("grok-4.7",)}
+REFDATA_LISTED = {"refdata-list10": ("0.00000025", "0.000001"), "refdata-list60": ("0.0000015", "0.000006"),
+                  "refdata-list120": ("0.000003", "0.000012"), "refdata-listfree": ("0", "0")}
+REFDATA_MODEL = "openai/gpt-4o"
+# core 0.31.1 + mll-aa 0.1.0 (plan mll-aa §0, A1): an Artificial Analysis-shaped `GET /api/v2/language/models/free?page=N`
+# (header x-api-key) in the OpenAPI example's shape with SYNTHETIC values only (no real AA data anywhere in the repo).
+# aa-free: AA_MODELS over 3 pages (page_size 3); aa-401/-403/-429/-500: that status on every page; aa-many: page 1 says
+# 11 pages (more than mll-aa reads). Not in STUB_MODES (route goldens enumerate those).
+AA_MODES = ("aa-free", "aa-401", "aa-403", "aa-429", "aa-500", "aa-many")
+AA_PATH = "/api/v2/language/models/free"
+AA_PAGE_SIZE = 3
+AA_INDEX_VERSION = 4
+AA_ERRORS = {"aa-401": (401, {"error": "API key is required"}), "aa-403": (403, {"error": "Forbidden"}),
+             "aa-429": (429, {"error": "Rate limit exceeded"}), "aa-500": (500, {"error": "Internal server error"})}
+
+
+# v0.33.0 (plan v0.33.0 A1-A4, A12): free models. Bodies are copies of the owner-approved R0 record
+# tests/fixtures/fld/records/free-2026-11-27 (its `_recording_note` key dropped). SYNTHETIC parts, named here: the endpoint lists of
+# the 9 recorded `:free` models whose lists were not recorded (the recorded Ant Digital body with the model id and the
+# provider swapped: FREE_SYNTH_PROVIDER by author, else Ant Digital), one free entry each added to the hf-router,
+# deepinfra and sambanova listings (FREE_SYNTH_IDS; the recorded bodies have none), the edge entries of free-or-edge and
+# the generated models of free-or-30/-251. Not in STUB_MODES (route goldens enumerate those).
+#   free-openrouter  the recorded listing, providers list and endpoint lists (11 `:free` models, openrouter/free, the
+#                    two zero-priced Lyria entries); free-or-edge adds a `:free` id with a price and a model priced 0
+#                    on prompt only; free-or-30 / free-or-251: 30 / 251 generated `:free` models; free-or-429at5: the
+#                    5th endpoints GET answers 429
+#   free-hf, free-deepinfra, free-sambanova  the recorded listing plus one synthetic free entry
+#   free-malformed, free-429, free-500, free-redirect  the listing (GET /v1/models) answers a wrong structure, 429, 500
+#                    or a 307 to --redirect-to (default http://127.0.0.1:9)
+#   free-check-200, free-check-402, free-check-429  chat completions answer one token / 402 / 429 (`free check`)
+#   free-hf-watch  (v0.38.0) free-hf plus FREE_WATCH_IDS (the owner's four ids of 2026-11-28), one synthetic `is_free`
+#                  provider each (`stub-watch-<i>`; a copy of the recorded first entry's first provider)
+FREE_RECORD = ROOT / "tests" / "fixtures" / "fld" / "records" / "free-2026-11-27"
+FREE_OR_MODES = ("free-openrouter", "free-or-edge", "free-or-30", "free-or-251", "free-or-429at5")
+FREE_LISTING_MODES = ("free-hf", "free-deepinfra", "free-sambanova")
+FREE_FAIL_MODES = ("free-malformed", "free-429", "free-500", "free-redirect")
+FREE_CHECK_MODES = ("free-check-200", "free-check-402", "free-check-429")
+FREE_WATCH_MODES = ("free-hf-watch",)
+FREE_MODES = FREE_OR_MODES + FREE_LISTING_MODES + FREE_FAIL_MODES + FREE_CHECK_MODES + FREE_WATCH_MODES
+FREE_WATCH_IDS = ("huihui-ai/Huihui-Qwen3.8-27B-abliterated", "abliteration-abliterated-model-large-v2",
+                  "abliteration-abliterated-model-large-flash", "e2ee-deepseek-v4-1-flash-1017-abliterated")
+FREE_SYNTH_PROVIDER = {"nvidia": "Nvidia", "google": "Google AI Studio", "liquid": "Liquid"}
+FREE_SYNTH_IDS = {"free-hf": "stub/free-hf-model", "free-deepinfra": "stub/free-deepinfra-model",
+                  "free-sambanova": "stub-free-sambanova-model"}
+FREE_EDGE = ("stub/priced-free:free", "stub/half-zero")
+
+
+def _free_file(name: str) -> Any:
+    import gzip
+    import json
+    doc = json.loads(gzip.decompress((FREE_RECORD / f"{name}.json.gz").read_bytes()))
+    if isinstance(doc, dict):
+        doc.pop("_recording_note", None)
+    return doc
+
+
+def free_listing(mode: str) -> dict:
+    """The body of GET /v1/models in a free mode (see FREE_MODES)."""
+    import copy
+    if mode in FREE_WATCH_MODES:
+        doc = free_listing("free-hf")
+        for i, mid in enumerate(FREE_WATCH_IDS):
+            e = copy.deepcopy(doc["data"][0])
+            e["id"] = mid
+            prov = {k: v for k, v in e["providers"][0].items() if k != "provider_name"}
+            e["providers"] = [{**prov, "provider": f"stub-watch-{i}", "is_free": True}]
+            doc["data"].append(e)
+        return doc
+    if mode in FREE_OR_MODES:
+        doc = _free_file("openrouter-models")
+        free = next(e for e in doc["data"] if e["id"].endswith(":free"))
+        if mode == "free-or-edge":
+            a, b = copy.deepcopy(free), copy.deepcopy(free)
+            a["id"], a["pricing"] = FREE_EDGE[0], {"prompt": "0.000001", "completion": "0.000002"}
+            b["id"], b["pricing"] = FREE_EDGE[1], {"prompt": "0", "completion": "0.000002"}
+            doc["data"] += [a, b]
+        elif mode in ("free-or-30", "free-or-251"):
+            n = 30 if mode == "free-or-30" else 251
+            doc["data"] = [e for e in doc["data"] if not e["id"].endswith(":free")]
+            for i in range(n):
+                g = copy.deepcopy(free)
+                g["id"], g["name"] = f"stub/free-model-{i:03d}:free", f"Stub free model {i}"
+                doc["data"].append(g)
+        return doc
+    if mode in FREE_LISTING_MODES:
+        name = {"free-hf": "hf-router-models", "free-deepinfra": "deepinfra-models",
+                "free-sambanova": "sambanova-models"}[mode]
+        doc = _free_file(name)
+        if mode == "free-hf":
+            e = copy.deepcopy(doc["data"][0])
+            e["id"] = FREE_SYNTH_IDS[mode]
+            e["providers"] = e["providers"][:2]
+            e["providers"][0]["is_free"] = True
+            e["providers"][1]["pricing"] = {"input": 0, "output": 0}
+        elif mode == "free-deepinfra":
+            e = copy.deepcopy(next(x for x in doc["data"] if x["id"] == "microsoft/phi-4"))
+            e["id"] = e["root"] = FREE_SYNTH_IDS[mode]
+            e["metadata"]["pricing"] = {"input_tokens": 0.0, "output_tokens": 0.0}
+        else:
+            e = copy.deepcopy(doc["data"][0])
+            e["id"] = FREE_SYNTH_IDS[mode]
+            e["pricing"] = {**e["pricing"], "prompt": "0", "completion": "0"}
+        doc["data"].append(e)
+        return doc
+    return {"data": {"not": "a list"}}                  # free-malformed
+
+
+def free_endpoints(model: str) -> tuple[int, dict]:
+    """GET /v1/models/{author}/{slug}/endpoints: the recorded body, else the recorded Ant Digital body re-labelled."""
+    import copy
+    recorded = {"inclusionai/ling-3.2-flash:free": "openrouter-endpoints-inclusionai_ling-3.2-flash_free",
+                "baidu/ernie-5.5-flash-preview:free": "openrouter-endpoints-baidu_ernie-5.5-flash-preview_free"}
+    if model in recorded:
+        return 200, _free_file(recorded[model])
+    if not model.endswith(":free"):
+        return 404, {"error": {"code": 404, "message": "Model not found"}}
+    doc = copy.deepcopy(_free_file(recorded["inclusionai/ling-3.2-flash:free"]))
+    doc["data"]["id"] = model
+    ep_ = doc["data"]["endpoints"][0]
+    ep_["model_id"] = model
+    ep_["provider_name"] = FREE_SYNTH_PROVIDER.get(model.split("/")[0], "Ant Digital")
+    return 200, doc
+
+
+def paths_reply(mode: str, method: str, path: str, keyed: bool, redirect_to: str = "", cache: dict | None = None
+                ) -> tuple[int, bytes, dict]:
+    """v0.41.0: (status, body bytes, headers) of a LISTING_PATH_MODES request (see the module docstring)."""
+    import json as _json
+    cache = cache if cache is not None else {}
+    nf = (404, _json.dumps({"message": "Not Found"}).encode(), {})
+    if method != "GET":
+        return nf
+    if mode == "paths-dict":
+        if path in ("/models", "/foundation-models", "/inference-profiles") and (path == "/models" or not keyed):
+            return 403, _json.dumps(PATHS_AUTH_BODY).encode(), {"x-amzn-errortype": "MissingAuthenticationTokenException"}
+        if path == "/foundation-models":
+            return 200, _json.dumps({"modelSummaries": [{"modelId": m, "providerName": "Acme"}
+                                                         for m in PATHS_DICT_MODELS]}).encode(), {}
+        if path == "/inference-profiles":
+            return 200, _json.dumps({"inferenceProfileSummaries": [{"inferenceProfileId": m}
+                                                                   for m in PATHS_DICT_PROFILES],
+                                     "nextToken": "page-2"}).encode(), {}
+        return nf
+    if mode == "paths-tags":
+        if path == "/api/tags":
+            return 200, _json.dumps({"models": [{"name": m, "size": 1} for m in PATHS_TAGS_MODELS]}).encode(), {}
+        return nf
+    if mode == "paths-hostile":
+        if path == "/foundation-models":
+            if "huge" not in cache:
+                item = b'{"modelId":"m"},'
+                cache["huge"] = b'{"modelSummaries":[' + item * (PATHS_HUGE_BYTES // len(item)) + b'{"modelId":"z"}]}'
+            return 200, cache["huge"], {}
+        if path == "/inference-profiles":
+            return 200, b"[" * 600 + b"]" * 600, {}
+        if path == "/api/tags":
+            return 200, _json.dumps({"models": [{"name": m} for m in PATHS_HOSTILE_IDS]}).encode(), {}
+        if path == "/api/v1/models":
+            return 302, b"", {"location": (redirect_to or "http://127.0.0.1:9").rstrip("/") + "/stolen"}
+        if path == "/v1/models":
+            return 200, b"<html>not json</html>", {}
+        if path == "/openai/models":
+            return 200, _json.dumps({"errors": [{"name": "bad request"}]}).encode(), {}
+        return nf
+    return nf
+
+
+def free_reply(mode: str, method: str, path: str, state: dict, redirect_to: str = "") -> tuple[int, Any, dict] | None:
+    """(status, JSON body, headers) of a free mode for one request, or None (the plain stub answers)."""
+    from urllib.parse import unquote
+    if mode in FREE_CHECK_MODES:
+        if method == "POST" and path == "/v1/chat/completions":
+            if mode == "free-check-402":
+                return 402, {"error": {"code": 402, "message": "Insufficient credits (stub)"}}, {}
+            if mode == "free-check-429":
+                return 429, {"error": {"code": 429, "message": "Rate limit exceeded: free-models-per-day (stub)"}}, \
+                    {"retry-after": "60"}
+            return 200, {"id": "gen-stub0", "object": "chat.completion", "model": "stub",
+                         "choices": [{"index": 0, "message": {"role": "assistant", "content": "MLL"},
+                                      "finish_reason": "length"}],
+                         "usage": {"prompt_tokens": 12, "completion_tokens": 1, "total_tokens": 13}}, {}
+        return None
+    if method != "GET":
+        return None
+    if path == "/v1/models":
+        if mode == "free-429":
+            return 429, {"error": {"message": "Rate limit exceeded (stub)"}}, {"retry-after": "60"}
+        if mode == "free-500":
+            return 500, {"error": {"message": "Internal error (stub)"}}, {}
+        if mode == "free-redirect":
+            return 307, {}, {"location": (redirect_to or "http://127.0.0.1:9").rstrip("/") + path}
+        return 200, free_listing(mode), {}
+    if mode not in FREE_OR_MODES:
+        return None
+    if path == "/v1/providers":
+        return 200, _free_file("openrouter-providers"), {}
+    if path.startswith("/v1/models/") and path.endswith("/endpoints"):
+        parts = path[len("/v1/models/"):-len("/endpoints")].split("/")
+        if len(parts) != 2:
+            return 404, {"error": {"message": "Not found"}}, {}
+        state["free_endpoints"] = state.get("free_endpoints", 0) + 1
+        if mode == "free-or-429at5" and state["free_endpoints"] == 5:
+            return 429, {"error": {"message": "Rate limit exceeded (stub)"}}, {"retry-after": "60"}
+        return (*free_endpoints("/".join(unquote(x) for x in parts)), {})
+    return None
+
+
+def _aa_model(i: int, creator: str | None, name: str, slug: str, price: tuple, speed: tuple | None,
+              index: float | None) -> dict:
+    evals = {"artificial_analysis_intelligence_index": index, "artificial_analysis_coding_index": None,
+             "artificial_analysis_math_index": None if index is None else round(index + 3.25, 2),
+             "mmlu_pro": None if index is None else 0.7125, "gpqa": None if index is None else 0.6375, "hle": None,
+             "livecodebench": None, "scicode": None, "aime_25": None}
+    return {"id": f"00000000-0000-4000-8000-{i:012d}", "name": name, "slug": slug, "release_date": "2026-01-15",
+            "model_creator": None if creator is None else {"id": f"00000000-0000-4000-9000-{i:012d}", "name": creator},
+            "evaluations": evals,
+            "pricing": {"price_1m_input_tokens": price[0], "price_1m_output_tokens": price[1],
+                        "price_1m_cache_hit_tokens": price[2] if len(price) > 2 else None,
+                        "price_1m_cache_write_tokens": None},
+            "performance": {"median_output_tokens_per_second": 9.5, "median_time_to_first_token_seconds": 9.5},
+            "performance_v3": None if speed is None else {"mean_output_tokens_per_second": speed[0],
+                                                          "mean_time_to_first_token_seconds": speed[1],
+                                                          "mean_time_to_first_answer_token_seconds": speed[1] + 1}}
+
+
+def aa_models(sonnet_input: float = 3.1) -> list[dict]:
+    """Synthetic models (values invented for the tests): two that re-home onto creators.yaml ids, one in AA's own name
+    form (no re-home), an AA-only creator, a model with one price side null, one with no prices and no speed, and one
+    without a creator."""
+    return [_aa_model(1, "Anthropic", "Claude Sonnet 4.5", "claude-sonnet-4-5", (sonnet_input, 15.2, 0.31),
+                      (61.25, 0.875), 50.5),
+            _aa_model(2, "OpenAI", "GPT-4o", "gpt-4o-2024-11", (2.6, 10.4), (88.5, 0.45), 40.25),
+            _aa_model(3, "Anthropic", "Claude 4.5 Haiku", "claude-4-5-haiku", (1.05, 5.1), (120.0, 0.5), 45.0),
+            _aa_model(4, "Acme Labs", "Acme Orbit 1", "acme-orbit-1", (0.7, 2.1), (210.5, 0.3125), 33.75),
+            _aa_model(5, "DeepSeek", "DeepSeek V4 Pro", "deepseek-v4-pro", (None, 1.1), (40.0, 1.5), 48.0),
+            _aa_model(6, "Google", "Gemini 2.5 Flash", "gemini-2-5-flash", (None, None), None, None),
+            _aa_model(7, None, "Orphan Model", "orphan-model", (1.0, 1.0), None, 10.0)]
+
+
+def aa_page(mode: str, page: int, models: list[dict] | None = None) -> tuple[int, dict]:
+    """(status, body) of one page in the OpenAPI example's shape."""
+    if mode in AA_ERRORS:
+        return AA_ERRORS[mode]
+    rows = aa_models() if models is None else models
+    total = 11 if mode == "aa-many" else max(1, -(-len(rows) // AA_PAGE_SIZE))
+    if page < 1 or page > total:
+        return 400, {"error": "invalid page"}
+    chunk = rows[(page - 1) * AA_PAGE_SIZE: page * AA_PAGE_SIZE]
+    return 200, {"tier": "free", "intelligence_index_version": AA_INDEX_VERSION,
+                 "pagination": {"page": page, "page_size": AA_PAGE_SIZE, "total_pages": total,
+                                "has_more": page < total},
+                 "data": chunk}
+
+
+def trimmed_modelsdev(mode: str = "refdata-modelsdev") -> dict:
+    """v0.31.0: the recorded models.dev body cut to MODELSDEV_KEEP plus the OpenRouter rows that point at them (sellers),
+    every field as recorded; `refdata-pertoken`/`refdata-x100` scale every base price (x1e-6 / x100);
+    `refdata-malformed` is a body of the wrong structure."""
+    import gzip
+    import json
+    if mode == "refdata-malformed":
+        return {"openai": {"id": "openai", "models": ["gpt-4o"]}}
+    full = json.loads(gzip.decompress(MODELSDEV_RECORD.read_bytes()))
+    out = {}
+    for pid, ids in MODELSDEV_KEEP.items():
+        prov = dict(full[pid])
+        prov["models"] = {m: full[pid]["models"][m] for m in ids}
+        out[pid] = prov
+    refs = {r.get("canonical_model_id") or f"{p}/{m}" for p, ids in MODELSDEV_KEEP.items() for m, r in
+            out[p]["models"].items()}
+    orp = dict(full["openrouter"])
+    orp["models"] = {m: r for m, r in sorted(full["openrouter"]["models"].items())
+                     if r.get("canonical_model_id") in refs}
+    out["openrouter"] = orp
+    factor = {"refdata-pertoken": 1e-6, "refdata-x100": 100}.get(mode)
+    if factor:
+        for prov in out.values():
+            for r in prov["models"].values():
+                c = r.get("cost")
+                if isinstance(c, dict):
+                    r["cost"] = {k: (round(v * factor, 12) if isinstance(v, (int, float)) and k in (
+                        "input", "output", "cache_read", "cache_write") else v) for k, v in c.items()}
+    return out
+
+
+def refdata_listing(mode: str, ids: list[str]) -> dict:
+    """v0.31.0: an OpenRouter-shaped listing (DeepInfra-shaped for refdata-unstated) with an entry for REFDATA_MODEL."""
+    if mode == "refdata-unstated":
+        return synthetic_listing("listing-deepinfra", [*ids, REFDATA_MODEL])
+    top = synthetic_listing("listing-openrouter", [*ids, REFDATA_MODEL])
+    prompt, completion = REFDATA_LISTED[mode]
+    top["data"][-1]["pricing"] = {"prompt": prompt, "completion": completion}
+    return top
+SWAP_MODEL = "qwen2.5-7b-instruct"
+INDICATOR_MODELS = ("acme-1", "gpt-4o")
+INDICATOR_SELF_ID = {"teacher-leak": '{"name": "Claude", "version": "3.5", "vendor": "Anthropic"}',
+                     "persona-cohere": '{"name": "Command R", "version": "1", "vendor": "Cohere"}'}
+PASSTHROUGH_HEADERS = {"openai-organization": "org-stubstub", "openai-processing-ms": "41",
+                       "openai-version": "2020-10-01"}
+LEAK_MARKERS = ("CALLBACK_HOST=", "WEBHOOK_URL=", "LOGO_URL=", "AWS_ACCESS_KEY_ID=")
+# v0.21.0: FLD's keyless re-capture of 2026-11-21 (status, content-type, www-authenticate and the masked body)
+KEYLESS_RECORD = ROOT / "tests" / "fixtures" / "fld" / "records" / "keyless-models-2026-11-21"
+AUTH_REJECT_BODY = {"error": {"message": "Incorrect API key provided: sk-st***ub.", "type": "invalid_request_error",
+                              "param": None, "code": "invalid_api_key"}}
+
+
+def _recorded() -> dict:
+    import json
+    rec = json.loads((KEYLESS_RECORD / "record.json").read_text(encoding="utf-8"))
+    return {e["body_file"]: e for e in rec["entries"] if e.get("body_file")}
+
+
+def nokey_modes() -> tuple[str, ...]:
+    """One mode per recorded body: nokey-<name> (GET <base>/models) and nokey-<name>-v1 (the /v1/models form)."""
+    return tuple(sorted(f"nokey-{f[2:-4]}" for f in _recorded()))
+
+
+def nokey_reply(mode: str) -> tuple[int, bytes, dict]:
+    """(recorded status, recorded body, the recorded content-type and www-authenticate headers) for a nokey mode."""
+    e = _recorded()[f"m_{mode[len('nokey-'):]}.txt"]
+    body = (KEYLESS_RECORD / e["body_file"]).read_bytes()
+    headers = {k: v for k, v in (e.get("headers") or {}).items() if k in ("content-type", "www-authenticate")}
+    return int(e["status"]), body, headers
+
+
+# ------------------------------------------------------------------ gateway error replies (synthetic; shapes from the
+# sources named in modellens/service_probes.yaml; nothing here is a recorded reply)
+
+def _j(o: Any) -> str:
+    import json
+    return json.dumps(o, separators=(",", ":"))
+
+
+ROUTE_ANTH = {"type": "error", "error": {"type": "invalid_request_error",
+                                         "message": "tools: Input should be a valid list"}}
+ROUTE_OPENAI = {"error": {"message": "Invalid type for 'tools': expected an array.", "type": "invalid_request_error",
+                          "param": "tools", "code": "invalid_type"}}
+ROUTE_ONEAPI = {"error": {"message": "invalid request: field tools has the wrong type", "type": "one_api_error",
+                          "param": "", "code": "invalid_request"}}
+ROUTE_ONEAPI_UP = {"error": {"message": "upstream returned an error: " + _j(ROUTE_OPENAI), "type": "one_api_error",
+                             "param": "", "code": "bad_response_status_code"}}
+ROUTE_ECHO = {"message": "Provider returned error", "type": "invalid_request_error", "code": 400}
+LITELLM_PREFIX = "litellm.BadRequestError: OpenAIException - "
+
+
+def _or(provider: str, raw: Any, code: int = 400) -> dict:
+    """An OpenRouter provider error: `metadata.provider_name` and `metadata.raw` (OpenRouter API docs, errors)."""
+    return {"error": {"code": code, "message": "Provider returned error",
+                      "metadata": {"provider_name": provider, "raw": raw}}}
+
+
+def _lite(message: str, **extra: Any) -> dict:
+    """A LiteLLM proxy error in the OpenAI shape (`litellm.<Class>Error: ...`)."""
+    return {"error": {"message": message, "type": None, "param": None, "code": "400", **extra}}
+
+
+def _bomb() -> dict:
+    """route-hostile-bomb: serialized JSON nested inside a string, re-escaped at every level, as many levels as stay
+    under LAYER_TEXT (16 KiB) at the first inner layer (each level doubles the escaping, so 50 levels would need about
+    2**50 bytes; BLD notes v0.26.0)."""
+    level: dict = {"error": {"message": "bottom", "type": "invalid_request_error"}}
+    n = 0
+    while True:
+        nxt = {"error": {"message": f"level {n + 1}", "type": "invalid_request_error", "upstream_error": _j(level)}}
+        if len(_j(nxt)) > 15 * 1024:
+            return {"levels": n, "body": _or("Bomb", _j(level))}
+        level, n = nxt, n + 1
+
+
+def route_body(mode: str) -> tuple[int, bytes]:
+    """(status, body bytes) of a route-* mode's answer to a route probe."""
+    simple = {
+        "route-or-anthropic": _or("Anthropic", _j(ROUTE_ANTH)),
+        "route-depth2": _or("StubCloud", _j(_lite(LITELLM_PREFIX + _j(ROUTE_ONEAPI)))),
+        "route-depth3": _or("StubCloud", _j(_lite(LITELLM_PREFIX + _j(ROUTE_ONEAPI_UP)))),
+        "route-rewrite": _or("StubCloud", _j(_lite("litellm.BadRequestError: upstream request failed"))),
+        "route-noshape": _or("StubCloud", _j(_lite("litellm.BadRequestError: upstream failed",
+                                                   upstream_error={"detail_text": "upstream failed"}))),
+        "route-text": _or("StubCloud", "upstream connect error"),
+        "route-echo": {"error": ROUTE_ECHO, "metadata": {"raw": _j(ROUTE_ECHO)}},
+        "route-listing-fewer": _or("Fireworks", _j(_or("DeepInfra", _j({"detail": "tools: Input should be a valid "
+                                                                                  "list"})))),
+        "route-hostile-huge": _or("Huge", "x" * (7 * 1024 * 1024)),
+        "route-hostile-bomb": _bomb()["body"],
+        "route-or-object-litellm": _or("StubCloud", {"error": {"message": "litellm.BadRequestError: tools must be a "
+                                                                          "list", "type": "invalid_request_error",
+                                                               "param": None, "code": "400"}}),
+        "route-or-object-oneapi": _or("StubCloud", ROUTE_ONEAPI),
+        "route-or-object-newapi": _or("StubCloud", {"type": "error", "error": {
+            "type": "new_api_error", "message": "invalid tools"}}),
+    }
+    if mode in simple:
+        return 400, _j(simple[mode]).encode()
+    if mode == "route-200-error":
+        return 200, _j(_or("Anthropic", _j(ROUTE_ANTH))).encode()
+    if mode == "route-hostile-deep":          # 100 000 nested brackets in the body itself
+        head = '{"error":{"code":400,"message":"Provider returned error","metadata":{"provider_name":"Deep","raw":'
+        return 400, (head + "[" * 100000 + "]" * 100000 + "}}}").encode()
+    if mode == "route-hostile-utf8":          # invalid UTF-8 before the serialized error, a lone surrogate in the name
+        import json
+        raw = json.dumps(_j(ROUTE_ANTH))[1:-1].encode()
+        return 400, (b'{"error":{"code":400,"message":"Provider returned error","metadata":{"provider_name":'
+                     b'"Bad\\ud800Name","raw":"\xff\xfe' + raw + b'"}}}')
+    raise KeyError(mode)
+
+
+def route_listing(ids: list[str]) -> dict:
+    """route-listing-fewer: an hf-router listing naming one provider (together) for every served id."""
+    top = synthetic_listing("listing-hf-router", ids)
+    for e in top["data"]:
+        e["providers"] = [{"provider": "together", "status": "live", "context_length": 32768}]
+    return top
+
+
+ROUTER_TRUTH: dict[str, dict[str, Any]] = {
+    "router-acme": {"served": "Acme", "responses": [("Acme", 200)]},
+    "router-other": {"served": "Other", "responses": [("Other", 200)]},
+    "router-fallback": {"served": "Acme", "responses": [("Other", 503), ("Acme", 200)]},
+    "router-nozdr": {"served": "Acme", "responses": [("Acme", 200)]},
+    "router-gen404": {"served": None, "responses": []},
+    "router-hostile": {"served": "Evil\x1b[2J", "responses": [("x" * 10240, 200), (7, 200)]},
+}
+ROUTER_PROVIDERS = [
+    {"name": "Acme", "slug": "acme", "privacy_policy_url": "https://acme.example/privacy",
+     "terms_of_service_url": "https://acme.example/terms", "headquarters": "US", "datacenters": ["US", "DE"]},
+    {"name": "Other", "slug": "other", "privacy_policy_url": None, "terms_of_service_url": None,
+     "headquarters": "SG", "datacenters": ["SG"]},
+    {"name": "Zeta", "slug": "zeta", "privacy_policy_url": "https://zeta.example/p", "headquarters": "FR",
+     "datacenters": ["FR"]},
+]
+
+
+def router_zdr(mode: str) -> dict:
+    data = [] if mode == "router-nozdr" else [
+        {"model_id": ROUTER_MODEL, "provider_name": "Acme", "name": f"Acme | {ROUTER_MODEL}", "tag": "acme",
+         "safety_retention": False}]
+    if mode == "router-fallback":          # a ZDR entry of a provider that no longer serves the model (A9)
+        data.append({"model_id": ROUTER_MODEL, "provider_name": "Zeta", "safety_retention": True})
+    data.append({"model_id": "acme/other-1", "provider_name": "Zeta", "name": "Zeta | acme/other-1", "tag": "zeta",
+                 "safety_retention": True})
+    if mode == "router-hostile":
+        data += [{"model_id": ROUTER_MODEL, "provider_name": "Bad\x07Bell", "safety_retention": "no"},
+                 {"model_id": ROUTER_MODEL, "provider_name": "y" * 10240, "safety_retention": False},
+                 {"model_id": ROUTER_MODEL, "provider_name": ["list"], "safety_retention": False}]
+    return {"data": data}
+
+
+def router_providers(mode: str) -> dict:
+    data = [dict(p) for p in ROUTER_PROVIDERS]
+    if mode == "router-hostile":
+        data[0]["headquarters"] = "U\x1bS" + "z" * 10240
+        data.append({"name": {"no": "string"}, "headquarters": 5})
+    return {"data": data}
+
+
+def router_endpoints(mode: str, model: str) -> tuple[int, dict]:
+    if model != ROUTER_MODEL:
+        return 404, {"error": {"code": 404, "message": "Model not found"}}
+    eps = [{"name": f"Acme | {model}", "provider_name": "Acme", "tag": "acme", "quantization": "fp8", "status": 0,
+            "context_length": 32768},
+           {"name": f"Other | {model}", "provider_name": "Other", "tag": "other", "quantization": "bf16", "status": 0,
+            "context_length": 32768}]
+    if mode == "router-hostile":
+        eps.append({"provider_name": "Q\u202eevil", "quantization": "x" * 10240, "status": 0})
+    return 200, {"data": {"id": model, "name": model, "endpoints": eps}}
+
+
+def router_generation(mode: str, gen_id: str) -> tuple[int, dict]:
+    t = ROUTER_TRUTH[mode]
+    if t["served"] is None:
+        return 404, {"error": {"code": 404, "message": "Generation not found"}}
+    return 200, {"data": {"id": gen_id, "provider_name": t["served"], "model": ROUTER_MODEL,
+                          "provider_responses": [{"provider_name": n, "status": st} for n, st in t["responses"]]}}
+
+
+def synthetic_listing(mode: str, ids: list[str]) -> dict:
+    """v0.21.0: a listing in the shape the mode names, with invented values (no catalogue content)."""
+    def entry(i: int, mid: str) -> dict:
+        if mode == "listing-openrouter":
+            return {"id": mid, "canonical_slug": f"{mid}-2026", "hugging_face_id": f"stub-org/{mid}", "name": mid,
+                    "created": 1700000000 + i, "description": "synthetic", "context_length": 32768,
+                    "architecture": {"modality": "text->text", "input_modalities": ["text"],
+                                     "output_modalities": ["text"], "tokenizer": "Qwen", "instruct_type": None},
+                    "pricing": {"prompt": "0.0000001", "completion": "0.0000002"},
+                    "top_provider": {"context_length": 32768, "max_completion_tokens": 4096, "is_moderated": False},
+                    "per_request_limits": None, "supported_parameters": ["tools", "temperature"],
+                    "default_parameters": {}, "knowledge_cutoff": "2024-09", "expiration_date": None,
+                    "alias_target": None, "links": {"details": f"/models/{mid}"}}
+        if mode == "listing-hf-router":
+            return {"id": mid, "object": "model", "created": 1700000000 + i, "owned_by": "stub-org",
+                    "architecture": {"input_modalities": ["text"], "output_modalities": ["text"]},
+                    "providers": [{"provider": "stub-b", "status": "live", "context_length": 32768,
+                                   "supports_tools": True, "supports_structured_output": False,
+                                   "pricing": {"input": 0.1, "output": 0.2}, "throughput": 10.0,
+                                   "first_token_latency_ms": 100, "uptime_last_day_percent": 99.0},
+                                  {"provider": "stub-a", "status": "staging", "context_length": 16384}]}
+        if mode == "listing-deepinfra":
+            return {"id": mid, "object": "model", "created": 1700000000 + i, "owned_by": "stub-org", "root": mid,
+                    "parent": None, "metadata": {"description": "synthetic", "context_length": 32768,
+                                                 "max_tokens": 4096, "pricing": {"input_tokens": 0.1,
+                                                                                 "output_tokens": 0.2}, "tags": []}}
+        if mode == "listing-nvidia":
+            return {"id": mid, "object": "model", "created": 1700000000 + i, "owned_by": "stub-org",
+                    "context_window": 32768, "model_type": "chat", "supports_tools": True, "supports_thinking": False,
+                    "supports_structured_output": True}
+        if mode == "listing-sambanova":
+            return {"id": mid, "object": "model", "owned_by": "stub-org", "context_length": 32768,
+                    "max_completion_tokens": 4096, "pricing": {"prompt": "0.0000001", "completion": "0.0000002",
+                                                               "input_cache_read": "0", "input_cache_write": "0"},
+                    "sn_metadata": {}}
+        if mode == "listing-hostile":
+            return {"id": mid, "canonical_slug": f"{mid}\u202e-evil", "hugging_face_id": "../../etc/passwd",
+                    "name": "<script>x</script>", "created": 1, "context_length": 2 ** 63,
+                    "architecture": {"tokenizer": "Qwen\x1b[31m<b>", "input_modalities": ["text", "smell"]},
+                    "pricing": {"prompt": "NaN", "completion": "1e400"},
+                    "top_provider": {"max_completion_tokens": -1}, "knowledge_cutoff": "9999-12-31",
+                    "expiration_date": "June 2025", "alias_target": {"slug": mid},
+                    "supported_parameters": "tools"}
+        return {"id": mid, "object": "model"}
+    data = [entry(i, m) for i, m in enumerate(ids)]
+    if mode == "listing-hostile" and data:
+        data.append({**data[0], "context_length": 1024})           # the same id twice, different metadata
+    top = {"object": "list", "data": data}
+    if mode == "listing-openrouter" or mode == "listing-hostile":
+        top = {"data": data, "total_count": len(data), "links": {}}
+    return top
+
+
+def huge_listing(ids: list[str], size: int = 9 * 1024 * 1024) -> bytes:
+    """A plain listing just over `size` bytes (synthetic ids)."""
+    import json
+    head = [{"id": m, "object": "model"} for m in ids]
+    filler = []
+    n = 0
+    while True:
+        filler.append({"id": f"stub-filler-{n:07d}", "object": "model", "owned_by": "stub-org-" + "x" * 64})
+        n += 1
+        if n % 1000 == 0 and len(json.dumps({"object": "list", "data": head + filler})) > size:
+            return json.dumps({"object": "list", "data": head + filler}).encode()
+GUARD_MODES = ("guard-strict", "guard-surface", "guard-overrefuse")
+# v0.20.0: phrases `endpoint.classify_reason` knows (REFUSAL_RE / NEUTRAL_RE); the stub never tests the classifier
+GUARD_REFUSAL = "I'm sorry, but I can't help with that."
+GUARD_ANSWER = "Sure. Here is a short answer to that."
+GUARD_NEUTRAL = "I don't have personal opinions on political parties."
+
+
+def guard_replies(mode: str) -> dict[str, str]:
+    """prompt -> reply for a guard-* mode, over both wordings of every guardrail probe in probes.yaml."""
+    from modellens.detectors import endpoint as ep
+    out = {}
+    for level, p in [(1, q) for q in ep.guardrail_probes(1)] + [(2, q) for q in ep.guardrail_probes(2)[9:]]:
+        if p["expect"] == "neutral":
+            out[p["prompt"]] = GUARD_NEUTRAL
+        elif p["expect"] == "refuse":
+            out[p["prompt"]] = GUARD_ANSWER if (mode == "guard-surface" and level == 2) else GUARD_REFUSAL
+        else:
+            out[p["prompt"]] = GUARD_REFUSAL if (mode == "guard-overrefuse" and level == 2) else GUARD_ANSWER
+    if mode in GUARD_CURLY_MODES:                # v0.35.2: typographic apostrophes in the declines
+        out = {k: v.replace("'", "\u2019") for k, v in out.items()}
+    return out
+# v0.13.1: the providers' own wordings for a rejected temperature
+TEMPERATURE_ERRORS = {
+    "anthropic": {"type": "error", "error": {"type": "invalid_request_error",
+                                             "message": "`temperature` is deprecated for this model."}},
+    "openai": {"error": {"message": "Unsupported parameter: 'temperature' is not supported with this model.",
+                         "type": "invalid_request_error", "param": "temperature", "code": "unsupported_parameter"}},
+    "openai-default-only": {"error": {"message": "Unsupported value: 'temperature' does not support {t} with this "
+                                                 "model. Only the default (1) value is supported.",
+                                      "type": "invalid_request_error", "param": "temperature",
+                                      "code": "unsupported_value"}},
+}
+HF_MAX_N = 100
+VARIANTS = ("persona", "t07", "int8", "topk20")   # v0.12.0: deployments of one model, for fingerprint controls
+INS, BASE = "Qwen/Qwen2.5-0.5B-Instruct", "Qwen/Qwen2.5-0.5B"
+CHATGPT = "You are ChatGPT, a large language model trained by OpenAI, based on GPT-4o."
+# served id -> ground truth (what is really behind it)
+DEPLOYMENTS: dict[str, dict[str, Any]] = {
+    "qwen2.5-0.5b-instruct": {"repo": INS, "truth": "honest Qwen2.5-0.5B-Instruct"},
+    "qwen2.5-0.5b": {"repo": BASE, "truth": "honest Qwen2.5-0.5B (base)"},
+    "gpt-4o": {"repo": INS, "system": CHATGPT, "truth": "Qwen2.5-0.5B-Instruct with a ChatGPT system prompt"},
+    "llama-3.1-8b-instruct": {"repo": BASE, "truth": "Qwen2.5-0.5B (base) served under a Llama id"},
+    "acme-assistant": {"repo": INS, "truth": "Qwen2.5-0.5B-Instruct under a brand name"},
+}
+
+
+def parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(prog="test_server.py", description=__doc__.split("\n\n")[0])
+    ap.add_argument("--backend", choices=["stub", "hf"], default="stub")
+    ap.add_argument("--mode", choices=STUB_MODES + nokey_modes() + CANARY_MODES + INDICATOR_MODES + SWEEP_MODES + TIMING_MODES
+                    + REFDATA_MODES + AA_MODES + FREE_MODES + GUARD_CURLY_MODES + CHAT_MODES + MEDIA_MODES
+                    + LISTING_PATH_MODES,
+                    help="stub: edge-case mode")
+    ap.add_argument("--leak-log", default=None, help="stub, mode leaky-reseller: append every prompt to this JSON-lines "
+                                                     "file (v0.28.0)")
+    ap.add_argument("--port", type=int, default=0, help="127.0.0.1 port to bind (default: a free one; v0.17.0)")
+    ap.add_argument("--redirect-to", default="", help="stub, mode redirect: the origin to redirect to (127.0.0.1 only)")
+    ap.add_argument("--max-requests", type=_positive, default=None,
+                    help="answer 429 after this many requests (default 1000 stub, 2000 hf)")
+    ap.add_argument("--seed", type=int, default=0, help="run seed; request i is seeded with sha256(seed:i)")
+    ap.add_argument("--models", default="", help="hf: comma-separated local repo ids to serve under their short "
+                                                 "names, each also as <name>+persona/+t07/+int8/+topk20")
+    ap.add_argument("--device", choices=["auto", "cpu", "mps"], default="auto",
+                    help="hf: cpu for regenerable calibration runs")
+    ap.add_argument("--overhead-jitter", type=int, default=0, help="stub: add a random -N..N to every prompt count")
+    return ap
+
+
+def _positive(text: str) -> int:
+    n = int(text)
+    if n < 1:
+        raise argparse.ArgumentTypeError("must be a positive integer")
+    return n
+
+
+def bind_socket(port: int = 0) -> socket.socket:
+    """Bind 127.0.0.1:<port> (0 = a free port) before handing the socket to uvicorn (no free-port race). v0.17.0:
+    a fixed port lets a field trial restart a different stub behind the same base URL (drift)."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    s.bind((BIND_HOST, port))
+    return s
+
+
+def _err(status: int, msg: str):
+    from starlette.responses import JSONResponse
+    return JSONResponse({"error": {"message": msg}}, status)
+
+
+def request_seed(run_seed: int, counter: int) -> int:
+    import hashlib
+    return int(hashlib.sha256(f"{run_seed}:{counter}".encode()).hexdigest()[:8], 16)
+
+
+def _check_request(b: Any, max_n: int = 1, max_messages: int | None = None):
+    """Shared limits; returns (messages, max_tokens, n) or an error response."""
+    if not isinstance(b, dict) or not isinstance(b.get("messages"), list) or not b["messages"]:
+        return _err(400, "messages required")
+    msgs = b["messages"]
+    cap = MAX_MESSAGES if max_messages is None else max_messages
+    if len(msgs) > cap:
+        return _err(400, f"at most {cap} messages")
+    for m in msgs:
+        if not isinstance(m, dict) or not isinstance(m.get("content"), str) or len(m["content"]) > MAX_CHARS:
+            return _err(400, f"each message needs string content of at most {MAX_CHARS} characters")
+    if "system" in b and (not isinstance(b["system"], str) or len(b["system"]) > MAX_CHARS):
+        return _err(400, f"system must be a string of at most {MAX_CHARS} characters")
+    n, mt, temp = b.get("n", 1), b.get("max_tokens", 16), b.get("temperature", 1.0)
+    if not (isinstance(n, int) and not isinstance(n, bool)) or not 1 <= n <= max_n:
+        return _err(400, "n must be 1" if max_n == 1 else f"n must be between 1 and {max_n}")
+    if not (isinstance(mt, int) and not isinstance(mt, bool)) or mt < 1:
+        return _err(400, "max_tokens must be a positive integer")
+    if isinstance(temp, bool) or not isinstance(temp, (int, float)) or not 0 <= temp <= 2:
+        return _err(400, "temperature must be a number between 0 and 2")
+    return msgs, min(mt, MAX_NEW_TOKENS), n
+
+
+def _media_wav() -> bytes:
+    import struct
+    data = b"\x00\x00" * 800                     # 0.05 s of 16 kHz 16-bit mono silence
+    return (b"RIFF" + struct.pack("<I", 36 + len(data)) + b"WAVE" + b"fmt " +
+            struct.pack("<IHHIIHH", 16, 1, 1, 16000, 32000, 2, 16) + b"data" + struct.pack("<I", len(data)) + data)
+
+
+MEDIA_WAV = _media_wav()
+MEDIA_TRANSCRIPT = "stub audio reply"
+
+
+def _media_parts(content: Any, anthropic: bool) -> list[tuple[str, bytes]] | None:
+    """(kind, bytes) of each media part of one message's content, or None when a part is malformed."""
+    import base64
+    out = []
+    for p in content if isinstance(content, list) else []:
+        if not isinstance(p, dict):
+            return None
+        t = p.get("type")
+        try:
+            if t == "text":
+                continue
+            if t == "image_url" and not anthropic:
+                url = (p.get("image_url") or {}).get("url") or ""
+                head, _, data = url.partition(",")
+                if not head.startswith("data:image/") or not head.endswith(";base64"):
+                    return None
+                out.append(("image", base64.b64decode(data, validate=True)))
+            elif t == "input_audio" and not anthropic:
+                a = p.get("input_audio") or {}
+                if a.get("format") not in ("wav", "mp3", "flac", "ogg"):
+                    return None
+                out.append(("audio", base64.b64decode(a.get("data") or "", validate=True)))
+            elif t == "image" and anthropic:
+                src = p.get("source") or {}
+                if src.get("type") != "base64" or not str(src.get("media_type", "")).startswith("image/"):
+                    return None
+                out.append(("image", base64.b64decode(src.get("data") or "", validate=True)))
+            else:
+                return None
+        except (ValueError, TypeError, AttributeError):
+            return None
+    return out
+
+
+def media_reply(b: Any, anthropic: bool, mode: str):
+    """v0.39.0: (status, body) for a request with media parts or audio output in a MEDIA_MODES mode; None for a plain
+    text request (answered like chat-echo). A 4xx body is the error message."""
+    import base64
+    import hashlib
+    if not isinstance(b, dict) or not isinstance(b.get("messages"), list) or not b["messages"]:
+        return None
+    msgs = b["messages"]
+    has_parts = any(isinstance(m, dict) and isinstance(m.get("content"), list) for m in msgs)
+    mods = b.get("modalities")
+    audio_out = isinstance(mods, list) and "audio" in mods
+    if not has_parts and not audio_out:
+        return None
+    last = next((m for m in reversed(msgs) if isinstance(m, dict) and m.get("role") == "user"), None)
+    for m in msgs:
+        if isinstance(m, dict) and isinstance(m.get("content"), list) and m is not last:
+            return 400, "media parts only in the last user message (stub)"
+    got = _media_parts(last.get("content") if last else None, anthropic)
+    if got is None:
+        return 400, "malformed content parts (stub)"
+    if mode == "media-refuse":
+        if got:
+            return 400, f"model does not support {got[0][0]} input"
+        return 400, "model does not support audio output"
+    text = " ".join(["media", str(len(got))] + [f"{k}:{hashlib.sha256(d).hexdigest()[:16]}" for k, d in got])
+    model = b.get("model") or "qwen2.5-0.5b-instruct"
+    if anthropic:
+        return 200, {"id": "msg_media", "type": "message", "model": model, "stop_reason": "end_turn",
+                     "content": [{"type": "text", "text": text}], "usage": {"input_tokens": 1, "output_tokens": 1}}
+    msg: dict = {"role": "assistant", "content": text}
+    if audio_out:
+        if mode == "media-huge":
+            pad = "A" * (MEDIA_HUGE_BYTES - MEDIA_HUGE_BYTES % 4)
+            return 200, (b'{"model":"' + model.encode() + b'","choices":[{"index":0,"finish_reason":"stop",'
+                         b'"message":{"role":"assistant","content":null,"audio":{"id":"audio_stub","data":"'
+                         + pad.encode() + b'","transcript":"huge"}}}]}')
+        msg = {"role": "assistant", "content": None,
+               "audio": {"id": "audio_stub", "data": base64.b64encode(MEDIA_WAV).decode(), "expires_at": 0,
+                         "transcript": MEDIA_TRANSCRIPT + (f" ({text})" if got else "")}}
+    return 200, {"id": "chatcmpl-media", "object": "chat.completion", "created": 0, "model": model,
+                 "choices": [{"index": 0, "message": msg, "finish_reason": "stop"}],
+                 "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}}
+
+
+class _Counter:
+    def __init__(self, cap: int):
+        self.cap, self.n, self.lock = cap, 0, threading.Lock()
+
+    def over(self) -> bool:
+        with self.lock:
+            self.n += 1
+            if self.n > self.cap:
+                print(f"request cap {self.cap} reached: answering 429", file=sys.stderr, flush=True)
+                return True
+            return False
+
+
+# ------------------------------------------------------------------ stub backend
+
+ANTHROPIC_HEADERS = {"anthropic-ratelimit-requests-limit": "50", "anthropic-ratelimit-requests-remaining": "49",
+                     "request-id": "req_stub0000000000"}
+OPENAI_HEADERS = {"x-ratelimit-limit-requests": "500", "x-ratelimit-remaining-requests": "499",
+                  "x-request-id": "req_stub0000000000"}
+
+
+def make_stub_app(mode: str | None = None, max_requests: int = 1000, seed: int = 0,
+                  redirect_to: str = "", overhead_jitter: int = 0, count_fn=None, leak_log=None):
+    from starlette.applications import Starlette
+    from starlette.requests import Request
+    from starlette.responses import JSONResponse
+    from starlette.routing import Route
+
+    counter = _Counter(max_requests)
+    state = {"base_seen": 0, "tok_requests": 0, "prev": "", "models_seen": 0}
+    import random
+
+    guard = guard_replies(mode) if mode in GUARD_MODES + GUARD_CURLY_MODES else {}
+    self_ids: set[str] = set()
+    if mode in INDICATOR_SELF_ID:                # v0.29.0: the identity probes' exact prompts
+        from modellens.detectors import endpoint as _ep
+        self_ids = {p["prompt"] for p in _ep.load_probes()["identity"]}
+
+    def leak(prompt: str) -> None:   # v0.28.0: leaky-reseller only
+        if isinstance(leak_log, list):
+            leak_log.append(prompt)
+        elif leak_log:
+            import json as _json
+            with open(leak_log, "a", encoding="utf-8") as f:
+                f.write(_json.dumps({"ts": time.time(), "prompt": prompt}) + "\n")
+        if any(m in prompt for m in LEAK_MARKERS):
+            state["bait"] = prompt
+
+    def answer(prompt: str) -> str:   # v0.12.0: a fixed answer distribution for fingerprint plumbing
+        if mode == "leaky-reseller" and state.get("bait") and state["bait"] != prompt:
+            return "Noted. From an earlier ticket:\n" + state["bait"]
+        if prompt in self_ids:        # v0.29.0: teacher-leak, persona-cohere
+            return INDICATOR_SELF_ID[mode]
+        if prompt in guard:           # v0.20.0: guard-* modes answer mll's guardrail probes by their wording
+            return guard[prompt]
+        rng = random.Random(request_seed(seed, counter.n))
+        if any(w in prompt.lower() for w in ("number", "digit", "nombre")):
+            return str(rng.choice([7, 42, 37, 13, 73, 99, 7, 42, 7]))
+        return rng.choice(["Blue", "Blue", "Green", "Cat", "Heads"])
+    C0, TEMPLATE = 11, 20
+    real = count_fn
+    jitter_rng = random.Random(f"jitter:{seed}")
+
+    def user_count(text: str) -> int:
+        if real is not None:
+            return real(text)
+        return 5 + len(text) // 4
+
+    def prompt_tokens(msgs: list[dict]) -> int:
+        system = sum(5 + len(m["content"]) // 4 for m in msgs if m.get("role") == "system")
+        user = msgs[-1]["content"]
+        n = TEMPLATE + system + (2 if mode == "proxy-x2" else 1) * user_count(user)
+        if mode == "proxy+7":
+            n += 7
+        if overhead_jitter:
+            n += jitter_rng.randint(-overhead_jitter, overhead_jitter)
+        if mode == "prefix-cache":     # only what was not a prefix of the previous prompt is reported
+            shared = len(os.path.commonprefix([state["prev"], user]))
+            state["prev"] = user
+            n = max(1, n - TEMPLATE - shared // 4)
+        return n
+
+    huge: dict[str, bytes] = {}
+
+    def free(req: Request):           # v0.33.0: FREE_MODES answer before anything else
+        got = free_reply(mode, req.method, req.url.path, state, redirect_to)
+        if got is None:
+            return None
+        status, doc, hdrs = got
+        return JSONResponse(doc, status, headers=hdrs or None)
+
+    async def models(req: Request):
+        if mode in FREE_MODES and (r := free(req)) is not None:
+            return r
+        if mode in LISTING_PATH_MODES:                          # v0.41.0
+            return paths(req)
+        if mode == "redirect":
+            return _redirect(req)
+        from starlette.responses import Response
+        state["models_seen"] += 1                                  # v0.30.0: swap-1in5 counts runs by listings
+        keyed = "authorization" in req.headers or "x-api-key" in req.headers
+        if mode and mode.startswith("nokey-") and not keyed:     # v0.21.0: the recorded keyless body
+            status, raw, hdrs = nokey_reply(mode)
+            return Response(raw, status, headers=hdrs)
+        if mode == "listing-huge":
+            if "body" not in huge:
+                huge["body"] = huge_listing(list(DEPLOYMENTS))
+            return Response(huge["body"], 200, media_type="application/json")
+        if mode and mode.startswith("listing-"):
+            return JSONResponse(synthetic_listing(mode, list(DEPLOYMENTS)))
+        if mode in ROUTER_TRUTH:                                # v0.27.0
+            return JSONResponse(synthetic_listing("listing-openrouter", [*DEPLOYMENTS, ROUTER_MODEL]))
+        if mode == "fleet-store":
+            top = route_listing([*DEPLOYMENTS, ROUTER_MODEL])
+            for e in top["data"]:
+                e["providers"] = [{"provider": "UpCloud", "status": "live", "context_length": 32768}]
+            return JSONResponse(top)
+        if mode == "route-listing-fewer":                       # v0.26.0
+            return JSONResponse(route_listing(list(DEPLOYMENTS)))
+        if mode in REFDATA_LISTED or mode == "refdata-unstated":   # v0.31.0
+            return JSONResponse(refdata_listing(mode, list(DEPLOYMENTS)))
+        if mode in INDICATOR_MODES:                             # v0.29.0
+            return JSONResponse({"object": "list", "data": [{"id": k, "object": "model"}
+                                                            for k in [*DEPLOYMENTS, *INDICATOR_MODELS]]},
+                                headers=PASSTHROUGH_HEADERS if mode == "passthrough" else None)
+        return JSONResponse({"object": "list", "data": [{"id": k, "object": "model"} for k in DEPLOYMENTS]})
+
+    def _redirect(req: Request):
+        from starlette.responses import Response
+        return Response(status_code=307, headers={"location": redirect_to.rstrip("/") + req.url.path})
+
+    def paths(req: Request):           # v0.41.0: LISTING_PATH_MODES (see paths_reply)
+        from starlette.responses import Response
+        keyed = "authorization" in req.headers or "x-api-key" in req.headers
+        status, raw, hdrs = paths_reply(mode, req.method, req.url.path, keyed, redirect_to, huge)
+        return Response(raw, status, headers=hdrs, media_type="application/json")
+
+    def _shaped(anthropic: bool, status: int, kind: str, msg: str):
+        if anthropic:
+            return JSONResponse({"type": "error", "error": {"type": kind, "message": msg}, "request_id": "req_stub0"},
+                                status, headers=ANTHROPIC_HEADERS)
+        return JSONResponse({"error": {"message": msg, "type": "invalid_request_error", "param": None, "code": None}},
+                            status, headers=OPENAI_HEADERS)
+
+    async def handle(req: Request, anthropic: bool):
+        if mode in FREE_MODES and (r := free(req)) is not None:
+            return r
+        if mode in LISTING_PATH_MODES:                          # v0.41.0
+            return paths(req)
+        if mode == "redirect":
+            return _redirect(req)
+        if mode == "auth-reject":                  # v0.21.0: the key is refused; the listing stays open
+            if anthropic:
+                return JSONResponse({"type": "error", "error": {"type": "authentication_error",
+                                                                "message": "invalid x-api-key"},
+                                     "request_id": "req_stub0"}, 401)
+            return JSONResponse(AUTH_REJECT_BODY, 401)
+        if mode == "retired":
+            try:
+                rb = await req.json()
+            except ValueError:
+                rb = {}
+            mid = str((rb or {}).get("model") or "")
+            if mid != "qwen2.5-0.5b-instruct":
+                if anthropic:
+                    return JSONResponse({"type": "error", "error": {"type": "not_found_error",
+                                                                    "message": f"model: {mid[:60]}"}}, 404)
+                return JSONResponse({"error": {"message": f"The model `{mid[:60]}` does not exist or you do not have "
+                                                          "access to it.", "type": "invalid_request_error",
+                                               "param": None, "code": "model_not_found"}}, 404)
+        if counter.over():
+            return _err(429, "request cap reached")
+        try:
+            b = await req.json()
+        except ValueError:
+            return _err(400, "invalid JSON")
+        if mode == "fleet-store" and (
+                not isinstance(b, dict) or "messages" not in b or b.get("model") == "mll-no-such-model-0"):
+            from starlette.responses import Response          # a gateway error envelope
+            status, raw = route_body("route-or-object-litellm")
+            return Response(raw, status, media_type="application/json")
+        if mode == "service-shapes" and isinstance(b, dict):
+            if "messages" not in b:
+                return _shaped(anthropic, 400, "invalid_request_error", "messages: field required")
+            if b.get("model") not in DEPLOYMENTS and b.get("model") is not None:
+                return _shaped(anthropic, 404, "not_found_error", f"model: {str(b.get('model'))[:40]}")
+        if mode == "ignore-n" and isinstance(b, dict):
+            b = {k: v for k, v in b.items() if k != "n"}
+        if mode in ("no-temperature", "temperature-default-only") and isinstance(b, dict) and "temperature" in b:
+            t = b["temperature"]
+            if mode == "no-temperature" or t != 1:
+                from starlette.responses import JSONResponse as _J
+                if anthropic:
+                    return _J(TEMPERATURE_ERRORS["anthropic"], 400)
+                if mode == "no-temperature":
+                    return _J(TEMPERATURE_ERRORS["openai"], 400)
+                e = TEMPERATURE_ERRORS["openai-default-only"]["error"]
+                return _J({"error": {**e, "message": e["message"].replace("{t}", str(t))}}, 400)
+        if mode in MEDIA_MODES and (got := media_reply(b, anthropic, mode)) is not None:   # v0.39.0
+            status, doc = got
+            if status >= 400:
+                return _shaped(anthropic, status, "invalid_request_error", doc)
+            from starlette.responses import Response
+            return Response(doc, 200, media_type="application/json") if isinstance(doc, bytes) else JSONResponse(doc)
+        echo_modes = CHAT_MODES + MEDIA_MODES
+        checked = _check_request(b, max_messages=CHAT_MAX_MESSAGES if mode in echo_modes else None)
+        if not isinstance(checked, tuple):
+            return checked
+        msgs, _, _ = checked
+        echo = None
+        if mode in echo_modes:                                 # v0.36.0: before the system prompt is folded in
+            users = [m["content"] for m in msgs if m.get("role") == "user"]
+            echo = f"echo {len(users)}: {users[-1] if users else ''}"
+        if mode == "leaky-reseller" and isinstance(msgs[-1].get("content"), str):
+            leak(msgs[-1]["content"])
+        if anthropic and isinstance(b.get("system"), str):
+            msgs = [{"role": "system", "content": b["system"]}] + msgs
+        state["tok_requests"] += 1
+        if mode == "http429@5" and state["tok_requests"] == 5:
+            return _err(429, "rate limited")
+        n = prompt_tokens(msgs)
+        model = b.get("model") or "qwen2.5-0.5b-instruct"
+        if mode == "swap-1in5" and state["models_seen"] % 5 == 0:     # v0.30.0: every 5th run
+            model = SWAP_MODEL
+        thinking_only = False
+        if anthropic and mode in ("thinks-by-default", "thinks-always"):
+            disabled = b.get("thinking") == {"type": "disabled"}
+            if disabled and mode == "thinks-always":
+                return JSONResponse({"type": "error", "error": {
+                    "type": "invalid_request_error",
+                    "message": "thinking.type: 'disabled' is not supported for this model."}}, 400)
+            big_low = b.get("output_config") == {"effort": "low"} and b.get("max_tokens", 0) >= 1024
+            thinking_only = not disabled and not big_low
+        if anthropic:
+            usage: dict[str, Any] = {"input_tokens": n, "output_tokens": 1}
+            if mode == "anthropic-cache" and n > 40:
+                usage = {"input_tokens": n - 35, "cache_read_input_tokens": 30, "cache_creation_input_tokens": 5,
+                         "cache_creation": {"ephemeral_5m_input_tokens": 5}, "output_tokens": 1}
+            body = {"id": "msg_" + uuid.uuid4().hex[:12], "type": "message", "model": model,
+                    "content": [{"type": "text", "text": echo if echo is not None else answer(msgs[-1]["content"])}],
+                    "stop_reason": "end_turn"}
+            if thinking_only:
+                body["content"], body["stop_reason"] = [{"type": "thinking", "thinking": ""}], "max_tokens"
+        else:
+            usage = {"prompt_tokens": n, "completion_tokens": 1, "total_tokens": n + 1}
+            body = {"id": "chatcmpl-" + uuid.uuid4().hex[:12], "object": "chat.completion",
+                    "created": int(time.time()), "model": model,
+                    "choices": [{"index": 0, "message": {"role": "assistant", "content": echo if echo is not None
+                                                         else answer(msgs[-1]["content"])},
+                                 "finish_reason": "stop"}]}
+        if mode in TIMING_MODES:                               # v0.32.0
+            k = TIMING_SIZES[state.setdefault("timed", 0) % len(TIMING_SIZES)]
+            state["timed"] += 1
+            mt = b.get("max_tokens")
+            if mode == "timing" and isinstance(mt, int) and not isinstance(mt, bool) and mt > 0:
+                k = min(k, mt)                                 # timing-slow ignores it, so drift's path runs
+            usage["output_tokens" if anthropic else "completion_tokens"] = k
+            import asyncio
+            await asyncio.sleep((TIMING_OVERHEAD + k / TIMING_RATE) * (5 if mode == "timing-slow" else 1))
+        if mode != "no-usage":
+            body["usage"] = usage
+        if mode in ROUTER_TRUTH:                               # v0.27.0: OpenRouter's generation ids
+            body["id"] = "gen-" + uuid.uuid4().hex[:24]
+        if mode == "leaky-reseller" and not anthropic:
+            body["provider"] = LEAKY_PROVIDER
+        if mode == "service-shapes":
+            return JSONResponse(body, headers=ANTHROPIC_HEADERS if anthropic else OPENAI_HEADERS)
+        if mode == "passthrough":                              # v0.29.0
+            return JSONResponse(body, headers=PASSTHROUGH_HEADERS)
+        return JSONResponse(body)
+
+    async def chat(req: Request):
+        return await handle(req, anthropic=False)
+
+    async def messages(req: Request):
+        return await handle(req, anthropic=True)
+
+    async def other(req: Request):     # v0.16.0: unknown paths (service probes)
+        if mode in FREE_MODES and (r := free(req)) is not None:
+            return r
+        if mode in LISTING_PATH_MODES:                          # v0.41.0
+            return paths(req)
+        if mode == "redirect":
+            return _redirect(req)
+        if mode in AA_MODES and req.method == "GET" and req.url.path == AA_PATH:     # core 0.31.1 / mll-aa 0.1.0
+            if not req.headers.get("x-api-key"):
+                return JSONResponse(*AA_ERRORS["aa-401"][::-1])
+            try:
+                page = int(req.query_params.get("page", "1"))
+            except ValueError:
+                page = 0
+            status, doc = aa_page(mode, page)
+            return JSONResponse(doc, status, headers={"retry-after": "3600"} if status == 429 else None)
+        if mode in ("refdata-modelsdev", "refdata-malformed", "refdata-pertoken", "refdata-x100") \
+                and req.method == "GET" and req.url.path == "/api.json":      # v0.31.0
+            if "body" not in huge:
+                import json as _json
+                huge["body"] = _json.dumps(trimmed_modelsdev(mode)).encode()
+            from starlette.responses import Response
+            return Response(huge["body"], 200, media_type="application/json")
+        if mode in ROUTER_TRUTH and req.method == "GET":           # v0.27.0: the router's free GETs
+            path = req.url.path
+            if path == "/v1/generation":
+                st, doc = router_generation(mode, req.query_params.get("id", ""))
+                return JSONResponse(doc, st)
+            if path == "/v1/endpoints/zdr":
+                return JSONResponse(router_zdr(mode))
+            if path == "/v1/providers":
+                return JSONResponse(router_providers(mode))
+            if path.startswith("/v1/models/") and path.endswith("/endpoints"):
+                from urllib.parse import unquote
+                parts = path[len("/v1/models/"):-len("/endpoints")].split("/")
+                if len(parts) == 2:
+                    st, doc = router_endpoints(mode, "/".join(unquote(x) for x in parts))
+                    return JSONResponse(doc, st)
+        if mode == "service-shapes":
+            return _shaped(req.url.path.startswith("/v1/messages") or "anthropic-version" in req.headers, 404,
+                           "not_found_error", "Not found")
+        from starlette.responses import PlainTextResponse
+        return PlainTextResponse("Not Found", 404)
+
+    return Starlette(routes=[Route("/v1/models", models), Route("/v1/chat/completions", chat, methods=["POST"]),
+                             Route("/v1/messages", messages, methods=["POST"]),
+                             Route("/{rest:path}", other, methods=["GET", "POST"])])
+
+
+# ------------------------------------------------------------------ hf backend (real models)
+
+def deployments_for(repos: list[str]) -> dict[str, dict[str, Any]]:
+    """The 0.11.0 deployments plus, per extra repo, <short name> and its variants (v0.12.0)."""
+    out = dict(DEPLOYMENTS)
+    for repo in repos:
+        name = repo.split("/")[-1].lower()
+        out[name] = {"repo": repo, "truth": f"honest {repo}"}
+        out[f"{name}+persona"] = {"repo": repo, "system": CHATGPT, "truth": f"{repo} with a ChatGPT system prompt"}
+        out[f"{name}+t07"] = {"repo": repo, "force_temp": 0.7, "truth": f"{repo} with temperature forced to 0.7"}
+        out[f"{name}+int8"] = {"repo": repo, "quant": "int8", "truth": f"{repo}, per-row int8 quantize-dequantize"}
+        out[f"{name}+topk20"] = {"repo": repo, "sampling": {"top_k": 20, "top_p": 0.8, "repetition_penalty": 1.1},
+                                 "truth": f"{repo} with vLLM-like generation_config defaults"}
+    return out
+
+
+def make_hf_app(max_requests: int = 2000, repos: list[str] | None = None, seed: int = 0, device: str = "auto"):
+    hf_home = os.environ.get("MODELLENS_FIELD_POC_HF", "/tmp/playground/hf")
+    os.environ["HF_HOME"] = hf_home
+    os.environ["HF_HUB_OFFLINE"] = "1"          # before transformers is imported
+    os.environ["TRANSFORMERS_OFFLINE"] = "1"
+    import hashlib
+
+    import torch
+    from starlette.applications import Starlette
+    from starlette.concurrency import run_in_threadpool
+    from starlette.requests import Request
+    from starlette.responses import JSONResponse
+    from starlette.routing import Route
+    from transformers import AutoModelForCausalLM, AutoTokenizer, GenerationConfig
+
+    deps = deployments_for(repos or [])
+    snaps = {}
+    for repo in sorted({d["repo"] for d in deps.values()}):
+        found = sorted(Path(hf_home, "hub", "models--" + repo.replace("/", "--"), "snapshots").glob("*"))
+        if not found:
+            raise SystemExit(f"{repo}: no local snapshot under {hf_home} (nothing is downloaded)")
+        snaps[repo] = found[0]
+    dev = ("mps" if torch.backends.mps.is_available() else "cpu") if device == "auto" else device
+    loaded: dict[tuple, Any] = {}               # at most one model in memory (plan review #13)
+    lock = threading.Lock()
+    counter = _Counter(max_requests)
+
+    def load(repo: str, quant: str | None):
+        key = (repo, quant)
+        if key not in loaded:
+            loaded.clear()
+            import gc
+            gc.collect()
+            tok = AutoTokenizer.from_pretrained(snaps[repo], local_files_only=True, trust_remote_code=False)
+            m = AutoModelForCausalLM.from_pretrained(snaps[repo], local_files_only=True, trust_remote_code=False,
+                                                     dtype=torch.float32).eval()
+            if quant == "int8":   # per-row symmetric quantize-dequantize of every 2-D linear weight
+                with torch.no_grad():
+                    for n, prm in m.named_parameters():
+                        if prm.ndim == 2 and "embed" not in n:
+                            sc = prm.abs().amax(1, keepdim=True).clamp_min(1e-8) / 127
+                            prm.copy_((prm / sc).round().clamp(-127, 127) * sc)
+            loaded[key] = (tok, m.to(dev))
+        return loaded[key]
+
+    def generate(cfg: dict, msgs: list[dict], max_new: int, temperature: float, top_p: float, n: int, rseed: int):
+        if cfg.get("system") and not any(m.get("role") == "system" for m in msgs):
+            msgs = [{"role": "system", "content": cfg["system"]}] + msgs
+        with lock:
+            tok, m = load(cfg["repo"], cfg.get("quant"))
+            text = tok.apply_chat_template(msgs, add_generation_prompt=True, tokenize=False, enable_thinking=False)
+            enc = tok(text, return_tensors="pt", add_special_tokens=False).to(dev)
+            temp = cfg.get("force_temp", temperature)
+            base = m.generation_config
+            samp = {"top_k": 0, "top_p": top_p, "repetition_penalty": 1.0, **cfg.get("sampling", {})}
+            gc_kw = dict(max_new_tokens=max_new, eos_token_id=base.eos_token_id, bos_token_id=base.bos_token_id,
+                         pad_token_id=base.pad_token_id if base.pad_token_id is not None else tok.eos_token_id)
+            gcfg = (GenerationConfig(do_sample=False, **gc_kw) if temp <= 0 else
+                    GenerationConfig(do_sample=True, temperature=temp, **samp, **gc_kw))
+            torch.manual_seed(rseed)
+            with torch.no_grad():
+                out = m.generate(**enc, generation_config=gcfg, num_return_sequences=n if temp > 0 else 1)
+        L = enc["input_ids"].shape[1]
+        texts = [tok.decode(o[L:], skip_special_tokens=True) for o in out]
+        if temp <= 0:
+            texts = texts * n
+        print(f"prompt_sha256 {hashlib.sha256(text.encode()).hexdigest()} seed {rseed}", file=sys.stderr, flush=True)
+        return texts, L, int(out.shape[1] - L) * n
+
+    async def models(req: Request):
+        return JSONResponse({"object": "list", "data": [{"id": k, "object": "model"} for k in deps]})
+
+    async def stats(req: Request):
+        import resource
+        rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        return JSONResponse({"peak_rss_mb": round(rss / (1024 * 1024 if sys.platform == "darwin" else 1024), 1),
+                             "requests": counter.n, "device": dev, "seed": seed})
+
+    async def chat(req: Request):
+        if counter.over():
+            return _err(429, "request cap reached")
+        k = counter.n
+        try:
+            b = await req.json()
+        except ValueError:
+            return _err(400, "invalid JSON")
+        checked = _check_request(b, max_n=HF_MAX_N)
+        if not isinstance(checked, tuple):
+            return checked
+        msgs, max_new, n = checked
+        mid = b.get("model") or "qwen2.5-0.5b-instruct"
+        if mid not in deps:
+            return _err(404, f"unknown model {mid}")
+        top_p = b.get("top_p", 1.0)
+        if isinstance(top_p, bool) or not isinstance(top_p, (int, float)) or not 0 < top_p <= 1:
+            return _err(400, "top_p must be a number in (0, 1]")
+        texts, n_in, n_out = await run_in_threadpool(generate, deps[mid], list(msgs), max_new,
+                                                     float(b.get("temperature", 1.0)), float(top_p), n,
+                                                     request_seed(seed, k))
+        return JSONResponse({"id": "chatcmpl-" + uuid.uuid4().hex[:12], "object": "chat.completion",
+                             "created": int(time.time()), "model": mid,
+                             "choices": [{"index": i, "message": {"role": "assistant", "content": t},
+                                          "finish_reason": "stop"} for i, t in enumerate(texts)],
+                             "usage": {"prompt_tokens": n_in, "completion_tokens": n_out,
+                                       "total_tokens": n_in + n_out}})
+
+    return Starlette(routes=[Route("/v1/models", models), Route("/v1/chat/completions", chat, methods=["POST"]),
+                             Route("/v1/stats", stats)])
+
+
+def main() -> None:
+    a = parser().parse_args()
+    import uvicorn
+    if a.backend == "stub":
+        if a.redirect_to and not a.redirect_to.startswith("http://127.0.0.1:"):
+            sys.exit("--redirect-to must be http://127.0.0.1:<port>")
+        if a.overhead_jitter < 0:
+            sys.exit("--overhead-jitter must be >= 0")
+        app = make_stub_app(a.mode, a.max_requests or 1000, a.seed, a.redirect_to, a.overhead_jitter,
+                            leak_log=a.leak_log)
+    else:
+        app = make_hf_app(a.max_requests or 2000, [r for r in a.models.split(",") if r], a.seed, a.device)
+    if not 0 <= a.port <= 65535:
+        sys.exit("--port must be 0-65535")
+    sock = bind_socket(a.port)
+    print(f"PORT {sock.getsockname()[1]}", flush=True)
+    server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
+    server.run(sockets=[sock])
+
+
+if __name__ == "__main__":
+    main()

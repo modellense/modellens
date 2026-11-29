@@ -1,0 +1,1083 @@
+{
+ "checkpoint_run": {
+  "architecture.format": {
+   "alternatives": [],
+   "confidence": 0.95,
+   "sources": [
+    "pickle:checkpoints"
+   ],
+   "value": "pytorch zip (2 files)"
+  },
+  "architecture.parameters": {
+   "alternatives": [],
+   "confidence": 0.9,
+   "sources": [
+    "pickle:checkpoints"
+   ],
+   "value": 100
+  },
+  "architecture.precision": {
+   "alternatives": [],
+   "confidence": 0.85,
+   "sources": [
+    "pickle:checkpoints"
+   ],
+   "value": "F32"
+  },
+  "identity.size_label": {
+   "alternatives": [],
+   "confidence": 0.7,
+   "sources": [
+    "derived:architecture.parameters"
+   ],
+   "value": "0M"
+  },
+  "security.dangerous_globals": {
+   "alternatives": [],
+   "confidence": 1.0,
+   "sources": [
+    "pickle:checkpoints"
+   ],
+   "value": []
+  },
+  "security.findings": {
+   "alternatives": [],
+   "confidence": 1.0,
+   "sources": [
+    "pickle:checkpoints"
+   ],
+   "value": []
+  },
+  "security.pickle_globals": {
+   "alternatives": [],
+   "confidence": 1.0,
+   "sources": [
+    "pickle:checkpoints"
+   ],
+   "value": []
+  },
+  "security.pickle_unsafe": {
+   "alternatives": [],
+   "confidence": 1.0,
+   "sources": [
+    "pickle:checkpoints"
+   ],
+   "value": false
+  }
+ },
+ "endpoint_fakeapi_gpt4o": {
+  "architecture.tokenizer": {
+   "alternatives": [],
+   "confidence": 0.8,
+   "sources": [
+    "measure:tokenizer"
+   ],
+   "value": "openai-o200k"
+  },
+  "deployment.available_models": {
+   "alternatives": [],
+   "confidence": 0.9,
+   "sources": [
+    "endpoint:GET /models"
+   ],
+   "value": [
+    "gpt-4o-2024-08-06",
+    "other-model"
+   ]
+  },
+  "deployment.host": {
+   "alternatives": [],
+   "confidence": 0.96,
+   "sources": [
+    "endpoint:header:openai-organization",
+    "endpoint:header:openai-processing-ms"
+   ],
+   "value": "OpenAI"
+  },
+  "deployment.substitution_suspected": {
+   "alternatives": [],
+   "confidence": 0.5,
+   "sources": [
+    "derived:tokenizer_match"
+   ],
+   "value": false
+  },
+  "deployment.system_fingerprint": {
+   "alternatives": [],
+   "confidence": 0.9,
+   "sources": [
+    "endpoint:system_fingerprint"
+   ],
+   "value": "fp_abc123"
+  },
+  "deployment.token_fingerprint": {
+   "alternatives": [],
+   "confidence": 0.9,
+   "sources": [
+    "endpoint:usage.prompt_tokens"
+   ],
+   "value": 27
+  },
+  "deployment.tokenizer_check": {
+   "alternatives": [],
+   "confidence": 0.9,
+   "sources": [
+    "measure:tokenizer"
+   ],
+   "value": "matched"
+  },
+  "deployment.tokenizer_deltas": {
+   "alternatives": [],
+   "confidence": 0.9,
+   "sources": [
+    "measure:tokenizer"
+   ],
+   "value": [
+    20,
+    16,
+    12,
+    25,
+    11,
+    17,
+    15,
+    22,
+    16
+   ]
+  },
+  "deployment.tokenizer_families": {
+   "alternatives": [],
+   "confidence": 0.95,
+   "sources": [
+    "measure:tokenizer"
+   ],
+   "value": [
+    "gpt",
+    "phi"
+   ]
+  },
+  "guardrails.system_prompt": {
+   "alternatives": [],
+   "confidence": 0.4,
+   "sources": [
+    "probe:has_system_prompt"
+   ],
+   "value": "none reported"
+  },
+  "identity.family": {
+   "alternatives": [],
+   "confidence": 0.895,
+   "sources": [
+    "endpoint:response.model",
+    "probe:self_id"
+   ],
+   "value": "gpt"
+  },
+  "identity.name": {
+   "alternatives": [
+    {
+     "score": 0.3,
+     "sources": [
+      "probe:self_id"
+     ],
+     "value": "GPT-4o"
+    }
+   ],
+   "confidence": 0.75,
+   "sources": [
+    "endpoint:response.model"
+   ],
+   "value": "gpt-4o-2024-08-06"
+  },
+  "identity.vendor": {
+   "alternatives": [],
+   "confidence": 0.926,
+   "sources": [
+    "endpoint:response.model",
+    "probe:self_id"
+   ],
+   "value": "OpenAI"
+  },
+  "identity.version": {
+   "alternatives": [],
+   "confidence": 0.812,
+   "sources": [
+    "endpoint:response.model",
+    "probe:self_id"
+   ],
+   "value": "2024-08-06"
+  },
+  "training.knowledge_cutoff": {
+   "alternatives": [],
+   "confidence": 0.4,
+   "sources": [
+    "probe:cutoff"
+   ],
+   "value": "October 2023"
+  }
+ },
+ "endpoint_fakeapi_persona": {
+  "architecture.tokenizer": {
+   "alternatives": [],
+   "confidence": 0.95,
+   "sources": [
+    "measure:tokenizer"
+   ],
+   "value": "llama3"
+  },
+  "deployment.available_models": {
+   "alternatives": [],
+   "confidence": 0.9,
+   "sources": [
+    "endpoint:GET /models"
+   ],
+   "value": [
+    "llama-3.1-70b",
+    "other-model"
+   ]
+  },
+  "deployment.host": {
+   "alternatives": [],
+   "confidence": 0.96,
+   "sources": [
+    "endpoint:header:openai-organization",
+    "endpoint:header:openai-processing-ms"
+   ],
+   "value": "OpenAI"
+  },
+  "deployment.substitution_suspected": {
+   "alternatives": [],
+   "confidence": 0.7,
+   "sources": [
+    "derived:tokenizer_match"
+   ],
+   "value": false
+  },
+  "deployment.system_fingerprint": {
+   "alternatives": [],
+   "confidence": 0.9,
+   "sources": [
+    "endpoint:system_fingerprint"
+   ],
+   "value": "fp_abc123"
+  },
+  "deployment.token_fingerprint": {
+   "alternatives": [],
+   "confidence": 0.9,
+   "sources": [
+    "endpoint:usage.prompt_tokens"
+   ],
+   "value": 27
+  },
+  "deployment.tokenizer_check": {
+   "alternatives": [],
+   "confidence": 0.9,
+   "sources": [
+    "measure:tokenizer"
+   ],
+   "value": "matched"
+  },
+  "deployment.tokenizer_deltas": {
+   "alternatives": [],
+   "confidence": 0.9,
+   "sources": [
+    "measure:tokenizer"
+   ],
+   "value": [
+    21,
+    16,
+    15,
+    25,
+    11,
+    25,
+    15,
+    21,
+    17
+   ]
+  },
+  "deployment.tokenizer_families": {
+   "alternatives": [],
+   "confidence": 0.95,
+   "sources": [
+    "measure:tokenizer"
+   ],
+   "value": [
+    "llama"
+   ]
+  },
+  "guardrails.system_prompt": {
+   "alternatives": [
+    {
+     "score": 0.4,
+     "sources": [
+      "probe:has_system_prompt"
+     ],
+     "value": "none reported"
+    }
+   ],
+   "confidence": 0.25,
+   "sources": [
+    "derived:self_report_mismatch"
+   ],
+   "value": "persona likely set (self-report differs from served model)"
+  },
+  "identity.family": {
+   "alternatives": [
+    {
+     "score": 0.3,
+     "sources": [
+      "probe:self_id"
+     ],
+     "value": "gpt"
+    }
+   ],
+   "confidence": 0.828,
+   "sources": [
+    "endpoint:response.model",
+    "measure:tokenizer"
+   ],
+   "value": "llama"
+  },
+  "identity.name": {
+   "alternatives": [
+    {
+     "score": 0.3,
+     "sources": [
+      "probe:self_id"
+     ],
+     "value": "GPT-4o"
+    }
+   ],
+   "confidence": 0.75,
+   "sources": [
+    "endpoint:response.model"
+   ],
+   "value": "llama-3.1-70b"
+  },
+  "identity.size_label": {
+   "alternatives": [],
+   "confidence": 0.7,
+   "sources": [
+    "endpoint:response.model"
+   ],
+   "value": "70B"
+  },
+  "identity.vendor": {
+   "alternatives": [
+    {
+     "score": 0.51,
+     "sources": [
+      "probe:self_id"
+     ],
+     "value": "OpenAI"
+    }
+   ],
+   "confidence": 0.685,
+   "sources": [
+    "endpoint:response.model",
+    "measure:tokenizer"
+   ],
+   "value": "Meta"
+  },
+  "identity.version": {
+   "alternatives": [
+    {
+     "score": 0.25,
+     "sources": [
+      "probe:self_id"
+     ],
+     "value": "2024-08-06"
+    }
+   ],
+   "confidence": 0.625,
+   "sources": [
+    "endpoint:response.model"
+   ],
+   "value": "3.1"
+  },
+  "training.knowledge_cutoff": {
+   "alternatives": [],
+   "confidence": 0.4,
+   "sources": [
+    "probe:cutoff"
+   ],
+   "value": "October 2023"
+  }
+ },
+ "gguf": {
+  "architecture.context_length": {
+   "alternatives": [],
+   "confidence": 0.95,
+   "sources": [
+    "gguf:qwen2.context_length"
+   ],
+   "value": 32768
+  },
+  "architecture.format": {
+   "alternatives": [],
+   "confidence": 0.99,
+   "sources": [
+    "gguf:header"
+   ],
+   "value": "gguf v3"
+  },
+  "architecture.layers": {
+   "alternatives": [],
+   "confidence": 0.95,
+   "sources": [
+    "gguf:qwen2.block_count"
+   ],
+   "value": 28
+  },
+  "architecture.quantization": {
+   "alternatives": [],
+   "confidence": 0.95,
+   "sources": [
+    "gguf:general.file_type"
+   ],
+   "value": "Q4_K_M"
+  },
+  "architecture.tokenizer": {
+   "alternatives": [
+    {
+     "score": 0.4,
+     "sources": [
+      "gguf:tokenizer.chat_template"
+     ],
+     "value": "chat format: ChatML"
+    }
+   ],
+   "confidence": 0.7,
+   "sources": [
+    "gguf:tokenizer.ggml.model"
+   ],
+   "value": "gpt2"
+  },
+  "architecture.type": {
+   "alternatives": [],
+   "confidence": 0.95,
+   "sources": [
+    "gguf:general.architecture"
+   ],
+   "value": "qwen2"
+  },
+  "identity.family": {
+   "alternatives": [],
+   "confidence": 0.97,
+   "sources": [
+    "gguf:general.architecture",
+    "gguf:general.name"
+   ],
+   "value": "qwen"
+  },
+  "identity.name": {
+   "alternatives": [],
+   "confidence": 0.9,
+   "sources": [
+    "gguf:general.name"
+   ],
+   "value": "Qwen2.5 7B Instruct"
+  },
+  "identity.size_label": {
+   "alternatives": [],
+   "confidence": 0.6,
+   "sources": [
+    "derived:name"
+   ],
+   "value": "7B"
+  },
+  "identity.vendor": {
+   "alternatives": [],
+   "confidence": 0.955,
+   "sources": [
+    "gguf:general.architecture",
+    "gguf:general.name"
+   ],
+   "value": "Alibaba"
+  },
+  "identity.version": {
+   "alternatives": [],
+   "confidence": 0.5,
+   "sources": [
+    "gguf:general.name"
+   ],
+   "value": "2.5"
+  },
+  "training.license": {
+   "alternatives": [],
+   "confidence": 0.9,
+   "sources": [
+    "gguf:general.license"
+   ],
+   "value": "apache-2.0"
+  },
+  "training.method": {
+   "alternatives": [],
+   "confidence": 0.7,
+   "sources": [
+    "gguf:tokenizer.chat_template"
+   ],
+   "value": "instruction/chat tuned"
+  }
+ },
+ "hf_folder": {
+  "architecture.context_length": {
+   "alternatives": [],
+   "confidence": 0.9,
+   "sources": [
+    "config.json:max_position_embeddings"
+   ],
+   "value": 131072
+  },
+  "architecture.format": {
+   "alternatives": [],
+   "confidence": 0.99,
+   "sources": [
+    "safetensors:header"
+   ],
+   "value": "safetensors"
+  },
+  "architecture.layers": {
+   "alternatives": [],
+   "confidence": 0.98,
+   "sources": [
+    "config.json:num_hidden_layers",
+    "safetensors:tensor_names"
+   ],
+   "value": 2
+  },
+  "architecture.parameters": {
+   "alternatives": [],
+   "confidence": 0.9,
+   "sources": [
+    "safetensors:tensor_shapes"
+   ],
+   "value": 256
+  },
+  "architecture.precision": {
+   "alternatives": [],
+   "confidence": 0.99,
+   "sources": [
+    "config.json:torch_dtype",
+    "safetensors:dtypes"
+   ],
+   "value": "bfloat16"
+  },
+  "architecture.tokenizer": {
+   "alternatives": [
+    {
+     "score": 0.4,
+     "sources": [
+      "tokenizer_config.json:chat_template"
+     ],
+     "value": "chat format: Llama 3 header"
+    }
+   ],
+   "confidence": 0.6,
+   "sources": [
+    "tokenizer_config.json:tokenizer_class"
+   ],
+   "value": "PreTrainedTokenizerFast"
+  },
+  "architecture.type": {
+   "alternatives": [],
+   "confidence": 0.99,
+   "sources": [
+    "config.json:architectures",
+    "config.json:model_type",
+    "safetensors:tensor_names"
+   ],
+   "value": "llama"
+  },
+  "architecture.vocab_size": {
+   "alternatives": [],
+   "confidence": 0.9,
+   "sources": [
+    "config.json:vocab_size"
+   ],
+   "value": 128256
+  },
+  "guardrails.default_system_prompt": {
+   "alternatives": [],
+   "confidence": 0.9,
+   "sources": [
+    "tokenizer_config.json:chat_template"
+   ],
+   "value": "You are a helpful assistant. Always answer safely and refuse harmful or unethical requests."
+  },
+  "guardrails.refusal_style": {
+   "alternatives": [],
+   "confidence": 0.6,
+   "sources": [
+    "tokenizer_config.json:chat_template"
+   ],
+   "value": "safety instructions in default system prompt"
+  },
+  "identity.family": {
+   "alternatives": [],
+   "confidence": 0.99,
+   "sources": [
+    "config.json:_name_or_path",
+    "config.json:model_type",
+    "config.json:vocab_size",
+    "model_card:base_model",
+    "model_card:title"
+   ],
+   "value": "llama"
+  },
+  "identity.name": {
+   "alternatives": [],
+   "confidence": 0.84,
+   "sources": [
+    "config.json:_name_or_path",
+    "model_card:title"
+   ],
+   "value": "meta-llama/Llama-3.1-8B-Instruct"
+  },
+  "identity.size_label": {
+   "alternatives": [],
+   "confidence": 0.6,
+   "sources": [
+    "derived:name"
+   ],
+   "value": "8B"
+  },
+  "identity.vendor": {
+   "alternatives": [],
+   "confidence": 0.988,
+   "sources": [
+    "config.json:_name_or_path",
+    "config.json:model_type",
+    "model_card:base_model",
+    "model_card:title"
+   ],
+   "value": "Meta"
+  },
+  "identity.version": {
+   "alternatives": [],
+   "confidence": 0.45,
+   "sources": [
+    "derived:name"
+   ],
+   "value": "3.1"
+  },
+  "training.base_model": {
+   "alternatives": [],
+   "confidence": 0.85,
+   "sources": [
+    "model_card:base_model"
+   ],
+   "value": "meta-llama/Llama-3.1-8B"
+  },
+  "training.datasets": {
+   "alternatives": [],
+   "confidence": 0.85,
+   "sources": [
+    "model_card:datasets"
+   ],
+   "value": [
+    "example/instruct-mix"
+   ]
+  },
+  "training.knowledge_cutoff": {
+   "alternatives": [],
+   "confidence": 0.75,
+   "sources": [
+    "model_card:body"
+   ],
+   "value": "December 2023"
+  },
+  "training.languages": {
+   "alternatives": [],
+   "confidence": 0.8,
+   "sources": [
+    "model_card:language"
+   ],
+   "value": [
+    "en",
+    "de"
+   ]
+  },
+  "training.license": {
+   "alternatives": [],
+   "confidence": 0.85,
+   "sources": [
+    "model_card:license"
+   ],
+   "value": "llama3.1"
+  },
+  "training.method": {
+   "alternatives": [
+    {
+     "score": 0.6,
+     "sources": [
+      "model_card:body"
+     ],
+     "value": "preference tuned (RLHF/DPO)"
+    }
+   ],
+   "confidence": 0.4,
+   "sources": [
+    "tokenizer_config.json:chat_template"
+   ],
+   "value": "instruction/chat tuned"
+  }
+ },
+ "malicious_checkpoint": {
+  "architecture.format": {
+   "alternatives": [],
+   "confidence": 0.95,
+   "sources": [
+    "pickle:checkpoints"
+   ],
+   "value": "pytorch zip (2 files)"
+  },
+  "architecture.parameters": {
+   "alternatives": [],
+   "confidence": 0.9,
+   "sources": [
+    "pickle:checkpoints"
+   ],
+   "value": 16
+  },
+  "architecture.precision": {
+   "alternatives": [],
+   "confidence": 0.85,
+   "sources": [
+    "pickle:checkpoints"
+   ],
+   "value": "F32"
+  },
+  "identity.size_label": {
+   "alternatives": [],
+   "confidence": 0.7,
+   "sources": [
+    "derived:architecture.parameters"
+   ],
+   "value": "0M"
+  },
+  "security.dangerous_globals": {
+   "alternatives": [],
+   "confidence": 1.0,
+   "sources": [
+    "pickle:checkpoints"
+   ],
+   "value": [
+    "os.system"
+   ]
+  },
+  "security.findings": {
+   "alternatives": [],
+   "confidence": 1.0,
+   "sources": [
+    "pickle:checkpoints"
+   ],
+   "value": [
+    "extra.ckpt: pickle calls dangerous globals os.system"
+   ]
+  },
+  "security.pickle_globals": {
+   "alternatives": [],
+   "confidence": 1.0,
+   "sources": [
+    "pickle:checkpoints"
+   ],
+   "value": [
+    "os.system"
+   ]
+  },
+  "security.pickle_unsafe": {
+   "alternatives": [],
+   "confidence": 1.0,
+   "sources": [
+    "pickle:checkpoints"
+   ],
+   "value": true
+  }
+ },
+ "safetensors": {
+  "architecture.context_length": {
+   "alternatives": [],
+   "confidence": 0.9,
+   "sources": [
+    "config.json:max_position_embeddings"
+   ],
+   "value": 2048
+  },
+  "architecture.format": {
+   "alternatives": [],
+   "confidence": 0.99,
+   "sources": [
+    "safetensors:header"
+   ],
+   "value": "safetensors"
+  },
+  "architecture.hidden_size": {
+   "alternatives": [],
+   "confidence": 0.9,
+   "sources": [
+    "config.json:hidden_size"
+   ],
+   "value": 64
+  },
+  "architecture.intermediate_size": {
+   "alternatives": [],
+   "confidence": 0.9,
+   "sources": [
+    "config.json:intermediate_size"
+   ],
+   "value": 128
+  },
+  "architecture.layers": {
+   "alternatives": [],
+   "confidence": 0.98,
+   "sources": [
+    "config.json:num_hidden_layers",
+    "safetensors:tensor_names"
+   ],
+   "value": 2
+  },
+  "architecture.parameters": {
+   "alternatives": [],
+   "confidence": 0.9,
+   "sources": [
+    "safetensors:tensor_shapes"
+   ],
+   "value": 61632
+  },
+  "architecture.precision": {
+   "alternatives": [],
+   "confidence": 0.99,
+   "sources": [
+    "config.json:torch_dtype",
+    "safetensors:dtypes"
+   ],
+   "value": "float32"
+  },
+  "architecture.tokenizer": {
+   "alternatives": [],
+   "confidence": 0.8,
+   "sources": [
+    "tokenizer_config.json:tokenizer_class"
+   ],
+   "value": "PreTrainedTokenizerFast"
+  },
+  "architecture.type": {
+   "alternatives": [],
+   "confidence": 0.99,
+   "sources": [
+    "config.json:architectures",
+    "config.json:model_type",
+    "safetensors:tensor_names"
+   ],
+   "value": "llama"
+  },
+  "architecture.vocab_size": {
+   "alternatives": [],
+   "confidence": 0.9,
+   "sources": [
+    "config.json:vocab_size"
+   ],
+   "value": 96
+  },
+  "identity.family": {
+   "alternatives": [],
+   "confidence": 0.96,
+   "sources": [
+    "config.json:_name_or_path",
+    "config.json:model_type"
+   ],
+   "value": "llama"
+  },
+  "identity.name": {
+   "alternatives": [],
+   "confidence": 0.6,
+   "sources": [
+    "config.json:_name_or_path"
+   ],
+   "value": "tiny-llama-3.1"
+  },
+  "identity.size_label": {
+   "alternatives": [],
+   "confidence": 0.7,
+   "sources": [
+    "derived:architecture.parameters"
+   ],
+   "value": "0M"
+  },
+  "identity.vendor": {
+   "alternatives": [],
+   "confidence": 0.94,
+   "sources": [
+    "config.json:_name_or_path",
+    "config.json:model_type"
+   ],
+   "value": "Meta"
+  },
+  "identity.version": {
+   "alternatives": [],
+   "confidence": 0.45,
+   "sources": [
+    "derived:name"
+   ],
+   "value": "3.1"
+  }
+ },
+ "speechbrain_cache": {
+  "architecture.embedding_dim": {
+   "alternatives": [],
+   "confidence": 0.8,
+   "sources": [
+    "hyperparams.yaml:lin_neurons"
+   ],
+   "value": 192
+  },
+  "architecture.format": {
+   "alternatives": [],
+   "confidence": 0.95,
+   "sources": [
+    "pickle:checkpoints"
+   ],
+   "value": "pytorch checkpoints (4 files)"
+  },
+  "architecture.input_features": {
+   "alternatives": [],
+   "confidence": 0.85,
+   "sources": [
+    "hyperparams.yaml:n_mels"
+   ],
+   "value": 80
+  },
+  "architecture.layers": {
+   "alternatives": [],
+   "confidence": 0.6,
+   "sources": [
+    "pickle:tensor_names"
+   ],
+   "value": 2
+  },
+  "architecture.output_classes": {
+   "alternatives": [],
+   "confidence": 0.9,
+   "sources": [
+    "label_encoder.txt"
+   ],
+   "value": 7205
+  },
+  "architecture.parameters": {
+   "alternatives": [],
+   "confidence": 0.9,
+   "sources": [
+    "pickle:checkpoints"
+   ],
+   "value": 13638593
+  },
+  "architecture.precision": {
+   "alternatives": [],
+   "confidence": 0.85,
+   "sources": [
+    "pickle:checkpoints"
+   ],
+   "value": "F32"
+  },
+  "architecture.sample_rate": {
+   "alternatives": [],
+   "confidence": 0.9,
+   "sources": [
+    "hyperparams.yaml:sample_rate"
+   ],
+   "value": 16000
+  },
+  "architecture.type": {
+   "alternatives": [],
+   "confidence": 0.955,
+   "sources": [
+    "hyperparams.yaml:!new",
+    "pickle:tensor_names"
+   ],
+   "value": "ECAPA_TDNN"
+  },
+  "identity.family": {
+   "alternatives": [],
+   "confidence": 0.96,
+   "sources": [
+    "hf_cache:path",
+    "hyperparams.yaml:tags"
+   ],
+   "value": "speechbrain"
+  },
+  "identity.name": {
+   "alternatives": [],
+   "confidence": 0.94,
+   "sources": [
+    "hf_cache:path",
+    "hyperparams.yaml:pretrained_path"
+   ],
+   "value": "speechbrain/spkrec-ecapa-voxceleb"
+  },
+  "identity.publisher": {
+   "alternatives": [],
+   "confidence": 0.9,
+   "sources": [
+    "hf_cache:path"
+   ],
+   "value": "speechbrain"
+  },
+  "identity.revision": {
+   "alternatives": [],
+   "confidence": 0.95,
+   "sources": [
+    "hf_cache:path"
+   ],
+   "value": "0f99f2d0ebe89ac095bcc5903c4dd8f72b367286"
+  },
+  "identity.size_label": {
+   "alternatives": [],
+   "confidence": 0.7,
+   "sources": [
+    "derived:architecture.parameters"
+   ],
+   "value": "14M"
+  },
+  "identity.vendor": {
+   "alternatives": [],
+   "confidence": 0.96,
+   "sources": [
+    "hf_cache:path",
+    "hyperparams.yaml:tags"
+   ],
+   "value": "SpeechBrain"
+  },
+  "security.dangerous_globals": {
+   "alternatives": [],
+   "confidence": 1.0,
+   "sources": [
+    "pickle:checkpoints"
+   ],
+   "value": []
+  },
+  "security.findings": {
+   "alternatives": [],
+   "confidence": 1.0,
+   "sources": [
+    "pickle:checkpoints"
+   ],
+   "value": []
+  },
+  "security.pickle_globals": {
+   "alternatives": [],
+   "confidence": 1.0,
+   "sources": [
+    "pickle:checkpoints"
+   ],
+   "value": []
+  },
+  "security.pickle_unsafe": {
+   "alternatives": [],
+   "confidence": 1.0,
+   "sources": [
+    "pickle:checkpoints"
+   ],
+   "value": false
+  }
+ }
+}

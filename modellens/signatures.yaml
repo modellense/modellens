@@ -1,0 +1,112 @@
+# Known model families. Extend freely; detectors read this at runtime.
+#   model_types:  values of HF config "model_type" / GGUF "general.architecture"
+#   name_patterns: regexes matched (case-insensitive) against names, ids and self-descriptions
+#   vocab_sizes:  weak hint only — several families share sizes
+families:
+  llama:
+    vendor: Meta
+    model_types: [llama, llama4, mllama]
+    name_patterns: ['\bllama[\s\-_]?\d', '\bllama\b', 'codellama', '\btulu']
+    vocab_sizes: {32000: "Llama 2", 128256: "Llama 3.x", 202048: "Llama 4"}
+  mistral:
+    vendor: Mistral AI
+    model_types: [mistral, mixtral, mistral3, ministral]
+    name_patterns: ['mistral', 'mixtral', 'ministral', 'codestral', 'magistral', 'devstral', 'pixtral']
+    vocab_sizes: {32768: "Mistral v0.3", 131072: "Mistral Nemo / Tekken tokenizer"}
+  qwen:
+    vendor: Alibaba
+    model_types: [qwen, qwen2, qwen2_moe, qwen3, qwen3_moe, qwen2_vl, qwen2_5_vl]
+    name_patterns: ['\bqwen', 'qwq', 'tongyi']
+    vocab_sizes: {151936: "Qwen 2/3", 152064: "Qwen 2.5 (7B+)"}
+  gemma:
+    vendor: Google
+    model_types: [gemma, gemma2, gemma3, gemma3_text, gemma3n]
+    name_patterns: ['\bgemma']
+    vocab_sizes: {256000: "Gemma 1/2", 262144: "Gemma 3"}
+  gemini:
+    vendor: Google
+    model_types: []
+    name_patterns: ['\bgemini', '\bbard\b']
+  phi:
+    vendor: Microsoft
+    model_types: [phi, phi3, phi4, phimoe]
+    name_patterns: ['\bphi[\s\-_]?\d']
+  gpt:
+    vendor: OpenAI
+    model_types: [gpt2, gpt_oss]
+    name_patterns: ['\bgpt[\s\-_]?\d', 'chatgpt', '\bo[134](-mini|-pro)?\b', 'gpt-oss', 'openai']
+  claude:
+    vendor: Anthropic
+    model_types: []
+    name_patterns: ['\bclaude', 'anthropic']
+  deepseek:
+    vendor: DeepSeek
+    model_types: [deepseek, deepseek_v2, deepseek_v3]
+    name_patterns: ['deepseek']
+    vocab_sizes: {102400: "DeepSeek V1/V2", 129280: "DeepSeek V3/R1"}
+  grok:
+    vendor: xAI
+    model_types: [grok-1]
+    name_patterns: ['\bgrok']
+  command:
+    vendor: Cohere
+    model_types: [cohere, cohere2]
+    name_patterns: ['command[\s\-_]?r', '\bcohere', '\baya\b']
+  falcon:
+    vendor: TII
+    model_types: [falcon, falcon_h1]
+    name_patterns: ['\bfalcon']
+  olmo:
+    vendor: Allen Institute for AI
+    model_types: [olmo, olmo2, olmoe]
+    name_patterns: ['\bolmo']
+  gpt_neox:
+    vendor: EleutherAI
+    model_types: [gpt_neox, gptj, gpt_neo]
+    name_patterns: ['pythia', 'gpt-neox', 'gpt-j']
+  bert:
+    vendor: Google
+    model_types: [bert, roberta, distilbert, deberta, deberta-v2, modernbert]
+    name_patterns: ['\bbert\b', 'roberta', 'deberta']
+  t5:
+    vendor: Google
+    model_types: [t5, mt5, umt5]
+    name_patterns: ['\bt5\b', 'flan-t5']
+
+  whisper:
+    vendor: OpenAI
+    model_types: [whisper]
+    name_patterns: ['\bwhisper', 'distil-whisper']
+  wav2vec2:
+    vendor: Meta
+    model_types: [wav2vec2, wav2vec2-conformer, hubert, data2vec-audio, mms]
+    name_patterns: ['wav2vec', '\bhubert', '\bmms-', 'data2vec-audio']
+  wavlm:
+    vendor: Microsoft
+    model_types: [wavlm, unispeech, unispeech-sat]
+    name_patterns: ['\bwavlm', 'unispeech']
+  speechbrain:
+    vendor: SpeechBrain
+    model_types: []
+    name_patterns: ['speechbrain', '\bspkrec-', 'asr-crdnn', 'sepformer']
+  nemo:
+    vendor: NVIDIA
+    model_types: [parakeet, canary]
+    name_patterns: ['parakeet', '\bcanary-', '\bnemo\b', 'titanet']
+  seamless:
+    vendor: Meta
+    model_types: [seamless_m4t, seamless_m4t_v2]
+    name_patterns: ['seamless']
+
+# Tensor-name fingerprints for weight files that carry no config (first match wins).
+tensor_patterns:
+  - {pattern: '(^|\.)res2net_block\.|(^|\.)mfa\.conv|(^|\.)asp\.tdnn', arch: "ECAPA-TDNN (speaker embedding)"}
+  - {pattern: '(^|\.)encoder\.conv1\.weight[\s\S]*decoder\.token_embedding|decoder\.token_embedding[\s\S]*encoder\.conv1\.weight', arch: "whisper encoder-decoder"}
+  - {pattern: 'feature_extractor\.conv_layers\.\d+', arch: "wav2vec2-style speech encoder"}
+  - {pattern: 'model\.layers\.\d+\.self_attn\.q_proj', arch: "llama-style decoder"}
+  - {pattern: 'model\.layers\.\d+\.block_sparse_moe', arch: "mixtral-style MoE"}
+  - {pattern: 'transformer\.h\.\d+\.attn\.c_attn', arch: "gpt2-style decoder"}
+  - {pattern: 'gpt_neox\.layers', arch: "gpt-neox decoder"}
+  - {pattern: 'encoder\.layer\.\d+\.attention', arch: "bert-style encoder"}
+  - {pattern: 'encoder\.block\.\d+.*decoder\.block', arch: "t5-style encoder-decoder"}
+  - {pattern: '^blk\.\d+\.attn_q', arch: "llama.cpp (GGUF) decoder"}

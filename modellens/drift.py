@@ -1,0 +1,1111 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Filip Palian
+"""Drift detection (v0.17.0): has the deployment behind an endpoint + model id changed since it was last measured?
+
+Plan v0.17.0 and its revisions (per-stage design B1-B2, M1-M11; re-check R1-R5). Drift re-measures only cheap,
+deterministic stages and compares each with its previous value: from the current profile, else from the newest
+history row that holds that stage. A stage that fails keeps its evidence and is "not compared". Dates come from the
+history: a value's date is the first row of the newest unbroken run of that value (R5).
+"""
+from __future__ import annotations
+
+import json
+import os
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Any
+
+from . import hooks
+from . import parallel as parallel_mod
+from .detectors import endpoint as ep
+from .refine import _key, rebuild
+from .schemas import Evidence, ModelProfile
+from .secrets import scrub
+
+SOURCE = "drift:check"
+PROBE_SOURCE = "drift:probe"
+# stage -> evidence sources it produces (one table, review M1)
+STAGES: dict[str, tuple[str, ...]] = {
+    "listing": ("endpoint:GET /models",),
+    "sampling": ("endpoint:response.model", "endpoint:requested_model", "endpoint:usage.prompt_tokens",
+                 "endpoint:system_fingerprint", "endpoint:header:", ep.SAMPLING_SOURCE, "endpoint:port",
+                 "endpoint:served_by"),             # v0.27.0 (M1): measured from the sampling check's reply
+    "service": ("sigprobe:",),
+}
+SIGNALS = {"listing": ("listed",),
+           "sampling": ("served id", "sampling control", "prompt tokens", "system fingerprint", "host", "server"),
+           "service": ("service",)}
+EXIT_OK, EXIT_ERROR, EXIT_DRIFT, EXIT_NOT_SERVED = 0, 1, 3, 4
+VALUE_CHARS = 200
+
+
+def stage_of(source: str) -> str | None:
+    for stage, prefixes in STAGES.items():
+        if source.startswith(prefixes):
+            return stage
+    return None
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _latest(ev: list[Evidence], field_: str, source_prefix: str | tuple = "") -> Any:
+    hits = [e for e in ev if e.field == field_ and e.source.startswith(source_prefix)]
+    return hits[-1].value if hits else None
+
+
+def signals(stage: str, ev: list[Evidence], model: str | None) -> dict[str, Any]:
+    """Signal values of one stage, from that stage's evidence only (never merged fields or user corrections). A signal
+    the evidence does not hold is absent (not compared)."""
+    out: dict[str, Any] = {}
+    if stage == "listing":
+        ids = _latest(ev, "deployment.available_models")
+        capped = _latest(ev, "deployment.available_models_capped")
+        if isinstance(ids, list) and ids and not capped and model:
+            out["listed"] = model in ids
+            out["_ids"] = sorted(map(str, ids))
+    elif stage == "sampling":
+        sid = _latest(ev, "identity.name", "endpoint:response.model")
+        if sid is not None:
+            out["served id"] = str(sid)                            # exact (review m3)
+        for sig, f in (("sampling control", "deployment.sampling_control"),
+                       ("prompt tokens", "deployment.token_fingerprint"),
+                       ("system fingerprint", "deployment.system_fingerprint")):
+            v = _latest(ev, f)
+            if v is not None:
+                out[sig] = v
+        hosts = sorted({str(e.value) for e in ev if e.field == "deployment.host"})
+        if hosts:
+            out["host"] = hosts
+        srv = _latest(ev, "deployment.server", "endpoint:header:server")
+        if srv is not None:
+            out["server"] = str(srv)
+    elif stage == "service":
+        vals = {e.field: e.value for e in ev if e.source.startswith("sigprobe:") and e.source != "sigprobe:summary"}
+        out["service"] = json.dumps(vals, sort_keys=True) if vals else None
+    return out
+
+
+def answered_all(ev: list[Evidence]) -> tuple[str, ...] | None:
+    """Work review R4 / field trial F1 (R12): the service probes that answered in the run that stored this evidence
+    (the summary's note); None when not recorded (intensity 0, or stored before this record existed)."""
+    from .service_probes import answered_of
+    hits = [e for e in ev if e.source == "sigprobe:summary"]
+    return answered_of(hits[-1].note) if hits else None
+
+
+def _record_since(rows, service_ev: list[Evidence]) -> str | None:
+    """Re-check N2: the first history row of the newest unbroken run holding this service-probe record."""
+    note = next((e.note for e in reversed(service_ev) if e.source == "sigprobe:summary"), None)
+    start = None
+    for ts, p in reversed(rows):
+        n = next((e.note for e in reversed(p.evidence) if e.source == "sigprobe:summary"), None)
+        if n != note:
+            break
+        start = ts
+    return start
+
+
+def stage_failed(stage: str, ev: list[Evidence], client: ep.ChatClient | None = None) -> bool:
+    if stage == "listing":
+        return client is not None and client.models_status == "failed"
+    return False
+
+
+def _of_stage(ev: list[Evidence], stage: str) -> list[Evidence]:
+    return [e for e in ev if stage_of(e.source) == stage]
+
+
+def _history(lens, pid: str) -> list[tuple[str, ModelProfile]]:
+    try:
+        return lens.store.history_profiles(pid)
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def previous(profile: ModelProfile, rows: list[tuple[str, ModelProfile]], stage: str) -> list[Evidence]:
+    """The stage's evidence in the profile, else in the newest history row that holds it (review M3)."""
+    ev = _of_stage(profile.evidence, stage)
+    if ev or stage == "service":
+        # work review F1: every probe and drift run matches service probes (at least intensity 0), and a run that
+        # matched nothing leaves no evidence; falling back to an old match would report the same loss forever
+        return ev
+    for _, p in reversed(rows):
+        ev = _of_stage(p.evidence, stage)
+        if ev:
+            return ev
+    return []
+
+
+def since(rows: list[tuple[str, ModelProfile]], stage: str, sig: str, value: Any, model: str | None) -> str | None:
+    """The first history row of the newest unbroken run of this value (R5); rows without the stage do not break a
+    run; None when no row holds it ("unknown date")."""
+    start = None
+    for ts, p in reversed(rows):
+        ev = _of_stage(p.evidence, stage)
+        if not ev:
+            continue
+        v = signals(stage, ev, model).get(sig, "<absent>")
+        if v == value:
+            start = ts
+        else:
+            break
+    return start
+
+
+def effective_intensity(profile: ModelProfile) -> int | None:
+    """The intensity of the profile's last service-probe run. Not stored means a probe at 0 that matched nothing (re-check
+    R2) only when the profile was measured and holds no service-probe evidence at all; otherwise unknown (work review
+    F16: a 0.16.0 profile that matched at 2 must not read as 0)."""
+    v = profile.get("deployment.sigprobe_intensity")
+    if isinstance(v, int) and not isinstance(v, bool):
+        return v
+    if _of_stage(profile.evidence, "sampling") and not _of_stage(profile.evidence, "service"):
+        return 0
+    return None
+
+
+def service_change(prev: Any, prev_intensity: Any, now: Any, now_intensity: Any) -> str:
+    """Re-check R1: how a service-probe result compares across runs at possibly different intensities."""
+    if prev == now:
+        return "unchanged"
+    if not isinstance(prev_intensity, int) or not isinstance(now_intensity, int):
+        return "not comparable"
+    if prev_intensity == now_intensity:
+        return "drift"
+    if prev is not None and now is None:
+        return "drift" if now_intensity >= prev_intensity else "not comparable"
+    if prev is None and now is not None:
+        return "drift" if now_intensity <= prev_intensity else "not comparable"
+    return "not comparable"
+
+
+def _shown(v: Any, key: str | None) -> Any:
+    """A value for the record: scrubbed of the key and cut; lists of ids never stored whole (review m7, 12)."""
+    if isinstance(v, (dict, list)):                # never cut (review F6)
+        return scrub(json.dumps(v, sort_keys=True, ensure_ascii=False), [key])
+    text = scrub(str(v), [key])
+    return text if len(text) <= VALUE_CHARS else text[:VALUE_CHARS] + " …[cut]"
+
+
+@dataclass
+class Comparison:
+    changes: list[dict] = field(default_factory=list)
+    unchanged: list[str] = field(default_factory=list)
+    not_compared: list[str] = field(default_factory=list)
+    listing_info: dict = field(default_factory=dict)
+    notes: list[str] = field(default_factory=list)
+
+
+def compare(profile: ModelProfile, rows, now: dict[str, list[Evidence] | None], model: str | None,
+            now_intensity: Any, key: str | None, measured_at: str) -> Comparison:
+    """`now`: stage -> this run's evidence, or None when the stage was not run or failed."""
+    out = Comparison()
+    prev_intensity = effective_intensity(profile)
+    for stage, sigs in SIGNALS.items():
+        cur = now.get(stage)
+        if cur is None:
+            out.not_compared += list(sigs)
+            continue
+        pev = previous(profile, rows, stage)
+        a, b = signals(stage, pev, model), signals(stage, cur, model)
+        if stage == "listing" and "_ids" in a and "_ids" in b:
+            out.listing_info = {"added": len(set(b["_ids"]) - set(a["_ids"])),
+                                "removed": len(set(a["_ids"]) - set(b["_ids"]))}   # information only (review M7)
+        for sig in sigs:
+            if stage == "service":
+                verdict = service_change(a.get(sig), prev_intensity, b.get(sig), now_intensity)
+                if verdict == "unchanged":
+                    out.unchanged.append(sig)
+                elif verdict == "not comparable":
+                    out.not_compared.append(sig)
+                else:
+                    out.changes.append(_change(rows, stage, sig, a.get(sig), b.get(sig), model, key, measured_at))
+                continue
+            if sig not in a or sig not in b:
+                out.not_compared.append(sig)
+            elif _key(a[sig]) == _key(b[sig]) and a[sig] == b[sig]:
+                out.unchanged.append(sig)
+            else:
+                out.changes.append(_change(rows, stage, sig, a[sig], b[sig], model, key, measured_at))
+    return out
+
+
+def _change(rows, stage, sig, a, b, model, key, measured_at) -> dict:
+    ts = since(rows, stage, sig, a, model)
+    return {"signal": sig, "stage": stage, "from": _shown(a, key), "to": _shown(b, key),
+            "previous_since": ts or "unknown date", "measured_at": measured_at}
+
+
+@dataclass
+class Result:
+    pid: str
+    code: int
+    changes: list[dict]
+    unchanged: list[str]
+    not_compared: list[str]
+    listing_info: dict
+    model_status: dict | None = None
+    requests: int = 0
+    notes: list[str] = field(default_factory=list)
+    repeat: dict | None = None             # v0.30.0: {runs, signals: {sig: {changed, compared}}, stored} (--repeat)
+
+    def as_dict(self) -> dict:
+        out = {k: getattr(self, k) for k in ("pid", "code", "changes", "unchanged", "not_compared", "listing_info",
+                                             "model_status", "requests")}
+        if self.notes:                             # v0.26.0 (R3): only when there is one; earlier keys unchanged
+            out["notes"] = list(self.notes)
+        if self.repeat is not None:                # v0.30.0: only with --repeat N > 1
+            out["repeat"] = self.repeat
+        return out
+
+
+def replace_stages(profile: ModelProfile, now: dict[str, list[Evidence] | None]) -> None:
+    """Every stage that ran replaces all its earlier evidence; `derived:*` is dropped and rebuilt (review M1)."""
+    ran = {s for s, ev in now.items() if ev is not None}
+    from . import listing_paths as lp       # v0.41.0 (revision m5): ids from a listing path go once /models lists ids
+    listed = lp.has_models(now.get("listing") or [])
+    kept = [e for e in profile.evidence if stage_of(e.source) not in ran and (
+        not e.source.startswith("derived:") or e.source == "derived:indicators")     # v0.29.0: its first-seen dates
+        and not (listed and lp.models_source(e.source))]
+    profile.evidence = kept + [e for s in STAGES if now.get(s) for e in now[s]]
+
+
+def _status(status: str, http: int | None, at: str) -> dict:
+    return {"status": status, "http": http, "at": at}
+
+
+BOOKKEEPING = ("deployment.drift", "deployment.drift_checked_at", "deployment.sigprobe_intensity",
+               "deployment.model_status", "deployment.drift_intermittent")     # v0.30.0 (revision M2)
+
+
+def _replace_fields(profile: ModelProfile, new: list[Evidence]) -> None:
+    """Latest-wins bookkeeping: earlier entries of the fields being written go (work review F2)."""
+    fields = {e.field for e in new}
+    profile.evidence = [e for e in profile.evidence if e.field not in fields] + list(new)
+
+
+def record_not_served(lens, profile: ModelProfile, exc: ep.ModelNotServed, at: str, source: str) -> dict:
+    """Append the status to the stored profile, keep everything else (review M6)."""
+    st = _status("not served", exc.status, at)
+    new = [Evidence(field="deployment.model_status", value=st, confidence=0.9, source=source,
+                    note="retired or renamed, or not available to this key")]
+    if source == SOURCE:
+        new.append(Evidence(field="deployment.drift_checked_at", value=at, confidence=0.9, source=SOURCE))  # F10
+    _replace_fields(profile, new)
+    lens.store.save(rebuild(profile))
+    return st
+
+
+@dataclass
+class Prepared:
+    """v0.30.0 (plan revision B1): what one drift run of one profile needs before any request: the stored profile (the
+    baseline), the run's options resolved exactly as a single `drift` resolves them, and the plan inputs."""
+    pid: str
+    profile: ModelProfile
+    style: str
+    resolved: Any
+    eff: Any
+    pref_changed: bool
+    gen: bool
+    plan_pref: Any
+    key: str | None
+    n_int: int
+    spec: Any
+    rows: list
+    auth_header: str | None
+    stages: list
+    listed_price: dict | None
+    nokey: bool = False                 # v0.34.0 (C3): no key and a remote host: the models stage only, never stored
+
+
+@dataclass
+class Measurement:
+    """v0.30.0: one run's measurements, not yet compared or stored."""
+    measured_at: str
+    now: dict
+    stored_service: Any = None
+    run_notes: list = field(default_factory=list)
+    gdet: dict = field(default_factory=dict)
+    gnotes: list = field(default_factory=list)
+    requests: int = 0
+    not_served: Any = None              # ep.ModelNotServed when the model id is no longer served
+    timings: list = field(default_factory=list)   # v0.32.0: the run's timed chat replies (never a signal)
+
+
+def prepare(lens, pid: str, *, intensity: int | None = None, api_key: str | None = None,
+            auth_header: str | None = None, route_pref: list[str] | None = None) -> Prepared:
+    from . import routing
+    from . import service_probes as sp
+    profile = lens.get(pid)
+    t = profile.target
+    if t.kind != "endpoint":
+        raise ValueError(f"drift works on endpoint profiles; {pid} is a {t.kind} model (use `mll diff`)")
+    style = t.api_style or ep.style_for(t.location, None)
+    ep.check_auth_header(style, auth_header)          # v0.21.0: before any request
+    # v0.27.0 (plan revision M1): the run's preference (explicit, else stored); a changed one is a new baseline
+    resolved = routing.resolve(routing.parse(route_pref), profile, style)
+    old_pref = routing.stored(profile)
+    eff = routing.effective(resolved, profile)
+    pref_changed = resolved is not None and (eff or {}).get("provider") != (old_pref or {}).get("provider")
+    gen = eff is not None and style != "anthropic"
+    plan_pref = {} if resolved == "none" else resolved["provider"] if isinstance(resolved, dict) else None
+    key = api_key or os.environ.get("MODELLENS_API_KEY")
+    prev_int = profile.get("deployment.sigprobe_intensity")
+    n_int = intensity if intensity is not None else (prev_int if isinstance(prev_int, int) else 0)
+    spec = sp.load()
+    n_sp = len(sp.select(spec, n_int, style, []))
+    rows = _history(lens, pid)
+    lp = profile.get("deployment.listed_price")
+    nokey = no_key_remote(key, t.location)
+    stages = ep.drift_stages(style, n_sp, generation=gen)
+    if nokey:                                      # v0.34.0 (C3): the keyed stages cannot answer without a key
+        stages = [s for s in stages if s.name == "models"]
+    return Prepared(pid, profile, style, resolved, eff, pref_changed, gen, plan_pref, key, n_int, spec, rows,
+                    auth_header, stages,
+                    {**lp, "as_of": str(profile.updated_at)[:10]} if isinstance(lp, dict) else None, nokey)
+
+
+def no_key_remote(key: str | None, location: str) -> bool:
+    """v0.34.0 (owner C3): no key at all and a host that is neither loopback nor private (keyless local servers keep
+    the full plan)."""
+    return not key and hooks.host_class(location) not in ("loopback", "private")
+
+
+NOKEY_ROW = "(no key: listing only, not stored)"      # work review M2: on every no-key sweep row
+NOKEY_NOTE = ("no key: the listing was compared and reported, not stored; sampling and service not "
+              "compared (set MODELLENS_API_KEY for a full check)")
+
+
+def plan_for(prep: Prepared, part: tuple[int, int] = (1, 1), listing_shared: bool = False):
+    """The run's request plan, part i of n of one guarded command (B1: a sweep's parts equal single `drift` plans;
+    v0.34.0 (C2): a part whose listing another part of the sweep reads plans `models` 0, so a part <= its single plan)."""
+    t = prep.profile.target
+    stages = list(prep.stages)
+    if listing_shared:
+        stages = [hooks.stage("models", 0, 0 if s.requests_max is not None else None) if s.name == "models" else s
+                  for s in stages]
+    return hooks.make_plan("drift", t.location, prep.style, t.model_hint, prep.key, stages, part=part,
+                           listed_price=prep.listed_price, auth_header=prep.auth_header, profile=prep.profile,
+                           route_pref=prep.plan_pref)
+
+
+def _print_plan(prog, prep: Prepared) -> None:
+    prog.plan(ep.plan_line("drift", {s.name: (s.requests_min, str(s.requests_min) + ("+" if s.requests_max is None
+                                                                                       or s.requests_max > s.requests_min
+                                                                                       else ""))
+                                     for s in prep.stages}))                 # review F4
+
+
+def measure(lens, prep: Prepared, *, transport=None, progress=None, prog=None, measured_at: str | None = None,
+            listing_share=None) -> Measurement:
+    """One run's requests; call it inside the guarded scope of the command (`hooks.command` or `command_parts`). Never
+    stores anything (v0.30.0, revision M2)."""
+    from . import routing
+    from . import service_probes as sp
+    from .progress import Progress
+    profile, t, spec, n_int, style = prep.profile, prep.profile.target, prep.spec, prep.n_int, prep.style
+    rows = prep.rows
+    prog = prog if prog is not None else Progress.null()
+    m = Measurement(measured_at or _now(), {})
+    run_notes = m.run_notes
+    names = [s.name for s in prep.stages]
+
+    def step(name: str) -> None:
+        if name in names:
+            prog.stage(f"[{names.index(name) + 1}/{len(names)}] {name}")
+    client = ep.client_for(t.location, t.model_hint, style, prep.key, transport or ep.requests_transport,
+                           auth_header=prep.auth_header, profile=profile, progress=progress, route_pref=prep.resolved,
+                           listing_share=listing_share)
+    if prep.nokey:                                 # v0.34.0 (C3): the listing alone; no chat is sent
+        step("models")
+        lev = ep.listing_only(client)
+        m.now = {"listing": None if stage_failed("listing", lev, client) else lev}
+        m.requests = client.http_requests
+        return m
+    try:
+        step("models")
+        meta = ep.probe_metadata(client, lambda: step("sampling check"))
+    except ep.ModelNotServed as exc:
+        m.not_served, m.requests = exc, client.http_requests
+        return m
+    now: dict[str, list[Evidence] | None] = {"listing": _of_stage(meta, "listing"),
+                                             "sampling": _of_stage(meta, "sampling")}
+    m.now = now
+    if stage_failed("listing", now["listing"], client):
+        now["listing"] = None
+    step("service probes")
+    sp_ev, spd = sp.run(client, n_int, spec)
+    now["service"] = [e for e in sp_ev if stage_of(e.source) == "service"]
+    old_service = _of_stage(profile.evidence, "service")
+    stored_service = now["service"]
+    prev_ans, now_ans = answered_all(old_service), answered_all(now["service"])
+    asked = {q.id for q in sp.select(spec, n_int, style, [])}         # only probes this run sent count
+    stage_failed_now = prev_ans is not None and bool((set(prev_ans) & asked) - set(now_ans or ()))
+    prev_eff = effective_intensity(profile)
+    a_sig = signals("service", old_service, t.model_hint)
+    b_sig = signals("service", now["service"], t.model_hint)
+    verdict = service_change(a_sig.get("service"), prev_eff, b_sig.get("service"), n_int)
+    if stage_failed_now:
+        # field trial F1 (R12): a service probe that answered before got no answer now (429, 5xx, 3xx, no reply):
+        # the stage failed, so it is not compared and keeps its evidence; re-check N2: say which and since when
+        gone = [i for i in prev_ans if i in asked and i not in set(now_ans or ())]
+        since_ts = _record_since(rows, old_service)
+        run_notes.append(f"service: {', '.join(gone)} answered on {str(since_ts)[:10] if since_ts else 'an unknown date'}"
+                         " and got no answer now (429, 5xx, redirect or no reply): stage failed, evidence kept; "
+                         "run `mll probe` again to set a new baseline")
+        now["service"] = None
+    elif verdict == "not comparable" and prev_eff is not None and n_int < prev_eff:
+        # work review F15: a run that cannot be compared with a stronger earlier one keeps that result; an unknown
+        # baseline (F17) is reported "not comparable" once and replaced by this run
+        # (and its intensity) as the baseline; a run at a higher intensity becomes the new baseline
+        now["service"] = None
+    if prep.gen:                                   # v0.27.0 (M1): as in probe, after the cheap stages
+        step("generation")
+        if client.listing is not None and ep.listing_shape_of(ep._listing_evidence(client, None)) == "openrouter":
+            gev, m.gdet = ep.generation_stage(client)
+            if now.get("sampling") is not None:
+                now["sampling"] += [e for e in gev if e.field == routing.SERVED_FIELD]
+            m.gnotes = [x for e in gev if e.field != routing.SERVED_FIELD for x in (e.value or [])]
+    m.stored_service = stored_service
+    m.requests = client.http_requests
+    m.timings = list(client.timings)
+    return m
+
+
+def timing_evidence(samples: list, at: str) -> list[Evidence]:
+    """v0.32.0 (plan §4): the timing field when the run has enough usable replies, else nothing (the stored one
+    stays). Never compared: no stage produces `measure:timing` and `signals` never reads it."""
+    from . import timing
+    if len(timing.usable(samples)) < timing.MIN_REPLIES:
+        return []
+    return [timing.evidence(samples, at)]
+
+
+def _compare(prep: Prepared, m: Measurement) -> tuple[Comparison, list[str]]:
+    """The run's comparison with the baseline (the profile as prepared) and its notes; mutates nothing."""
+    cmp_now = dict(m.now)
+    notes = list(m.run_notes)
+    if prep.pref_changed:                          # M1: another pin measures another route: not compared
+        cmp_now["sampling"] = cmp_now["service"] = None
+        notes.append("sampling and service: not compared (route preference changed); this run is the new "
+                     "baseline")
+    cmp = compare(prep.profile, prep.rows, cmp_now, prep.profile.target.model_hint, prep.n_int, prep.key,
+                  m.measured_at)
+    return cmp, notes
+
+
+def store(lens, prep: Prepared, m: Measurement) -> Result:
+    """Compare one run with the baseline and store it (the single-run rule, unchanged since v0.27.0)."""
+    from . import routing
+    profile, pid = prep.profile, prep.pid
+    if m.not_served is not None:
+        st = record_not_served(lens, profile, m.not_served, m.measured_at, SOURCE)
+        return Result(pid, EXIT_NOT_SERVED, [], [], [], {}, st, m.requests)
+    now, measured_at = m.now, m.measured_at
+    cmp, run_notes = _compare(prep, m)
+    if prep.nokey:                                 # v0.34.0 (owner C3): reported, never stored (keyless rule)
+        code = EXIT_DRIFT if cmp.changes else EXIT_OK if (cmp.changes or cmp.unchanged) else EXIT_ERROR
+        return Result(pid, code, cmp.changes, cmp.unchanged, cmp.not_compared, cmp.listing_info, None, m.requests,
+                      notes=run_notes + cmp.notes + [NOKEY_NOTE])
+    if now.get("service") is not None:
+        now["service"] = m.stored_service
+    replace_stages(profile, now)
+    profile.evidence = routing.replace_stored(profile.evidence, prep.resolved)
+    eff = prep.eff
+    if prep.gen or m.gnotes or prep.pref_changed:  # v0.27.0: this run's routing findings replace the earlier ones
+        items = routing.findings(eff["provider"] if eff else None, m.gdet.get("served_by"), m.gdet.get("others") or [],
+                                 profile.get(routing.POLICY_FIELD))
+        profile.evidence = routing.with_routing_findings(profile.evidence, [*items, *m.gnotes]) if (items or m.gnotes or any(
+            str(x).startswith(routing.FINDING) for x in profile.get("deployment.listing_findings") or [])) \
+            else profile.evidence
+    compared = len(cmp.changes) + len(cmp.unchanged)
+    extra = [Evidence(field="deployment.drift_checked_at", value=measured_at, confidence=0.9, source=SOURCE)]
+    extra += timing_evidence(m.timings, measured_at)
+    if compared:                                   # review F11: nothing compared is not "no drift"
+        extra.append(Evidence(field="deployment.drift", value=cmp.changes, confidence=0.9, source=SOURCE))
+    if now.get("service") is not None:             # F15: the stored result and its intensity move together
+        extra.append(Evidence(field="deployment.sigprobe_intensity", value=prep.n_int, confidence=0.9, source=SOURCE))
+    st = None
+    old = profile.get("deployment.model_status")
+    if isinstance(old, dict) and old.get("status") == "not served":
+        st = _status("served", None, measured_at)
+        extra.append(Evidence(field="deployment.model_status", value=st, confidence=0.9, source=SOURCE))
+    if any(e.field == INTERMITTENT for e in profile.evidence):     # v0.30.0: a run that stored replaces the record
+        profile.evidence = [e for e in profile.evidence if e.field != INTERMITTENT]
+    _replace_fields(profile, extra)
+    lens.store.save(rebuild(profile))
+    code = EXIT_DRIFT if cmp.changes else EXIT_OK if compared else EXIT_ERROR
+    return Result(pid, code, cmp.changes, cmp.unchanged, cmp.not_compared, cmp.listing_info, st, m.requests,
+                  notes=run_notes + cmp.notes)
+
+
+def run(lens, pid: str, *, intensity: int | None = None, transport=None,
+        api_key: str | None = None, auth_header: str | None = None,
+        route_pref: list[str] | None = None, progress=None) -> Result:
+    prep = prepare(lens, pid, intensity=intensity, api_key=api_key, auth_header=auth_header,
+                   route_pref=route_pref)
+    plan = plan_for(prep)
+    measured_at = _now()
+    from .progress import Progress
+    prog = Progress.null() if (progress is None or hooks.plan_only()) else progress   # v0.23.0 (n1)
+    _print_plan(prog, prep)
+    with hooks.command("drift", plan):
+        m = measure(lens, prep, transport=transport, progress=progress, prog=prog, measured_at=measured_at)
+    return store(lens, prep, m)
+
+
+# ---------------------------------------------------------------- v0.30.0: repeats and sweeps (plan v0.30.0 Part A)
+INTERMITTENT = "deployment.drift_intermittent"
+HOST_INTERVAL = 1.0
+ListingShare = ep.ListingShare             # v0.34.0: one listing per group per sweep round (endpoint.py)
+MAX_REPEAT = 20
+MAX_JITTER = 3600.0
+SLEEP = time.sleep                                 # tests replace it; looked up at call time
+
+
+def parse_duration(text: str) -> float:
+    """`30s`, `5m`, `1h` or plain seconds; at most MAX_JITTER. ValueError otherwise (no regex: digits and one unit)."""
+    t = str(text).strip().lower()
+    unit = 1.0
+    if t[-1:] in ("s", "m", "h"):
+        unit = {"s": 1.0, "m": 60.0, "h": 3600.0}[t[-1]]
+        t = t[:-1]
+    if not t.isdigit() or len(t) > 7:
+        raise ValueError(f"not a duration: {str(text)[:20]!r} (e.g. 30s, 5m, 1h)")
+    v = int(t) * unit
+    if v > MAX_JITTER:
+        raise ValueError("--jitter is at most 1h")
+    return v
+
+
+class HostPacer:
+    """At least `interval` seconds between two requests to the same scheme+host+port (from the end of one to the start
+    of the next; monotonic clock); requests to other hosts are never delayed. Wraps a transport.
+
+    v0.35.1 (C3): `sleep` returning True means the wait was cut short (Ctrl-C): the pacer then raises SweepStopped, so
+    the request is never sent and pacing is never skipped. `time.sleep` returns None (never cut)."""
+
+    def __init__(self, interval: float, *, clock=time.monotonic, sleep=None):
+        self.interval, self.clock, self._sleep = float(interval), clock, sleep
+        self.last: dict[tuple, float] = {}
+
+    @staticmethod
+    def host_key(url: str) -> tuple:
+        from urllib.parse import urlsplit
+        u = urlsplit(url)
+        port = u.port or {"http": 80, "https": 443}.get(u.scheme)
+        return (u.scheme, (u.hostname or "").lower(), port)
+
+    def wrap(self, transport):
+        """v0.35.0 (plan v0.35.0 M1): the wait is also offered as `pre_send(url)`, which `ChatClient` calls before its
+        timer starts, so a stored timing never counts the pacing; the transport then sends without waiting again."""
+        waited: set = set()
+
+        def wait(k: tuple) -> None:
+            if k in self.last:
+                left = self.last[k] + self.interval - self.clock()
+                if left > 0 and (self._sleep or SLEEP)(left):
+                    raise SweepStopped()      # v0.35.1 (C3): a wait cut by Ctrl-C never sends without its full gap
+
+        def pre_send(url: str) -> None:
+            k = self.host_key(url)
+            wait(k)
+            waited.add(k)
+
+        def paced(method, url, headers, body, **kw):
+            k = self.host_key(url)
+            if k in waited:
+                waited.discard(k)
+            else:
+                wait(k)
+            try:
+                return (transport or ep.requests_transport)(method, url, headers, body, **kw)
+            finally:
+                self.last[k] = self.clock()
+        paced.pre_send = pre_send
+        return paced
+
+
+@dataclass
+class SweepRow:
+    pid: str
+    name: str
+    status: str                        # no drift | drift | not served | error | stopped | not run
+    code: int
+    result: Result | None = None
+    error: str | None = None
+    requests_sent: int | None = None   # v0.35.1 (C2): a `stopped` row's requests (cut by Ctrl-C; nothing stored)
+
+    def line(self) -> str:
+        esc = ep.escape_control
+        head = f"{self.pid}  {esc(self.name)[:40]}".rstrip()
+        if self.status == "drift" and self.result is not None:
+            sigs = list(dict.fromkeys(c["signal"] for c in self.result.changes))
+            rep = (self.result.repeat or {}).get("signals") or {}
+            inter = [f"{s} {v['changed']}/{v['compared']}" for s, v in rep.items() if 0 < v["changed"] < v["compared"]]
+            if inter:
+                return f"{head}  drift (intermittent): {', '.join(inter)}"
+            tail = f" {NOKEY_ROW}" if NOKEY_NOTE in self.result.notes else ""
+            return f"{head}  drift: {', '.join(sigs) or 'model status'}{tail}"
+        if self.status == "error":
+            return f"{head}  error: {esc(str(self.error or ''))[:80]}"
+        if self.status == "stopped":
+            n = self.requests_sent
+            return f"{head}  stopped ({n} request{'' if n == 1 else 's'} sent)"      # work review m3
+        if self.result is not None and NOKEY_NOTE in self.result.notes:      # work review M2
+            return f"{head}  {self.status} {NOKEY_ROW}"
+        return f"{head}  {self.status}"
+
+    def as_dict(self) -> dict:
+        return {"pid": self.pid, "name": self.name, "status": self.status, "code": self.code, "line": self.line(),
+                "result": self.result.as_dict() if self.result is not None else None, "error": self.error,
+                "requests_sent": self.requests_sent}
+
+
+def _status_of(r: Result) -> str:
+    return {EXIT_OK: "no drift", EXIT_DRIFT: "drift", EXIT_NOT_SERVED: "not served"}.get(r.code, "error")
+
+
+def worst(codes) -> int:
+    """1 > 4 > 3 > 0 (plan v0.30.0 §1)."""
+    order = {EXIT_ERROR: 3, EXIT_NOT_SERVED: 2, EXIT_DRIFT: 1, EXIT_OK: 0}
+    return max(codes, key=lambda c: order.get(c, 3), default=EXIT_OK)
+
+
+def store_repeated(lens, prep: Prepared, ms: list[Measurement]) -> Result:
+    """Revision M2: N runs compared with the baseline as it stood before the command; per signal k changed of the M
+    repeats in which it was compared. k = 0 everywhere: stored as a normal run (the last); every k = M: a consistent
+    change, stored as a normal run (the latest that compared every changed signal); some 0 < k < M: the baseline
+    evidence is kept and one history row records `deployment.drift_intermittent` ({signal: "k/M"}); exit 3."""
+    n = len(ms)
+    served = [m for m in ms if m.not_served is None]
+    counts: dict[str, list[int]] = {}
+    cmps = []
+    for m in served:
+        cmp, notes = _compare(prep, m)
+        cmps.append((m, cmp, notes))
+        for c in cmp.changes:
+            k = counts.setdefault(c["signal"], [0, 0])
+            k[0] += 1
+            k[1] += 1
+        for sig in cmp.unchanged:
+            counts.setdefault(sig, [0, 0])[1] += 1
+    if len(served) < n:
+        counts["model status"] = [n - len(served), n]
+    order = [s for sigs in SIGNALS.values() for s in sigs] + ["model status"]
+    sig_info = {s: {"changed": counts[s][0], "compared": counts[s][1]} for s in order if s in counts}
+    intermittent = {s: f"{v['changed']}/{v['compared']}" for s, v in sig_info.items() if 0 < v["changed"] < v["compared"]}
+    total = sum(m.requests for m in ms)
+    pooled = [t for m in served for t in m.timings]     # v0.32.0: --repeat collects timing samples
+    for m in served:
+        m.timings = pooled
+    if not served:
+        res, stored = store(lens, prep, ms[-1]), "not served"
+    elif not intermittent:
+        changed = {s for s, v in sig_info.items() if v["changed"]}
+        pick = next((m for m, cmp, _ in reversed(cmps)
+                     if changed <= {c["signal"] for c in cmp.changes} | set(cmp.unchanged)), cmps[-1][0])
+        res = store(lens, prep, pick)
+        stored = "replaced" if changed else "normal"
+    else:
+        last_m, last_cmp, last_notes = cmps[-1]
+        seen, changes = set(), []
+        for _, cmp, _ in cmps:
+            for c in cmp.changes:
+                if (c["signal"], c["to"]) not in seen:
+                    seen.add((c["signal"], c["to"]))
+                    changes.append(c)
+        profile = prep.profile
+        _replace_fields(profile, [
+            Evidence(field="deployment.drift_checked_at", value=last_m.measured_at, confidence=0.9, source=SOURCE),
+            Evidence(field=INTERMITTENT, value=intermittent, confidence=0.9, source=SOURCE),
+            *timing_evidence(pooled, last_m.measured_at)])
+        if not prep.nokey:                     # v0.34.0 (C3): a no-key run is reported, never stored
+            lens.store.save(rebuild(profile))  # the baseline evidence plus bookkeeping: one history row
+        unchanged = [s for s, v in sig_info.items() if v["compared"] and not v["changed"] and s != "model status"]
+        not_compared = [s for s in order[:-1] if s not in sig_info or not sig_info[s]["compared"]]
+        res = Result(prep.pid, EXIT_DRIFT, changes, unchanged, not_compared, last_cmp.listing_info, None, 0,
+                     notes=last_notes + last_cmp.notes)
+        stored = "intermittent"
+    res.requests = total
+    if prep.nokey and stored == "intermittent":    # work review minor: reported only, like every no-key run
+        stored = "not stored (no key)"
+        res.notes = [*res.notes, NOKEY_NOTE]
+    res.repeat = {"runs": n, "signals": sig_info, "stored": stored}
+    return res
+
+
+PARALLEL_DEFAULT = 8                               # v0.34.0 (owner C1): hosts measured at once; one connection each
+PARALLEL_MAX = 32
+
+
+SweepStopped = parallel_mod.SweepStopped          # v0.35.0: the engine moved to parallel.py (shared with probes)
+interrupt = parallel_mod.interrupt
+
+
+def _listing_groups(preps: list[Prepared]) -> list[str]:
+    """v0.34.0 (C2): each part's listing group (exact base URL + keyed headers, as its client will send them)."""
+    out = []
+    for p in preps:
+        t = p.profile.target
+        c = ep.client_for(t.location, t.model_hint, p.style, p.key, lambda *a, **k: None, auth_header=p.auth_header,
+                          profile=p.profile, route_pref=p.resolved)
+        out.append(ep.listing_group(c))
+    return out
+
+
+def _finish(lens, prep: Prepared, name: str, ms: list, err: str | None, interrupted: bool, repeat: int,
+            strict: bool, sent: int = 0) -> SweepRow:
+    """One profile's row from its measurements (stores; main thread only). v0.35.1 (C2): a profile cut by Ctrl-C
+    after sending something is `stopped` (its request count; nothing stored), one that sent nothing `not run`."""
+    if interrupted and len(ms) < repeat:
+        if strict:
+            raise KeyboardInterrupt
+        if sent:
+            return SweepRow(prep.pid, name, "stopped", EXIT_ERROR, error="interrupted", requests_sent=sent)
+        return SweepRow(prep.pid, name, "not run", EXIT_ERROR, error="interrupted")
+    if err is not None:
+        return SweepRow(prep.pid, name, "error", EXIT_ERROR, error=err)
+    try:
+        res = store(lens, prep, ms[0]) if repeat == 1 else store_repeated(lens, prep, ms)
+    except Exception as exc:  # noqa: BLE001
+        if strict:
+            raise
+        return SweepRow(prep.pid, name, "error", EXIT_ERROR, error=f"{type(exc).__name__}: {exc}")
+    return SweepRow(prep.pid, name, _status_of(res), res.code, result=res)
+
+
+ABORTS = (hooks.PlanOnly, hooks.Refused, hooks.PlanOnlyBreach, hooks.LocalOnlyBreach)
+
+
+def run_many(lens, pids: list[str], *, intensity: int | None = None, transport=None,
+             api_key: str | None = None, auth_header: str | None = None, route_pref: list[str] | None = None,
+             repeat: int = 1, jitter: float = 0.0, host_interval: float | None = None, progress=None,
+             on_row=None, state: dict | None = None, names: dict | None = None, strict: bool = False,
+             rng=None, parallel: int = 1) -> list[SweepRow]:
+    """v0.30.0 (plan revisions B1, M2): `repeat` runs of each profile, every plan built in core and guarded once as
+    parts of one `drift` command (part i of n), then measured and stored profile by profile. A profile that fails
+    never stops the others (unless `strict`: the single-profile `--repeat`); `state["interrupted"]` (set by the CLI's
+    SIGINT flag) stops between runs. `jitter`: a uniform random wait before each run after the first. `host_interval`:
+    the per-host pacing of the transport (sweeps only).
+
+    v0.34.0 (plan v0.34.0 §2, §8): one listing per group (base URL + keyed headers) per repeat round (`ListingShare`);
+    `parallel` > 1 measures up to that many hosts at once, one worker per host (its requests serial and paced), stores
+    each result on this thread as it arrives and returns/emits the rows in plan order."""
+    import random as _random
+    from .progress import Progress
+    if not 1 <= repeat <= MAX_REPEAT:
+        raise ValueError(f"--repeat is 1-{MAX_REPEAT}")
+    if not 1 <= parallel <= PARALLEL_MAX:
+        raise ValueError(f"--parallel is 1-{PARALLEL_MAX}")
+    state = state if state is not None else {}
+    rng = rng or _random.Random()
+    names = names or {}
+    early: list[SweepRow] = []
+    preps: list[Prepared] = []
+    for pid in pids:
+        try:
+            preps.append(prepare(lens, pid, intensity=intensity, api_key=api_key,
+                                 auth_header=auth_header, route_pref=route_pref))
+        except Exception as exc:  # noqa: BLE001 — no request scope is open here; the row says why
+            if strict:
+                raise
+            row = SweepRow(pid, names.get(pid, ""), "error", EXIT_ERROR, error=f"{type(exc).__name__}: {exc}")
+            early.append(row)
+            if on_row:
+                on_row(row)
+    groups = _listing_groups(preps)
+    shared = []
+    for r in range(repeat):
+        seen: set = set()
+        shared.append([g in seen or seen.add(g) for g in groups])        # True when an earlier part reads it
+    n_parts = len(preps) * repeat
+    plans = [plan_for(p, (i * repeat + r + 1, n_parts), listing_shared=shared[r][i])
+             for i, p in enumerate(preps) for r in range(repeat)]
+    prog = Progress.null() if (progress is None or hooks.plan_only()) else progress
+    shares = [ep.ListingShare() for _ in range(repeat)]
+    left = {}
+    for r in range(repeat):
+        for g in groups:
+            left[(r, g)] = left.get((r, g), 0) + 1
+
+    def done_with(i: int, r: int) -> None:            # frees a group's listing once its last part has run
+        k = (r, groups[i])
+        left[k] -= 1
+        if left[k] == 0:
+            shares[r].release(groups[i])
+
+    def name_of(prep: Prepared) -> str:
+        return names.get(prep.pid, str(prep.profile.get("identity.name") or ""))
+    with hooks.command_parts("drift", plans):
+        if parallel > 1 and not strict and len(preps) > 1:
+            rows = _run_parallel(lens, preps, groups, shares, done_with, name_of, transport=transport,
+                                 progress=progress, prog=prog, repeat=repeat, jitter=jitter,
+                                 host_interval=host_interval, on_row=on_row, state=state, rng=rng, parallel=parallel)
+            return early + rows
+        rows = list(early)
+
+        def paced_sleep(seconds: float) -> bool:
+            """v0.35.1 (C3, review M1): the serial pacing wait, cut by the first Ctrl-C like the jitter wait (the
+            handler raises KeyboardInterrupt while `waiting`); True = cut (the pacer then raises SweepStopped)."""
+            if state.get("interrupted"):
+                return True
+            try:                                  # work review m4: no gap between `waiting` and the handler's raise
+                state["waiting"] = True
+                if state.get("interrupted"):      # a flag-only Ctrl-C that came just before `waiting`
+                    return True
+                SLEEP(seconds)
+            except KeyboardInterrupt:
+                state["interrupted"] = True
+                return True
+            finally:
+                state["waiting"] = False
+            return False
+        tr = HostPacer(host_interval, sleep=paced_sleep).wrap(transport) if host_interval else transport
+        tr = parallel_mod.Counted(tr)             # v0.35.1 (C2): requests per profile, for a `stopped` row
+        first = True
+        for i, prep in enumerate(preps):
+            name = name_of(prep)
+            if state.get("interrupted"):
+                row = SweepRow(prep.pid, name, "not run", EXIT_ERROR, error="interrupted")
+                rows.append(row)
+                if on_row:
+                    on_row(row)
+                continue
+            ms: list[Measurement] = []
+            err = None
+            cut = False
+            tr.sent = 0
+            for r in range(repeat):
+                if not first and jitter:
+                    state["waiting"] = True
+                    try:
+                        SLEEP(rng.uniform(0.0, jitter))
+                    except KeyboardInterrupt:
+                        state["interrupted"] = True
+                    finally:
+                        state["waiting"] = False
+                first = False
+                if state.get("interrupted"):
+                    break
+                measured_at = _now()
+                _print_plan(prog, prep)
+                try:
+                    ms.append(measure(lens, prep, transport=tr, progress=progress, prog=prog, measured_at=measured_at,
+                                      listing_share=shares[r]))
+                except SweepStopped:          # v0.35.1 (C3): its pacing wait was cut by Ctrl-C
+                    cut = True
+                    break
+                except ABORTS:
+                    raise
+                except Exception as exc:  # noqa: BLE001 — inside the scope: one profile's failure is its row
+                    if strict:
+                        raise
+                    err = f"{type(exc).__name__}: {exc}"
+                    break
+                finally:
+                    done_with(i, r)
+            if cut:
+                for rr in range(r + 1, repeat):
+                    done_with(i, rr)
+            row = _finish(lens, prep, name, ms, err, cut or bool(state.get("interrupted")), repeat, strict, tr.sent)
+            rows.append(row)
+            if on_row:
+                on_row(row)
+    return rows
+
+
+_host_label = parallel_mod.host_label
+
+
+def _run_parallel(lens, preps, groups, shares, done_with, name_of, *, transport, progress, prog, repeat, jitter,
+                  host_interval, on_row, state, rng, parallel) -> list[SweepRow]:
+    """v0.34.0 (plan §2, revision M2/M3): one daemon worker thread per host at a time (at most `parallel`), each in its
+    own copy of the command's context; workers measure, never store; this thread stores each result as it arrives and
+    emits rows in plan order. A refusal or breach in any worker stops every worker before its next request and is
+    raised here; Ctrl-C's flag stops new profiles; a second Ctrl-C (KeyboardInterrupt here) stops at once. v0.35.0: the
+    engine is `parallel.run_parallel` (shared with multi-target probes); this is drift's measure/finish around it."""
+    def measure_one(i: int, tr, w) -> tuple:
+        prep = preps[i]
+        ms, err = [], None
+        for r in range(repeat):
+            if not w.first and jitter and not state.get("interrupted"):
+                w.wait(w.rng.uniform(0.0, jitter))
+            w.first = False
+            if w.stopping():
+                for rr in range(r, repeat):
+                    done_with(i, rr)
+                break
+            try:
+                ms.append(measure(lens, prep, transport=tr, progress=progress, prog=prog,
+                                  measured_at=_now(), listing_share=shares[r]))
+            except SweepStopped:
+                err = "stopped"
+            except ABORTS:                          # the engine stops every worker and raises it on the main thread
+                raise
+            except Exception as exc:  # noqa: BLE001 — one profile's failure is its row
+                err = f"{type(exc).__name__}: {exc}"
+            finally:
+                done_with(i, r)
+            if err is not None:
+                for rr in range(r + 1, repeat):
+                    done_with(i, rr)
+                break
+        stopped = err == "stopped" or (len(ms) < repeat and err is None)
+        return ms, None if stopped else err, stopped, w.sent
+
+    def finish(i: int, payload) -> SweepRow:
+        ms, err, stopped, sent = payload
+        return _finish(lens, preps[i], name_of(preps[i]), ms, err, stopped, repeat, False, sent)
+
+    return parallel_mod.run_parallel(
+        len(preps), location_of=lambda i: preps[i].profile.target.location,
+        weight=lambda i: sum(s.requests_min for s in preps[i].stages) * repeat, measure=measure_one, finish=finish,
+        not_run=lambda i: SweepRow(preps[i].pid, name_of(preps[i]), "not run", EXIT_ERROR, error="interrupted"),
+        on_row=on_row, state=state, rng=rng, parallel=parallel, host_interval=host_interval, transport=transport,
+        prog=prog, aborts=ABORTS)
+
+
+def sweep_targets(lens, provider: str | None = None) -> list[str]:
+    """Every endpoint profile (or every one linked to `provider` via provider_links), sorted by ID."""
+    if provider is None:
+        return sorted(r["id"] for r in lens.store.list() if r.get("kind") == "endpoint")
+    row, links = lens.store.provider(provider)
+    if row is None:
+        raise KeyError(provider)
+    out = set()
+    for ln in links:
+        p = lens.store.get(ln["profile_id"])
+        if p is not None and p.target.kind == "endpoint":
+            out.add(p.id)
+    return sorted(out)
+
+
+# ---------------------------------------------------------------- v0.30.0: prune (plan §3, revision M3)
+
+def prune_selection(rows: list[tuple[int, str, ModelProfile | None]], keep: int, model: str | None) -> set[int]:
+    """The history rowids to keep: the newest `keep` rows; for each change `history` reports, the change row and the
+    previous row holding that signal; the newest row of each stage (so `previous()` keeps a baseline); every row that
+    does not parse (never delete what cannot be read). `rows` in rowid order."""
+    kept: set[int] = {rid for rid, _, _ in rows[-keep:]} if keep else set()
+    last: dict[str, tuple[Any, int]] = {}
+    newest: dict[str, int] = {}
+    for rid, _, prof in rows:
+        if prof is None:
+            kept.add(rid)
+            continue
+        for stage, sigs in SIGNALS.items():
+            ev = _of_stage(prof.evidence, stage)
+            if not ev:
+                continue
+            newest[stage] = rid
+            vals = signals(stage, ev, model)
+            for sig in sigs:
+                if sig not in vals:
+                    continue
+                if sig in last and last[sig][0] != vals[sig]:
+                    kept.update((rid, last[sig][1]))
+                last[sig] = (vals[sig], rid)
+    kept.update(newest.values())
+    return kept
+
+
+def prune_counts(lens, pid: str, keep: int) -> dict:
+    rows = lens.store.history_rows(pid)
+    p = lens.get(pid)
+    kept = prune_selection(rows, keep, p.target.model_hint)
+    gone = [rid for rid, _, _ in rows if rid not in kept]
+    return {"pid": pid, "rows": len(rows), "keep": len(rows) - len(gone), "delete": len(gone), "rowids": gone}
+
+
+def on_probe(lens, existing: ModelProfile | None, new_ev: list[Evidence], model: str | None, key: str | None,
+             intensity: int, service_summary: Any, *, ran: set | None = None) -> list[Evidence]:
+    """`probe` of a profile that exists: compare the stages it measured with the stored ones (plan §2). Returns the
+    drift evidence to store (nothing for a new profile or when nothing changed). v0.19.0 (plan v0.19.0 m2): `ran`
+    names the drift stages this probe ran (None: all of them); a stage that did not run compares as None."""
+    if existing is None:
+        return []
+    out: list[Evidence] = []
+    old = existing.get("deployment.model_status")
+    if isinstance(old, dict) and old.get("status") == "not served":     # review F10: served again
+        out.append(Evidence(field="deployment.model_status", value=_status("served", None, _now()), confidence=0.9,
+                            source=PROBE_SOURCE))
+    rows = _history(lens, existing.id)
+    now: dict[str, list[Evidence] | None] = {s: _of_stage(new_ev, s) for s in ("listing", "sampling", "service")}
+    if ran is not None:
+        now = {s: (v if s in ran else None) for s, v in now.items()}
+    at = _now()
+    cmp = compare(existing, rows, now, model, intensity, key, at)
+    if cmp.changes:
+        out.append(Evidence(field="deployment.drift", value=cmp.changes, confidence=0.9, source=PROBE_SOURCE))
+    return out
+
+
+def history(lens, pid: str, limit: int | None = None) -> list[dict]:
+    """Each signal's value changes over the stored runs, with the date of the run that first showed the new value.
+    No request is sent."""
+    rows = lens.store.history_profiles(pid, limit)
+    p = lens.get(pid)
+    model = p.target.model_hint
+    out, last = [], {}
+    for ts, prof in rows:
+        for stage, sigs in SIGNALS.items():
+            ev = _of_stage(prof.evidence, stage)
+            if not ev:
+                continue
+            vals = signals(stage, ev, model)
+            for sig in sigs:
+                if sig not in vals:
+                    continue
+                v = vals[sig]
+                if sig in last and last[sig] != v:
+                    a, b = last[sig], v
+                    out.append({"signal": sig, "from": _shown(a, None), "to": _shown(b, None), "at": ts})
+                last[sig] = v
+    return out
+
+
+def format_report(r: Result) -> str:
+    esc = ep.escape_control
+    lines = []
+    if r.code == EXIT_NOT_SERVED and r.model_status:
+        lines.append(f"  model not served: HTTP {r.model_status.get('http')} at {r.model_status.get('at')} "
+                     "(retired or renamed, or not available to this key)")
+        return "\n".join(lines)
+    if r.changes:
+        lines.append("  drift:")
+        for c in r.changes:
+            lines.append(f"    {c['signal']}: {esc(str(c['from']))} (since {c['previous_since']}) -> "
+                         f"{esc(str(c['to']))} (now)")
+        stages = {}
+        for c in r.changes:
+            stages.setdefault(c["stage"], []).append(c["signal"])
+        together = [", ".join(v) for v in stages.values() if len(v) > 1]
+        for t in together:
+            lines.append(f"    changed together (one cause may show as several signals): {t}")
+    else:
+        lines.append("  no drift" if r.code == EXIT_OK else "  nothing could be compared")
+    if r.unchanged:
+        lines.append(f"  unchanged: {', '.join(r.unchanged)}")
+    if r.not_compared:
+        lines.append(f"  not compared: {', '.join(dict.fromkeys(r.not_compared))}")
+    if r.listing_info and any(r.listing_info.values()):
+        lines.append(f"  listing: {r.listing_info['added']} id(s) added, {r.listing_info['removed']} removed "
+                     "(information only)")
+    if r.model_status and r.model_status.get("status") == "served":
+        lines.append("  model served again")
+    for n in r.notes:
+        lines.append(f"  note: {n}")
+    if r.repeat:                                   # v0.30.0: --repeat N (k of n is a lower bound)
+        runs = r.repeat.get("runs")
+        lines.append(f"  repeats: {runs} run")
+        for sig, v in (r.repeat.get("signals") or {}).items():
+            if v.get("changed"):
+                lines.append(f"    {sig}: changed in {v['changed']} of {v['compared']} compared ({runs} run)")
+        if r.repeat.get("stored") == "intermittent":
+            lines.append("  intermittent: the baseline is kept; deployment.drift_intermittent records k/n (a lower "
+                         "bound: rarer swaps can go unseen)")
+    return "\n".join(lines)

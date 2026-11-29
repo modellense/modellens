@@ -1,0 +1,237 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Filip Palian
+// mll-gui 0.10.0 (plan v0.37.0 G3): the Watchlist tab of the Special view. Rows come from `mll watchlist --json`, run in
+// the analysis slot (kind watchlist, no model ID), whose cached document is stamped with the catalogue's version: the
+// view asks for it on mount (refresh false: served from the cache while no profile changed) and re-runs it on Refresh.
+// Evidence, not a verdict: every row says which rule matched, from what source and when; nothing is sent (re-checking
+// behaviour is Re-probe in the map's side panel). Report URLs are shown as text, never as links. Every
+// element through `h`/`el` and textContent; links only #/model/<id> and #/map/<id>.
+// 0.11.0 (plan v0.38.0 G1, G2): rows of kind `listing` (offers of the local free store, `id` null) get no link; their
+// "Probe this" opens the Advanced probe form with free.js's `probeValues` (plan → confirm), never a run. The cached
+// document is also stamped with the free store and the overlay.
+"use strict";
+(function (root) {
+  const M = root.MLL = root.MLL || {};
+  const INTRO = "Evidence, not a verdict: each row says which rule matched, from what source and when. Nothing is sent; " +
+                "re-check behaviour with Re-probe in the map's side panel (plan → confirm). Listing rows are ids the " +
+                "local free store lists (as of its last `free update`); free tiers change.";
+  const KINDS = ["file", "endpoint", "listing"];
+
+  function str(v) { return typeof v === "string" ? v : ""; }
+  function list(v) { return Array.isArray(v) ? v : []; }
+
+  // the rows shown: filter by category and kind; the server's order (confidence, date, id) is kept
+  function watchlistRows(doc, f) {
+    const opt = f || {};
+    return list(doc && doc.rows).filter((r) => r && typeof r === "object"
+      && (!opt.category || list(r.categories).includes(opt.category))
+      && (!opt.kind || str(r.kind) === opt.kind));
+  }
+
+  // the category ids to filter by: the rules' order when the document carries them, else the rows' (sorted)
+  function watchlistCategories(doc) {
+    const rules = doc && doc.rules && typeof doc.rules === "object" ? doc.rules : null;
+    const fromRules = rules ? list(rules.categories).map((c) => c && str(c.id)).filter(Boolean) : [];
+    if (fromRules.length) return fromRules;
+    return Array.from(new Set(list(doc && doc.rows).flatMap((r) => r && typeof r === "object" ? list(r.categories) : [])
+      .filter((c) => typeof c === "string"))).sort();
+  }
+
+  // one line per item: category/signal: text [source]
+  function whyLines(r) {
+    return list(r && r.items).filter((i) => i && typeof i === "object").map((i) =>
+      M.show(i.category, 40) + "/" + M.show(i.signal, 40) + ": " + M.show(i.text, 400) + " [" + M.show(i.source, 120) + "]");
+  }
+
+  function isListing(r) {
+    return Boolean(r && r.kind === "listing" && r.listing && typeof r.listing === "object");
+  }
+
+  // a listing row's probe form values (free.js's probeValues of its offer), only when the row carries `free show`'s
+  // command; else null
+  function listingProbe(r) {
+    if (!isListing(r) || !str(r.listing.probe) || typeof M.probeValues !== "function") return null;
+    return M.probeValues(r.listing);
+  }
+
+  function listingLine(r) {
+    const li = r.listing;
+    return "listing: " + M.show(str(li.source) || "-", 40) + " via " + M.show(str(li.provider) || "-", 120) +
+      " (" + M.show(str(li.status) || "-", 20) + ")";
+  }
+
+  function renderWatchlist(h, rows) {
+    const head = ["Model", "Kind", "Categories", "Confidence", "Date", "Why", "Actions"];
+    return M.evTable(h, h("tr", {}, head.map((t) => h("th", { text: t }))),
+      list(rows).filter((r) => r && typeof r === "object").map((r, i) => {
+        const listing = isListing(r);
+        const id = !listing && M.isModelId(r.id) ? r.id : null;
+        const name = M.show(str(r.name) || str(r.id) || "-", 300);
+        const action = listing
+          ? (listingProbe(r) ? h("button", { type: "button", "data-probe": String(i), text: "Probe this" }) : null)
+          : (id ? h("a", { href: "#/map/" + id, text: "On the map", title: "Re-probe from the side panel (plan → confirm)" }) : null);
+        return h("tr", {},
+          listing ? h("td", {}, h("div", { text: name }), h("div", { class: "muted small", text: listingLine(r) }))
+                  : h("td", {}, id ? h("a", { href: "#/model/" + id, text: name }) : name),
+          h("td", { text: M.show(r.kind, 20) }),
+          h("td", { text: M.show(Array.isArray(r.categories) ? r.categories.join(", ") : r.categories, 200) }),
+          h("td", {}, M.confidence(h, r.confidence)),
+          h("td", { text: M.show(str(r.date).slice(0, 10), 20) }),
+          h("td", { class: "long" }, h("div", { class: "cell" }, whyLines(r).map((l) => h("div", { text: M.show(l, 600) })))),
+          h("td", {}, action));
+      }));
+  }
+
+  // the line above the table: rows shown, profiles without a match, and (0.11.0) the free store's offers
+  function summaryLine(doc, shown) {
+    const d = doc && typeof doc === "object" ? doc : {};
+    const all = list(d.rows);
+    let line = shown + " of " + all.length + " listed shown; " + M.show(d.unlisted, 20) + " of " + M.show(d.profiles, 20) +
+      " profiles with no match (not listed)";
+    if (typeof d.listings === "number" && d.listings > 0) {
+      line += "; " + M.show(d.listings, 20) + " offer(s) read from the free store, " +
+        all.filter((r) => isListing(r)).length + " as listing rows, " + M.show(d.listings_linked, 20) +
+        " shown with their stored profile (free tiers change)";
+    }
+    return line;
+  }
+
+  function overlayState(ov) {
+    const state = str(ov.state);
+    if (state === "applied") return "applied: " + M.show(ov.tokens, 20) + " token(s), " + M.show(ov.reports, 20) + " report(s) added";
+    if (state === "ignored") return "ignored: " + M.show(ov.reason, 300) + "; the shipped rules still apply";
+    return M.show(state || "unknown", 40);
+  }
+
+  // the rules document (`mll watchlist --rules --json`); the indicator signal is named as such, report URLs are text
+  function renderRules(h, rules) {
+    const r = rules && typeof rules === "object" ? rules : {};
+    const cats = list(r.categories).filter((c) => c && typeof c === "object");
+    const reps = list(r.reports).filter((x) => x && typeof x === "object");
+    const ov = r.overlay && typeof r.overlay === "object" ? r.overlay : {};
+    const line = (k, v) => h("div", { class: "small", text: k + ": " + v });
+    return h("div", { class: "wl-rules" },
+      h("p", { class: "muted small", text: "watchlist rules version " + M.show(r.watchlist_version, 20) +
+        " (evidence, not a verdict). A token matches whole words of a name, never a part of one; every row names the " +
+        "token or rule, the evidence source and the date." }),
+      cats.map((c) => h("div", { class: "wl-rule" },
+        h("div", {}, h("b", { text: M.show(c.id, 40) + ": " + M.show(c.title, 200) })),
+        line("signals", M.show(Array.isArray(c.signals) ? c.signals.join(", ") : c.signals, 200)),
+        Array.isArray(c.tokens) ? line("tokens", M.show(c.tokens.join(", "), 2000)) : null,
+        c.confidence !== undefined ? line("confidence", M.show(c.confidence, 100)) : null,
+        c.refusal_rate_max !== undefined ? line("refusal_rate_max", M.show(c.refusal_rate_max, 20)) : null,
+        Array.isArray(c.indicators) ? line("indicators", M.show(c.indicators.join(", "), 400)) : null,
+        Array.isArray(c.edit_types) ? line("edit_types", M.show(c.edit_types.join(", "), 400)) : null)),
+      h("h4", { text: "Reports" }),
+      reps.length
+        ? M.evTable(h, h("tr", {}, ["Publisher", "Date", "URL (text)", "Models", "Origin"].map((t) => h("th", { text: t }))),
+            reps.map((x) => h("tr", {},
+              h("td", { text: M.show(x.publisher, 200) }), h("td", { text: M.show(str(x.date).slice(0, 10), 20) }),
+              M.longCell(h, M.show(x.url, 300)),
+              M.longCell(h, M.show(Array.isArray(x.models) ? x.models.join(", ") : x.models, 2000)),
+              h("td", { text: M.show(x.origin, 20) }))))
+        : h("p", { class: "muted small", text: "none shipped yet: rows need a public URL and a date each (CONTRIBUTING-DATA.md item 7); " +
+                                               "your own go in the overlay file" }),
+      h("p", { class: "muted small", text: "overlay: " + M.show(ov.path, 300) + " (" + overlayState(ov) + ")" }));
+  }
+
+  // ---------------------------------------------------------------- the view (browser only)
+  const st = { doc: null, as_of: null, note: "", filter: { category: "", kind: "" }, ctx: null, box: null };
+
+  async function fetchAll(name) {
+    const items = [];
+    for (let offset = 0; ; offset += 1000) {
+      const r = await M.api("GET", "/api/analysis/watchlist?list=" + name + "&limit=1000&offset=" + offset);
+      if (r.status !== 200 || !r.data.page) return items;
+      items.push(...r.data.page.items);
+      if (offset + r.data.page.items.length >= r.data.page.total || !r.data.page.items.length) return items;
+    }
+  }
+
+  // refresh false: the cached document while no profile changed (the catalogue stamp), else a run; true: a run
+  async function load(refresh) {
+    const msg = M.$("wl-msg");
+    if (!msg) return;
+    const s = await M.api("POST", "/api/analysis", { kind: "watchlist", refresh: Boolean(refresh) });
+    if (s.status === 429) {
+      st.note = "waiting: " + M.show(s.data.busy, 200) + " is running; showing the stored list (Refresh again later)";
+    } else if (s.status !== 200) {
+      msg.textContent = M.show(s.data.error);
+      return;
+    } else {
+      st.note = "";
+    }
+    let d;
+    for (;;) {                                 // a long poll on the slot (the server holds the GET up to 25 s), never a
+      const g = await M.api("GET", "/api/analysis/watchlist?wait=25");   // timer and never a zero wait (review m1)
+      if (g.status !== 200) { msg.textContent = M.show(g.data.error); return; }
+      d = g.data;
+      if (d.state !== "running") break;
+      msg.textContent = "watchlist: running…";
+    }
+    if (d.state === "none") { msg.textContent = st.note || "Press Refresh to list the stored profiles (no request is sent)."; return; }
+    if (d.state === "error") { msg.textContent = "watchlist failed: " + M.show(d.error); return; }
+    const sum = d.summary || {};
+    const rows = Array.isArray(sum.rows) ? sum.rows : (sum.rows && sum.rows.list ? await fetchAll("rows") : []);
+    st.doc = Object.assign({}, sum, { rows });
+    st.as_of = d.as_of;
+    msg.textContent = (st.note ? st.note + " · " : "") + "as of " + M.show(d.as_of, 40) + " · " + M.show(d.cmdline, 200) +
+      (d.state === "stale" ? " · a profile, the free store or the overlay changed since: Refresh" : "");
+    paint();
+  }
+
+  function fillSelect(sel, values, keep) {
+    M.clear(sel).append(M.el("option", { value: "", text: "all" }));
+    for (const v of values) sel.append(M.el("option", { value: v, text: M.show(v, 80) }));
+    sel.value = values.includes(keep) ? keep : "";
+  }
+
+  function paint() {
+    if (!st.box || !st.doc) return;
+    fillSelect(M.$("wl-category"), watchlistCategories(st.doc), st.filter.category);
+    st.filter.category = M.$("wl-category").value;
+    const all = list(st.doc.rows);
+    const rows = watchlistRows(st.doc, st.filter);
+    const out = M.clear(M.$("wl-out"));
+    out.append(M.el("p", { class: "muted", text: summaryLine(st.doc, rows.length) }));
+    const t = renderWatchlist(M.el, rows);
+    t.addEventListener("click", (ev) => {
+      const b = ev.target.closest("button");
+      if (!b || !b.hasAttribute("data-probe")) return;
+      const v = listingProbe(rows[Number(b.getAttribute("data-probe"))]);
+      if (v && st.ctx) st.ctx.advanced(["probe"], v);
+    });
+    out.append(t);
+    for (const w of list(st.doc.warnings)) out.append(M.el("p", { class: "warn small", text: M.show(w, 400) }));
+    out.append(M.el("details", { class: "wl-details" }, M.el("summary", { text: "Rules" }), renderRules(M.el, st.doc.rules)));
+  }
+
+  function mount(container, ctx) {
+    st.ctx = ctx;
+    st.box = container;
+    const el = M.el;
+    const kind = el("select", { id: "wl-kind", "aria-label": "kind" });
+    kind.append(el("option", { value: "", text: "all" }));
+    for (const k of KINDS) kind.append(el("option", { value: k, text: k }));
+    kind.value = st.filter.kind;
+    container.append(el("h3", { text: "Watchlist" }),
+      el("p", { class: "muted", text: INTRO }),
+      el("div", { class: "actions" },
+        el("button", { type: "button", class: "primary", text: "Refresh", onclick: () => load(true) }),
+        el("label", {}, "Category ", el("select", { id: "wl-category", "aria-label": "category" })),
+        el("label", {}, "Kind ", kind)),
+      el("p", { id: "wl-msg", class: "muted" }), el("div", { id: "wl-out" }));
+    const changed = () => {
+      st.filter = { category: M.$("wl-category").value, kind: kind.value };
+      paint();
+    };
+    for (const id of ["wl-category", "wl-kind"]) M.$(id).addEventListener("change", changed);
+    if (st.doc) paint();
+    return load(false);
+  }
+
+  const out = { watchlistRows, watchlistCategories, whyLines, renderWatchlist, renderRules, listingProbe, summaryLine };
+  Object.assign(M, out);
+  M.watchlist = { mount, load };
+  if (typeof module !== "undefined") module.exports = out;
+})(typeof window !== "undefined" ? window : globalThis);

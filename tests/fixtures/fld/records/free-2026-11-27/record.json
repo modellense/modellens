@@ -1,0 +1,234 @@
+{
+ "by": "CON",
+ "plan": "v0.33.0 R0",
+ "requests": [
+  {
+   "at": "2026-11-26T16:39:37+00:00",
+   "bytes": 925049,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "WWW-Authenticate,PAYMENT-REQUIRED,Payment-Receipt,PAYMENT-RESPONSE,Location,X-Generation-Id,x-openrouter-error-origin,x-openrouter-error-tool,X-Provider-Name,request-id,x-openrouter-subscription-passthrough,anthropic-ratelimit-unified-status,Retry-After,cf-ray",
+    "age": "16",
+    "cache-control": "public, max-age=120, stale-while-revalidate=3600, stale-if-error=3600",
+    "cf-cache-status": "<masked>",
+    "connection": "close",
+    "content-type": "application/json",
+    "date": "Thu, 26 Nov 2026 16:39:37 GMT",
+    "permissions-policy": "payment=(self \"https://checkout.stripe.com\" \"https://connect-js.stripe.com\" \"https://js.stripe.com\" \"https://*.js.stripe.com\" \"https://hooks.stripe.com\")",
+    "referrer-policy": "no-referrer, strict-origin-when-cross-origin",
+    "server": "cloudflare",
+    "transfer-encoding": "chunked",
+    "vary": "Host, User-Agent, Originator, Anthropic-Version, Authorization, X-Api-Key",
+    "x-content-type-options": "nosniff"
+   },
+   "name": "openrouter-models",
+   "sha256": "9339b0660e97f9db9cf036c90df607125a1d192830db3ee38d0dbb271900f341",
+   "status": 200,
+   "truncated": false,
+   "url": "https://openrouter.ai/api/v1/models"
+  },
+  {
+   "at": "2026-11-26T16:39:37+00:00",
+   "bytes": 162364,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "X-Repo-Commit,X-HF-Warning,X-Request-Id,X-Error-Code,X-Error-Message,X-Total-Count,ETag,Link,Accept-Ranges,Content-Range,X-Linked-Size,X-Linked-ETag,X-Xet-Hash,RateLimit,RateLimit-Policy",
+    "connection": "close",
+    "content-length": "162364",
+    "content-type": "application/json; charset=utf-8",
+    "cross-origin-opener-policy": "same-origin",
+    "date": "Thu, 26 Nov 2026 16:39:37 GMT",
+    "etag": "W/\"27a3c-TQnQylCTNUaFxFXneRZFScjwj64\"",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000",
+    "vary": "Origin",
+    "via": "1.1 de78b5b2f4bbd9bb1abd6bed27a85d78.cloudfront.net (CloudFront)",
+    "x-amz-cf-id": "<masked>",
+    "x-amz-cf-pop": "<masked>",
+    "x-cache": "Miss from cloudfront",
+    "x-powered-by": "huggingface-moon",
+    "x-request-id": "<masked>",
+    "x-robots-tag": "none"
+   },
+   "name": "hf-router-models",
+   "sha256": "fc64545efda86a34cd637fd21798148310a44e0c1f4bd27311428af757ae1877",
+   "status": 200,
+   "truncated": false,
+   "url": "https://router.huggingface.co/v1/models"
+  },
+  {
+   "at": "2026-11-26T16:39:37+00:00",
+   "bytes": 119781,
+   "headers": {
+    "connection": "close",
+    "content-length": "119781",
+    "content-type": "application/json",
+    "date": "Thu, 26 Nov 2026 16:39:38 GMT",
+    "server": "uvicorn",
+    "vary": "Accept-Encoding",
+    "x-robots-tag": "noindex"
+   },
+   "name": "deepinfra-models",
+   "sha256": "cffe45c9f314f3a61ec5cf2435b57933654c8b516e5971b7c26d822b80913101",
+   "status": 200,
+   "truncated": false,
+   "url": "https://api.deepinfra.com/v1/openai/models"
+  },
+  {
+   "at": "2026-11-26T16:39:38+00:00",
+   "bytes": 986,
+   "headers": {
+    "cache-control": "no-store",
+    "connection": "close",
+    "content-length": "986",
+    "content-type": "application/json",
+    "date": "Thu, 26 Nov 2026 16:39:39 GMT",
+    "strict-transport-security": "max-age=31536000; includeSubDomains"
+   },
+   "name": "sambanova-models",
+   "sha256": "ee07c366690165c2fe5ac2b295090e5502b4c84436c6e9bc8a9f113417248dbc",
+   "status": 200,
+   "truncated": false,
+   "url": "https://api.sambanova.ai/v1/models"
+  },
+  {
+   "at": "2026-11-26T16:39:39+00:00",
+   "bytes": 1466,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "WWW-Authenticate,PAYMENT-REQUIRED,Payment-Receipt,PAYMENT-RESPONSE,Location,X-Generation-Id,x-openrouter-error-origin,x-openrouter-error-tool,X-Provider-Name,request-id,x-openrouter-subscription-passthrough,anthropic-ratelimit-unified-status,Retry-After,cf-ray",
+    "cache-control": "private, no-store",
+    "connection": "close",
+    "content-type": "application/json",
+    "date": "Thu, 26 Nov 2026 16:39:39 GMT",
+    "permissions-policy": "payment=(self \"https://checkout.stripe.com\" \"https://connect-js.stripe.com\" \"https://js.stripe.com\" \"https://*.js.stripe.com\" \"https://hooks.stripe.com\")",
+    "referrer-policy": "no-referrer, strict-origin-when-cross-origin",
+    "server": "cloudflare",
+    "transfer-encoding": "chunked",
+    "x-content-type-options": "nosniff"
+   },
+   "name": "openrouter-endpoints-inclusionai_ling-3.2-flash_free",
+   "sha256": "7dc039cd14997398eac5d998e53bf251102c24ed713f979766d917849cbf0b5a",
+   "status": 200,
+   "truncated": false,
+   "url": "https://openrouter.ai/api/v1/models/inclusionai/ling-3.2-flash%3Afree/endpoints"
+  },
+  {
+   "at": "2026-11-26T16:39:39+00:00",
+   "bytes": 1437,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "WWW-Authenticate,PAYMENT-REQUIRED,Payment-Receipt,PAYMENT-RESPONSE,Location,X-Generation-Id,x-openrouter-error-origin,x-openrouter-error-tool,X-Provider-Name,request-id,x-openrouter-subscription-passthrough,anthropic-ratelimit-unified-status,Retry-After,cf-ray",
+    "cache-control": "private, no-store",
+    "connection": "close",
+    "content-type": "application/json",
+    "date": "Thu, 26 Nov 2026 16:39:39 GMT",
+    "permissions-policy": "payment=(self \"https://checkout.stripe.com\" \"https://connect-js.stripe.com\" \"https://js.stripe.com\" \"https://*.js.stripe.com\" \"https://hooks.stripe.com\")",
+    "referrer-policy": "no-referrer, strict-origin-when-cross-origin",
+    "server": "cloudflare",
+    "transfer-encoding": "chunked",
+    "x-content-type-options": "nosniff"
+   },
+   "name": "openrouter-endpoints-baidu_ernie-5.5-flash-preview_free",
+   "sha256": "5ce10d142939daf14184b87d5afdf4ae670b87661ac3aa06c18827b5d9a4d7bb",
+   "status": 200,
+   "truncated": false,
+   "url": "https://openrouter.ai/api/v1/models/baidu/ernie-5.5-flash-preview%3Afree/endpoints"
+  },
+  {
+   "at": "2026-11-26T16:39:39+00:00",
+   "bytes": 29322,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "WWW-Authenticate,PAYMENT-REQUIRED,Payment-Receipt,PAYMENT-RESPONSE,Location,X-Generation-Id,x-openrouter-error-origin,x-openrouter-error-tool,X-Provider-Name,request-id,x-openrouter-subscription-passthrough,anthropic-ratelimit-unified-status,Retry-After,cf-ray",
+    "age": "364",
+    "cache-control": "public, max-age=300, stale-while-revalidate=3600, stale-if-error=3600",
+    "cf-cache-status": "<masked>",
+    "connection": "close",
+    "content-type": "application/json",
+    "date": "Thu, 26 Nov 2026 16:39:39 GMT",
+    "permissions-policy": "payment=(self \"https://checkout.stripe.com\" \"https://connect-js.stripe.com\" \"https://js.stripe.com\" \"https://*.js.stripe.com\" \"https://hooks.stripe.com\")",
+    "referrer-policy": "no-referrer, strict-origin-when-cross-origin",
+    "server": "cloudflare",
+    "transfer-encoding": "chunked",
+    "vary": "Host",
+    "x-content-type-options": "nosniff"
+   },
+   "name": "openrouter-providers",
+   "sha256": "971ff51a591813813e0a838d2272291d3cafa23b47a0f1675a62613c34c8c102",
+   "status": 200,
+   "truncated": false,
+   "url": "https://openrouter.ai/api/v1/providers"
+  }
+ ],
+ "requests_sent": 7,
+ "shapes": [
+  {
+   "free_hits": 11,
+   "free_ids": [
+    "inclusionai/ling-3.2-flash:free",
+    "baidu/ernie-5.5-flash-preview:free",
+    "liquid/lfm-3-1.7b:free",
+    "particle-ai/particle-1:free",
+    "recursive/flint-v1.0:free",
+    "nvidia/nemotron-3.5-super-vl:free",
+    "nvidia/nemotron-3.5-lightning:free",
+    "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+    "google/gemma-4-26b-a4b-it:free",
+    "google/gemma-4-31b-it:free",
+    "google/lyria-3-pro-preview",
+    "google/lyria-3-clip-preview",
+    "openrouter/free"
+   ],
+   "kept": 79,
+   "models": 476,
+   "name": "openrouter-models",
+   "price_zero_hits": 14,
+   "top_level_keys": [
+    "data",
+    "links",
+    "total_count"
+   ]
+  },
+  {
+   "free_hits": 0,
+   "free_ids": [],
+   "kept": 3,
+   "models": 107,
+   "name": "hf-router-models",
+   "price_zero_hits": 0,
+   "top_level_keys": [
+    "data",
+    "object"
+   ]
+  },
+  {
+   "free_hits": 2,
+   "free_ids": [
+    "XiaomiMiMo/MiMo-V2.5-tts",
+    "XiaomiMiMo/MiMo-V2.5-tts-voicedesign"
+   ],
+   "kept": 14,
+   "models": 176,
+   "name": "deepinfra-models",
+   "price_zero_hits": 0,
+   "top_level_keys": [
+    "data",
+    "object"
+   ]
+  },
+  {
+   "free_hits": 0,
+   "free_ids": [],
+   "kept": 3,
+   "models": 4,
+   "name": "sambanova-models",
+   "price_zero_hits": 0,
+   "top_level_keys": [
+    "data",
+    "object"
+   ]
+  }
+ ]
+}

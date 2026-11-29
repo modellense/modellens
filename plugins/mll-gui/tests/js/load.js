@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Filip Palian
+// Loads the page's DOM-free functions into globalThis.MLL, in the order index.html loads them (node only).
+"use strict";
+const path = require("path");
+const STATIC = path.join(__dirname, "..", "..", "mll_gui", "static");
+const ORDER = ["theme.js", "splash.js", "core.js", "router.js", "keys.js", "catalogue.js", "tab_overview.js", "tab_evidence.js",
+               "tab_history.js", "tab_weights.js", "tab_evals.js", "tab_modify.js", "tab_chat.js", "compare.js",
+               "drawer.js", "advanced.js", "free.js", "special.js", "watchlist.js", "monogram.js", "history.js", "shell.js",
+               "newanalysis.js"];   // 0.7.0; 0.8.0: tab_chat.js; 0.9.0: splash.js; 0.10.0: special.js, watchlist.js
+for (const f of ORDER) require(path.join(STATIC, f));
+// A fake `h`: element descriptions instead of DOM nodes.
+function h(tag, props, ...kids) {
+  return { tag, props: props || {}, kids: kids.flat().filter((k) => k !== null && k !== undefined && k !== false) };
+}
+module.exports = { M: globalThis.MLL, h, STATIC, ORDER };

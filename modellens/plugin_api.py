@@ -1,0 +1,311 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Filip Palian
+"""The public surface plugins may use (v0.8.0). Plugins import only from here.
+
+Raise PLUGIN_API when a name below is removed or changes incompatibly; plugins declare the value they
+were written for and are refused on a mismatch. A core contract test (tests/test_contracts.py) checks
+that every name exists.
+"""
+from __future__ import annotations
+
+PLUGIN_API = 2
+# v0.16.0: version 2 only adds names (request hooks, evidence namespaces), so plugins written for 1 still load.
+# A plugin must declare 2 to have its v2 hooks called (plan v0.16.0 §2.1).
+SUPPORTED_APIS = (1, 2)
+
+# modules
+from . import deps, forensics, paths, procs, quantformat, refine, tensorio, train_data  # noqa: E402
+from .detectors import endpoint, files  # noqa: E402
+from .evals import evaluators, runner, scoring, suites  # noqa: E402
+# names
+from .procs import Cancelled, Context, run_streaming, run_worker  # noqa: E402
+from .refine import rebuild  # noqa: E402
+from .schemas import Evidence, ModelProfile, Target  # noqa: E402
+from .service import ModelLens, NotFound, redact  # noqa: E402
+from .store import Store  # noqa: E402
+# v0.16.0 (plugin_api 2)
+from .hooks import PlannedStage, RequestPlan, RequestRecord, Veto, guard, request_scope  # noqa: E402
+from .paths import mll_home  # noqa: E402
+# v0.19.0 (plan v0.19.0 §1, revision M8): plugin data folders, read-only core references
+from .paths import PluginDataError, data_dir  # noqa: E402
+# v0.23.0 (plan v0.23.0 §1.2, §4.2, revisions B1, M5, m1; owner answer O4): plan-only, command introspection, scrubbing
+from .hooks import PlanOnly, plan_only, stop_if_plan_only  # noqa: E402
+from .secrets import scrub  # noqa: E402
+# v0.24.0 (plan v0.24.0 §1.1): the exporter hook (`exporters() -> dict[str, Exporter]` on an api-2 plugin). The export
+# runs in the core's local-only scope, which covers the exporter's own context only (not threads it starts, not direct
+# urllib/requests use; plugins are trusted code; work review R6)
+from .hooks import ExportContext, Exporter  # noqa: E402
+# v0.28.0 (plan v0.28.0 §1.4-1.5, §2.1): route preferences for plugin requests, a campaign's cost cap, exposure findings
+from . import routing  # noqa: E402
+from .hooks import cap_option as cap_request_option  # noqa: E402
+# v0.31.0 (plan v0.31.0 §2): reference data sources (`refdata_sources() -> list[RefSource]` on an api-2 plugin); the
+# core validates what `load` returns, and `redistributable` is the source's own declaration
+from .refdata.sources import RefSource  # noqa: E402
+from .refdata.validate import RefRows  # noqa: E402
+
+__all__ = ["PLUGIN_API", "deps", "forensics", "paths", "procs", "quantformat", "refine", "tensorio", "train_data",
+           "endpoint", "files", "evaluators", "runner", "scoring", "suites", "Cancelled", "Context", "run_streaming",
+           "run_worker", "rebuild", "Evidence", "ModelProfile", "Target", "ModelLens", "NotFound", "redact", "Store",
+           "require_ext",
+           "SUPPORTED_APIS", "RequestPlan", "PlannedStage", "RequestRecord", "Veto", "guard", "mll_home",
+           "request_scope",   # v0.18.0
+           "data_dir", "PluginDataError", "signature_families",   # v0.19.0
+           "PlanOnly", "plan_only", "stop_if_plan_only", "command_tree", "in_shell", "scrub",   # v0.23.0
+           "Exporter", "ExportContext",   # v0.24.0
+           "core_version",   # v0.25.0
+           "routing", "cap_request_option", "add_exposure",   # v0.28.0
+           "known_values",   # v0.30.1
+           "RefSource", "RefRows",   # v0.31.0
+           "free_providers",   # v0.35.1
+           "watchlist_stamp",   # v0.38.0
+           "watchlist_rules", "watchlist_items", "special_context"]   # v0.40.0
+
+
+def core_version() -> str:
+    """v0.25.0 (plan v0.25.0 §1.3, owner answer O3): the core's version (`modellens.__version__`). A function, so a plugin
+    can test for it with `getattr(plugin_api, "core_version", None)` and degrade on an older core."""
+    from . import __version__
+    return __version__
+
+
+def add_exposure(lens, pid: str, findings, *, plugin: str, campaign: str, confidence: float = 0.9):
+    """v0.28.0 (plan v0.28.0 §2.1, revisions M1, M2): the one way to write `exposure.findings` (a core field no plugin
+    can write through add_evidence and no user correction hides). Replaces this plugin's findings for `campaign` on
+    profile `pid`; other campaigns and plugins keep theirs (the merge is a union). Returns the rebuilt profile.
+    v0.28.0 (work review M2): `confidence` 0.1-0.9 (default 0.9; lower for an ambiguous measurement); the field takes the
+    highest of its sources."""
+    return lens.add_exposure(pid, findings, plugin=plugin, campaign=campaign, confidence=confidence)
+
+
+def signature_families() -> frozenset:
+    """v0.19.0 (revision M8b): the family names in signatures.yaml."""
+    from . import signatures
+    return frozenset(signatures.load()["families"])
+
+
+def known_values() -> dict:
+    """v0.30.1 (plan v0.30.1 D3): values the CLI accepts that are known locally, for pick-lists (read-only; no
+    request, no file outside mll's own data): built-in `--suite` names, `--route-pref` forms (presets, `pin:`,
+    `KEY=` per router key, `none`), `show --format` names and the tokenizer families of signatures.yaml.
+    v0.35.1 (C4): `free_sources`, the core's free source names (`free ... --source`)."""
+    from . import plugins, routing
+    from .evals import suites
+    from .free import sources as free_sources
+    return {"suites": suites.builtin(),
+            "route_pref": [*routing.PRESETS, "pin:", *(f"{k}=" for k in routing.KEYS), "none"],
+            "formats": plugins.format_names(),
+            "families": sorted(signature_families()),
+            "free_sources": [s.name for s in free_sources.all_sources()]}
+
+
+def free_providers() -> list[str]:
+    """v0.35.1 (C4, review M2): the distinct provider names of the stored free offers (`free ... --provider`), sorted;
+    read-only under free.store's rules (`mode=ro`, `immutable=1` without `-wal`); `[]` and nothing created when
+    free.sqlite or its table does not exist."""
+    import sqlite3
+
+    from .free import store as free_store
+    from .refdata import store as refdata_store
+    path = free_store._home_path()
+    if not path.is_file():
+        return []
+    con = refdata_store.connect_ro(path)
+    try:
+        if not con.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'free_offer'").fetchone():
+            return []
+        return [r[0] for r in con.execute("SELECT DISTINCT provider FROM free_offer WHERE provider IS NOT NULL "
+                                          "AND provider != '' ORDER BY provider")]
+    except sqlite3.Error:
+        return []
+    finally:
+        con.close()
+
+
+def watchlist_stamp() -> tuple:
+    """v0.38.0 (plan v0.38.0 C6): what `mll watchlist` reads besides the profiles, as a stamp that changes when any of it
+    does: ((name, (inode, size, mtime_ns) or None), …) for `free.sqlite`, its `-wal` and the user's watchlist overlay.
+    `os.stat` only: nothing is opened or created."""
+    import os
+
+    from . import watchlist
+    from .free import store as free_store
+    db = free_store._home_path()
+    out = []
+    for name, p in (("free.sqlite", db), ("free.sqlite-wal", db.with_name(db.name + "-wal")),
+                    ("watchlist.yaml", watchlist.user_path())):
+        try:
+            st = os.stat(p)
+            out.append((name, (st.st_ino, st.st_size, st.st_mtime_ns)))
+        except OSError:
+            out.append((name, None))
+    return tuple(out)
+
+
+def watchlist_rules() -> tuple:
+    """v0.40.0 (api 2 addition, read-only): (rules, compiled runs, digest) of the watchlist, shipped file + the user's
+    overlay; digest = 12 hex characters of the rules document (changes with the overlay). (None, None, "") when the
+    shipped file cannot be read: a bad rule never breaks a caller."""
+    import hashlib
+    import json
+
+    from . import watchlist
+    try:
+        rules, _ = watchlist.load()
+        doc = json.dumps(watchlist.rules_doc(rules), sort_keys=True, default=str)
+        return rules, watchlist.compile_rules(rules), hashlib.sha256(doc.encode()).hexdigest()[:12]
+    except Exception:  # noqa: BLE001 — degrade, as the GUI's catalogue did
+        return None, None, ""
+
+
+def watchlist_items(profile, rules: dict, runs: list | None = None) -> list[dict]:
+    """v0.40.0 (api 2 addition, read-only): the watchlist items of one stored profile (`mll watchlist`'s own items:
+    category, signal, text, source, confidence, date), with `runs` from `watchlist_rules()` (compiled once per caller)."""
+    from . import watchlist
+    return watchlist.items_of(profile, rules, runs=runs)
+
+
+def special_context() -> dict:
+    """v0.40.0 (api 2 addition, read-only): `{"nokey": set of request bases, "offers": {(request base, model id):
+    usable}, "digest": 12 hex}`. `nokey`: the known endpoints (endpoints.yaml, shipped + user) that take no key
+    (`auth: none`); `offers`: the current Free-store offers of redistributable sources by the offer endpoint's request
+    base and the listed model id (free.sqlite read-only; no file = none, nothing created). Request bases come from
+    `endpoint.request_base`, so a profile's `request_base(location, style)` compares directly."""
+    import hashlib
+    import json
+
+    from . import endpoints, watchlist
+    from .free import link
+
+    def base(url, style="openai"):
+        try:
+            return endpoint.request_base(url, style or "openai") if url else None
+        except Exception:  # noqa: BLE001
+            return None
+    nokey: set = set()
+    try:
+        for e in endpoints.load()[0]:
+            if e.auth == "none" and (b := base(e.base_url, e.api_style)):
+                nokey.add(b)
+    except Exception:  # noqa: BLE001 — a bad user endpoints file: no no-key bases
+        pass
+    offers: dict = {}
+    srcs, rows, _ = watchlist.free_offers()
+    bases: dict = {}
+    for o in rows:
+        if o.get("status") != "current" or not (srcs.get(o.get("source")) or {}).get("redistributable"):
+            continue
+        b = link.offer_base(o, bases)
+        b = base(b) if b else None
+        if b and o.get("model"):
+            offers.setdefault((b, str(o["model"])), o.get("usable"))
+    digest = hashlib.sha256(json.dumps([sorted(nokey), sorted(map(list, offers))]).encode()).hexdigest()[:12]
+    return {"nokey": nokey, "offers": offers, "digest": digest}
+
+
+def require_ext(lens, name: str):
+    """The plugin's state on this lens, or a one-line error saying why the plugin is not loaded."""
+    import click
+
+    from . import plugins
+    ext = getattr(lens, "ext", {}).get(name)
+    if ext is None:
+        info = plugins.info_for(name)
+        why = f": {info.reason}" if info and info.reason else ""
+        raise click.ClickException(f"plugin {name} is not loaded{why} (see `mll doctor`)")
+    return ext
+
+
+# ---------------------------------------------------------------- v0.23.0: command introspection (plan §4.2)
+SECRET_NAMES = ("api_key", "token", "secret", "password")
+
+
+def is_secret(param) -> bool:
+    """Revision M5: `mll_secret = True` on the param, or a non-flag param named api_key/token/secret/password or ending
+    in _api_key/_token/_secret/_password. Flags never take secrets (`--no-key` is not one)."""
+    if getattr(param, "mll_secret", False) is True:
+        return True
+    if getattr(param, "is_flag", False) or getattr(param, "count", False):
+        return False
+    name = str(getattr(param, "name", "") or "").lower()
+    return name in SECRET_NAMES or name.endswith(tuple("_" + n for n in SECRET_NAMES))
+
+
+def _param_kind(q) -> str:
+    import click
+    t = q.type
+    if getattr(q, "is_flag", False) or isinstance(t, click.types.BoolParamType):
+        return "flag"
+    if getattr(q, "multiple", False) or q.nargs == -1:
+        return "multiple"
+    if isinstance(t, click.Choice):
+        return "choice"
+    if isinstance(t, (click.types.IntParamType, click.IntRange)):
+        return "int"
+    if isinstance(t, (click.types.FloatParamType, click.FloatRange)):
+        return "float"
+    if isinstance(t, (click.Path, click.File)):
+        return "path"
+    return "text"
+
+
+def _plain(v):
+    import json
+    try:
+        json.dumps(v)
+    except (TypeError, ValueError):
+        return None
+    return v
+
+
+def _param_entry(q) -> dict:
+    import click
+
+    from .detectors.endpoint import escape_control
+    t = q.type
+    default = None if callable(q.default) else _plain(q.default)     # click's unset sentinel is not JSON: None
+    entry = {"name": q.name, "opts": list(getattr(q, "opts", [])),
+             "secondary_opts": list(getattr(q, "secondary_opts", [])),     # v0.23.0 F10: the off form, kept apart
+             "param": q.param_type_name, "kind": _param_kind(q),
+             "choices": [str(c) for c in t.choices] if isinstance(t, click.Choice) else None,
+             "default": default, "required": bool(q.required), "nargs": q.nargs, "metavar": q.metavar,
+             "help": escape_control(getattr(q, "help", None) or "") or None, "hidden": bool(getattr(q, "hidden", False)),
+             "secret": is_secret(q), "plan_json": bool(getattr(q, "mll_plan_json", False))}
+    if isinstance(t, (click.IntRange, click.FloatRange)):
+        entry["min"], entry["max"] = t.min, t.max
+    return entry
+
+
+def _tree_commands(path: list, cmd, sends: set) -> list:
+    import click
+
+    from .detectors.endpoint import escape_control
+    if isinstance(cmd, click.Group):
+        out = []
+        for name in sorted(cmd.commands):
+            sub = cmd.commands[name]
+            if not getattr(sub, "hidden", False):
+                out += _tree_commands([*path, name], sub, sends)
+        return out
+    return [{"path": list(path), "help": escape_control(cmd.help or "") or None,
+             "epilog": escape_control(cmd.epilog or "") or None, "plugin": getattr(cmd, "mll_plugin", None),
+             "sends_requests": id(cmd) in sends, "params": [_param_entry(q) for q in cmd.params]}]
+
+
+def command_tree() -> list[dict]:
+    """v0.23.0 (plan §4.2): the help groups exactly as `mll --help` shows them (Core, then each loaded plugin with its
+    version, from the loader's record), as plain data. Each command: path, help, epilog, plugin, `sends_requests` and
+    params (name, opts, param, kind text|choice|flag|int|float|path|multiple, choices, default, required, nargs,
+    metavar, help, hidden, `secret` (revision M5), `plan_json` (the core-added plan `--json`, revision m1), min/max for
+    ranges). Group commands are flattened into their subcommands (path [group, sub]); hidden commands are left out.
+    Imports the CLI lazily (plugin_api stays click-free at import)."""
+    from . import cli
+    g = cli.main
+    sends = {id(c) for c in cli.request_commands(g)}
+    return [{"group": head, "commands": [c for name, cmd, _ in rows for c in _tree_commands([name], cmd, sends)]}
+            for head, rows in cli.command_groups(g)]
+
+
+def in_shell() -> bool:
+    """v0.23.0 (owner answer O4): True while the interactive shell (or `shell -r`) runs the current line."""
+    from . import cli
+    return bool(cli.IN_SHELL.get())

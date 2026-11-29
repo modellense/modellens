@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mll-stix"
+dynamic = ["version"]
+description = "ModelLens plugin: a STIX 2.1 JSON bundle of a stored model profile (mll show --format stix)"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "Filip Palian", email = "fp@pwn.au" }]
+dependencies = ["modellens>=0.24"]   # the exporter hook; core_version() (0.25) is used when present
+
+[project.entry-points."modellens.plugins"]
+stix = "mll_stix:plugin"
+
+[tool.setuptools.dynamic]
+version = { attr = "mll_stix.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["mll_stix*"]
+
+[tool.setuptools.package-data]
+mll_stix = ["schemas/*.json"]
+
+[tool.uv.sources]
+modellens = { workspace = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--import-mode=importlib --strict-markers"

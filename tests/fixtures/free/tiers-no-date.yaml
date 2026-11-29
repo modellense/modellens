@@ -1,0 +1,2 @@
+tiers:
+  - {provider: gemini, models: all, limits: "x", url: "https://example.test/p"}

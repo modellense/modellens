@@ -1,0 +1,300 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Filip Palian
+// mll-gui 0.7.0 (plan N3, owner O3): the GUI shell, an input line at the foot of the Console tab. A line goes to
+// POST /api/shell/parse (parsing only); its result, in the Advanced form's shape, goes to /api/run, /api/plan or the
+// removal dry run, so every server check runs again. A plan's Confirm obeys the Advanced rule (confirmState: the
+// console open on the plan's entry, not stale). ↑/↓ recall this page session's lines (at most 200, never stored); a
+// line refused for a secret is never kept, and every kept line is the server's scrubbed copy.
+"use strict";
+(function (root) {
+  const M = root.MLL = root.MLL || {};
+  const HAS_DOM = typeof document !== "undefined";
+  const RECALL_MAX = 200;
+  const MAX_LINE = 4096;
+
+  // ---------------------------------------------------------------- recall (DOM-free)
+  function newRecall(max) { return { lines: [], pos: -1, draft: "", max: max || RECALL_MAX }; }
+
+  function recallPush(r, line) {
+    r.pos = -1;
+    r.draft = "";
+    if (typeof line !== "string" || !line.trim()) return;
+    if (r.lines[r.lines.length - 1] !== line) r.lines.push(line);
+    if (r.lines.length > r.max) r.lines.splice(0, r.lines.length - r.max);
+  }
+
+  // dir -1 = older (↑), +1 = newer (↓); returns the text for the input
+  function recallStep(r, dir, current) {
+    if (!r.lines.length) return current;
+    if (r.pos === -1) {
+      if (dir > 0) return current;
+      r.draft = current;
+      r.pos = r.lines.length - 1;
+      return r.lines[r.pos];
+    }
+    r.pos += dir < 0 ? -1 : 1;
+    if (r.pos < 0) { r.pos = 0; return r.lines[0]; }
+    if (r.pos >= r.lines.length) { r.pos = -1; return r.draft; }
+    return r.lines[r.pos];
+  }
+
+  // ---------------------------------------------------------------- the request a parsed line makes (DOM-free)
+  function shellRequest(parsed, acks) {
+    if (parsed.route === "remove") return { url: "/api/remove/dry-run", body: { values: parsed.values } };
+    if (parsed.route === "plan") {
+      // the Advanced body; a probe has its keyless check unticked here (the Advanced form or New analysis has it)
+      const c = { path: parsed.path, label: parsed.path.join(" ") };
+      return { url: "/api/plan", body: M.advanced.planBody(c, parsed.values, acks || [], false, null) };
+    }
+    return { url: "/api/run", body: { path: parsed.path, values: parsed.values } };
+  }
+
+  function newShell() { return { token: null, entry: null, kind: null, parsed: null, warnings: [], busy: false, summary: null, bar: null }; }
+
+  // "N requests" / "N–M requests" over a plan document's targets (DOM-free)
+  function planRequests(doc) {
+    const ts = (doc && doc.targets) || [];
+    if (!ts.length) return "no API requests";
+    let lo = 0, hi = 0, open = false;
+    for (const t of ts) { lo += Number(t.requests_min) || 0; if (t.requests_max === null || t.requests_max === undefined) open = true; else hi += Number(t.requests_max) || 0; }
+    const n = open ? lo + "+" : lo === hi ? String(lo) : lo + "–" + hi;
+    return n + (n === "1" ? " request" : " requests");
+  }
+
+  function shellConfirmState(st, cs) { return M.advanced.confirmState(st.token, cs, st.entry); }
+
+  // deps: {api, consoleEntry, watchJob, nodes: {plan, refusal, dryrun}, recall, state, onChange}
+  async function shellSubmit(line, deps) {
+    const st = deps.state;
+    st.token = null; st.entry = null; st.kind = null; st.parsed = null; st.warnings = []; st.summary = null;
+    const r = await deps.api("POST", "/api/shell/parse", { line });
+    const d = r.data || {};
+    if (r.status !== 200) {
+      if (!d.secret && typeof d.kept === "string") recallPush(deps.recall, d.kept);
+      deps.consoleEntry({ kind: "refusal", title: "Shell: refused", badge: "refused",
+                          node: deps.nodes.refusal({ status: r.status, data: { error: d.error } }), cmdline: "" });
+      return { done: "refused", secret: Boolean(d.secret) };
+    }
+    recallPush(deps.recall, d.kept);
+    return shellDo({ path: d.path, values: d.values, route: d.route }, [], deps);
+  }
+
+  async function shellDo(parsed, acks, deps) {
+    const st = deps.state;
+    const q = shellRequest(parsed, acks);
+    const r = await deps.api("POST", q.url, q.body);
+    const d = r.data || {};
+    const label = "mll " + parsed.path.join(" ");
+    if (parsed.route === "plan" && r.status === 409 && Array.isArray(d.warnings) && d.warnings.length && d.plan) {
+      st.parsed = parsed; st.warnings = d.warnings;
+      st.summary = { title: label, cmdline: d.cmdline || "", requests: planRequests(d.plan), values: parsed.values, warnings: true };
+      deps.consoleEntry({ kind: "plan", title: "Plan: " + label + " (warnings to tick)", badge: "plan",
+                          node: deps.nodes.plan(d), cmdline: d.cmdline || "" });
+      return { done: "warnings" };
+    }
+    if (r.status !== 200) {
+      deps.consoleEntry({ kind: "refusal", title: "Refused: " + label, badge: "refused", node: deps.nodes.refusal(r),
+                          cmdline: d.cmdline || "" });
+      return { done: "refused" };
+    }
+    if (parsed.route === "run") {
+      await deps.watchJob(d.job, d.cmdline, label);
+      return { done: "run" };
+    }
+    if (parsed.route === "remove") {
+      const e = deps.consoleEntry({ kind: "dryrun", title: "Dry run: remove " + d.count + " profile(s)", badge: "plan",
+                                    node: deps.nodes.dryrun(d), cmdline: d.cmdline || "" });
+      if (d.whole_catalogue) return { done: "whole" };          // the typed count lives in the Advanced remove form
+      st.token = d.token; st.entry = e.id; st.kind = "dryrun";
+      st.summary = { title: "remove " + d.count + " profile(s)", cmdline: d.cmdline || "", requests: null, values: parsed.values };
+      return { done: "dryrun" };
+    }
+    const e = deps.consoleEntry({ kind: "plan", title: "Plan: " + label, badge: "plan", node: deps.nodes.plan(d),
+                                  cmdline: d.cmdline || "" });
+    st.token = d.token; st.entry = e.id; st.kind = "plan"; st.parsed = parsed;
+    st.summary = { title: label, cmdline: d.cmdline || "", requests: planRequests(d.plan), values: parsed.values };
+    return { done: "plan" };
+  }
+
+  async function shellConfirm(deps) {
+    const st = deps.state;
+    if (!shellConfirmState(st, deps.consoleState()).enabled) return { done: "disabled" };
+    const tok = st.token, kind = st.kind, path = st.parsed ? st.parsed.path : ["remove"];
+    st.token = null; st.entry = null; st.kind = null; st.summary = null;
+    const url = kind === "dryrun" ? "/api/remove/confirm" : "/api/confirm";
+    const r = await deps.api("POST", url, { token: tok });
+    if (r.status !== 200) {
+      deps.consoleEntry({ kind: "refusal", title: "Confirm refused", badge: "refused", node: deps.nodes.refusal(r), cmdline: "" });
+      return { done: "refused" };
+    }
+    await deps.watchJob(r.data.job, r.data.cmdline, kind === "dryrun" ? "Remove" : "mll " + path.join(" "));
+    return { done: "ran" };
+  }
+
+  // ---------------------------------------------------------------- the page
+  const recall = newRecall(RECALL_MAX);
+  const shell = newShell();
+
+  function deps() {
+    return { api: M.api, consoleEntry: M.consoleEntry, consoleState: M.consoleState, recall, state: shell,
+             watchJob: (id, cmdline, title) => M.advanced.watchJob(id, cmdline, title),
+             nodes: { plan: (d) => withBar(M.advanced.planEntryNodes(M.el, d)), refusal: (r) => M.advanced.errorNodes(M.el, r),
+                      dryrun: (d) => withBar(M.advanced.dryRunNodes(M.el, d)) } };
+  }
+
+  // owner (2026-11-29): the plan's own entry carries its Confirm and run (or Remove, or the warnings to tick), at its top,
+  // so the approval sits next to what it approves; the shell bar's button stays as well
+  function withBar(node) {
+    if (shell.bar) { M.clear(shell.bar); shell.bar.hidden = true; }      // an older plan's buttons never confirm this one
+    const bar = M.el("div", { class: "plan-confirm" });
+    shell.bar = bar;
+    return M.el("div", {}, bar, node);
+  }
+  function paintBar() {
+    const bar = shell.bar;
+    if (!bar) { notifyPending(); return; }
+    M.clear(bar);
+    if (shell.token) {
+      const s = shellConfirmState(shell, M.consoleState());
+      const dry = shell.kind === "dryrun";
+      bar.append(M.el("span", { class: "pc-text", text: dry ? "Dry run: nothing removed yet." : "Nothing has been sent yet." }),
+        M.el("button", { type: "button", class: dry ? "danger" : "primary", "data-confirm": "1", disabled: !s.enabled,
+                         text: dry ? "Remove" : "Confirm and run", onclick: confirmNow }),
+        M.el("button", { type: "button", text: "Discard", onclick: discard }));
+    } else if (shell.warnings.length) {
+      bar.append(M.el("p", { class: "small", text: "Tick each warning, then plan again:" }));
+      for (const w of shell.warnings) {
+        bar.append(M.el("label", { class: "small pc-ack" }, M.el("input", { type: "checkbox", class: "shell-ack", "data-id": w.id }),
+                        " " + M.show(w.id + ": " + w.text)));
+      }
+      bar.append(M.el("button", { type: "button", class: "primary", text: "Plan again with these ticks", onclick: replan }),
+                 M.el("button", { type: "button", text: "Discard", onclick: discard }));
+    } else bar.hidden = true;
+    if (shell.token || shell.warnings.length) bar.hidden = false;
+    notifyPending();
+  }
+
+  // the side panel's view of the plan waiting here (null when none) and its listeners
+  const pendingListeners = [];
+  function pendingPlan() {
+    if (!shell.summary || (!shell.token && !shell.warnings.length)) return null;
+    return Object.assign({ kind: shell.token ? shell.kind : "warnings", entry: shell.entry }, shell.summary);
+  }
+  function onPendingChange(f) { if (typeof f === "function" && !pendingListeners.includes(f)) pendingListeners.push(f); }
+  function notifyPending() { for (const f of pendingListeners) { try { f(pendingPlan()); } catch (e) { /* never stops the shell */ } } }
+  // show the plan's entry (so what is approved is on screen), then confirm it
+  function reviewPending() {
+    if (M.openDrawer) M.openDrawer();
+    if (M.showHistoryTab) M.showHistoryTab("console");
+    if (shell.entry !== null && shell.entry !== undefined) M.showEntry(shell.entry);
+    else if (shell.bar && shell.bar.isConnected) shell.bar.scrollIntoView({ block: "nearest" });
+  }
+  async function confirmNow() {
+    reviewPending();
+    const res = await shellConfirm(deps());
+    setStatus(res.done === "ran" ? "finished: see the console" : res.done === "refused" ? "refused: see the console" : "");
+    paintConfirm(); paintAcks();
+    if (res.done === "ran" && M.advanced.loadLists) M.advanced.loadLists();
+    return res;
+  }
+  function discard() {
+    shell.token = null; shell.entry = null; shell.kind = null; shell.warnings = []; shell.summary = null;
+    setStatus("plan discarded (nothing was sent)");
+    paintConfirm(); paintAcks();
+  }
+
+  function setStatus(text) { const s = M.$("shell-status"); if (s) s.textContent = text; }
+
+  function paintAcks() {
+    const box = M.$("shell-acks");
+    if (!box) return;
+    M.clear(box);
+    paintBar();
+    if (!shell.warnings.length || shell.token || (shell.bar && shell.bar.isConnected)) return;
+    box.append(M.el("p", { class: "small", text: "Tick each warning, then plan again:" }));
+    for (const w of shell.warnings) {
+      box.append(M.el("label", { class: "small" }, M.el("input", { type: "checkbox", class: "shell-ack", "data-id": w.id }),
+                      " " + M.show(w.id + ": " + w.text)));
+    }
+    box.append(M.el("button", { type: "button", class: "small-btn", text: "Plan again with these ticks", onclick: replan }));
+  }
+
+  function paintConfirm() {
+    const b = M.$("shell-confirm");
+    if (!b) return;
+    const s = shellConfirmState(shell, M.consoleState());
+    b.hidden = !shell.token;
+    b.disabled = !s.enabled;
+    b.textContent = shell.kind === "dryrun" ? "Remove" : "Confirm and run";
+    if (shell.token) setStatus(s.hint);
+    paintBar();
+  }
+
+  async function replan() {
+    const acks = Array.from(new Set(Array.from(document.querySelectorAll("input.shell-ack")).filter((x) => x.checked)
+      .map((x) => x.getAttribute("data-id"))));
+    const parsed = shell.parsed;
+    if (!parsed) return;
+    shell.warnings = [];
+    paintAcks();
+    const res = await shellDo(parsed, acks, deps());
+    after(res);
+  }
+
+  function after(res) {
+    const why = { refused: "refused: see the console", warnings: "warnings: tick them below", run: "finished: see the console",
+                  plan: "", dryrun: "", whole: "this removes the whole catalogue: use Advanced → remove (typed count)" };
+    setStatus(why[res.done] || "");
+    paintAcks();
+    paintConfirm();
+    if (res.done === "run" && M.advanced.loadLists) M.advanced.loadLists();
+  }
+
+  async function onKey(ev) {
+    const input = ev.target;
+    if (ev.key === "ArrowUp" || ev.key === "ArrowDown") {
+      ev.preventDefault();
+      input.value = recallStep(recall, ev.key === "ArrowUp" ? -1 : 1, input.value);
+      return;
+    }
+    if (ev.key !== "Enter" || shell.busy) return;
+    ev.preventDefault();
+    const line = input.value;
+    input.value = "";                          // the typed line leaves the page; only the server's copy is kept
+    if (!line.trim()) return;
+    if (line.length > MAX_LINE) { setStatus("the line is longer than " + MAX_LINE + " characters"); return; }
+    shell.busy = true;
+    try { after(await shellSubmit(line, deps())); } finally { shell.busy = false; }
+  }
+
+  // owner (2026-11-29): a context-menu action run in the console, as if its line had been typed here: the same
+  // server routes and checks (/api/run for local commands, /api/plan → Confirm for request commands, the removal dry
+  // run → Remove); the Console tab is shown so its entry is in view
+  async function consoleRun(path, values, route) {
+    if (shell.busy) { setStatus("busy: the last line is still running"); if (M.openDrawer) M.openDrawer(); return { done: "busy" }; }
+    if (M.showHistoryTab) M.showHistoryTab("console");
+    shell.token = null; shell.entry = null; shell.kind = null; shell.parsed = null; shell.warnings = []; shell.summary = null;
+    shell.busy = true;
+    setStatus("");
+    try { const res = await shellDo({ path, values, route }, [], deps()); after(res); return res; }
+    finally { shell.busy = false; }
+  }
+
+  function init() {
+    if (!HAS_DOM || !M.$("shell-input")) return;
+    M.$("shell-input").addEventListener("keydown", onKey);
+    M.$("shell-confirm").addEventListener("click", async () => {
+      const res = await shellConfirm(deps());
+      setStatus(res.done === "ran" ? "finished: see the console" : res.done === "refused" ? "refused: see the console" : "");
+      paintConfirm();
+      if (res.done === "ran" && M.advanced.loadLists) M.advanced.loadLists();
+    });
+    if (M.onConsoleChange) M.onConsoleChange(paintConfirm);
+    paintConfirm();
+  }
+
+  const out = { RECALL_MAX, newRecall, recallPush, recallStep, shellRequest, newShell, shellConfirmState, shellSubmit,
+                shellDo, shellConfirm, shellInit: init, consoleRun, planRequests, pendingPlan, onPendingChange, confirmShellPlan: confirmNow, discardPending: discard, reviewPending };
+  Object.assign(M, out);
+  if (typeof module !== "undefined") module.exports = out;
+})(typeof window !== "undefined" ? window : globalThis);

@@ -1,0 +1,275 @@
+{
+  "torch": "2.15.0",
+  "files": {
+    "zip_state_dict.pt": {
+      "conv.weight": {
+        "shape": [
+          8,
+          4,
+          3
+        ],
+        "dtype": "torch.float32"
+      },
+      "conv.bias": {
+        "shape": [
+          8
+        ],
+        "dtype": "torch.float32"
+      },
+      "fc.weight": {
+        "shape": [
+          5,
+          8
+        ],
+        "dtype": "torch.float16"
+      },
+      "fc.bias": {
+        "shape": [
+          5
+        ],
+        "dtype": "torch.bfloat16"
+      },
+      "steps": {
+        "shape": [],
+        "dtype": "torch.int64"
+      }
+    },
+    "legacy_state_dict.pt": {
+      "conv.weight": {
+        "shape": [
+          8,
+          4,
+          3
+        ],
+        "dtype": "torch.float32"
+      },
+      "conv.bias": {
+        "shape": [
+          8
+        ],
+        "dtype": "torch.float32"
+      },
+      "fc.weight": {
+        "shape": [
+          5,
+          8
+        ],
+        "dtype": "torch.float16"
+      },
+      "fc.bias": {
+        "shape": [
+          5
+        ],
+        "dtype": "torch.bfloat16"
+      },
+      "steps": {
+        "shape": [],
+        "dtype": "torch.int64"
+      }
+    },
+    "nested.ckpt": {
+      "state_dict.conv.weight": {
+        "shape": [
+          8,
+          4,
+          3
+        ],
+        "dtype": "torch.float32"
+      },
+      "state_dict.conv.bias": {
+        "shape": [
+          8
+        ],
+        "dtype": "torch.float32"
+      },
+      "state_dict.fc.weight": {
+        "shape": [
+          5,
+          8
+        ],
+        "dtype": "torch.float16"
+      },
+      "state_dict.fc.bias": {
+        "shape": [
+          5
+        ],
+        "dtype": "torch.bfloat16"
+      },
+      "state_dict.steps": {
+        "shape": [],
+        "dtype": "torch.int64"
+      }
+    },
+    "module.bin": {
+      "weight": {
+        "shape": [
+          2,
+          4
+        ],
+        "dtype": "torch.float32"
+      },
+      "bias": {
+        "shape": [
+          2
+        ],
+        "dtype": "torch.float32"
+      }
+    },
+    "views.pt": {
+      "transposed": {
+        "shape": [
+          5,
+          3
+        ],
+        "dtype": "torch.float32"
+      },
+      "first": {
+        "shape": [
+          3
+        ],
+        "dtype": "torch.float32"
+      },
+      "second": {
+        "shape": [
+          2,
+          3
+        ],
+        "dtype": "torch.float32"
+      },
+      "expand": {
+        "shape": [
+          4,
+          3
+        ],
+        "dtype": "torch.float32"
+      },
+      "scalar": {
+        "shape": [],
+        "dtype": "torch.float32"
+      },
+      "empty": {
+        "shape": [
+          0,
+          4
+        ],
+        "dtype": "torch.float32"
+      }
+    },
+    "dtypes.pt": {
+      "f32": {
+        "shape": [
+          2,
+          3
+        ],
+        "dtype": "torch.float32"
+      },
+      "f64": {
+        "shape": [
+          2,
+          3
+        ],
+        "dtype": "torch.float64"
+      },
+      "f16": {
+        "shape": [
+          2,
+          3
+        ],
+        "dtype": "torch.float16"
+      },
+      "bf16": {
+        "shape": [
+          2,
+          3
+        ],
+        "dtype": "torch.bfloat16"
+      },
+      "i64": {
+        "shape": [
+          2,
+          3
+        ],
+        "dtype": "torch.int64"
+      },
+      "i32": {
+        "shape": [
+          6
+        ],
+        "dtype": "torch.int32"
+      },
+      "i16": {
+        "shape": [
+          6
+        ],
+        "dtype": "torch.int16"
+      },
+      "i8": {
+        "shape": [
+          6
+        ],
+        "dtype": "torch.int8"
+      },
+      "u8": {
+        "shape": [
+          6
+        ],
+        "dtype": "torch.uint8"
+      },
+      "bool": {
+        "shape": [
+          3
+        ],
+        "dtype": "torch.bool"
+      },
+      "f16_t": {
+        "shape": [
+          4,
+          3
+        ],
+        "dtype": "torch.float16"
+      },
+      "bf16_t": {
+        "shape": [
+          4,
+          3
+        ],
+        "dtype": "torch.bfloat16"
+      }
+    },
+    "tied.bin": {
+      "model.embed.weight": {
+        "shape": [
+          10,
+          4
+        ],
+        "dtype": "torch.float32"
+      },
+      "lm_head.weight": {
+        "shape": [
+          10,
+          4
+        ],
+        "dtype": "torch.float32"
+      }
+    },
+    "params.pt": {
+      "weight": {
+        "shape": [
+          2,
+          4
+        ],
+        "dtype": "torch.float32"
+      },
+      "bias": {
+        "shape": [
+          2
+        ],
+        "dtype": "torch.float32"
+      }
+    }
+  },
+  "refused": {
+    "whole_module.pt": "pickled nn.Module",
+    "legacy_state_dict.pt": "legacy format"
+  }
+}

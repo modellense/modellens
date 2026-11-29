@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Filip Palian
+"""Token and cost bounds from a core RequestPlan (plan v0.18.0 B2, R1, m1).
+
+Per request: input high = UTF-8 bytes of the prompt + TEMPLATE_ALLOWANCE, input low = ceil(characters / 6); output high
+= max_output_tokens (+ the core's THINKING_HEADROOM for want-text requests in Anthropic style), output low = 1.
+Per stage: low = requests_min × low per request; high = requests_max × high input + max(requests_min × n, requests_max)
+× high output. The core's stage maxima already count the temperature and thinking retries (work review fix: not added
+twice). A stage with an unknown maximum is a GET listing (0 tokens).
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+
+from modellens.plugin_api import endpoint
+
+# From records, not typed from memory (tests/test_estimate.py checks it): real Claude input tokens never exceeded the
+# prompt's UTF-8 bytes by more than 2 (tests/fixtures/fld/claude-v0.13.1.json); the test server adds a 20-token template and its
+# proxy+7 mode 7 more. A gateway that multiplies counts (proxy-x2) is outside any bound computed beforehand.
+TEMPLATE_ALLOWANCE = 27
+WANT_TEXT = ("identity", "cutoff", "system prompt", "guardrails", "suite", "identity paraphrases")
+
+
+def _want_text(name: str) -> bool:
+    return name.startswith(WANT_TEXT)
+
+
+@dataclass
+class Estimate:
+    requests_lo: int = 0
+    requests_hi: int | None = 0
+    in_lo: int = 0
+    in_hi: int = 0
+    out_lo: int = 0
+    out_hi: int = 0
+    notes: list = field(default_factory=list)
+
+
+def bounds(plan) -> Estimate:
+    e = Estimate()
+    headroom = getattr(endpoint, "THINKING_HEADROOM", 0) if plan.provider == "anthropic" else 0
+    for s in plan.stages:
+        e.requests_lo += s.requests_min
+        if s.requests_max is None:
+            e.requests_hi = None
+        elif e.requests_hi is not None:
+            e.requests_hi += s.requests_max
+        if not s.prompts and not s.max_output_tokens:
+            continue                                  # a GET listing: no tokens
+        prompts = s.prompts or ("",)
+        hi_in = max(len(p.encode("utf-8")) for p in prompts) + TEMPLATE_ALLOWANCE
+        lo_in = min(math.ceil(len(p) / 6) for p in prompts)
+        out = s.max_output_tokens + (headroom if _want_text(s.name) else 0)
+        n_max = s.requests_max if s.requests_max is not None else s.requests_min
+        e.in_lo += s.requests_min * lo_in
+        e.in_hi += n_max * hi_in
+        e.out_lo += s.requests_min * (1 if s.max_output_tokens else 0)
+        e.out_hi += max(s.requests_min * max(s.n, 1), n_max) * out
+    if plan.command in ("evaluate", "compare"):       # review F11
+        e.notes.append("system prompt not counted")
+    return e
+
+
+def cost_range(e: Estimate, prices: dict | None) -> tuple[float, float] | None:
+    if prices is None:
+        return None
+    pin, pout = prices["input_per_mtok"], prices["output_per_mtok"]
+    return (e.in_lo * pin + e.out_lo * pout) / 1e6, (e.in_hi * pin + e.out_hi * pout) / 1e6

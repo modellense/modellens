@@ -1,0 +1,421 @@
+# ModelLens service probes (v0.16.0): deterministic signatures for model endpoints, in the spirit of nmap's
+# nmap-service-probes. Human-editable; validated before any request (modellens/service_probes.py, README "Service
+# probes"). Contributions of new signatures are made under Apache-2.0 (CONTRIBUTING-DATA.md).
+#
+# probes:   what to send. `reuse` probes send nothing: they read a reply `mll probe` already received
+#           (models = the first GET /models page, first_chat = the first chat request, i.e. the sampling check,
+#           including a rejected attempt before a retry). Others: method GET or POST, a path relative to the base
+#           URL ({chat} = /chat/completions or /messages by API style, {model} = the model id, percent-encoded),
+#           cost (free: no prompt and at most one output token: a POST body holds only model, max_tokens, tools,
+#           stop and mll_* keys, and max_tokens 0-1 when it names a model (v0.26.0); tokens: may generate one),
+#           rarity 1-9 (sent when rarity <= --intensity).
+# matches:  regexes over a reply's status, headers (name regex -> value regex) and canonical text (compact JSON as
+#           sent, or the raw text; first 64 KB); every condition given must hold. `body_all` (v0.21.0): regexes each
+#           searched on their own, all must hold (no `.*` joins). A body regex never names request_id or "ua" and never
+#           captures the value after "id":. kind: match identifies; softmatch
+#           narrows. Exactly one of `verified: "<tests/fixtures/fld/... record>"` or `unverified: true` (confidence capped at
+#           0.3). `source` says where an unverified shape comes from.
+version: 1
+
+probes:
+  # v0.21.0: sent without any credential (no authorization, no x-api-key), first, at --intensity >= 1 and always under
+  # `mll probe --no-key`; its reply is kept apart from the keyed listing (`auth: none`: GET, free, no body only)
+  - id: models_nokey
+    method: GET
+    path: /models
+    auth: none
+    cost: free
+    rarity: 1
+  - id: models
+    reuse: models
+    rarity: 0
+  - id: first_chat
+    reuse: first_chat
+    rarity: 0
+  - id: model_detail
+    method: GET
+    path: /models/{model}
+    cost: free
+    rarity: 2
+  - id: not_found
+    method: GET
+    path: /mll-service-probe-not-found
+    cost: free
+    rarity: 2
+  - id: empty_chat
+    method: POST
+    path: "{chat}"
+    body: {}
+    cost: free
+    rarity: 3
+  - id: unknown_model
+    method: POST
+    path: "{chat}"
+    body: {model: mll-no-such-model-0, max_tokens: 1, messages: [{role: user, content: "1"}]}
+    cost: tokens
+    rarity: 8
+  # v0.27.0 (plan v0.27.0 §1, revision M2, owner change of 2026-11-26): the `data policy` stage. Keyed free GETs, sent
+  # only when this run's listing is OpenRouter-shaped (never in the service-probe selection, never by drift); read
+  # into deployment.data_policy (modellens/listings.py), never matched against signatures. Paths and shapes from
+  # OpenRouter's API reference (read 2026-11-26): ZDR endpoints, providers, a model's endpoints ({author}/{slug} only
+  # from a model id of that exact form, each segment encoded alone)
+  - id: zdr_list
+    method: GET
+    path: /endpoints/zdr
+    cost: free
+    rarity: 3
+    when: {api_style: openai, listing_shape: openrouter}
+  - id: providers_list
+    method: GET
+    path: /providers
+    cost: free
+    rarity: 3
+    when: {api_style: openai, listing_shape: openrouter}
+  - id: model_endpoints
+    method: GET
+    path: /models/{author}/{slug}/endpoints
+    cost: free
+    rarity: 3
+    when: {api_style: openai, listing_shape: openrouter}
+
+matches:
+  # ---- Anthropic. Shapes from Anthropic's API reference (errors, rate limits, models list), read 2026-11-20.
+  - id: anthropic-ratelimit-headers
+    kind: match
+    probes: [models, first_chat, model_detail, not_found, empty_chat, unknown_model]
+    headers: {"^anthropic-ratelimit-(requests|tokens|input-tokens|output-tokens)-limit$": "^[0-9]+$"}
+    fields: {service: Anthropic API, vendor: Anthropic}
+    confidence: 0.9
+    unverified: true
+    source: "Anthropic API docs, rate limits: response headers table"
+  - id: anthropic-error-shape
+    kind: softmatch
+    probes: [first_chat, not_found, empty_chat, unknown_model]
+    status: "^4[0-9][0-9]$"
+    body: '^\{"type":"error","error":\{"type":"(?:[a-z_]+_error)"'
+    fields: {service: Anthropic-style API}
+    confidence: 0.6
+    unverified: true
+    source: "Anthropic API docs, errors: error shapes"
+  - id: anthropic-models-listing
+    kind: softmatch
+    probes: [models, model_detail]
+    status: "^200$"
+    body: '"type":"model"'
+    fields: {service: Anthropic-style API}
+    confidence: 0.6
+    unverified: true
+    source: "Anthropic API docs, models list: type is always \"model\""
+  - id: claude-temperature-deprecated
+    kind: match
+    probes: [first_chat]
+    status: "^400$"
+    body: 'temperature. is deprecated for this model'
+    fields: {vendor: Anthropic, family: claude, generation: Claude 4.7 or later}
+    confidence: 0.9
+    unverified: true
+    source: "message recorded for claude-haiku-5-5 only (tests/fixtures/fld/claude-v0.13.1.json); the 4.7 boundary is unrecorded"
+
+  # ---- OpenAI-style. Field names from OpenAI's API docs (error codes, rate limits); many servers copy the shape.
+  - id: openai-error-shape
+    kind: softmatch
+    probes: [first_chat, not_found, empty_chat, unknown_model]
+    status: "^4[0-9][0-9]$"
+    body: '^\{"error":\{.*"type":'
+    fields: {service: OpenAI-style API}
+    confidence: 0.5
+    unverified: true
+    source: "OpenAI API docs, error codes: error.type, error.code, error.param"
+  - id: openai-ratelimit-headers
+    kind: softmatch
+    probes: [models, first_chat, model_detail, not_found, empty_chat, unknown_model]
+    headers: {"^x-ratelimit-limit-requests$": "^[0-9]+$"}
+    fields: {service: OpenAI-style API}
+    confidence: 0.5
+    unverified: true
+    source: "OpenAI API docs, rate limits: x-ratelimit-* response headers"
+
+  # ---- v0.29.0 (plan v0.29.0 §2, revisions M4, M5): first-party traits. Vendor-unique response headers only (no body
+  # shapes: gateways and other vendors copy those); a trait rule writes no field, only a deployment.vendor_traits entry
+  # (source trait:<rule>), never in the summary or drift. Ignored on the vendor's own API host.
+  - id: openai-first-party-headers
+    kind: match
+    probes: [models, first_chat, model_detail, not_found, empty_chat, unknown_model]
+    headers: {"^(openai-organization|openai-processing-ms|openai-version)$": "^.{1,128}$"}
+    trait_of: OpenAI
+    confidence: 0.3
+    unverified: true
+    source: "OpenAI API reference, debugging requests: openai-organization, openai-processing-ms and openai-version response headers"
+  - id: anthropic-first-party-headers
+    kind: match
+    probes: [models, first_chat, model_detail, not_found, empty_chat, unknown_model]
+    headers: {"^(anthropic-organization-id|anthropic-ratelimit-(requests|tokens|input-tokens|output-tokens)-limit)$": "^.{1,128}$"}
+    trait_of: Anthropic
+    confidence: 0.3
+    unverified: true
+    source: "Anthropic API docs, errors and rate limits: anthropic-organization-id and anthropic-ratelimit-* response headers"
+
+  # ---- Shapes of routers and gateways from their own docs or source, read 2026-11-25; each names the service whose
+  # error shape answered, never the model. Placed after the generic OpenAI-style shapes: on a tie the later rule wins.
+  - id: openrouter-provider-error
+    kind: softmatch
+    probes: [empty_chat, unknown_model]
+    status: "^[45][0-9][0-9]$"
+    body_all:
+      - '^\{"error":\{'
+      - '"metadata":\{'
+      - '"provider_name":"'
+    fields: {service: OpenRouter, gateway: OpenRouter}
+    confidence: 0.5
+    unverified: true
+    source: "OpenRouter API docs, errors (openrouter.ai/docs/api-reference/errors): metadata.provider_name and metadata.raw; read 2026-11-25"
+  - id: litellm-error-message
+    kind: softmatch
+    probes: [empty_chat, unknown_model]
+    body: '"message":"litellm\.[A-Z][A-Za-z]{2,40}Error: '
+    fields: {service: LiteLLM proxy, server: LiteLLM}
+    confidence: 0.5
+    unverified: true
+    source: "LiteLLM docs, exception mapping and proxy error reference (docs.litellm.ai/docs/exception_mapping, /docs/proxy/error_reference); read 2026-11-25"
+  - id: litellm-call-id-header
+    kind: softmatch
+    probes: [empty_chat, unknown_model]
+    headers: {"^x-litellm-call-id$": "^.{1,128}$"}
+    fields: {server: LiteLLM}
+    confidence: 0.5
+    unverified: true
+    source: "LiteLLM proxy error reference, headers on failures (docs.litellm.ai/docs/proxy/error_reference); read 2026-11-25"
+  - id: one-api-error
+    kind: softmatch
+    probes: [empty_chat, unknown_model]
+    body: '"type":"one_api_error"'
+    fields: {service: one-api gateway, server: one-api}
+    confidence: 0.5
+    unverified: true
+    source: "one-api source (songquanpeng/one-api relay/model/misc.go, relay/adaptor/openai/util.go: ErrorWrapper); the outer envelope is not confirmed; read 2026-11-25"
+  - id: new-api-error
+    kind: softmatch
+    probes: [empty_chat, unknown_model]
+    body: '"type":"new_api_error"'
+    fields: {service: new-api gateway, server: new-api}
+    confidence: 0.5
+    unverified: true
+    source: "new-api source (QuantumNous/new-api service/error.go: ClaudeErrorWrapper, the Anthropic-format wrapper; the OpenAI-format literal is unconfirmed); read 2026-11-25"
+
+  # ---- v0.21.0: keyless replies (GET /models without credentials; the 404 shapes also on keyed listings and not_found).
+  # Shapes from the owner's capture of 2026-11-20 (bodies only); verified by FLD's re-capture of 2026-11-21 (status,
+  # content-type, www-authenticate, server and body; tests/fixtures/fld/records/keyless-models-2026-11-21/), each with the status
+  # it recorded. They identify the service answering, never the model: a gateway can pass another vendor's error
+  # through, so a softmatch stays at most 0.5 and nf-minimax (Go's default 404 page) a hint at 0.2.
+  - id: nokey-anthropic
+    kind: match
+    probes: [models_nokey]
+    status: "^401$"
+    body: '"type":"authentication_error","message":"x-api-key header is required"'
+    fields: {service: Anthropic API, vendor: Anthropic}
+    confidence: 0.9
+    verified: "tests/fixtures/fld/records/keyless-models-2026-11-21/record.json"
+  - id: nokey-deepseek
+    kind: match
+    probes: [models_nokey]
+    status: "^401$"
+    body: '^\{"error":\{"message":"Authentication Fails \((?:governor|missing key)\)'
+    fields: {service: DeepSeek API, vendor: DeepSeek}
+    confidence: 0.9
+    verified: "tests/fixtures/fld/records/keyless-models-2026-11-21/record.json"
+  - id: nokey-minimax
+    kind: match
+    probes: [models_nokey]
+    status: "^401$"
+    body: '"type":"authorized_error","message":"login fail: [^"]*\(1004\)"'
+    fields: {service: MiniMax API, vendor: MiniMax}
+    confidence: 0.9
+    verified: "tests/fixtures/fld/records/keyless-models-2026-11-21/record.json"
+  - id: nokey-zhipu
+    kind: match
+    probes: [models_nokey]
+    status: "^401$"
+    body: '^\{"error":\{"code":"1001","message":"(?:Authentication parameter not received in Header|Header中未收到Authorization参数)'
+    fields: {service: "Z.ai / Zhipu BigModel API", vendor: Zhipu AI}
+    confidence: 0.9
+    verified: "tests/fixtures/fld/records/keyless-models-2026-11-21/record.json"
+  - id: nokey-moonshot
+    kind: match
+    probes: [models_nokey, first_chat, models]
+    status: "^401$"
+    body: '"type":"incorrect_api_key_error"'
+    fields: {service: Moonshot AI API, vendor: Moonshot AI}
+    confidence: 0.9
+    verified: "tests/fixtures/fld/records/keyless-models-2026-11-21/record.json"
+  - id: nokey-dashscope-bearer
+    kind: softmatch
+    probes: [models_nokey]
+    status: "^401$"
+    body: 'Bearer YOUR_KEY\)\. ","type":"invalid_request_error","param":null,"code":null\}'
+    fields: {service: Alibaba Cloud Model Studio (DashScope) API, vendor: Alibaba}
+    confidence: 0.5
+    verified: "tests/fixtures/fld/records/keyless-models-2026-11-21/record.json"
+  - id: nokey-dashscope-hk
+    kind: match
+    probes: [models_nokey]
+    status: "^401$"
+    body: '"code":"InvalidApiKey","message":"No API-key provided\."'
+    fields: {service: Alibaba Cloud Model Studio (DashScope) API, vendor: Alibaba}
+    confidence: 0.9
+    verified: "tests/fixtures/fld/records/keyless-models-2026-11-21/record.json"
+  - id: nokey-xai
+    kind: match
+    probes: [models_nokey]
+    status: "^401$"
+    body: '"code":"unauthenticated:no-credentials"'
+    fields: {service: xAI API, vendor: xAI}
+    confidence: 0.9
+    verified: "tests/fixtures/fld/records/keyless-models-2026-11-21/record.json"
+  - id: nokey-cohere
+    kind: match
+    probes: [models_nokey]
+    status: "^401$"
+    body: '^\{"id":"[^"]{1,64}","message":"no api key supplied"\}$'
+    fields: {service: Cohere API, vendor: Cohere}
+    confidence: 0.9
+    verified: "tests/fixtures/fld/records/keyless-models-2026-11-21/record.json"
+  - id: nokey-cerebras
+    kind: softmatch
+    probes: [models_nokey]
+    status: "^403$"
+    body: '^\{"detail":"Not authenticated"\}$'
+    fields: {service: Cerebras Inference API, gateway: Cerebras Inference API}
+    confidence: 0.5
+    verified: "tests/fixtures/fld/records/keyless-models-2026-11-21/record.json"
+  - id: nokey-mistral
+    kind: softmatch
+    probes: [models_nokey, first_chat, models]
+    status: "^401$"
+    body: '^\{"detail":"Invalid API Key"\}$'
+    fields: {service: Mistral AI API, vendor: Mistral AI}
+    confidence: 0.5
+    verified: "tests/fixtures/fld/records/keyless-models-2026-11-21/record.json"
+  - id: nokey-groq
+    kind: softmatch
+    probes: [models_nokey, first_chat, models]
+    status: "^401$"
+    body_all:
+      - '"message":"Invalid API Key"'
+      - '"code":"invalid_api_key"'
+    fields: {service: GroqCloud API, gateway: GroqCloud API}
+    confidence: 0.5
+    verified: "tests/fixtures/fld/records/keyless-models-2026-11-21/record.json"
+  - id: nokey-fireworks
+    kind: match
+    probes: [models_nokey]
+    status: "^401$"
+    body_all:
+      - '"code":"UNAUTHORIZED"'
+      - 'docs\.fireworks\.ai/api-reference'
+    fields: {service: Fireworks AI API, gateway: Fireworks AI API}
+    confidence: 0.9
+    verified: "tests/fixtures/fld/records/keyless-models-2026-11-21/record.json"
+  - id: nokey-together
+    kind: softmatch
+    probes: [models_nokey]
+    status: "^401$"
+    body: '^Missing API key$'
+    fields: {service: Together AI API, gateway: Together AI API}
+    confidence: 0.5
+    verified: "tests/fixtures/fld/records/keyless-models-2026-11-21/record.json"
+  - id: nf-gemini
+    kind: softmatch
+    probes: [models_nokey, models, not_found]
+    status: "^404$"
+    body_all:
+      - '"status":"NOT_FOUND"'
+      - '"code":404'
+    fields: {service: Google API, vendor: Google}
+    confidence: 0.5
+    verified: "tests/fixtures/fld/records/keyless-models-2026-11-21/record.json"
+  - id: nf-openrouter
+    kind: softmatch
+    probes: [models_nokey, models, not_found]
+    status: "^404$"
+    body: '^\{"error":\{"message":"Not Found","code":404\}\}$'
+    fields: {service: OpenRouter, gateway: OpenRouter}
+    confidence: 0.5
+    verified: "tests/fixtures/fld/records/keyless-models-2026-11-21/record.json"
+  - id: nf-minimax
+    kind: softmatch
+    probes: [models_nokey, models, not_found]
+    status: "^404$"
+    body: '^404 page not found$'
+    fields: {service: "MiniMax API (hint only: Go's default 404 page)", vendor: MiniMax}
+    confidence: 0.2
+    verified: "tests/fixtures/fld/records/keyless-models-2026-11-21/record.json"
+  - id: nf-zhipu
+    kind: softmatch
+    probes: [models_nokey, models, not_found]
+    status: "^200$"
+    body: '^\{"code":500,"msg":"404 NOT_FOUND","success":false\}$'
+    fields: {service: "Z.ai / Zhipu BigModel API", vendor: Zhipu AI}
+    confidence: 0.5
+    verified: "tests/fixtures/fld/records/keyless-models-2026-11-21/record.json"
+  - id: nf-moonshot
+    kind: softmatch
+    probes: [models_nokey, models, not_found]
+    status: "^404$"
+    body_all:
+      - '"error":"url\.not_found"'
+      - '"scode":"0x5"'
+    fields: {service: Moonshot AI API, vendor: Moonshot AI}
+    confidence: 0.5
+    verified: "tests/fixtures/fld/records/keyless-models-2026-11-21/record.json"
+  - id: nf-fireworks
+    kind: softmatch
+    probes: [models_nokey, models, not_found]
+    status: "^404$"
+    body_all:
+      - '"message":"Path not found: '
+      - '"code":"NOT_FOUND"'
+    fields: {service: Fireworks AI API, gateway: Fireworks AI API}
+    confidence: 0.5
+    verified: "tests/fixtures/fld/records/keyless-models-2026-11-21/record.json"
+  # added from the 2026-11-21 re-capture (CON decisions after the field trial)
+  - id: nokey-zhipu-anth
+    kind: match
+    probes: [models_nokey]
+    status: "^200$"
+    body: '^\{"code":1001,"msg":"Authentication parameter not received in Header, unable to authenticate"'
+    fields: {service: "Z.ai / Zhipu BigModel API", vendor: Zhipu AI}
+    confidence: 0.9
+    verified: "tests/fixtures/fld/records/keyless-models-2026-11-21/record.json"
+  - id: nokey-minimax-anth
+    kind: match
+    probes: [models_nokey]
+    status: "^401$"
+    body: '"type":"authentication_error","message":"login fail: Please carry the API secret key in the ''X-Api-Key'' field of the request header"'
+    fields: {service: MiniMax API, vendor: MiniMax}
+    confidence: 0.9
+    verified: "tests/fixtures/fld/records/keyless-models-2026-11-21/record.json"
+  - id: nokey-openai
+    kind: match
+    probes: [models_nokey]
+    status: "^401$"
+    headers: {"^www-authenticate$": '^Bearer realm="OpenAI API"$'}
+    body: '^\{"error":\{"message":"Missing bearer authentication in header"'
+    fields: {service: OpenAI API, vendor: OpenAI}
+    confidence: 0.9
+    verified: "tests/fixtures/fld/records/keyless-models-2026-11-21/record.json"
+
+# v0.41.0 (plan v0.41.0 G1, revisions M1, m4): listing paths besides /models, one GET each (`mll probe`: keyless at
+# --intensity >= 1 and always under --no-key; keyed at --intensity >= 2 with a key, only to the base URL's origin). Every
+# path is relative to the request base and never above it. `base: root` = sent only when the request base has no path
+# (`https://bedrock.<region>.amazonaws.com`, `http://host:11434`); `base: any` = any base. A path starting with the base's
+# own last segment is skipped. Paths: start with /, at most 80 of A-Z a-z 0-9 / _ . -, no . or .. or empty segment, never
+# under /models. Replies are classified by shape (modellens/listing_paths.py), never by vendor. A user overlay
+# `$MODELLENS_HOME/listing_paths.yaml` (`listing_paths:` with the same entries) adds paths (16 in all).
+listing_paths:
+  - {id: foundation_models, path: /foundation-models, base: root}
+  - {id: inference_profiles, path: /inference-profiles, base: root}
+  - {id: api_tags, path: /api/tags, base: root}
+  - {id: api_v1_models, path: /api/v1/models, base: root}
+  - {id: v1_models, path: /v1/models, base: root}
+  - {id: openai_models, path: /openai/models, base: root}
+  - {id: public_v1_models, path: /public/v1/models, base: root}    # v0.41.0 (plan §10): a documented keyless catalogue

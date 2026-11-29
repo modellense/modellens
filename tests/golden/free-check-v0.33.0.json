@@ -1,0 +1,16 @@
+{
+  "_note": "v0.33.0 free check (owner O-P, 2026-11-27): the one request body, with model MODEL; changing the prompt is an owner checkpoint",
+  "prompt": "Reply with MLL.",
+  "body": {
+    "model": "MODEL",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Reply with MLL."
+      }
+    ],
+    "max_tokens": 1
+  },
+  "body_sha256": "614fac89ffd96600be47ac6d4761ddaa687005ec973b36e3da2da2ec650118c4",
+  "prompt_sha256": "70fe110b168ce16035230c610d825be8d8d6c2adc46954b507455cdbf629eea4"
+}

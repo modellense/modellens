@@ -1,0 +1,403 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:modellens:mll-stix:schema:mll-model-profile:1.0.0",
+  "version": "1.0.0",
+  "title": "ModelLens model profile, a STIX 2.1 property extension (version 1.0.0)",
+  "description": "The value of the property extension extension-definition--bcad80af-3951-4466-bfc3-7c5e097763bf (name \"ModelLens model profile\", version 1.0.0), written by the mll-stix plugin of ModelLens. It holds extension_type \"property-extension\" and exactly one payload: mll_model on software, mll_profile (the profile snapshot) and mll_drift (a drift check) on observed-data, mll_deployment on infrastructure. Every key follows STIX 2.1 section 7.3.2 (^[a-z][a-z0-9_]{2,249}$, no _hex/_bin suffix); no value is null and no list or object is empty. Values that come from stored data are strings; structured values are canonical JSON text (value_json, alternatives_json, changes_json, model_status_json), so data never becomes a property name. stix_confidence is a field's confidence on the STIX 0-100 scale (it is not the STIX confidence common property, which does not apply to SCOs); mll_confidence is the stored value as text. Licence: Apache-2.0, Copyright (c) 2026, Filip Palian; developed by Filip Palian with LLM/AI assistance.",
+  "type": "object",
+  "required": [
+    "extension_type"
+  ],
+  "minProperties": 2,
+  "propertyNames": {
+    "$ref": "#/$defs/name"
+  },
+  "additionalProperties": false,
+  "properties": {
+    "extension_type": {
+      "const": "property-extension"
+    },
+    "mll_model": {
+      "$ref": "#/$defs/model"
+    },
+    "mll_profile": {
+      "$ref": "#/$defs/profile"
+    },
+    "mll_deployment": {
+      "$ref": "#/$defs/deployment"
+    },
+    "mll_drift": {
+      "$ref": "#/$defs/drift"
+    }
+  },
+  "oneOf": [
+    {
+      "required": [
+        "mll_model"
+      ]
+    },
+    {
+      "required": [
+        "mll_profile"
+      ]
+    },
+    {
+      "required": [
+        "mll_deployment"
+      ]
+    },
+    {
+      "required": [
+        "mll_drift"
+      ]
+    }
+  ],
+  "$defs": {
+    "name": {
+      "pattern": "^[a-z][a-z0-9_]{2,249}$",
+      "not": {
+        "pattern": "_(hex|bin)$"
+      }
+    },
+    "text": {
+      "type": "string"
+    },
+    "texts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string"
+      }
+    },
+    "json_text": {
+      "type": "string",
+      "minLength": 1,
+      "description": "canonical JSON (sorted keys, ASCII, no NaN); a dict whose cleaned keys collide, or that has the key __mll_pairs__, is written as {\"__mll_pairs__\": [[key, value], ...]}"
+    },
+    "timestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{6}Z$"
+    },
+    "true": {
+      "const": true
+    },
+    "host_class": {
+      "enum": [
+        "loopback",
+        "private",
+        "public"
+      ]
+    },
+    "model": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/name"
+      },
+      "additionalProperties": false,
+      "properties": {
+        "profile_id": {
+          "$ref": "#/$defs/text"
+        },
+        "target_kind": {
+          "enum": [
+            "file",
+            "endpoint"
+          ]
+        },
+        "file_name": {
+          "$ref": "#/$defs/text"
+        },
+        "host_class": {
+          "$ref": "#/$defs/host_class"
+        }
+      },
+      "required": [
+        "profile_id",
+        "target_kind"
+      ],
+      "description": "on software: the ModelLens profile id, the target kind, the file name or host class"
+    },
+    "field": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/name"
+      },
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "$ref": "#/$defs/text"
+        },
+        "kind": {
+          "enum": [
+            "value",
+            "excluded",
+            "unmapped",
+            "plugin",
+            "experimental"
+          ]
+        },
+        "stix_confidence": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "confidence_status": {
+          "const": "invalid"
+        },
+        "mll_confidence": {
+          "$ref": "#/$defs/text"
+        },
+        "sources": {
+          "$ref": "#/$defs/texts"
+        },
+        "value_json": {
+          "$ref": "#/$defs/json_text"
+        },
+        "alternatives_json": {
+          "$ref": "#/$defs/json_text"
+        },
+        "path_reduced": {
+          "$ref": "#/$defs/true"
+        }
+      },
+      "required": [
+        "field",
+        "kind",
+        "mll_confidence"
+      ]
+    },
+    "fields": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/field"
+      }
+    },
+    "producer": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/name"
+      },
+      "additionalProperties": false,
+      "properties": {
+        "plugin": {
+          "$ref": "#/$defs/text"
+        },
+        "plugin_version": {
+          "$ref": "#/$defs/text"
+        },
+        "core": {
+          "$ref": "#/$defs/text"
+        },
+        "core_version": {
+          "$ref": "#/$defs/text"
+        }
+      },
+      "required": [
+        "plugin",
+        "plugin_version",
+        "core"
+      ]
+    },
+    "guardrails": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/name"
+      },
+      "additionalProperties": false,
+      "properties": {
+        "discrepancy_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "discrepancy_categories": {
+          "$ref": "#/$defs/texts"
+        }
+      },
+      "required": [
+        "discrepancy_count"
+      ]
+    },
+    "lineage": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/name"
+      },
+      "additionalProperties": false,
+      "properties": {
+        "parent_id": {
+          "$ref": "#/$defs/text"
+        },
+        "parent_status": {
+          "enum": [
+            "in the catalogue",
+            "removed",
+            "not in the catalogue",
+            "cycle"
+          ]
+        },
+        "children": {
+          "$ref": "#/$defs/texts"
+        },
+        "base_profile": {
+          "$ref": "#/$defs/text"
+        },
+        "base_profile_status": {
+          "enum": [
+            "in the catalogue",
+            "not in the catalogue"
+          ]
+        },
+        "cycle": {
+          "$ref": "#/$defs/true"
+        }
+      }
+    },
+    "profile": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/name"
+      },
+      "additionalProperties": false,
+      "properties": {
+        "profile_id": {
+          "$ref": "#/$defs/text"
+        },
+        "target_kind": {
+          "enum": [
+            "file",
+            "endpoint"
+          ]
+        },
+        "api_style": {
+          "$ref": "#/$defs/text"
+        },
+        "name_source": {
+          "enum": [
+            "identity.name",
+            "model_hint",
+            "file-name",
+            "none"
+          ]
+        },
+        "name_status": {
+          "const": "claim contradicted by measurement"
+        },
+        "file_name": {
+          "$ref": "#/$defs/text"
+        },
+        "host_class": {
+          "$ref": "#/$defs/host_class"
+        },
+        "url_path_dropped": {
+          "$ref": "#/$defs/true"
+        },
+        "url_omitted_reason": {
+          "$ref": "#/$defs/text"
+        },
+        "created_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "updated_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "timestamps_adjusted": {
+          "$ref": "#/$defs/true"
+        },
+        "refinement_rounds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "producer": {
+          "$ref": "#/$defs/producer"
+        },
+        "fields": {
+          "$ref": "#/$defs/fields"
+        },
+        "guardrails": {
+          "$ref": "#/$defs/guardrails"
+        },
+        "lineage": {
+          "$ref": "#/$defs/lineage"
+        },
+        "drift_checks": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "history_rows_ignored": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "experimental_note": {
+          "$ref": "#/$defs/text"
+        }
+      },
+      "required": [
+        "profile_id",
+        "target_kind",
+        "name_source",
+        "created_at",
+        "updated_at",
+        "refinement_rounds",
+        "producer",
+        "drift_checks"
+      ],
+      "description": "on observed-data: one snapshot of a stored profile state (fields except an endpoint's deployment.* fields, which are on the infrastructure)"
+    },
+    "deployment": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/name"
+      },
+      "additionalProperties": false,
+      "properties": {
+        "host_class": {
+          "$ref": "#/$defs/host_class"
+        },
+        "api_style": {
+          "$ref": "#/$defs/text"
+        },
+        "auth_header_used": {
+          "$ref": "#/$defs/text"
+        },
+        "keyless_only": {
+          "$ref": "#/$defs/true"
+        },
+        "fields": {
+          "$ref": "#/$defs/fields"
+        }
+      },
+      "required": [
+        "host_class"
+      ],
+      "description": "on infrastructure: an endpoint profile's deployment.* fields"
+    },
+    "drift": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/name"
+      },
+      "additionalProperties": false,
+      "properties": {
+        "changes_json": {
+          "$ref": "#/$defs/json_text"
+        },
+        "model_status_json": {
+          "$ref": "#/$defs/json_text"
+        }
+      },
+      "required": [
+        "changes_json"
+      ],
+      "description": "on observed-data: one recorded drift check"
+    }
+  }
+}
