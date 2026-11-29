@@ -112,7 +112,9 @@ PLUGIN_API_V2_ADDED = ["SUPPORTED_APIS", "RequestPlan", "PlannedStage", "Request
                        "free_providers",
                        # v0.38.0: the watchlist inputs' stat stamp, PLUGIN_API stays 2
                        "watchlist_stamp",
-                       "watchlist_rules", "watchlist_items", "special_context"]   # v0.40.0 (read-only, for mll-gui)
+                       "watchlist_rules", "watchlist_items", "special_context",   # v0.40.0 (read-only, for mll-gui)
+                       # v0.41.1: the media sniffer and limits, read-only, PLUGIN_API stays 2
+                       "media_sniff", "MEDIA_MAX_FILE", "MEDIA_MAX_ATTACH", "MEDIA_KINDS"]
 
 
 def test_plugin_api_surface_is_stable():

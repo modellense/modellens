@@ -8,17 +8,24 @@
 // bottom: Shift+Enter sends, Enter is a new line) with the session and its options always visible in a rail beside it.
 // Confirm in the rail first shows the plan's console entry, so what is approved is on screen. Each model keeps its own
 // transcript in this page's memory (never stored); New chat stops the session and clears it.
+// 0.14.0: images and audio. The rail declares the file kinds and spoken replies (part of the plan);
+// the composer uploads files to the open session (shown as chips: name, kind, size, digest; ✕ detaches) and each
+// reply's audio is played from the GUI's token route with a Save link. Files leave unmodified; no preview, no recording.
 "use strict";
 (function (root) {
   const M = root.MLL = root.MLL || {};
   const RAIL_KEY = "mll-gui.chat.rail";
+  const MEDIA_MAX_FILE = 4 * 1024 * 1024;     // the core's per-file limit (plugin_api.MEDIA_MAX_FILE)
+  const MEDIA_MAX_ATTACH = 4;
+  const ACCEPT = { image: "image/png,image/jpeg,image/webp,image/gif", audio: "audio/wav,audio/x-wav,audio/mpeg,audio/flac,audio/ogg,.wav,.mp3,.flac,.ogg" };
   const st = { model: null, token: null, entry: null, session: null, remaining: null, total: null, turns: [], busy: false,
-               note: "", values: null, plan: null };
+               note: "", values: null, plan: null, planned: null, kinds: [], pending: [], fileMsg: "", budget: null };
   const convs = new Map();                    // model_id → {turns, values}: this page session only
 
   function resetState() {
     st.model = null; st.token = null; st.entry = null; st.session = null; st.remaining = null; st.total = null; st.turns = [];
     st.busy = false; st.note = ""; st.values = null; st.plan = null;
+    st.planned = null; st.kinds = []; st.pending = []; st.fileMsg = ""; st.budget = null;
     return st;
   }
 
@@ -31,7 +38,62 @@
       if (out[k] !== null && !Number.isInteger(out[k])) return { error: k + " must be a whole number" };
     }
     if (out.temperature !== null && !Number.isFinite(out.temperature)) return { error: "temperature must be a number" };
+    // 0.14.0: the media settings, only when given (the server's defaults otherwise)
+    const kinds = ["image", "audio"].filter((k) => Array.isArray(v.attach_kinds) && v.attach_kinds.includes(k));
+    if (kinds.length) out.attach_kinds = kinds;
+    if (v.audio_out) out.audio_out = true;
+    const voice = v.voice === undefined || v.voice === null ? "" : String(v.voice).trim();
+    if (voice) {
+      if (!v.audio_out) return { error: "a voice needs spoken replies" };
+      if (!/^[a-z0-9_-]{1,32}$/.test(voice)) return { error: "voice must be a-z, 0-9, _ or - (at most 32)" };
+      out.voice = voice;
+    }
+    const mib = num(v.max_input_bytes);
+    if (mib !== null) {
+      if (!Number.isInteger(mib)) return { error: "max_input_bytes must be a whole number" };
+      out.max_input_bytes = mib;
+    }
     return { settings: out };
+  }
+
+  // ---------------------------------------------------------------- 0.14.0 media helpers (DOM-free)
+  function sizeText(n) {
+    if (typeof n !== "number" || !isFinite(n)) return "? bytes";
+    if (n >= 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + " MiB";
+    if (n >= 1024) return (n / 1024).toFixed(1) + " KiB";
+    return n + " bytes";
+  }
+  function fileTooBig(size) { return typeof size !== "number" || size > MEDIA_MAX_FILE; }
+  function acceptOf(kinds) { return (kinds || []).filter((k) => ACCEPT[k]).map((k) => ACCEPT[k]).join(","); }
+  // the base64 part of a data: URL from FileReader.readAsDataURL
+  function base64Of(dataUrl) {
+    const s = String(dataUrl || ""), i = s.indexOf(",");
+    return i >= 0 && /^data:[^,]*;base64$/.test(s.slice(0, i)) ? s.slice(i + 1) : null;
+  }
+  function budgetText(b) {
+    if (!b || typeof b.max !== "number") return "";
+    return "files so far: " + sizeText(b.pending) + " as sent (base64) of " + sizeText(b.max) + " max input per message";
+  }
+  function mediaLine(m) {
+    return M.show(m.kind || "file", 20) + ": " + M.show(m.type || "", 40) + ", " + m.bytes + " bytes, sha256 " + M.show(String(m.sha256 || "").slice(0, 16), 16);
+  }
+  // the composer's chips: escaped name, kind, size, sha256 first 16; ✕ detaches
+  function chipNodes(h, pending, onDetach) {
+    return (pending || []).map((a) => h("span", { class: "chip", "data-id": a.id },
+      h("span", { class: "chip-name", text: M.show(a.name, 80) }),
+      h("span", { class: "muted small", text: " " + M.show(a.kind, 10) + " · " + sizeText(a.bytes) + " · " + M.show(String(a.sha256 || "").slice(0, 16), 16) }),
+      h("button", { type: "button", class: "chip-x", "aria-label": "remove " + M.show(a.name, 80), title: "Remove this file", text: "✕",
+                    onclick: () => { if (onDetach) onDetach(a.id); } })));
+  }
+  // an audio reply: the line, a player and a Save link, both on the token route (el() keeps no other src/href)
+  function audioNodes(h, audio) {
+    return (audio || []).map((a) => {
+      const url = "/api/chat/audio/" + String(a.token || "");
+      return h("div", { class: "turn-audio" },
+        h("div", { class: "muted small", text: "audio: wav, " + a.bytes + " bytes, sha256 " + M.show(String(a.sha256 || ""), 64) }),
+        h("audio", { controls: "controls", preload: "none", src: url }),
+        h("a", { href: url, download: a.name, class: "small", text: "Save" }));
+    });
   }
 
   function sessionText(s) {
@@ -50,6 +112,9 @@
     return (turns || []).map((t) => h("div", { class: "turn " + (t.role === "user" ? "you" : t.role === "error" ? "bad" : "reply") },
       h("strong", { text: t.role === "user" ? "you" : t.role === "error" ? "error" : "model" }),
       h("pre", { text: M.show(t.text, 200000) }),
+      ...(t.files || []).map((f) => h("div", { class: "muted small", text: "attached " + M.show(f.name, 80) + " (" + mediaLine(f) + ")" })),
+      ...audioNodes(h, t.audio),
+      t.warn ? h("div", { class: "muted small", text: "note: " + M.show(t.warn, 400) }) : null,
       t.finish ? h("span", { class: "muted small", text: "finish: " + M.show(t.finish, 40) }) : null));
   }
 
@@ -102,7 +167,9 @@
     $("chat-send").disabled = !live || st.busy;
     const input = $("chat-input");
     input.placeholder = live ? "Message " + M.show(st.name || st.model, 60) + "…" : "Open a session to chat (Plan → Confirm on the right)";
-    for (const id of ["chat-system", "chat-max-tokens", "chat-temperature", "chat-temp-range", "chat-temp-default", "chat-max-requests"]) $(id).disabled = live;
+    for (const id of ["chat-system", "chat-max-tokens", "chat-temperature", "chat-temp-range", "chat-temp-default", "chat-max-requests",
+                      "chat-kind-image", "chat-kind-audio", "chat-audio-out", "chat-voice", "chat-max-input"]) $(id).disabled = live;
+    paintFiles(live);
     if (!live) syncTemp();
     $("chat-lock").hidden = !live;
     const meter = $("chat-meter");
@@ -121,6 +188,19 @@
     }
   }
   if (M.onConsoleChange) M.onConsoleChange(() => { if (typeof document !== "undefined" && document.getElementById("chat-status")) { paint(); fitHeight(); } });
+
+  // 0.14.0: the composer's file row (only while a session that declared kinds is open)
+  function paintFiles(live) {
+    const $ = M.$, row = $("chat-files");
+    if (!row) return;
+    const on = live && st.kinds.length > 0;
+    row.hidden = !on;
+    const fi = $("chat-file");
+    fi.setAttribute("accept", acceptOf(st.kinds));
+    $("chat-attach").disabled = !on || st.busy || st.pending.length >= MEDIA_MAX_ATTACH;
+    M.clear($("chat-chips")).append(...chipNodes(M.el, st.pending, doDetach));
+    $("chat-filemsg").textContent = st.fileMsg || budgetText(st.budget);
+  }
 
   // the chat fills the main view's free height under the model's tabs (the page itself does not scroll); refitted on a
   // window resize and when the console opens or closes (both change that height)
@@ -143,7 +223,9 @@
     const $ = M.$;
     return { system: $("chat-system").value, max_tokens: $("chat-max-tokens").value,
              temperature: $("chat-temp-default").checked ? "" : $("chat-temperature").value,
-             max_requests: $("chat-max-requests").value };
+             max_requests: $("chat-max-requests").value,
+             attach_kinds: ["image", "audio"].filter((k) => $("chat-kind-" + k).checked),
+             audio_out: $("chat-audio-out").checked, voice: $("chat-voice").value, max_input_bytes: $("chat-max-input").value };
   }
 
   function staleToken() {
@@ -165,7 +247,7 @@
     }
     const entry = M.consoleEntry({ kind: "plan", title: "Plan: mll chat " + st.model, badge: "plan",
                                    node: M.advanced.planEntryNodes(M.el, r.data), cmdline: r.data.cmdline || "" });
-    st.token = r.data.token; st.entry = entry.id;
+    st.token = r.data.token; st.entry = entry.id; st.planned = s.settings;
     st.plan = { cmdline: r.data.cmdline || "", requests: M.planRequests ? M.planRequests(r.data.plan) : null };
     paint();
   }
@@ -188,6 +270,7 @@
       st.note = "confirm refused: see the console (Esc)"; paint(); return;
     }
     st.session = r.data.session; st.remaining = r.data.remaining; st.total = r.data.remaining; st.note = "";
+    st.kinds = (st.planned && st.planned.attach_kinds) || []; st.pending = []; st.fileMsg = ""; st.budget = null;
     paint(true);
     M.$("chat-input").focus();
   }
@@ -195,6 +278,7 @@
   async function doStop() {
     const sid = st.session;
     st.session = null; st.remaining = null; st.total = null; st.note = "session stopped";
+    st.pending = []; st.fileMsg = ""; st.budget = null;           // the server removes the session's files
     paint();
     if (sid) await M.api("POST", "/api/chat/stop", { session: sid });
   }
@@ -220,8 +304,12 @@
 
   function turnResult(d) {
     const chat = d && d.chat ? d.chat : {};
-    if (d && d.result && typeof d.result.reply === "string") {
-      return { ok: true, reply: d.result.reply, finish: d.result.finish_reason, remaining: chat.remaining, ended: chat.ended };
+    if (d && d.result && typeof d.result.reply === "string") {      // the server counts it as answered (exit 1 too)
+      const out = { ok: true, reply: d.result.reply, finish: d.result.finish_reason, remaining: chat.remaining, ended: chat.ended };
+      if (Array.isArray(chat.audio) && chat.audio.length) out.audio = chat.audio;          // 0.14.0
+      if (d.chat_error) out.warn = d.chat_error;                                           // answered, e.g. audio not saved
+      if (chat.spent) { out.spent = chat.spent; out.warn = out.warn ? out.warn + "; " + chat.spent : chat.spent; }   // review M1
+      return out;
     }
     const why = (d && (d.chat_error || d.doc_error || d.lastError || d.error)) || ("exit " + (d ? d.exit : "?"));
     return { ok: false, error: why, remaining: chat.remaining, ended: chat.ended };
@@ -232,24 +320,67 @@
     const text = input.value;
     if (!st.session || st.busy || !text.trim()) return;
     st.busy = true; paint(true);
-    const r = await M.api("POST", "/api/chat/send", { session: st.session, text });
+    const files = st.pending.slice();
+    const body = { session: st.session, text };
+    if (files.length) body.attachments = files.map((a) => a.id);
+    const r = await M.api("POST", "/api/chat/send", body);
     if (r.status !== 200) {
       st.busy = false;
-      if (r.status === 403 || (r.data && r.data.ended)) { st.session = null; st.remaining = null; }
-      st.turns.push({ role: "error", text: (r.data && r.data.error) || ("HTTP " + r.status) });
+      if (r.status === 403 || (r.data && r.data.ended)) { st.session = null; st.remaining = null; st.pending = []; }
+      st.turns.push({ role: "error", text: (r.data && r.data.error) || ("HTTP " + r.status) });   // over size: files kept
       paint(true); return;
     }
     input.value = "";
-    st.turns.push({ role: "user", text });
+    st.pending = []; st.budget = null; st.fileMsg = "";             // an attachment goes with this turn only
+    st.turns.push({ role: "user", text, files });
     paint(true);
     const res = turnResult(await waitJob(r.data.job));
     st.busy = false;
-    if (res.ok) st.turns.push({ role: "model", text: res.reply, finish: res.finish });
+    if (res.ok) st.turns.push({ role: "model", text: res.reply, finish: res.finish, audio: res.audio, warn: res.warn });
     else st.turns.push({ role: "error", text: res.error });
     if (typeof res.remaining === "number") st.remaining = res.remaining;
     if (res.ended) { st.session = null; st.note = "session ended: " + res.ended; }
+    else if (res.spent) st.note = res.spent;
     paint(true);
     if (st.session && M.$("chat-input")) M.$("chat-input").focus();
+  }
+
+  // 0.14.0: files → the open session (size checked before reading; the base64 part of a data: URL is sent)
+  function readFile(f) {
+    return new Promise((resolve) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(base64Of(fr.result));
+      fr.onerror = () => resolve(null);
+      fr.readAsDataURL(f);
+    });
+  }
+
+  async function addFiles(list) {
+    for (const f of Array.from(list || [])) {
+      if (!st.session) return;
+      if (st.pending.length >= MEDIA_MAX_ATTACH) { st.fileMsg = "at most " + MEDIA_MAX_ATTACH + " files per message"; break; }
+      if (fileTooBig(f.size)) { st.fileMsg = M.show(f.name, 80) + ": over 4 MiB, not added"; continue; }
+      const b64 = await readFile(f);
+      if (b64 === null) { st.fileMsg = M.show(f.name, 80) + ": could not be read"; continue; }
+      const r = await M.api("POST", "/api/chat/attach", { session: st.session, name: String(f.name || "file").slice(0, 255), base64: b64 });
+      if (r.status !== 200) { st.fileMsg = M.show(f.name, 80) + ": " + ((r.data && r.data.error) || ("HTTP " + r.status)); continue; }
+      const d = r.data;
+      st.pending.push({ id: d.id, name: d.name, kind: d.kind, type: d.type, bytes: d.bytes, sha256: d.sha256 });
+      st.budget = { pending: d.pending_input_bytes, max: d.max_input_bytes };
+      st.fileMsg = "";
+    }
+    paint();
+  }
+
+  async function doDetach(id) {
+    if (!st.session) return;
+    const r = await M.api("POST", "/api/chat/detach", { session: st.session, id });
+    if (r.status === 200 || r.status === 404) {
+      st.pending = st.pending.filter((a) => a.id !== id);
+      if (r.status === 200 && st.budget) st.budget.pending = r.data.pending_input_bytes;
+      st.fileMsg = "";
+    } else st.fileMsg = (r.data && r.data.error) || ("HTTP " + r.status);
+    paint();
   }
 
   // ---------------------------------------------------------------- layout
@@ -293,6 +424,14 @@
         log,
         h("button", { type: "button", id: "chat-jump", class: "chat-jump", hidden: true, text: "↓ Latest", onclick: () => { log.scrollTop = log.scrollHeight; } }),
         h("div", { class: "composer" },
+          h("div", { id: "chat-files", class: "chat-files", hidden: true },
+            h("input", { id: "chat-file", type: "file", multiple: "multiple", hidden: true, "aria-label": "files to send",
+                         onchange: (ev) => { const fl = ev.target.files; addFiles(fl).then(() => { ev.target.value = ""; }); } }),
+            h("button", { type: "button", id: "chat-attach", class: "small-btn", text: "Attach files…", title: "Images or audio, at most 4 files of 4 MiB",
+                          onclick: () => { const fi = M.$("chat-file"); if (fi) fi.click(); } }),
+            h("span", { id: "chat-chips", class: "chips" }),
+            h("div", { id: "chat-filemsg", class: "muted small", "aria-live": "polite" }),
+            h("div", { class: "muted small", text: "Files leave unmodified (image metadata such as an EXIF location included); 4 MiB each, at most 4 per message." })),
           h("div", { class: "composer-box" }, input,
             h("button", { type: "button", id: "chat-send", class: "primary send", title: "Send (Shift+Enter)", "aria-label": "Send", text: "↑", disabled: true, onclick: doSend })),
           h("div", { id: "chat-foot", class: "muted small" }))),
@@ -315,6 +454,14 @@
           h("div", { class: "temp-row" }, range, num)),
         field(h, "chat-max-requests", "Max requests (whole session)", h("input", { id: "chat-max-requests", type: "number", min: "1", max: "1000", placeholder: "50" }),
               "The plan shows the worst case for the session."),
+        h("div", { class: "field" }, h("span", { class: "label", text: "Files" }),
+          h("label", { class: "small inline" }, h("input", { id: "chat-kind-image", type: "checkbox" }), " images"),
+          h("label", { class: "small inline" }, h("input", { id: "chat-kind-audio", type: "checkbox" }), " audio")),
+        h("div", { class: "field" },
+          h("label", { class: "small inline" }, h("input", { id: "chat-audio-out", type: "checkbox" }), " Spoken replies (audio out)"),
+          h("input", { id: "chat-voice", type: "text", placeholder: "voice (default alloy)", "aria-label": "voice", maxlength: "32" })),
+        field(h, "chat-max-input", "Max input bytes per message", h("input", { id: "chat-max-input", type: "number", min: "1024", max: "8388608", placeholder: "65536 (8388608 with files)" }),
+              "Files count as base64 (4 MiB is about 5.6 MiB); media plans have no cost estimate."),
         h("p", { class: "muted small", text: "Each turn is written raw to the transcript in the ModelLens home's chat/ folder; the conversation here lives in this page only." })));
   }
 
@@ -323,6 +470,9 @@
     if (!v) return;
     $("chat-system").value = v.system || ""; $("chat-max-tokens").value = v.max_tokens || "";
     $("chat-max-requests").value = v.max_requests || "";
+    for (const k of ["image", "audio"]) $("chat-kind-" + k).checked = Array.isArray(v.attach_kinds) && v.attach_kinds.includes(k);
+    $("chat-audio-out").checked = Boolean(v.audio_out); $("chat-voice").value = v.voice || "";
+    $("chat-max-input").value = v.max_input_bytes || "";
     const t = v.temperature === undefined || v.temperature === null ? "" : String(v.temperature);
     $("chat-temp-default").checked = t === "";
     if (t !== "") { $("chat-temperature").value = t; $("chat-temp-range").value = t; }
@@ -345,7 +495,8 @@
     paint(true);
   }
 
-  const out = { settingsFrom, sessionText, pillOf, transcriptNodes, turnResult, resetState, state: st };
+  const out = { settingsFrom, sessionText, pillOf, transcriptNodes, turnResult, resetState, state: st,
+                chipNodes, audioNodes, mediaLine, fileTooBig, acceptOf, base64Of, budgetText, sizeText };   // 0.14.0
   Object.assign(M, { chatTab: out });
   M.tabLoaders = Object.assign(M.tabLoaders || {}, { chat: load });
   if (typeof module !== "undefined") module.exports = out;

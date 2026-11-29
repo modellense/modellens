@@ -36,6 +36,11 @@
     return typeof v === "string" && /^#\/(model\/[0-9a-f]{12}(\/[a-z]+)?|compare\/[0-9a-f]{12}\/[0-9a-f]{12}|advanced(\/[a-z0-9-]+)*|free|special(\/free|\/watchlist|\/catalogue)?|map(\/[0-9a-f]{12})?|work)?$/.test(v);
   }
 
+  // 0.14.0 (review M3): the only other link/source value: an audio reply served by the GUI's token
+  // route; `download` takes only the core's saved-name pattern
+  function okMedia(v) { return typeof v === "string" && /^\/api\/chat\/audio\/[A-Za-z0-9_-]{32}$/.test(v); }
+  function okDownload(v) { return typeof v === "string" && /^\d{8}T\d{6}Z_[0-9a-f]{16}\.wav$/.test(v); }
+
   function pct(x) { return typeof x === "number" && isFinite(x) ? (x * 100).toFixed(1) + "%" : "n/a"; }
 
   // a confidence as a bar and a number (accessibility: never colour alone)
@@ -67,7 +72,9 @@
       else if (k.startsWith("on") && typeof v === "function") e.addEventListener(k.slice(2), v);
       else if (k === "checked" || k === "disabled" || k === "hidden" || k === "selected") e[k] = Boolean(v);
       else if (k === "value") e.value = String(v);
-      else if (k === "href") { if (okHref(v)) e.setAttribute(k, v); }     // internal hash links only
+      else if (k === "href") { if (okHref(v) || okMedia(v)) e.setAttribute(k, v); }     // internal hash links, audio
+      else if (k === "src") { if (okMedia(v)) e.setAttribute(k, v); }                  // 0.14.0: audio replies only
+      else if (k === "download") { if (okDownload(v)) e.setAttribute(k, v); }
       else if (k === "style-width") e.style.width = String(v);
       else if (k === "style-height") setStyleHeight(e, v);
       else e.setAttribute(k, String(v));
@@ -120,7 +127,7 @@
     try { return M.splash.replay(doc, win, { focus: btn }); } catch (e) { return false; }
   }
 
-  const out = { MAX_TEXT, show, isModelId, modelHash, compareHash, okHref, pct, confidence, longCell, evTable, el, $, clear, api, setStyleHeight,
+  const out = { MAX_TEXT, show, isModelId, modelHash, compareHash, okHref, okMedia, okDownload, pct, confidence, longCell, evTable, el, $, clear, api, setStyleHeight,
                 REPLAY_TITLE, REPLAY_OFF, splashOn, brandTitle, replaySplash };
   Object.assign(M, out);
   if (typeof module !== "undefined") module.exports = out;

@@ -189,6 +189,8 @@ def cost_text(doc: dict) -> str:
         return f"estimate: {_usd(lo)}" if lo == hi else f"estimate: {_usd(lo)}–{_usd(hi)}"
     if c.get("token_free"):
         return "estimate: $0 (token-free)"
+    if c.get("media_unpriced"):                  # 0.14.0: never a dollar bound for a media plan
+        return "no estimate: media is not priced"
     return f"no estimate: {c.get('why_unpriced') or 'not priced'}"
 
 

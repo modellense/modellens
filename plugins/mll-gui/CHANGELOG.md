@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+<!-- DRAFT from upstream v0.41.1: review before release -->
+## [0.14.0] - 2026-11-29
+Images and audio in the Chat tab. Requires modellens 0.41.1.
+### Added
+- **Files in the Chat tab**: declare "Files: images / audio" in the options rail; once the session is open, attach up to 4 files of 4 MiB each. Each shows as a chip with its name, kind, size and SHA-256 prefix; ✕ removes it. Files leave unmodified (image metadata such as EXIF included); no preview.
+- **Spoken replies**: "Spoken replies" (with an optional voice) asks for audio. Each audio reply plays in the page and has a Save link; its line gives size and SHA-256.
+- The declared kinds, spoken replies, voice and max input bytes are part of the plan you confirm, and every send repeats them. A media plan shows "no estimate: media is not priced".
+- `POST /api/chat/attach` and `/api/chat/detach` (only inside an open session; the server checks the file by its first bytes and picks its name). `GET /api/chat/audio/<token>` serves an audio reply whole or by one byte range.
+### Changed
+- Before any run, the server sizes the turn as the core will (files as base64, the text, the conversation so far). A turn over the session's max input bytes is refused: nothing is run or charged, and the files stay attached.
+- A turn the provider answered counts as answered even when saving its audio failed (the note is shown with the reply).
+- Each session now has its own private folder (session file, pending files, audio replies), removed whole when the session ends. Links and media sources in the page accept only internal routes and the audio route.
+
 ## [0.13.0] - 2026-11-29
 
 First public community release, under the Apache License 2.0. `mll gui`: a local web workbench on 127.0.0.1 that shows every plan before it sends.

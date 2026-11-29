@@ -58,7 +58,22 @@ __all__ = ["PLUGIN_API", "deps", "forensics", "paths", "procs", "quantformat", "
            "RefSource", "RefRows",   # v0.31.0
            "free_providers",   # v0.35.1
            "watchlist_stamp",   # v0.38.0
-           "watchlist_rules", "watchlist_items", "special_context"]   # v0.40.0
+           "watchlist_rules", "watchlist_items", "special_context",   # v0.40.0
+           "media_sniff", "MEDIA_MAX_FILE", "MEDIA_MAX_ATTACH", "MEDIA_KINDS"]   # v0.41.1
+
+# v0.41.1: the chat media limits (read-only copies of `media`'s; one source)
+from .media import KINDS as MEDIA_KINDS  # noqa: E402
+from .media import MAX_ATTACH as MEDIA_MAX_ATTACH  # noqa: E402
+from .media import MAX_FILE as MEDIA_MAX_FILE  # noqa: E402
+
+
+def media_sniff(data: bytes) -> dict | None:
+    """v0.41.1 (api 2 addition, read-only): a file's kind from its magic bytes only, exactly as
+    `mll chat --attach` decides it (`media.sniff`): `{"kind": image|audio, "type": media type, "ext": ".png" …}`, or
+    None when it is no supported image or audio file."""
+    from . import media
+    got = media.sniff(bytes(data))
+    return None if got is None else {"kind": got[0], "type": got[1], "ext": "." + got[2]}
 
 
 def core_version() -> str:

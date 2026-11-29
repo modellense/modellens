@@ -88,7 +88,8 @@ def test_standard_library_only():
                "shlex", "signal", "os", "sys", "time", "re", "datetime", "pathlib", "collections", "dataclasses",
                "typing", "socketserver", "socket", "contextlib", "importlib", "click", "modellens", "errno", "io",
                "selectors", "mimetypes", "itertools", "functools", "copy", "hmac", "math", "errno", "atexit", "shutil",
-               "tempfile", "hashlib", "stat"}
+               "tempfile", "hashlib", "stat",
+               "base64", "binascii"}   # 0.14.0: the attach route decodes base64
     for p in PKG.rglob("*.py"):
         for m in re.finditer(r"^\s*(?:from\s+([\w.]+)\s+import\b|import\s+([\w.]+))", p.read_text(), re.M):
             mod = m.group(1) or m.group(2)

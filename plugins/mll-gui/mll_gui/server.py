@@ -2,7 +2,7 @@
 # Copyright 2026 Filip Palian
 """The HTTP side. 127.0.0.1 only, no host option. Every request: Host exactly
 `127.0.0.1:<port>` or `localhost:<port>`. Every POST: an Origin equal to that origin (no Referer fallback), media type
-exactly application/json, a body of at most 64 KiB. Runs only by POST. Security headers on every response; JSON with
+exactly application/json, a body of at most 64 KiB (0.14.0: 6 MiB on /api/chat/attach only). Runs only by POST. Security headers on every response; JSON with
 <, >, & as \\u escapes and control characters visible; error pages built with html.escape; nothing logged."""
 from __future__ import annotations
 
@@ -58,6 +58,12 @@ FILES = {"/": ("index.html", "text/html; charset=utf-8"), "/index.html": ("index
          **{f"/{name}": (name, "text/javascript; charset=utf-8") for name in (*HEAD_SCRIPTS, *SCRIPTS)},
          **{f"/{name}": (name, "font/woff2") for name in FONTS}}
 MAX_BODY = 64 * 1024
+# 0.14.0: the one route that takes a larger body (a 4 MiB file as base64 + JSON); decided
+# from the path before the body is read
+ATTACH_PATH = "/api/chat/attach"
+ATTACH_BODY_MAX = 6 * 1024 * 1024
+AUDIO_PREFIX = "/api/chat/audio/"
+RANGE_RE = re.compile(r"^bytes=(\d{0,18})-(\d{0,18})$", re.I)       # bounded digits, any case
 MAX_LIST_VALUE = 200            # 0.2.4: a pick-list value longer than this is dropped
 MAX_WAIT = 30
 CSP = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
@@ -75,7 +81,7 @@ POST_ROUTES = {"/api/run": "run", "/api/plan": "plan", "/api/confirm": "confirm"
               "/api/shell/parse": "shell_parse"}      # 0.7.0: parsing only, never a subprocess
 # 0.8.0: the Chat tab; the session id travels only in these POST bodies and the confirm reply
 CHAT_ROUTES = {"/api/chat/plan": "plan", "/api/chat/confirm": "confirm", "/api/chat/send": "send",
-               "/api/chat/stop": "stop"}
+               "/api/chat/stop": "stop", ATTACH_PATH: "attach", "/api/chat/detach": "detach"}    # 0.14.0: attach, detach
 MOD_ROUTES = {"/api/modify/dry-run": "dry_run", "/api/modify/apply": "apply", "/api/edit-search/run": "search_run",
               "/api/edit-search/apply": "search_apply", "/api/directions/dry-run": "directions_dry_run",
               "/api/directions/confirm": "directions_confirm"}
@@ -359,6 +365,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, (STATIC / name).read_bytes(), ctype)
         if path.startswith("/api/") and not self._same_site(host):
             return self._error(403, "forbidden: cross-site request")
+        if path.startswith(AUDIO_PREFIX):                  # 0.14.0
+            return self._audio(path[len(AUDIO_PREFIX):])
         try:
             if path == "/api/start":
                 return self._capture_get(path, self.app.start)
@@ -388,6 +396,36 @@ class Handler(BaseHTTPRequestHandler):
         except AnalysisError as exc:
             return self._json(exc.status, {"error": exc.error, **exc.extra})
         return self._error(404, f"not found: {path}")
+
+    def _audio(self, token: str):
+        """An audio reply of the open chat session by its token: 200 whole, or 206 for one range (review M2: Safari's
+        player asks for ranges); several ranges or an unsatisfiable one = 416. A header in another unit is ignored."""
+        a = self.app.chat.audio_file(token)
+        if a is None:
+            return self._error(404, "no such audio (unknown token or the session ended)")
+        try:
+            with open(a["path"], "rb") as f:
+                data = f.read(a["bytes"] + 1)
+        except OSError:
+            return self._error(404, "no such audio (unknown token or the session ended)")
+        if len(data) != a["bytes"]:
+            return self._error(404, "no such audio (the file changed)")
+        n = len(data)
+        hs = {"Accept-Ranges": "bytes", "Content-Disposition": f'inline; filename="{a["name"]}"'}
+        rng = self.headers.get("Range")
+        if rng is None or not rng.strip().lower().startswith("bytes="):
+            return self._send(200, data, "audio/wav", hs)
+        m = RANGE_RE.match(rng.strip())
+        lo = hi = None
+        if m and (m[1] or m[2]):
+            if m[1]:
+                lo = int(m[1])
+                hi = min(int(m[2]), n - 1) if m[2] else n - 1
+            elif int(m[2]) > 0:
+                lo, hi = max(0, n - int(m[2])), n - 1
+        if lo is None or lo >= n or hi < lo:
+            return self._send(416, b"", "audio/wav", {**hs, "Content-Range": f"bytes */{n}"})
+        return self._send(206, data[lo:hi + 1], "audio/wav", {**hs, "Content-Range": f"bytes {lo}-{hi}/{n}"})
 
     @staticmethod
     def _one(q: dict, name: str):
@@ -483,9 +521,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(400, "bad Content-Length")
         if n < 0:
             return self._error(400, "bad Content-Length")
-        if n > MAX_BODY:
+        cap = ATTACH_BODY_MAX if urlsplit(self.path).path == ATTACH_PATH else MAX_BODY
+        if n > cap:
             self.close_connection = True
-            return self._error(413, f"body larger than {MAX_BODY} bytes")
+            return self._error(413, f"body larger than {cap} bytes")
         raw = self.rfile.read(n)
         try:
             body = json.loads(raw.decode("utf-8"))
