@@ -14,7 +14,7 @@ dependencies = ["starlette>=0.37", "uvicorn>=0.29", "pydantic>=2.5", "requests>=
                 "prompt_toolkit>=3.0.36,<4"]   # interactive shell (v0.9.0)
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "httpx>=0.27,<1", "pytest-xdist>=3.5"]   # starlette.testclient (API tests); xdist: scripts/run_suites.py (v0.33.1, owner O1)
+dev = ["pytest>=8", "httpx>=0.27,<1", "pytest-xdist>=3.5"]   # starlette.testclient (API tests); xdist: scripts/run_suites.py (v0.33.1)
 train = ["torch>=2.2", "transformers>=4.44"]   # local evaluation / contrast activations
 cost = ["mll-cost"]                             # cost estimates, --max-cost, usage ledger (v0.18.0)
 gui = ["mll-gui"]                               # local web page over the CLI, 127.0.0.1 only (v0.23.0)
@@ -23,7 +23,7 @@ stix = ["mll-stix"]                             # STIX 2.1 JSON bundle: mll show
 
 # uv: `uv sync` installs the core + this dev group by default
 [dependency-groups]
-dev = ["pytest>=8", "httpx>=0.27,<1", "pytest-xdist>=3.5"]   # starlette.testclient (API tests); xdist (v0.33.1, owner O1)
+dev = ["pytest>=8", "httpx>=0.27,<1", "pytest-xdist>=3.5"]   # starlette.testclient (API tests); xdist (v0.33.1)
 
 [project.scripts]
 modellens = "modellens.cli:main"
