@@ -239,6 +239,12 @@
   }
   function isPlaying() { return playing; }
 
+  const SHORT_PX = 720, TINY_PX = 600;
+  // 0.18.2 (backlog 164): the boot log's size classes for a window height (pure, tested)
+  function logSizes(vh) {
+    const h = Number(vh) || 0;
+    return h <= 0 ? [] : [h < SHORT_PX ? "short" : null, h < TINY_PX ? "tiny" : null].filter(Boolean);
+  }
   function mount(doc, win, opts) {
     const o = opts || {};
     const $ = (id) => doc.getElementById(id);
@@ -247,6 +253,12 @@
     const html = doc.documentElement;
     const reduced = html.classList.contains("splash-reduced");
     const scene = $("splash-scene"), btn = $("splash-open"), log = $("splash-log"), host = $("splash-host");
+    // mll-gui 0.18.1 (row C8): a short window gets a smaller boot log, a very short one none (CSS keys on these classes,
+    // set on the log itself so every rule stays `html.splash .scene …`)
+    const vh = Number(win && win.innerHeight) || 0;
+    try {                                   // a fresh overlay each mount, so add only; never stops the splash
+      for (const c of logSizes(vh)) log.classList.add(c);
+    } catch (e) { /* a DOM without classList: the full log */ }
     const t0 = now(win);
     const state = { exiting: false, gone: false };
     // an overlay the stylesheet does not render is removed now, before any key capture, so the page
@@ -345,7 +357,8 @@
   }
 
   const out = { KEY, GLYPHS, LATE_MS, MAX_TEXT, MAX_LINE, decide, reducedMotion, isSkipKey, cleanLine, parseDoctor, bootLines,
-                lineText, randomGlyph, rainText, boot, mount, startInflight, startPending, resetInflight, replay, isPlaying };
+                lineText, randomGlyph, rainText, boot, mount, startInflight, startPending, resetInflight, replay, isPlaying,
+                logSizes };
   M.splash = out;
   M.startInflight = startInflight;
   M.startPending = startPending;

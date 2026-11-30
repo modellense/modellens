@@ -193,6 +193,23 @@
     const node = renderOverview(M.el, m, ctx.ids(), { edit: true });
     wire(node, m, ctx);
     box.append(node);
+    if (m.kind === "endpoint" && M.hostBlock) {     // 0.15.0: host details below the fields
+      const hb = M.el("div", { class: "host-box" }, M.el("p", { class: "muted small", text: "reading host details…" }));
+      box.append(hb);
+      const fillHost = async () => {                 // read again after a Look up run from this block ends
+        const r = await M.api("GET", "/api/model/" + m.model_id + "/host");
+        if (!hb.isConnected) return;
+        const reply = r.status === 200 ? r.data : { available: false, reason: "not looked up", error: r.data && r.data.error };
+        const lookup = reply.location ? async () => {
+          const res = await M.runLookup({ url: reply.location }, ctx);
+          if (res && res.done === "run") await fillHost();
+        } : null;
+        const node2 = M.hostBlock(M.el, reply, { onLookup: lookup });
+        M.clear(hb);
+        if (node2) hb.append(node2);
+      };
+      await fillHost();
+    }
     if (m.lineage && m.lineage.parent_model_id && ctx.modify.ok) {
       const g = await M.api("GET", "/api/model/" + m.model_id + "/gates");
       if (g.status === 200 && g.data.available && g.data.gates.length) box.append(M.renderGate(M.el, g.data.gates[0]));

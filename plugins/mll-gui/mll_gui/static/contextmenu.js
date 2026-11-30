@@ -21,6 +21,18 @@
     ["Remove from the catalogue (dry run first)", ["remove"], (m) => ({ model_ids: [m.model_id] }), ["endpoint", "file"]],
   ];
 
+  // 0.19.0: "Re-probe with prompts…" opens New → Endpoint → Guided at the custom-prompts step, filled
+  // from the stored profile (target, model, style, auth header, guardrail level, the last prompt set); nothing is sent
+  // from the menu: the wizard's Plan is the form's plan → confirm
+  const GUIDED = ["Re-probe with prompts…", ["probe"], ["endpoint"]];
+  async function openGuided(m) {
+    const r = await M.api("GET", "/api/model/" + m.model_id);
+    if (r.status !== 200 || !M.wizard || !M.newAnalysis) return null;
+    const pre = M.wizard.prefillFromProfile(r.data);
+    M.newAnalysis.openGuided(pre);
+    return pre;
+  }
+
   // drop empty sections: no leading/trailing/double separators, no heading directly before a separator or the end
   function tidy(items) {
     const out = [];
@@ -146,7 +158,8 @@
     if (vals) ctx.advanced(path, vals);
   }
   // the same command in the console: route = run | plan | remove
-  const ROUTE_OF = { show: "run", probe: "plan", drift: "plan", evaluate: "plan", remove: "remove" };
+  const ROUTE_OF = { show: "run", probe: "plan", drift: "plan", evaluate: "plan", remove: "remove",
+                     endpoints: "plan" };     // 0.15.0: Look up (endpoints lookup) from the map panel goes to the console
   async function runInConsole(m, path, build) {
     const vals = await valuesFor(m, path, build);
     if (vals && M.consoleRun) return M.consoleRun(path, vals, ROUTE_OF[path[0]] || "plan");
@@ -175,13 +188,16 @@
       compare: sel ? [{ label: "Compare with " + M.show(o.selName || sel, 30), run: () => { location.hash = M.compareHash(sel, id); } }] : [],
       forms: FORM_ITEMS.map((p) => actions.find((a) => a[1][0] === p)).filter(Boolean).map(form),
       copy: [{ label: "Copy ID", run: () => copy(id) }, m.location ? { label: m.kind === "endpoint" ? "Copy URL" : "Copy path", run: () => copy(m.location) } : null],
+      guided: GUIDED[2].includes(m.kind) ? [{ label: GUIDED[0], cmd: "guided",
+        title: "Opens the guided probe at its custom-prompts step with this profile's settings; nothing is sent until you plan and confirm",
+        run: () => openGuided(m) }] : [],
       more: [{ label: "Advanced…", title: "Opens the Advanced tab: every command's full form", run: () => { location.hash = "#/advanced"; } }],
       remove: actions.filter((a) => a[1][0] === "remove").map((a) => ({ label: "Remove from the catalogue…", danger: true, hint: "dry run",
         title: "Puts the removal dry run in the console; nothing is removed until you press Remove there", run: () => runInConsole(m, a[1], a[2]) })),
     };
   }
 
-  const out = { ACTIONS, show, close, isOpen, tidy, placeAt, anchorOf, fromKeyboard, modelItems, copy, displayName, openForm, runInConsole, valuesFor, ROUTE_OF };
+  const out = { ACTIONS, GUIDED, openGuided, show, close, isOpen, tidy, placeAt, anchorOf, fromKeyboard, modelItems, copy, displayName, openForm, runInConsole, valuesFor, ROUTE_OF };
   M.ctxMenu = out;
   if (typeof module !== "undefined") module.exports = { tidy, placeAt };
 })(typeof window !== "undefined" ? window : globalThis);

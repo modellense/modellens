@@ -171,3 +171,8 @@ html.splash-reduced .scene .st1, html.splash-reduced .scene .st2 { animation: no
 html.splash-reduced .scene .st3 { animation: none; visibility: visible; }
 html.splash-reduced .scene .bl { animation: none; width: auto; }
 html.splash-reduced .scene .prompt { animation: none; visibility: visible; }
+
+/* mll-gui 0.18.1 (row C8): on short screens the boot log must not overlap the centre column (the dots and the button);
+   splash.js sets these classes on the log from the window height at mount (this file keeps plain rules only) */
+html.splash .scene .log.short { left: 12px; bottom: 8px; font-size: 10px; line-height: 1.25; opacity: .85; }
+html.splash .scene .log.tiny { display: none; }

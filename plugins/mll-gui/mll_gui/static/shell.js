@@ -273,6 +273,7 @@
   async function consoleRun(path, values, route) {
     if (shell.busy) { setStatus("busy: the last line is still running"); if (M.openDrawer) M.openDrawer(); return { done: "busy" }; }
     if (M.showHistoryTab) M.showHistoryTab("console");
+    if (M.openDrawer) M.openDrawer();          // 0.17.0 (look): the entry is in view even when the console was closed
     shell.token = null; shell.entry = null; shell.kind = null; shell.parsed = null; shell.warnings = []; shell.summary = null;
     shell.busy = true;
     setStatus("");

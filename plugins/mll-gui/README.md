@@ -116,6 +116,48 @@ under the pointer (or chosen with the arrow keys) shows its full name at a reada
 details tooltip below. Nothing moves: the view, pins, collapsed bubbles and selection stay as they were, and the label
 hides while you drag.
 
+## Prompt sets and the guided probe (0.19.0, needs modellens 0.44.0)
+
+- **Prompt sets** (`#/prompts`, the **Prompts** nav item, palette "Prompt sets"): your own probe prompts for `mll probe
+  --prompts NAME`. The list (name, probes, description, sha256 prefix) comes from `mll prompts list --json`, a set's
+  probes from `mll prompts show NAME --json`. The editor has one row per probe (id, prompt, `max_tokens`, note), Add a
+  probe / Remove this probe, New set, and the set's running size against the core's 32 KiB limit (the canonical JSON in
+  UTF-8); the core's other limits (1-32 probes, prompts ≤ 4000 characters, `max_tokens` 1-1024, notes ≤ 200 characters,
+  names `a-z0-9_-`, never 4-12 hex characters) are checked in the page, again by the server and again by the CLI, and a
+  problem is shown at its field. **Save** posts the set as JSON; the server writes it to a private 0600 file in the GUI's
+  temporary folder, runs `mll prompts import NAME FILE [--replace]` in the run slot (its log in the console) and deletes
+  the file when the run ends. Replacing a stored set and **Remove** (`mll prompts remove NAME --yes`) need the set's name
+  typed again. A prompt that looks like a secret (a key shape, or the key in use) is never sent back to the page (it is
+  shown as hidden) and is not saved.
+- **Guided** (New → Endpoint): a step-by-step probe beside the plain form: Target → Credentials (key or `--no-key`, the
+  auth header: what is sent where) → Depth (intensity with what each level adds, guardrail level, `--no-tokenizer`) →
+  Custom prompts (one stored set or none; a link to Prompt sets to edit) → Review (every choice in words) → Plan. Each
+  step says why it matters. The wizard only fills the probe form's values: its Plan is the form's (the keyless check →
+  plan → Confirm and run in the console). A set is refused with `--no-key` (custom prompts are keyed chat requests) and
+  in New → List (`--targets`).
+- **Re-probe with prompts…** in the Map and catalogue context menus (endpoints) opens Guided at the custom-prompts step
+  with the profile's target, model, API style, auth header, guardrail level and last prompt set filled in; nothing is
+  sent from the menu.
+- In Advanced, `probe --prompts` is a pick-list of the stored sets (`plugin_api.prompt_set_names()`, names only).
+- **O3:** the editor writes files in mll's home: Save runs `mll prompts import`, which stores the set under
+  `$MODELLENS_HOME/prompts/`, and Remove deletes one there. While the GUI runs, any local process that can reach its port
+  can do the same (the accepted single-user risk, see "The local-only model" below).
+
+## Host details (0.15.0, needs modellens 0.42.1)
+
+The **Endpoints** view (`#/endpoints`, header link and palette) lists every known endpoint with its listed region and the
+measured one (the registry country of the address holder, not where the servers are), a "differs" badge where they
+disagree (evidence, not a verdict), and when it was looked up; filter and sort by column. **Show** opens what
+`mll endpoints show` keeps for that endpoint; **Look up** (one endpoint) and **Look up all** run `mll endpoints lookup` at once in
+the console (keyless DNS and RDAP to the registries, no credential, no plan; 0.16.0, owner 2026-11-29); the table is
+read again when it ends. Local endpoints offer no Look up. 0.17.0: **Cards | Table** (the choice is kept in this
+browser; filter and sort apply to both), a detail pane beside the list with the stored DNS/RDAP facts in sections
+(addresses, holder, network, registry country, registry, domain, dates) and Look up there, and **Look up a URL or host**:
+the button runs `mll endpoints lookup <URL>` in the console and then shows what it kept (`/api/endpoint-host?url=`:
+http(s) only, at most 2048 characters, no user info, query or fragment; a loopback or private host is a local server). An endpoint model's Overview has a "Host details" block
+and the Map's Info a one-line summary, each with Look up when nothing is stored yet. Reads come from
+`$MODELLENS_HOME/hostinfo.sqlite` through the core, read only.
+
 ## Start-up splash (0.9.0)
 
 The first time a browser tab opens the page it shows a short animated splash on the brand's ink ground: the lens mark
@@ -260,6 +302,22 @@ during `mll probe`, and local Hugging Face model folders) talks to the selected 
 * **Residual risk (an extension of owner O3):** while a session is open, a local process that obtains its id can send
   prompts with the GUI's key until the session ends (printed at start-up and on the start page).
 
+## Forms: switches, sliders and the folder browser (0.17.0)
+
+Boolean options are switches (Space or Enter toggles one; off = the option is not sent). Numbers with both bounds in the
+command tree are sliders with the value beside them, a box for an exact value (it wins when not empty) and ↺, which
+returns the field to "(default)": a slider you never moved sends nothing. `--host-interval` slides over 0–10 s in 0.5 s
+steps (the box takes any value the command allows). Drift's `--parallel` and `--host-interval` show only with `--all` or
+`--provider`. **New → List** offers probe's `--parallel` (1–32) and `--host-interval` the same way.
+
+`scan`'s path and every `MODEL_ID|PATH` argument have **Browse…**: a pane listing one folder at a time through
+`GET /api/fs` (folders first, then files with their sizes; hidden entries with a switch; at most 2000 shown and 20 000
+read per folder; a folder that does not answer in 3 s is reported, never waited for). Entering a folder, picking a file or
+"Use this folder" fills the field; a link is resolved first. mll's home folder, the open catalogue and its sidecar files
+(by file identity, not by name), names that would print a secret and unreadable entries are greyed and cannot be chosen;
+anything else is refused with one wording ("not a folder this browser lists"). No file is opened, nothing is written.
+macOS may ask once whether the terminal may read Desktop, Documents or Downloads.
+
 ## The keyless check before a keyed probe
 
 With "keyless check first" ticked (the default), the probe form first runs `mll probe <target> --no-key` (its plan is
@@ -320,7 +378,8 @@ written to disk by the GUI itself.
 These checks stop browsers, not other programs on the same machine. **Accepted risk (owner decision O3):
 single-user machine only: while it runs, any local process that can reach 127.0.0.1:<port> can use this GUI and the
 key it was started with; while a chat session is open, a process that obtains its id can send prompts with that key
-until the session ends (0.8.0).** The same sentence is printed at start-up and shown on the start page.
+until the session ends (0.8.0).** The same sentence is printed at start-up and shown on the start page. 0.17.0: through `GET /api/fs` such a process can also list the folders the user's account can read (names,
+kinds and file sizes; never contents, never inside mll's home); the start page says so too (an O3 extension).
 
 ## Licence
 

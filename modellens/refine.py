@@ -42,7 +42,8 @@ LATEST_WINS = ("forensics.", "eval.", "behavior.", "security.", "analysis.",
                "deployment.timing",            # v0.32.0: the latest run's speed, not a vote
                "deployment.free_offer",        # v0.33.0: the free link, replaced whole on every apply
                "deployment.media_support",     # v0.39.0: one merged item per media run, not a vote
-               "deployment.listing_paths")     # v0.41.0: per auth part, the latest run that sent it
+               "deployment.listing_paths",     # v0.41.0: per auth part, the latest run that sent it
+               "deployment.reply_models")      # v0.43.0: what the latest probe's replies reported
 # v0.12.0: sources that are the same method asked again are correlated, not independent witnesses. Within a value,
 # evidence of one method group combines by max; different groups still combine by noisy-OR.
 METHOD_GROUPS = (("endpoint:response.model", "claim"), ("endpoint:header:", "claim"),
@@ -113,7 +114,10 @@ DERIVED_ONLY = (INDICATORS, VENDOR_TRAITS,   # no user correction (CLI and merge
 LISTING_PATHS = "deployment.listing_paths"
 LISTING_PATHS_KEY = "catalogue:paths:key"
 LISTING_PATHS_NONE = "catalogue:paths:none"
-MEASURED_ONLY = (LISTING_PATHS,)
+REPLY_MODELS = "deployment.reply_models"     # v0.43.0: measured by a probe; refine --set/--unset exit 2
+MEASURED_ONLY = (LISTING_PATHS, REPLY_MODELS)
+MEASURED_ONLY_PREFIXES = ("custom.",)       # v0.44.0: answers to the user's prompt sets
+REPLY_IDS_NAMED = 5                          # model ids named in the routing indicator's text
 INDICATOR_KINDS = ("passthrough", "listing_contradiction", "price_below_reference", "routing", "exposure")
 
 
@@ -140,7 +144,7 @@ def merge(evidence: list[Evidence]) -> dict[str, FieldResult]:
         if e.value is None or e.value == "" or (e.value == [] and not e.field.startswith(KEEP_EMPTY)):
             continue
         if e.source == USER and (e.field.startswith(NO_USER_OVERRIDE) or e.field in DERIVED_ONLY
-                                 or e.field in MEASURED_ONLY):
+                                 or e.field in MEASURED_ONLY or e.field.startswith(MEASURED_ONLY_PREFIXES)):
             continue
         by_field.setdefault(e.field, []).append(e)
 
@@ -330,12 +334,28 @@ def indicators(profile: ModelProfile) -> list[dict]:
     for x in items:
         if x.startswith(routing.FINDING):
             out.append(("routing", lf.confidence, _first_source(lf), x))
+    if (rm := _reply_indicator(f.get(REPLY_MODELS))) is not None:      # v0.43.0
+        out.append(rm)
     ex = f.get(EXPOSURE_FIELD)
     for x in (ex.value if ex is not None and isinstance(ex.value, list) else []):
         out.append(("exposure", ex.confidence, _first_source(ex), str(x)))
     order = {k: i for i, k in enumerate(INDICATOR_KINDS)}
     out.sort(key=lambda t: order[t[0]])          # stable: the order within a kind is the evidence's
     return [{"kind": k, "confidence": round(c, 3), "source": s_, "date": "", "text": t_} for k, c, s_, t_ in out]
+
+
+def _reply_indicator(r) -> tuple | None:
+    """v0.43.0: more than one distinct model id reported by the replies of the latest probe = a `routing`
+    item (evidence, not a verdict); a provider difference alone is not one (a router may balance providers)."""
+    v = r.value if r is not None else None
+    if not isinstance(v, dict) or not isinstance(v.get("models"), list):
+        return None
+    ids = list(dict.fromkeys(m["model"] for m in v["models"] if isinstance(m, dict) and isinstance(m.get("model"), str)))
+    if len(ids) < 2:
+        return None
+    named = ", ".join(ids[:REPLY_IDS_NAMED]) + (f" and {len(ids) - REPLY_IDS_NAMED} more" if len(ids) > REPLY_IDS_NAMED
+                                                else "")
+    return ("routing", r.confidence, _first_source(r), f"replies in one run reported {len(ids)} model ids: {named}")
 
 
 def _decimal(v: Any):

@@ -208,6 +208,7 @@ body.dragging { user-select: none; cursor: ns-resize; }
          background: var(--bg); min-width: 4.6em; text-align: center; }
 /* 0.6.0 (M2): ok/running/stopped use their own tokens, AA on the badge, console, shown and hovered entry grounds */
 .badge.plan { color: var(--accent); } .badge.running, .badge.stopped { color: var(--badge-warn); }
+.badge.warn { color: var(--badge-warn); margin-left: 6px; }   /* 0.15.0: an Endpoints row whose measured region differs */
 .badge.ok { color: var(--badge-ok); } .badge.failed, .badge.refused { color: var(--bad); }
 #console-out { margin: 0; padding: var(--s2) var(--s4) var(--s3); overflow: auto; white-space: pre-wrap; min-width: 0; }
 #console-out .panel, #console-out > p { white-space: normal; font-family: var(--font); font-size: var(--fs); }
@@ -390,15 +391,11 @@ table.versions { max-width: 32em; }
 .map-svg .clabel.sub .cl-name { font-size: 12px; font-weight: 600; }
 .map-svg .clabel.sub .cl-path { font-size: 11px; }
 .map-svg .clabel.sub .cl-count { font-size: 11px; }
-.map-svg.far .clabel.sub { opacity: .75; }
-.map-svg.very-far .clabel.sub { display: none; }
 .map-svg .cnode.sub .ccount { font-size: 16px; }
 .map-bar .map-within { padding: 3px 6px; font-size: var(--fs-sm); border-radius: 8px; }
 .map-svg .clabel { cursor: pointer; font-family: var(--font); }
 .map-svg .clabel .cl-name { fill: var(--fg); font-weight: 700; font-size: 15px; }
 .map-svg .clabel .cl-path { fill: var(--muted, #888); font-weight: 500; font-size: 13px; }
-.map-svg.far .clabel .cl-path { font-size: 20px; }
-.map-svg.very-far .clabel .cl-path { font-size: 30px; }
 .map-svg .clabel .cl-count { fill: var(--c); font-family: var(--font-mono); font-size: 12px; font-weight: 600; }
 .map-svg .clabel .cl-act { fill: var(--muted); font-size: 13px; opacity: 0; transition: opacity .15s; }
 .map-svg .clabel:hover .cl-act { opacity: 1; }
@@ -459,11 +456,7 @@ table.versions { max-width: 32em; }
 .map-svg.searching .node.match .halo { opacity: 1; stroke: var(--brand-accent); }
 /* semantic zoom: labels go when far away, cluster names grow */
 .map-svg.far .node .nlabel { display: none; }
-.map-svg.far .clabel .cl-name { font-size: 26px; }
-.map-svg.far .clabel .cl-count { font-size: 20px; }
 .map-svg.very-far .node .mono-t { display: none; }
-.map-svg.very-far .clabel .cl-name { font-size: 44px; }
-.map-svg.very-far .clabel .cl-count { font-size: 32px; }
 /* 0.13.0: the hovered or keyboard-chosen name, readable on a zoomed-out map: its own top layer,
    a fixed 14 px on screen (map.js scales the group by 1 / zoom), on a plate; no pointer events, no transition */
 .map-svg .lift { pointer-events: none; }
@@ -640,3 +633,103 @@ button.linkish:hover { text-decoration: underline; }
 .turn-audio { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
 .turn-audio > .muted { flex-basis: 100%; }
 .turn-audio audio { max-width: 100%; height: 32px; }
+/* 0.15.0 (browser look): Endpoints table headers never wrap letter by letter in a narrow window */
+#ep-out th { white-space: nowrap; }
+#ep-out { overflow-x: auto; }
+/* owner (2026-11-29): the model under the pointer in the catalogue, enlarged on the map around the node's own origin
+   (only the shape, halo and monogram: badges and the pin keep their own transform attributes, which a CSS transform would replace) */
+.map-svg .node .shape, .map-svg .node .halo, .map-svg .node .mono-t, .map-svg .cnode .cbubble, .map-svg .cnode .ccount { transition: transform .12s; }
+.map-svg .node.cat-hover .shape, .map-svg .node.cat-hover .halo, .map-svg .node.cat-hover .mono-t { transform: scale(1.6); }
+.map-svg .cnode.cat-hover .cbubble, .map-svg .cnode.cat-hover .ccount { transform: scale(1.2); }
+.map-svg .node.cat-hover .halo { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .map-svg .node .shape, .map-svg .node .halo, .map-svg .node .mono-t, .map-svg .cnode .cbubble, .map-svg .cnode .ccount { transition: none; } }
+
+/* 0.17.0: form switches, sliders, the folder browser, Endpoints cards + pane, duplicates */
+.sw-row { display: inline-flex; align-items: center; gap: var(--s2); }
+button.form-switch { padding: 2px 0; }
+.slider { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.slider input[type=range] { flex: 1 1 160px; max-width: 320px; }
+.slider .sl-out { min-width: 7em; font-family: var(--font-mono); font-size: var(--fs-sm); }
+.slider .sl-box, .field .slider input[type=number] { width: 7em; flex: 0 0 auto; }
+.path-field .row { display: flex; gap: var(--s2); align-items: center; }
+.path-field .row input, .field .path-field .row input[type=text] { flex: 1 1 auto; width: auto; min-width: 0; }
+.fs-pane { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); padding: var(--s2); margin-top: var(--s2); }
+.fs-head { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+.fs-path { overflow-wrap: anywhere; flex: 1 1 100%; }
+.fs-list { list-style: none; margin: var(--s2) 0; padding: 0; max-height: 18em; overflow: auto; }
+.fs-list li { display: flex; gap: var(--s3); justify-content: space-between; padding: 1px 0; }
+.fs-list li.greyed { color: var(--muted); }
+.ep-split { display: flex; gap: var(--s3); align-items: flex-start; }
+.ep-split > #ep-out { flex: 1 1 auto; min-width: 0; }
+.ep-detail { flex: 0 0 min(460px, 45%); position: sticky; top: 0; max-height: 80vh; overflow: auto; }
+.ep-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--s2); }
+.ep-card { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); display: flex; flex-direction: column; }
+.ep-card.local { opacity: 0.85; }
+.ep-card-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; border: 0; background: none; padding: var(--s2); }
+.ep-card > .tiny-btn { align-self: flex-end; margin: 0 var(--s2) var(--s2); }
+.ep-name { font-weight: 600; }
+.ep-url { font-family: var(--font-mono); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.ep-pane-head { display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; }
+.ep-pane-head h3 { flex: 1 1 auto; margin: 0; overflow-wrap: anywhere; }
+.ep-pane h4 { margin: var(--s3) 0 var(--s1); }
+.ep-urlbox input { flex: 1 1 280px; }
+#cat-dups[aria-checked="true"] { border-color: var(--accent); }
+@media (max-width: 900px) { .ep-split { flex-direction: column; } .ep-detail { flex-basis: auto; width: 100%; position: static; } }
+/* 0.17.0 (look): short column headers never wrap letter by letter (the removal dry run's counts) */
+table.ev th { white-space: nowrap; }
+/* owner (2026-11-30): search lights up bubbles and clusters too; the rest dims as unmatched nodes do */
+.map-svg.searching .cnode:not(.match), .map-svg.searching .clabel:not(.match) { opacity: .3; }
+.map-svg.searching .hull:not(.match) { opacity: .35; }
+.map-svg.searching .cnode.match .cbubble { stroke: var(--brand-accent); stroke-width: 3.5; }
+.map-svg.searching .hull.match { stroke: var(--brand-accent); stroke-opacity: .9; stroke-width: 2.5; }
+.map-svg.searching .clabel.match .cl-name { fill: var(--brand-accent); font-weight: 700; }
+/* mll-gui 0.18.0: toolbar in two rows; cluster names keep a readable on-screen size (--ls-* set from the zoom) */
+.map-bar { flex-direction: column; align-items: stretch; }
+.map-bar .bar-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.map-bar .bar-row.tools { padding-top: 2px; }
+.map-bar .names-note { margin-right: var(--s2); }
+.map-svg .clabel text, .map-svg .cnode .cname { transform-box: fill-box; transform-origin: center bottom; }
+.map-svg .clabel:not(.sub) text { transform: scale(var(--ls-outer, 1)); }
+.map-svg .clabel.sub text { transform: scale(var(--ls-sub, 1)); }
+.map-svg .cnode .cname { transform: scale(var(--ls-bubble, 1)); }
+.map-svg .clabel text, .map-svg .cnode .cname { paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
+/* 0.18.0: the cluster hover card. The dwell's animation is its clock (1.2 s); the line draws in unless motion is reduced */
+.map-dwell { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+.map-dwell.on { animation: map-dwell 1.2s linear 1 forwards; }
+@keyframes map-dwell { from { opacity: 0; } to { opacity: 1; } }
+.map-leader { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; z-index: 6; }
+.map-leader .ld-line { stroke: var(--brand-accent); stroke-width: 1.75; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 0; animation: ld-draw .22s cubic-bezier(.3,.7,.3,1) both; }
+.map-leader .ld-dot { fill: var(--brand-accent); }
+@keyframes ld-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.map-card { position: absolute; z-index: 7; max-width: 300px; padding: 8px 10px; font-size: var(--fs-sm); pointer-events: none;
+            border: 1px solid var(--brand-accent); display: grid; gap: 2px; }
+
+.map-card[hidden] { display: none; }   /* review B1: display: grid would override the hidden attribute */
+/* owner (2026-11-30): the hover card's entrance: pulse, line, end dot, card growing from its corner, lines in turn */
+.map-leader .ld-pulse { fill: none; stroke: var(--brand-accent); stroke-width: 2; opacity: 0; transform-box: fill-box; transform-origin: center;
+                        animation: ld-pulse .7s ease-out 1; }
+@keyframes ld-pulse { from { transform: scale(.3); opacity: .9; } to { transform: scale(1.6); opacity: 0; } }
+.map-leader .ld-end { fill: var(--brand-accent); transform-box: fill-box; transform-origin: center; animation: ld-pop .18s ease-out .2s both; }
+@keyframes ld-pop { from { transform: scale(0); } to { transform: scale(1); } }
+.map-card.show { animation: card-in .26s cubic-bezier(.2,.9,.25,1.15) .18s both; box-shadow: 0 8px 26px var(--shadow); }
+.map-card.o-tl { transform-origin: left top; } .map-card.o-tr { transform-origin: right top; }
+.map-card.o-bl { transform-origin: left bottom; } .map-card.o-br { transform-origin: right bottom; }
+@keyframes card-in { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: scale(1); } }
+.map-card.show > * { animation: card-line .22s ease-out both; }
+.map-card.show > :nth-child(1) { animation-delay: .3s; } .map-card.show > :nth-child(2) { animation-delay: .34s; }
+.map-card.show > :nth-child(3) { animation-delay: .38s; } .map-card.show > :nth-child(4) { animation-delay: .42s; }
+.map-card.show > :nth-child(5) { animation-delay: .46s; } .map-card.show > :nth-child(6) { animation-delay: .5s; }
+.map-card.show > :nth-child(n+7) { animation-delay: .54s; }
+@keyframes card-line { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .map-leader .ld-line, .map-leader .ld-pulse, .map-leader .ld-end, .map-card.show, .map-card.show > * { animation: none; }
+  .map-leader .ld-pulse { display: none; }
+}
+/* 0.18.1 (row C7): the "↓ Latest" pill in its own zero-height strip above the composer (never over its notes) */
+.chat-jump-strip { position: relative; height: 0; }
+.chat-jump-strip .chat-jump { bottom: 8px; }
+/* 0.19.0: the guided probe's step strip and the prompt-set editor's rows */
+.wz-steps { display: flex; flex-wrap: wrap; gap: var(--s1); list-style: none; padding: 0; margin: var(--s2) 0; }
+.wz-steps button.active { background: var(--sel); font-weight: 600; }
+.pr-row { margin: var(--s2) 0; }
+.pr-row textarea { width: 100%; }

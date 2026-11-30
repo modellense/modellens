@@ -20,6 +20,7 @@ SECOND_LEVEL = {"co", "com", "net", "org", "ac", "io", "ai"}      # a label befo
 NOT_QUALIFIERS = {"api", "www"}
 VERSION_SEG = re.compile(r"^v\d+$")
 FIRST_NEW = "abacus"                       # the first owner entry: everything from here on is the addition
+LATER = ["berget", "pollinations", "llm7"]  # after v0.41.1 and v0.43.0: after the list
 
 
 def owner_urls() -> list[str]:
@@ -72,7 +73,8 @@ def shipped_entries():
 def split_shipped():
     eps = shipped_entries()
     first = next(i for i, e in enumerate(eps) if e.name == FIRST_NEW)
-    return eps[:first], eps[first:]
+    assert [e.name for e in eps[len(eps) - len(LATER):]] == LATER
+    return eps[:first], eps[first:len(eps) - len(LATER)]
 
 
 def test_the_shipped_file_validates_and_holds_113_new_entries_in_order():
@@ -132,7 +134,8 @@ def test_docs_optional_and_still_checked_when_present(tmp_path, monkeypatch):
     rows = {x["name"]: x for x in json.loads(r.stdout)}
     assert rows["mine"]["docs"] is None and rows["cortecs"]["docs"] is None
     out = CliRunner().invoke(cli.main, ["--db", str(tmp_path / "db.sqlite"), "endpoints"]).stdout
-    assert re.search(r"^cortecs\s+openai\s+bearer\s+https://api\.cortecs\.ai/v1$", out, re.M)
+    # v0.42.0 (fix round m1): the MEASURED cell (`-`: never looked up) follows the 0.41.1 line
+    assert re.search(r"^cortecs\s+openai\s+bearer\s+https://api\.cortecs\.ai/v1  -$", out, re.M)
 
 
 def test_plan_only_credential_origin_for_a_new_name(tmp_path, monkeypatch):
@@ -149,3 +152,10 @@ def test_plan_only_credential_origin_for_a_new_name(tmp_path, monkeypatch):
     creds = json.loads(r.stdout)["targets"][0]["credentials"]
     assert creds == {"sent": True, "scheme": "https", "host": "api.cortecs.ai", "port": 443, "path_prefix": "/v1",
                      "header": "authorization: bearer"}
+
+
+def test_berget_added_after_the_list():
+    e = next(x for x in shipped_entries() if x.name == "berget")
+    assert (e.name, e.base_url, e.api_style, e.auth, e.docs, e.kind) == (
+        "berget", "https://api.berget.ai/v1", "openai", "bearer", None, "storefront")
+    assert e.base_url not in owner_urls()

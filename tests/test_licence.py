@@ -13,10 +13,12 @@ def test_every_package_is_apache2_by_filip_palian():
         meta = tomllib.loads((pkg / "pyproject.toml").read_text())["project"]
         assert meta["license"] == "Apache-2.0", pkg
         assert meta["license-files"] == ["LICENSE", "NOTICE"], pkg
+        assert not any("BSD" in c for c in meta.get("classifiers", [])), pkg
         assert {"name": "Filip Palian", "email": "fp@pwn.au"} in meta["authors"], pkg
         text = (pkg / "LICENSE").read_text()
         assert text.lstrip().startswith("Apache License") and "Version 2.0, January 2004" in text, pkg
-        assert "Copyright 2026 Filip Palian" in (pkg / "NOTICE").read_text(), pkg
+        notice = (pkg / "NOTICE").read_text()
+        assert "Copyright 2026 Filip Palian" in notice, pkg
 
 
 def test_authorship_and_notices_files():

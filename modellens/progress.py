@@ -24,6 +24,8 @@ class Progress:
         self.stream, self.level = stream, level
         self.requests = 0                     # HTTP requests sent (GET /models and retries included)
         self.stages = 0                       # stage lines asked for (printed or not)
+        self.retries = 0                      # v0.43.0: retries after a 429's Retry-After, and the seconds waited
+        self.waited = 0.0
         self.t0 = time.perf_counter()
         self._lock = threading.Lock()         # v0.34.0: parallel sweep workers share one Progress
         self._local = threading.local()
@@ -77,14 +79,34 @@ class Progress:
             parts.append(f"raised {error}")
         self._write(" ".join(parts), "verbose")
 
+    def waiting(self, seconds: float) -> None:
+        """v0.43.0: one line before a wait a 429's Retry-After asked for."""
+        self._write(f"  waiting {seconds:g}s (Retry-After)", "normal")
+
+    def retried(self, seconds: float) -> None:
+        with self._lock:
+            self.retries += 1
+            self.waited += seconds
+
     def elapsed(self) -> float:
         return time.perf_counter() - self.t0
 
     def done(self, label: str) -> None:
-        self._write(f"{label}: done, {self.requests} HTTP requests in {self.elapsed():.1f} s", "normal")
+        self._write(f"{label}: done, {self._count()} in {self.elapsed():.1f} s{self._retry_text()}",
+                    "normal")
 
     def stopped(self, label: str) -> None:
-        self._write(f"{label}: stopped after {self.requests} HTTP requests", "normal")
+        self._write(f"{label}: stopped after {self._count()}{self._retry_text()}", "normal")
+
+    def _count(self) -> str:
+        """0.43.5 (backlog 162): "1 HTTP request", "N HTTP requests"."""
+        return f"{self.requests} HTTP request{'' if self.requests == 1 else 's'}"
+
+    def _retry_text(self) -> str:
+        """v0.43.0: the summary names retries after a 429 and the total wait; nothing without one."""
+        if not self.retries:
+            return ""
+        return f" ({self.retries} retr{'y' if self.retries == 1 else 'ies'} after 429, waited {self.waited:g} s)"
 
 
 def _count(v: Any) -> int | None:

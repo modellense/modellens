@@ -89,7 +89,8 @@ def test_standard_library_only():
                "typing", "socketserver", "socket", "contextlib", "importlib", "click", "modellens", "errno", "io",
                "selectors", "mimetypes", "itertools", "functools", "copy", "hmac", "math", "errno", "atexit", "shutil",
                "tempfile", "hashlib", "stat",
-               "base64", "binascii"}   # 0.14.0: the attach route decodes base64
+               "base64", "binascii",   # 0.14.0: the attach route decodes base64
+               "ipaddress"}            # 0.17.0: /api/endpoint-host?url= answers a private IP literal "local server"
     for p in PKG.rglob("*.py"):
         for m in re.finditer(r"^\s*(?:from\s+([\w.]+)\s+import\b|import\s+([\w.]+))", p.read_text(), re.M):
             mod = m.group(1) or m.group(2)

@@ -383,7 +383,7 @@ def _match(d: Any, i: int, probe_ids: set[str]) -> Match:
 def validate(doc: Any) -> Spec:
     if not isinstance(doc, dict) or set(doc) - {"version", "probes", "matches", "listing_paths"}:
         _fail("top level must hold version, probes, matches (and listing_paths) only")
-    if doc.get("version") != 1:
+    if type(doc.get("version")) is not int or doc.get("version") != 1:      # v0.43.4 (B4): not `true`
         _fail("version must be 1")
     raw_p, raw_m = doc.get("probes"), doc.get("matches")
     if not isinstance(raw_p, list) or not isinstance(raw_m, list):

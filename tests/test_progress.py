@@ -64,12 +64,25 @@ def test_0150_m9_term_dumb_is_not_a_terminal(monkeypatch):
 
 def test_0150_M1_no_secret_in_request_lines(tmp_path, monkeypatch):
     base = "http://user:pw0123456789@127.0.0.1:1/sk-pathsecret0123456789ab/v1?api-key=QUERYSECRET0123456789"
-    r = run_cli(tmp_path, monkeypatch, FakeAPI(served="gpt-4o-2024-08-06"),
-                ["probe", base, "--model", "gpt-4o-2024-08-06", "-v", "--no-guardrails"],
+    api = FakeAPI(served="gpt-4o-2024-08-06")
+    r = run_cli(tmp_path, monkeypatch, api, ["probe", base, "--model", "gpt-4o-2024-08-06", "-v", "--no-guardrails"],
                 env={"MODELLENS_API_KEY": KEY})
-    assert r.exit_code == 0, r.stderr
+    assert r.exit_code == 2, r.stderr      # v0.43.3: such a URL is refused before any request
+    assert api.log == []
     for secret in ("pw0123456789", "pathsecret", "QUERYSECRET", KEY, "authorization", "Bearer"):
-        assert secret not in r.stderr, secret
+        assert secret not in r.stderr and secret not in r.output, secret
+    # the original check on `-v` request lines, with a secret left where 0.43.3 still allows one (the path)
+    clean = "http://127.0.0.1:1/sk-pathsecret0123456789ab/v1"
+    api2 = FakeAPI(served="gpt-4o-2024-08-06")
+    r2 = run_cli(tmp_path, monkeypatch, api2, ["probe", clean, "--model", "gpt-4o-2024-08-06", "-v", "--no-guardrails"],
+                 env={"MODELLENS_API_KEY": KEY})
+    assert r2.exit_code == 0, r2.stderr
+    assert api2.log
+    reqs = [ln for ln in r2.stderr.splitlines() if re.match(r"  (GET|POST) ", ln)]
+    assert reqs
+    for ln in reqs:
+        for secret in ("pathsecret", KEY, "authorization", "Bearer"):
+            assert secret not in ln, (secret, ln)
 
 
 def test_0150_M1_key_shaped_after_id_is_scrubbed_and_escaped(capsys):

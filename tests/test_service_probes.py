@@ -345,7 +345,11 @@ def test_19_bundle_is_scrubbed(tmp_path, monkeypatch):
     monkeypatch.setenv("MODELLENS_API_KEY", KEY)
     out = tmp_path / "bundles"
     out.mkdir()
-    base = f"http://{PLANTS['host']}:8000/v1?api-key={KEY}"
+    with pytest.raises(ep.CredentialURLError):        # v0.43.3: a key in the query is refused before any request
+        lens(tmp_path).probe(f"http://{PLANTS['host']}:8000/v1?api-key={KEY}", "m", transport=planted_api,
+                             contribute=str(out), contributor="Tester")
+    assert list(out.iterdir()) == []
+    base = f"http://{PLANTS['host']}:8000/v1"
     p, d = lens(tmp_path).probe(base, "m", transport=planted_api, guardrails=False, intensity=2,
                                 contribute=str(out), contributor="Tester")
     (f,) = list(out.iterdir())

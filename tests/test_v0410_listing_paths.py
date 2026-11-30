@@ -259,7 +259,7 @@ def test_at2_plan_line_names_both_stages():
     text = ep.plan_line("probe", ep.expected_requests(False, paths_nokey=7, paths_key=7, keyless=1))
     assert "keyless 1, listing paths (no key) 7, models 1+, listing paths 7, sampling check" in text
     assert ep.keyless_plan_text(1, 7) == "probe: at least 8 HTTP requests (keyless 1, listing paths (no key) 7)"
-    assert ep.keyless_plan_text(1) == "probe: at least 1 HTTP requests (keyless 1)"
+    assert ep.keyless_plan_text(1) == "probe: at least 1 HTTP request (keyless 1)"        # v0.43.4 (B5): the noun
 
 
 @pytest.mark.parametrize("base,style,n", [

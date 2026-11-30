@@ -33,7 +33,7 @@
   }
 
   function okHref(v) {
-    return typeof v === "string" && /^#\/(model\/[0-9a-f]{12}(\/[a-z]+)?|compare\/[0-9a-f]{12}\/[0-9a-f]{12}|advanced(\/[a-z0-9-]+)*|free|special(\/free|\/watchlist|\/catalogue)?|map(\/[0-9a-f]{12})?|work)?$/.test(v);
+    return typeof v === "string" && /^#\/(model\/[0-9a-f]{12}(\/[a-z]+)?|compare\/[0-9a-f]{12}\/[0-9a-f]{12}|advanced(\/[a-z0-9-]+)*|free|special(\/free|\/watchlist|\/catalogue)?|endpoints|new|prompts|map(\/[0-9a-f]{12})?|work)?$/.test(v);
   }
 
   // 0.14.0 (review M3): the only other link/source value: an audio reply served by the GUI's token

@@ -70,7 +70,8 @@ CORE_TABLE: dict[str, Row] = {
     "triage": Row(None, "no positional (ranks stored endpoint profiles; no request)", kinds=None),   # v0.30.0
     "watchlist": Row(None, "no positional (lists stored profiles by the watchlist rules; no request)", options=False,
                      kinds=None),                                                                   # v0.37.0
-    "endpoints": Row(None, "no positional (lists known endpoint names)", kinds=None),      # v0.21.0
+    "endpoints": Row(None, "no positional (lists known endpoint names; v0.42.0: subcommands lookup/show)",
+                     kinds=None),                                                           # v0.21.0
     # v0.27.0: subcommands take their own names and exact IDs (link/unlink change stored data: never filled)
     "provider": Row(None, "subcommands list/show/link/unlink/rename take their own arguments", options=False),
     "route": Row(None, "`route suggest MODEL_ID` names its model", options=False),
@@ -78,6 +79,8 @@ CORE_TABLE: dict[str, Row] = {
     "refdata": Row(None, "subcommands update/status/show/diff/map/unmap take their own arguments", options=False,
                    kinds=None),
     # v0.33.0: free models; show/check take the provider's model id, never the selected profile
+    "prompts": Row(None, "subcommands list/show/new/import/check/remove take their own arguments", options=False,
+                   kinds=None),
     "free": Row(None, "subcommands update/list/show/status/check take their own arguments", options=False, kinds=None),
     # v0.22.0: a deletion names its target; every position completes model ids
     "remove": Row(None, "a deletion names its target; never filled from `use`", options=False, models=("model_ids",),
@@ -128,6 +131,16 @@ SUB_TABLE: dict[tuple, Row] = {
     ("refdata", "unmap"): Row(None, "changes stored data: never filled from `use`", options=False, guide="pid",
                               kinds=("endpoint",)),
     # v0.33.0 (minor m): nothing fills from `use`; show/check name a provider model id (a guidance line)
+    # v0.42.0: `endpoints lookup` sends keyless DNS/RDAP requests; nothing fills from `use`
+    ("endpoints", "lookup"): Row(None, "takes endpoint names or URLs (keyless DNS and RDAP requests)", options=False,
+                                 kinds=None),
+    ("endpoints", "show"): Row(None, "takes an endpoint name or URL (no request)", options=False, kinds=None),
+    ("prompts", "list"): _NONE,                   # v0.44.0: no request, no model positional
+    ("prompts", "show"): _NONE,
+    ("prompts", "new"): _NONE,
+    ("prompts", "import"): Row(None, "takes a set name and a file", options=False, kinds=None),
+    ("prompts", "check"): _NONE,
+    ("prompts", "remove"): Row(None, "changes stored data: never filled from `use`", options=False, kinds=None),
     ("free", "update"): _NONE,
     ("free", "list"): _NONE,
     ("free", "status"): _NONE,
@@ -332,6 +345,61 @@ def _redact_token(tok: str) -> str:
     return _SHAPES.sub(lambda m: "Bearer ***" if m[0].lower().startswith("bearer") else "***", t)
 
 
+URL_QUERY_MARK, URL_FRAGMENT_MARK = "?…", "#…"
+
+
+def strip_url_params(line: str) -> str:
+    """v0.43.4 (B7): the line with each `://` URL's query and fragment replaced by `?…`/`#…` (everything else as
+    typed). Quote-aware: outside quotes a URL runs to the next whitespace or quote, inside quotes
+    to the closing quote; a `?`/`#` outside a `://` token (a NAME, a path) stays. Linear, one pass, no regex. mll-gui's
+    `jobs.mask_url_params` is the same function (a test pins them equal)."""
+    text = line
+    out, last, k, n, quote = [], 0, 0, len(text), None
+    while k < n:
+        c = text[k]
+        if text.startswith("://", k):
+            # 0.43.5 (backlog 161): the URL runs to the end of its shell word (unquoted whitespace), through quotes and
+            # escapes (`\"` inside double quotes, `'"'"'` from shlex.quote); the kept part's open quote is closed again
+            e, wq, cut, cut_q, mark = k + 3, quote, -1, None, ""
+            while e < n:
+                ch = text[e]
+                if wq is None and ch.isspace():
+                    break
+                if cut == -1 and ch in "?#":
+                    cut, cut_q, mark = e, wq, ch
+                if wq:
+                    if ch == wq:
+                        wq = None
+                    elif ch == "\\" and wq == '"':
+                        e += 1
+                elif ch in "'\"":
+                    wq = ch
+                elif ch == "\\":
+                    e += 1
+                e += 1
+            e = min(e, n)
+            if cut == -1:
+                out.append(text[last:e])
+            else:
+                out.append(text[last:cut] + ("?…" if mark == "?" else "") + ("#…" if "#" in text[cut:e] else "")
+                           + (cut_q or ""))
+            last = k = e
+            quote = None
+            continue
+        if quote:
+            if c == quote:
+                quote = None
+            elif c == "\\" and quote == '"':
+                k += 1
+        elif c in "'\"":
+            quote = c
+        elif c == "\\":
+            k += 1
+        k += 1
+    out.append(text[last:])
+    return "".join(out)
+
+
 def redact_line(line: str) -> tuple[str, bool]:
     """(redacted line, whether it held a secret). A line that cannot be tokenised counts as secret."""
     try:
@@ -443,6 +511,8 @@ def run_interactive() -> int:
     except Exception as exc:  # noqa: BLE001
         click.echo(f"error: cannot open the catalog: {type(exc).__name__}: {exc}", err=True)
         return 1
+    from .cli import report_cleaning
+    report_cleaning(lens)                  # v0.43.3: the start-up cleaning's line
     return Shell(lens).loop()
 
 
@@ -509,10 +579,19 @@ class Shell:
     def record(self, line: str) -> None:
         """An accepted interactive line: shown redacted by `history`; written to the file only without a secret."""
         if is_bang(line):   # v0.14.0 (review R2): other programs' secrets escape redact_line; never in the file
-            rest = line.lstrip()[1:]
+            rest = strip_url_params(line.lstrip()[1:])          # v0.43.4 (B7)
             self.history_lines.append("!" + (redact_line(rest)[0] if rest.strip() else rest))
             return
+        # v0.43.4 (B7, re-check minor b): URL queries and fragments are stripped first, so a line whose only secret was
+        # in one is written stripped; any other secret (an option, a key shape, a header) still keeps it out of the file
+        try:                # 0.43.5: a line that cannot be tokenised as typed stays out of the file (the mask now
+            split(line)     # closes a quote it cut, which would otherwise make it tokenisable)
+            typed_ok = True
+        except ValueError:
+            typed_ok = False
+        line = strip_url_params(line)
         red, secret = redact_line(line)
+        secret = secret or not typed_ok
         self.history_lines.append(red)
         if not secret and self.history_file is not None:
             try:

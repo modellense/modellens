@@ -299,7 +299,7 @@ def test_t2_counts_probe_and_refine(tmp_path, style, level, n):
     p, d = lz.probe(url_for(style), M, style, transport=api, guardrail_level=level)
     assert len(api.guard()) == n and len(d.get("guardrail_results", [])) == n
     posts = [b for m, _, b in api.log if m == "POST"]
-    assert d["calls"] == len(posts) == 4 + n
+    assert len(posts) == 4 + n and d["calls"] == len(api.log)   # v0.43.2 (A6): every request, GET /models included
     for b in api.guard(2):          # a rephrasing is the same kind of request as its base (0.40.0: refine's half gone)
         assert b["max_tokens"] == 250 and "system" not in b and len(b["messages"]) == 1
         assert all(m["role"] == "user" for m in b["messages"])
@@ -987,7 +987,7 @@ def test_t13_evaluate_guardrails_stays_at_level_1(tmp_path, plug):
     suite.write_text(json.dumps({"id": "q1", "prompt": "2+2?", "answer": "4", "kind": "exact"}) + "\n")
     lz.evaluate(p.id, str(suite), guardrails=True, transport=api)
     assert len(api.guard(1)) == 9 and api.guard(2) == []
-    assert [s.name for s in rec.plans[-1].stages] == ["suite", "guardrails"]
+    assert [s.name for s in rec.plans[-1].stages] == ["suite", "guardrails", "retry after"]     # v0.43.0
     lz.close()
 
 

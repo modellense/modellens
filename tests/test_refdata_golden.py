@@ -10,9 +10,20 @@ import json
 import refdata_golden_capture as gc
 
 
+# 0.43.7 (F1,; recorded exception like progress-v0.14.0's): the golden's "update-sonnet-conflict" step
+# replaces a 12-model models.dev store with a one-model reply, the case F1 now skips; that step and the ones that read
+# its result may differ, and only because the update was skipped by the vanish guard. Every other step stays 0.31.0's.
+F1_STEPS = {"update-sonnet-conflict", "show-sonnet-conflict", "show-sonnet-conflict-json", "diff-after-conflict",
+            "status-after-conflict", "price-check-final"}
+
+
 def test_a6_refdata_commands_and_price_check_match_v0310():
     want = json.loads(gc.GOLDEN.read_text(encoding="utf-8"))
     got = json.loads(gc.dumps(gc.capture()))
     assert sorted(got) == sorted(want)
+    upd = got["update-sonnet-conflict"]
+    assert upd["exit"] == 1 and "stored models would go (fewer than half kept): source skipped" in upd["out"], upd
     for step in want:
+        if step in F1_STEPS:
+            continue
         assert got[step] == want[step], step

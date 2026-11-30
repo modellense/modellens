@@ -993,10 +993,10 @@ def test_s15_extension_definition_constant_and_shipped_schema():
     e = ids.EXTENSION
     assert e["type"] == "extension-definition" and e["id"] == ids.EXTENSION_ID
     assert e["extension_types"] == ["property-extension"] and "extension_properties" not in e
-    assert e["version"] == ids.SCHEMA_VERSION == "1.0.0"
+    assert e["version"] == ids.SCHEMA_VERSION == "1.0.1"
     assert f"mll_stix/schemas/{ids.SCHEMA_FILE}" in e["schema"] and "mll_profile" in e["schema"]
-    assert ids.SCHEMA_FILE == "mll-model-profile-1.0.0.json"
-    assert e["created"] == e["modified"] == ids.EXTENSION_CREATED
+    assert ids.SCHEMA_FILE == "mll-model-profile-1.0.1.json"
+    assert e["created"] == ids.EXTENSION_CREATED and e["modified"] == ids.EXTENSION_MODIFIED     # 1.0.1
     assert e["created_by_ref"] == bundle.identity_object()["id"] and e["description"]
     shipped = importlib.resources.files("mll_stix") / "schemas" / ids.SCHEMA_FILE
     schema = json.loads(shipped.read_text(encoding="utf-8"))
@@ -1028,7 +1028,7 @@ def test_s16_licence_readme_changelog():
     assert "LLM/AI assistance" in readme and "## Licence" in readme
     assert "| STIX object |" in readme                       # the mapping table
     for phrase in ("derived-from", "not validated with a reference validator", "ROUND_HALF_UP",
-                   "bundle.json", "mll-model-profile-1.0.0.json", "__mll_pairs__", "MODELLENS_API_KEY",
+                   "bundle.json", "mll-model-profile-1.0.1.json", "__mll_pairs__", "MODELLENS_API_KEY",
                    "application/stix+json;version=2.1"):
         assert phrase in readme, phrase
     log = (ROOT / "CHANGELOG.md").read_text()

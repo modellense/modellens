@@ -10,7 +10,8 @@ unique module name, never as a package import). Three checks:
 - per test (autouse fixture) and per session: the state of ``modellens.db{,-wal,-shm,-journal}`` in those folders
   (present or not, size, ``mtime_ns``, inode) must be unchanged, which also catches child processes
   (``python -m modellens.cli``, pty children, mll-gui jobs) that never load this module;
-- the ``quiet`` marker (wall-clock tests run alone in the runner's quiet stage, scripts/run_suites.py).
+- the ``quiet`` marker (wall-clock tests run alone in the runner's quiet stage, scripts/run_suites.py);
+- v0.42.0: ``MODELLENS_RESOLVER_OVERRIDE`` set to ``{}`` (no test resolves a real host name).
 
 ``scripts/run_suites.py`` repeats the state check before and after each suite.
 """
@@ -118,7 +119,16 @@ def _mll_checkout_guard():
                     + "\n  ".join(found), pytrace=False)
 
 
+RESOLVER_OVERRIDE = "MODELLENS_RESOLVER_OVERRIDE"
+
+
 def load_into(namespace: dict) -> None:
-    """For a conftest: put the hooks and the fixture into its module namespace (pytest reads them from there)."""
+    """For a conftest: put the hooks and the fixture into its module namespace (pytest reads them from there).
+
+    v0.42.0: no test does real DNS: every suite starts with an empty resolver override (a host it does
+    not name fails without asking the system resolver; child processes inherit it). Tests that look hosts up set
+    their own."""
+    os.environ.setdefault(RESOLVER_OVERRIDE, "{}")
+    os.environ.setdefault("MODELLENS_HOSTINFO_TEST_QUIET", "1")    # fix round m5: the test-variable warning stays off
     for name in ("pytest_configure", "pytest_sessionstart", "pytest_sessionfinish", "_mll_checkout_guard"):
         namespace[name] = globals()[name]

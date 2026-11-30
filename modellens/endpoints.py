@@ -141,7 +141,7 @@ def _entry(d: Any, i: int, where: str) -> Endpoint:
 def validate(doc: Any, where: str) -> list[Endpoint]:
     if not isinstance(doc, dict) or set(doc) - {"version", "endpoints"}:
         _fail(where, "top level must hold version and endpoints only")
-    if doc.get("version") != 1:
+    if type(doc.get("version")) is not int or doc.get("version") != 1:          # v0.43.4 (B4): not `true`
         _fail(where, "version must be 1")
     raw = doc.get("endpoints")
     if not isinstance(raw, list):

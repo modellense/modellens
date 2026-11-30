@@ -30,7 +30,8 @@ STAGES: dict[str, tuple[str, ...]] = {
     "listing": ("endpoint:GET /models",),
     "sampling": ("endpoint:response.model", "endpoint:requested_model", "endpoint:usage.prompt_tokens",
                  "endpoint:system_fingerprint", "endpoint:header:", ep.SAMPLING_SOURCE, "endpoint:port",
-                 "endpoint:served_by"),             # v0.27.0 (M1): measured from the sampling check's reply
+                 "endpoint:served_by",              # v0.27.0 (M1): measured from the sampling check's reply
+                 ep.REPLY_PROVIDER_SOURCE),         # v0.43.2 (A5): replaced by each sampling check, never compared
     "service": ("sigprobe:",),
 }
 SIGNALS = {"listing": ("listed",),
@@ -333,6 +334,10 @@ class Measurement:
     timings: list = field(default_factory=list)   # v0.32.0: the run's timed chat replies (never a signal)
 
 
+class NothingPlanned(ValueError):
+    """0.43.6 (E3): a plan-only sweep in which every profile failed preparation (each an error row): exit 1."""
+
+
 def prepare(lens, pid: str, *, intensity: int | None = None, api_key: str | None = None,
             auth_header: str | None = None, route_pref: list[str] | None = None) -> Prepared:
     from . import routing
@@ -341,7 +346,10 @@ def prepare(lens, pid: str, *, intensity: int | None = None, api_key: str | None
     t = profile.target
     if t.kind != "endpoint":
         raise ValueError(f"drift works on endpoint profiles; {pid} is a {t.kind} model (use `mll diff`)")
+    ep.check_stored_location(profile)      # v0.43.3 (review M2, m9): a sweep makes it the profile's error row
     style = t.api_style or ep.style_for(t.location, None)
+    if auth_none(profile):                 # v0.43.2 (A1): no key is sent, so no header applies (the CLI refuses it for
+        auth_header = None                 # one profile; a sweep names the profiles it skipped)
     ep.check_auth_header(style, auth_header)          # v0.21.0: before any request
     # v0.27.0: the run's preference (explicit, else stored); a changed one is a new baseline
     resolved = routing.resolve(routing.parse(route_pref), profile, style)
@@ -357,13 +365,24 @@ def prepare(lens, pid: str, *, intensity: int | None = None, api_key: str | None
     n_sp = len(sp.select(spec, n_int, style, []))
     rows = _history(lens, pid)
     lp = profile.get("deployment.listed_price")
-    nokey = no_key_remote(key, t.location)
+    # v0.43.2 (A4): a stored `auth: none` profile needs no key, so its full plan runs (and is stored) without one
+    nokey = not auth_none(profile) and no_key_remote(key, t.location)
     stages = ep.drift_stages(style, n_sp, generation=gen)
     if nokey:                                      # v0.34.0 (C3): the keyed stages cannot answer without a key
         stages = [s for s in stages if s.name == "models"]
     return Prepared(pid, profile, style, resolved, eff, pref_changed, gen, plan_pref, key, n_int, spec, rows,
                     auth_header, stages,
                     {**lp, "as_of": str(profile.updated_at)[:10]} if isinstance(lp, dict) else None, nokey)
+
+
+def auth_none(profile: ModelProfile) -> bool:
+    """v0.43.2 (A1, A4): the profile stores `auth: none` (a NAME probe of a remote `auth: none` endpoint): no run of it
+    sends a key."""
+    return ep.stored_auth_header(profile) == ep.NO_AUTH
+
+
+AUTH_NONE_REFUSAL = ("this profile sends no key (auth: none, stored by a NAME probe): drop --auth-header, or probe its "
+                     "URL to use a key")
 
 
 def no_key_remote(key: str | None, location: str) -> bool:
@@ -391,10 +410,11 @@ def plan_for(prep: Prepared, part: tuple[int, int] = (1, 1), listing_shared: boo
 
 
 def _print_plan(prog, prep: Prepared) -> None:
-    prog.plan(ep.plan_line("drift", {s.name: (s.requests_min, str(s.requests_min) + ("+" if s.requests_max is None
-                                                                                       or s.requests_max > s.requests_min
-                                                                                       else ""))
-                                     for s in prep.stages}))                 # review F4
+    def shown(s) -> str:
+        if s.name == ep.RETRY_STAGE:      # v0.43.2 (A2): named with its bounds, as the --json plan has it
+            return f"{s.requests_min}-{s.requests_max}"
+        return str(s.requests_min) + ("+" if s.requests_max is None or s.requests_max > s.requests_min else "")
+    prog.plan(ep.plan_line("drift", {s.name: (s.requests_min, shown(s)) for s in prep.stages}))
 
 
 def measure(lens, prep: Prepared, *, transport=None, progress=None, prog=None, measured_at: str | None = None,
@@ -409,14 +429,14 @@ def measure(lens, prep: Prepared, *, transport=None, progress=None, prog=None, m
     prog = prog if prog is not None else Progress.null()
     m = Measurement(measured_at or _now(), {})
     run_notes = m.run_notes
-    names = [s.name for s in prep.stages]
+    names = [s.name for s in prep.stages if s.name != ep.RETRY_STAGE]    # v0.43.0: no step line of its own
 
     def step(name: str) -> None:
         if name in names:
             prog.stage(f"[{names.index(name) + 1}/{len(names)}] {name}")
     client = ep.client_for(t.location, t.model_hint, style, prep.key, transport or ep.requests_transport,
                            auth_header=prep.auth_header, profile=profile, progress=progress, route_pref=prep.resolved,
-                           listing_share=listing_share)
+                           listing_share=listing_share, retry_budget=ep.RETRY_BUDGET)
     if prep.nokey:                                 # v0.34.0 (C3): the listing alone; no chat is sent
         step("models")
         lev = ep.listing_only(client)
@@ -464,8 +484,9 @@ def measure(lens, prep: Prepared, *, transport=None, progress=None, prog=None, m
         step("generation")
         if client.listing is not None and ep.listing_shape_of(ep._listing_evidence(client, None)) == "openrouter":
             gev, m.gdet = ep.generation_stage(client)
-            if now.get("sampling") is not None:
-                now["sampling"] += [e for e in gev if e.field == routing.SERVED_FIELD]
+            if now.get("sampling") is not None:     # v0.43.2 (A5): the lookup's answer drops the reply's claim
+                now["sampling"] = ep.drop_reply_provider(now["sampling"] + [e for e in gev
+                                                                            if e.field == routing.SERVED_FIELD])
             m.gnotes = [x for e in gev if e.field != routing.SERVED_FIELD for x in (e.value or [])]
     m.stored_service = stored_service
     m.requests = client.http_requests
@@ -514,7 +535,9 @@ def store(lens, prep: Prepared, m: Measurement) -> Result:
     profile.evidence = routing.replace_stored(profile.evidence, prep.resolved)
     eff = prep.eff
     if prep.gen or m.gnotes or prep.pref_changed:  # v0.27.0: this run's routing findings replace the earlier ones
-        items = routing.findings(eff["provider"] if eff else None, m.gdet.get("served_by"), m.gdet.get("others") or [],
+        items = routing.findings(eff["provider"] if eff else None,
+                                 ep.served_claim(m.gdet.get("served_by"), now.get("sampling") or []),     # v0.43.2 (A5)
+                                 m.gdet.get("others") or [],
                                  profile.get(routing.POLICY_FIELD))
         profile.evidence = routing.with_routing_findings(profile.evidence, [*items, *m.gnotes]) if (items or m.gnotes or any(
             str(x).startswith(routing.FINDING) for x in profile.get("deployment.listing_findings") or [])) \
@@ -815,6 +838,8 @@ def run_many(lens, pids: list[str], *, intensity: int | None = None, transport=N
             early.append(row)
             if on_row:
                 on_row(row)
+    if hooks.plan_only() and early and not preps:     # 0.43.6 (E3, backlog 158): nothing to plan is not a plan
+        raise NothingPlanned("no profile could be planned (every profile failed its checks); nothing was sent")
     groups = _listing_groups(preps)
     shared = []
     for r in range(repeat):
@@ -864,6 +889,7 @@ def run_many(lens, pids: list[str], *, intensity: int | None = None, transport=N
             return False
         tr = HostPacer(host_interval, sleep=paced_sleep).wrap(transport) if host_interval else transport
         tr = parallel_mod.Counted(tr)             # v0.35.1 (C2): requests per profile, for a `stopped` row
+        tr.wait = paced_sleep                     # v0.43.0 (review M3): a Retry-After wait, cut by the first Ctrl-C
         first = True
         for i, prep in enumerate(preps):
             name = name_of(prep)

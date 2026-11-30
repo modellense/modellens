@@ -234,7 +234,7 @@ def validate(doc: Any, where: str, overlay: bool = False) -> dict:
     allowed = {"version", "categories", "reports"}
     if set(doc) - allowed:
         _fail(where, f"keys {', '.join(sorted(allowed))} only")
-    if doc.get("version") != VERSION:
+    if type(doc.get("version")) is not int or doc.get("version") != VERSION:     # v0.43.4 (B4): not `true`
         _fail(f"{where} version", f"must be {VERSION}")
     cats_in = doc.get("categories", {} if overlay else None)
     reports_in = doc.get("reports", [] if overlay else None)

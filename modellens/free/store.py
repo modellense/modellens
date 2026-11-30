@@ -129,6 +129,13 @@ def update_source(con, s, read, at: str, requests: int) -> dict:
         _ensure(con, s)
         old = {(r["model"], r["provider"]): _row(r) for r in con.execute(
             "SELECT * FROM free_offer WHERE source = ?", (s.name,))}
+        current = {k for k, r in old.items() if r["status"] == "current"}
+        listed = {o["model"] for o in read.offers}       # by model id: a renamed provider is not a vanished offer
+        from ..refdata.validate import SourceSkipped, vanish_problem      # 0.43.7 (F1): carried offers count as kept
+        why = vanish_problem(len(current), sum(1 for k in current if k[0] in listed or k[0] in read.carried),
+                             "offers", "free.sqlite")
+        if why is not None:
+            raise SourceSkipped(f"{s.name}: {why}")
         new_keys = set()
         added = 0
         for o in read.offers:

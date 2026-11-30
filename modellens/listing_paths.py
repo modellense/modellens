@@ -100,6 +100,11 @@ def check_entry(d: Any, where: str) -> ListingPath:
     return ListingPath(lid, path, base)
 
 
+def _is_one(v: Any) -> bool:
+    """v0.43.4 (B4): exactly the integer 1 (YAML `true` and `1.0` compare equal to 1 in Python)."""
+    return type(v) is int and v == 1
+
+
 def validate(raw: Any, where: str = "listing_paths") -> list[ListingPath]:
     if raw is None:
         return []
@@ -139,7 +144,8 @@ def _read_overlay(p: Path) -> list[ListingPath]:
         doc = yaml.safe_load(raw.decode("utf-8"))
     except (UnicodeDecodeError, yaml.YAMLError):
         raise ListingPathError("not valid UTF-8 YAML") from None
-    if not isinstance(doc, dict) or set(doc) - {"version", "listing_paths"} or doc.get("version", 1) != 1:
+    if not isinstance(doc, dict) or set(doc) - {"version", "listing_paths"} \
+            or not _is_one(doc.get("version", 1)):         # v0.43.4 (B4): `version: true` is not 1
         raise ListingPathError("top level must hold listing_paths (and version 1) only")
     entries = [check_entry(d, f"listing_paths[{i}]") for i, d in enumerate(doc.get("listing_paths") or [])]
     if (bad := next((e.id for e in entries if _secret_shaped(e.path)), None)) is not None:

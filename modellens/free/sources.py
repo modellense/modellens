@@ -73,6 +73,9 @@ def check_override(var: str, url: str) -> str:
     info, query or fragment; anything else raises ValueError before any request (`free check` would send the key)."""
     from urllib.parse import urlsplit
     why = f"{var} is for tests and trials only: http(s) to a loopback host (127.0.0.1, ::1, localhost); nothing sent"
+    from ..detectors.endpoint import raw_url_problem
+    if raw_url_problem(url):                      # 0.43.7 (F4): whitespace or a control character anywhere
+        raise ValueError(why)
     try:
         u = urlsplit(url)
         host = (u.hostname or "").lower()

@@ -26,6 +26,16 @@ def paths(create: bool = True) -> dict[str, Path]:
     return {"dir": d, "prices": d / "prices.yaml", "config": d / "config.yaml", "ledger": d / "ledger.sqlite"}
 
 
+def requests_text(lo: int, hi: int | None) -> str:
+    """0.1.5 (core): a request range with its noun; equal ends print once ("1 request", "3 requests"),
+    an open end "N+ requests"."""
+    if hi is None:
+        return f"{lo}+ requests"
+    if hi == lo:
+        return f"{lo} request{'' if lo == 1 else 's'}"
+    return f"{lo}–{hi} requests"
+
+
 def esc(v) -> str:
     return endpoint.escape_control(str(v))
 
@@ -74,10 +84,14 @@ def month_to_date(p: dict, table) -> float:
 
 def _token_requests_max(plan) -> int | None:
     """The plan's maximum over stages that carry tokens (review F5: a paged listing is free and does not make every
-    Anthropic-style run "unbounded")."""
+    Anthropic-style run "unbounded"). Core 0.43.0: the core's `retry after` stage (0-4 retries sent only after a 429
+    with a short Retry-After) is priced in the high bound but not counted here, so a default probe is still not asked."""
     total = 0
+    retry = getattr(endpoint, "RETRY_STAGE", None)
     for s in plan.stages:
         if not s.prompts and not s.max_output_tokens:
+            continue
+        if retry is not None and s.name == retry:
             continue
         if s.requests_max is None:
             return None
@@ -163,14 +177,14 @@ def before(plugin, plan) -> dict | None:
         return None                                       # decided on the last part, on the total
     priced, lo, hi = group["priced"], group["lo"], group["hi"]
     rq = group["req_hi"]
-    reqs = f"{group['req_lo']}–{rq}" if rq is not None else f"{group['req_lo']}+"
+    reqs = requests_text(group["req_lo"], rq)
     money = (f"${lo:.4f}–${hi:.4f} (" + ("no tokens: no price needed" if group["free"] else
                                          f"prices as of {as_of or 'undated'}") + ")"
              if priced else "; ".join(group["why"]))
     notes = f"; {', '.join(group['notes'])}" if group["notes"] else ""
     parts = f" over {n} targets" if n > 1 else ""
     if show:
-        _say(f"cost: {reqs} requests{parts}, ~{group['in'][0]}–{group['in'][1]} input + ~{group['out'][0]}–"
+        _say(f"cost: {reqs}{parts}, ~{group['in'][0]}–{group['in'][1]} input + ~{group['out'][0]}–"
              f"{group['out'][1]} output tokens, {money} [estimate: UTF-8 bytes + {est.TEMPLATE_ALLOWANCE} per "
              f"request{notes}]")
         for ll in group["listed"]:
@@ -201,14 +215,14 @@ def before(plugin, plan) -> dict | None:
     if confirm is not None:
         if priced:
             ask = hi > cfg.confirm_above_usd
-            q = f"This may cost up to ${hi:.4f} ({reqs} requests). Continue?"
+            q = f"This may cost up to ${hi:.4f} ({reqs}). Continue?"
         else:
             most = group["tok_max"]                     # review F5: requests that carry tokens
             hosts = {h for _, _, h in group["plans"]}
             ask = bool(hosts - {"loopback", "private"}) and (bool(gmedia) or most is None
                                                              or most > cfg.confirm_above_requests)
-            q = (f"No price rule for media ({', '.join(gmedia)}); this may send {reqs} requests to a paid API. "
-                 "Continue?" if gmedia else f"No price on file; this may send {reqs} requests to a paid API. Continue?")
+            q = (f"No price rule for media ({', '.join(gmedia)}); this may send {reqs} to a paid API. "
+                 "Continue?" if gmedia else f"No price on file; this may send {reqs} to a paid API. Continue?")
         if ask:
             try:
                 ok = confirm(q)

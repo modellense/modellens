@@ -362,6 +362,12 @@ def listing_group(client: "ChatClient") -> str:
 
 AUTH_HEADERS = ("x-api-key", "bearer")       # v0.21.0: `--auth-header`
 AUTH_SOURCE = "endpoint:auth_header"
+# v0.43.0 (review M5): a known endpoint with `auth: none` on a remote host, named by NAME,
+# never gets the key: the client is built without it, the plan says `credentials: none (auth: none endpoint)` and the
+# profile stores `deployment.auth_header_used = "none"`, so every later run of that profile withholds it too. Never a
+# value a user can type (`--auth-header` and REST take x-api-key or bearer only).
+NO_AUTH = "none"
+NO_AUTH_REASON = "auth: none endpoint"
 
 
 class NoKeyError(ValueError):
@@ -394,15 +400,180 @@ def stored_auth_header(profile: Any) -> str | None:
     if profile is None:
         return None
     v = profile.get("deployment.auth_header_used")
-    return v if v in AUTH_HEADERS else None
+    return v if v in AUTH_HEADERS or v == NO_AUTH else None
 
 
 def effective_auth_header(style: str, auth_header: str | None = None, profile: Any = None) -> str | None:
     """v0.23.0: the header choice a keyed client gets, factored out of `client_for` (the plan's credential
     origin uses the same rule): the explicit one, else the profile's stored choice; None = the style's default. An
-    OpenAI-style endpoint always gets Bearer (None)."""
-    header = check_auth_header(style, auth_header) or stored_auth_header(profile)
+    OpenAI-style endpoint always gets Bearer (None). v0.43.0: NO_AUTH (passed by a NAME probe of a remote `auth: none`
+    endpoint, or stored on its profile) wins over everything, in both styles: no key is sent."""
+    stored = stored_auth_header(profile)
+    if auth_header == NO_AUTH or stored == NO_AUTH:
+        return NO_AUTH
+    header = check_auth_header(style, auth_header) or stored
     return header if style == "anthropic" else None
+
+
+CREDENTIAL_URL_TEXT = ("the URL carries a credential or parameters ({what}): give the base URL only and put the key in "
+                       "MODELLENS_API_KEY")
+BAD_IPV6, BAD_PORT = "bad IPv6 address", "port must be 1–65535"      # v0.43.4 (B3): host/port parts
+HOST_PORT_PARTS = (BAD_IPV6, BAD_PORT)
+HOST_PORT_TEXT = "the URL's host or port is not valid ({what})"
+
+
+def url_problem_text(what: str) -> str:
+    """v0.43.4 (B3, re-check minor a): the sentence for `url_credential_problem`'s result: a host/port problem alone
+    gets its own sentence (no credential hint); anything else the credential one."""
+    if set(what.split(", ")) <= set(HOST_PORT_PARTS):
+        return HOST_PORT_TEXT.format(what=what)
+    return CREDENTIAL_URL_TEXT.format(what=what)
+
+
+class CredentialURLError(ValueError):
+    """v0.43.3 (backlog 60): a URL with user info, a query, a fragment or a scheme other than http(s). The message never
+    holds the URL or any part of it. A usage error (CLI exit 2), raised before any plan, request or write."""
+
+
+class StoredLocationError(CredentialURLError):
+    """v0.43.3 (review M2): a stored endpoint profile whose location still carries one (the start-up cleaning
+    could not run: the catalogue was locked or read-only)."""
+
+
+def url_credential_problem(url: Any) -> str | None:
+    """v0.43.3 (review M1/m3): what is wrong with a URL for mll, or None. Every value containing `://` is a URL,
+    whatever its scheme; a NAME or a local path (no `://`) passes. Parts (in this order, comma-joined): "scheme" (not
+    http or https), "user info" (`urlsplit` gives a username or password, or `@` before the first `/` of the raw
+    string), "query" (any `?`, an empty query too), "fragment" (any `#`), "unparsable" (`urlsplit` refused it and no
+    part above was found). Linear: `in`/`find` tests and one `urlsplit`, no regex; never echoes the URL.
+    v0.43.4 (B3, review M2): when none of those is found, the host/port parts (`url_problem_text` gives them their own sentence): "bad IPv6
+    address" (a `[`/`]` in the authority that `urlsplit` refuses, or a bracketed host `ipaddress` cannot read as IPv6;
+    a zone id and an IPv4-mapped address are accepted) and "port must be 1–65535" (0, above 65535 or not a number)."""
+    if not isinstance(url, str) or "://" not in url:
+        return None
+    scheme, rest = url.split("://", 1)
+    out = []
+    if scheme.lower() not in ("http", "https"):
+        out.append("scheme")
+    slash = rest.find("/")
+    userinfo = "@" in (rest if slash == -1 else rest[:slash])
+    bad, hostport = False, []
+    authority = rest
+    for c in "/?#":
+        authority = authority.split(c, 1)[0]
+    try:
+        u = urlsplit(url)
+        userinfo = userinfo or u.username is not None or u.password is not None or "@" in u.netloc
+        hostport = _host_port_problems(u)
+    except ValueError:
+        bad = True
+        if "[" in authority or "]" in authority:
+            hostport = [BAD_IPV6]
+    if userinfo:
+        out.append("user info")
+    if "?" in url:
+        out.append("query")
+    if "#" in url:
+        out.append("fragment")
+    if out:                                     # a credential part wins: its sentence, no host/port parts
+        return ", ".join(out)
+    if hostport:
+        return ", ".join(hostport)
+    return "unparsable" if bad else None
+
+
+def _host_port_problems(u) -> list[str]:
+    """v0.43.4 (B3): a parsed URL's host/port parts (see `url_credential_problem`)."""
+    import ipaddress
+    out = []
+    netloc = u.netloc.rsplit("@", 1)[-1]
+    if "[" in netloc or "]" in netloc:
+        try:
+            ipaddress.IPv6Address(u.hostname or "")
+        except ValueError:
+            out.append(BAD_IPV6)
+    try:
+        port = u.port
+    except ValueError:
+        port = -1
+    if port is not None and not 1 <= port <= 65535:
+        out.append(BAD_PORT)
+    return out
+
+
+def check_url(url: Any) -> None:
+    """CredentialURLError when `url_credential_problem` finds something; the message names the parts only."""
+    if (what := url_credential_problem(url)) is not None:
+        raise CredentialURLError(url_problem_text(what))
+
+
+def raw_url_problem(url: Any) -> bool:
+    """0.43.7 (F4, backlog 30): a test override URL holding whitespace or a control character anywhere (≤ U+0020 or
+    U+007F); `urlsplit` drops TAB/CR/LF silently, so the host it reads is not the text given."""
+    return not isinstance(url, str) or any(ord(c) <= 0x20 or ord(c) == 0x7F for c in url)
+
+
+LOCATION_DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
+def location_key(url: Any) -> str | None:
+    """0.43.5 (R1): an endpoint base URL as one comparable string, from the text only (no DNS): scheme lower-case,
+    host IDNA-encoded and lower-case, the scheme's default port dropped, one trailing `/` dropped, path and query case
+    kept, user info and fragment never kept. None when it is not a URL. mll-gui's `reads.norm_url` is the same rule
+    (a test pins them equal)."""
+    from urllib.parse import urlsplit
+    s = str(url or "")
+    if "://" not in s:
+        return None
+    try:
+        u = urlsplit(s)
+        host = u.hostname or ""
+        port = u.port
+    except ValueError:
+        return None
+    scheme = u.scheme.lower()
+    if not scheme or not host:
+        return None
+    try:
+        host = host.encode("idna").decode("ascii").lower()
+    except UnicodeError:
+        host = host.lower()
+    if ":" in host:
+        host = f"[{host}]"
+    path = u.path[:-1] if u.path.endswith("/") else u.path
+    keep = f":{port}" if port is not None and port != LOCATION_DEFAULT_PORTS.get(scheme) else ""
+    return f"{scheme}://{host}{keep}{path}" + (f"?{u.query}" if u.query else "")
+
+
+def check_stored_location(profile: Any) -> None:
+    """v0.43.3 (review M2): before any plan or print that uses a stored endpoint profile's location."""
+    t = getattr(profile, "target", None)
+    if t is None or getattr(t, "kind", None) != "endpoint":
+        return
+    if (what := url_credential_problem(t.location)) is not None:
+        cleanable = not ({"scheme", "unparsable", *HOST_PORT_PARTS} & set(what.split(", ")))
+        if cleanable and (after := url_credential_problem(strip_location(t.location))) is not None:
+            cleanable, what = False, f"{what}, {after}"     # 0.43.5 (backlog 163): one step, both named
+        raise StoredLocationError(f"the stored location of profile {profile.id} is not usable ({what}): nothing was "
+                                  "sent; " + ("the next mll command that can write the catalogue cleans it" if cleanable
+                                              else "it cannot be cleaned: remove the profile (`mll remove`) and probe "
+                                                   "the base URL again"))
+
+
+def strip_location(loc: Any) -> Any:
+    """v0.43.3: the stored location without user info, query and fragment, every other
+    character as stored (scheme, host case, port, path). A value without `://` is returned unchanged."""
+    if not isinstance(loc, str) or "://" not in loc:
+        return loc
+    scheme, rest = loc.split("://", 1)
+    slash = rest.find("/")
+    head = rest if slash == -1 else rest[:slash]
+    if "@" in head:
+        rest = rest[head.rfind("@") + 1:]
+    cut = [i for i in (rest.find("?"), rest.find("#")) if i != -1]
+    if cut:
+        rest = rest[:min(cut)]
+    return f"{scheme}://{rest}"
 
 
 def request_base(base_url: str, style: str) -> str:
@@ -414,6 +585,33 @@ def request_base(base_url: str, style: str) -> str:
     return base
 
 
+CHAT_URL_NOTE = "using base URL {base} (the chat path is added by mll)"
+
+
+def chat_url_base(url: str, api_style: str | None) -> str | None:
+    """v0.43.0 (review m2): the base URL when `url` is a full chat URL, else None. A path ending in
+    `/chat/completions` (OpenAI style or style unknown) or `/v1/messages` (Anthropic style only; a bare `/messages` is
+    never cut) loses that suffix, one trailing slash allowed; a URL with a query or fragment is never cut (it is refused
+    as before). Nothing else is guessed."""
+    if not isinstance(url, str) or "://" not in url:
+        return None
+    try:
+        u = urlsplit(url)
+    except ValueError:
+        return None
+    if u.query or u.fragment or "?" in url or "#" in url:
+        return None
+    path = u.path[:-1] if u.path.endswith("/") else u.path
+    style = style_for(url, api_style)
+    if style != "anthropic" and api_style in (None, "openai") and path.endswith("/chat/completions"):
+        cut = path[:-len("/chat/completions")]
+    elif style == "anthropic" and path.endswith("/v1/messages"):
+        cut = path[:-len("/messages")]
+    else:
+        return None
+    return url[:len(url) - len(u.path)] + cut
+
+
 def credential_origin(base_url: str, style: str, api_key: str | None, *, auth_header: str | None = None,
                       profile: Any = None, no_key: bool | str = False) -> dict:
     """v0.23.0: where the key would go. No credential: `{"sent": false, "reason": "--no-key" | "no key
@@ -422,15 +620,20 @@ def credential_origin(base_url: str, style: str, api_key: str | None, *, auth_he
     never part of it."""
     if no_key:      # v0.31.0: a string names why no credential is sent (reference data); True is --no-key
         return {"sent": False, "reason": no_key if isinstance(no_key, str) else "--no-key"}
+    if auth_header == NO_AUTH or stored_auth_header(profile) == NO_AUTH:
+        # v0.43.2 (A4, plan re-check minor): the stored `auth: none` reason wins over "no key set"
+        return {"sent": False, "reason": NO_AUTH_REASON}
     if not api_key:
         return {"sent": False, "reason": "no key set"}
+    header = effective_auth_header(style, auth_header, profile) or default_auth_header(style)
+    if header == NO_AUTH:   # v0.43.0 (review M5): the client is built without the key (client_for)
+        return {"sent": False, "reason": NO_AUTH_REASON}
     u = urlsplit(base_url)
     scheme = (u.scheme or "").lower()
     try:
         port = u.port
     except ValueError:
         port = None
-    header = effective_auth_header(style, auth_header, profile) or default_auth_header(style)
     return {"sent": True, "scheme": scheme, "host": (u.hostname or "").lower(),
             "port": port if port is not None else {"https": 443, "http": 80}.get(scheme),
             "path_prefix": request_base(u.path, style), "header": "x-api-key" if header == "x-api-key" else "authorization: bearer"}
@@ -463,16 +666,21 @@ def origin_text(creds: dict) -> str:
 
 
 def client_for(base_url: str, model: str | None, style: str, api_key: str | None, transport: "Transport | None" = None,
-               *, auth_header: str | None = None, profile: Any = None, route_pref: Any = None, **kw) -> "ChatClient":
+               *, auth_header: str | None = None, profile: Any = None, route_pref: Any = None, retry_budget: int = 0,
+               **kw) -> "ChatClient":
     """v0.21.0: the one way a keyed ChatClient is built (probe, drift, fingerprint, the pack
     stage, the endpoint evaluator): the header is the explicit one, else the profile's stored choice, else the style's
     default (v0.23.0: `effective_auth_header`, shared with the plan's credential origin). v0.27.0: `route_pref` (a
-    resolved preference, "none", or None) likewise: the explicit one, else the profile's stored one; OpenAI style only."""
+    resolved preference, "none", or None) likewise: the explicit one, else the profile's stored one; OpenAI style only.
+    v0.43.0: `retry_budget` (review M4/m7): retries after a 429 with a short Retry-After, 0 = none; only
+    `ModelLens.probe`, `drift` and `evaluate` pass RETRY_BUDGET. NO_AUTH (review M5): the client gets no key at all."""
     from .. import routing
     header = effective_auth_header(style, auth_header, profile)
+    if header == NO_AUTH:
+        api_key = None
     pref = routing.effective(route_pref, profile) if style != "anthropic" else None
     return ChatClient(base_url, model, style, api_key, transport or requests_transport, auth_header=header,
-                      route_pref=dict(pref["provider"]) if pref else None, **kw)
+                      route_pref=dict(pref["provider"]) if pref else None, retry_budget=retry_budget, **kw)
 
 
 def auth_header_evidence(style: str, header: str | None) -> list:
@@ -480,6 +688,9 @@ def auth_header_evidence(style: str, header: str | None) -> list:
     if style == "anthropic" and header == "bearer":
         return [E("deployment.auth_header_used", header, 0.9, AUTH_SOURCE, "chosen with --auth-header or the known "
                   "endpoint; refine and drift reuse it")]
+    if header == NO_AUTH:           # v0.43.0 (review M5): every later run of this profile withholds the key
+        return [E("deployment.auth_header_used", NO_AUTH, 0.9, AUTH_SOURCE, "known endpoint with auth: none named "
+                  "by NAME: no key sent; later runs of this profile send none either (probe its URL to use a key)")]
     return []
 
 
@@ -557,6 +768,94 @@ class RequestBudget(RuntimeError):
     """v0.20.0: a request that `ChatClient.request_limit` did not let out."""
 
 
+# v0.43.0 (review M3/M4/m4/m5): a 429 with a short Retry-After is waited for and the same body sent again, at
+# most RETRY_BUDGET times per client (one client = one run's target), only for chat POSTs through `_send(retry=True)` of
+# a client built with `client_for(retry_budget=)` (probe, drift, evaluate). The wait goes through the transport's
+# `wait(seconds) -> cut` hook when it has one (a sweep worker's `Worker.wait`, serial drift's `paced_sleep`), else
+# SLEEP on the calling thread (Ctrl-C raises KeyboardInterrupt there).
+RETRY_AFTER_MAX = 20.0        # seconds; a longer Retry-After is not waited for (the 429 is returned)
+RETRY_BUDGET = 4              # retries per run (per target in a multi-target run, per measure in drift --repeat)
+RETRY_STAGE = "retry after"   # the planned stage: 0..RETRY_BUDGET requests, priced as the run's largest chat request
+RETRY_HEADER_MAX = 64         # characters of a Retry-After header read at all
+RETRY_NOTE = "retry after 429"
+SLEEP = time.sleep            # tests replace it; looked up at call time
+_DELTA_SECONDS = re.compile(r"[0-9]{1,6}", re.ASCII)
+# the stages whose requests go through `_send(retry=True)` (mll-cost's want-text names get the thinking headroom)
+RETRY_STAGES = ("sampling check", "tokenizer", "identity", "cutoff", "system prompt", "guardrails", "suite",
+                "custom prompts")                  # v0.44.0
+WANT_TEXT_STAGES = ("identity", "cutoff", "system prompt", "guardrails", "suite", "custom prompts")
+
+
+def retry_after_seconds(headers: Any, now: Any = None) -> float | None:
+    """Seconds a 429's `Retry-After` asks for, or None: delta-seconds `[0-9]{1,6}` (ASCII digits only) or an HTTP-date
+    that `email.utils.parsedate_to_datetime` reads with a timezone; a header over RETRY_HEADER_MAX characters, any other
+    form or a date without a timezone = None; a date in the past = 0. `now` (tests): an aware datetime."""
+    from datetime import datetime, timezone
+    from email.utils import parsedate_to_datetime
+    if not isinstance(headers, dict):
+        return None
+    raw = next((v for k, v in headers.items() if str(k).lower() == "retry-after"), None)
+    if not isinstance(raw, str) or len(raw) > RETRY_HEADER_MAX:
+        return None
+    text = raw.strip()
+    if _DELTA_SECONDS.fullmatch(text):
+        return float(int(text))
+    if not text.isascii():
+        return None
+    try:
+        when = parsedate_to_datetime(text)
+    except (TypeError, ValueError, IndexError, OverflowError):
+        return None
+    if when is None or when.tzinfo is None:
+        return None
+    now = now or datetime.now(timezone.utc)
+    return max(0.0, (when - now).total_seconds())
+
+
+def retry_stage(stages, style: str) -> "hooks.PlannedStage | None":
+    """v0.43.0 (review M4): the planned `retry after` stage (0..RETRY_BUDGET requests) priced as
+    the run's largest planned chat request: its longest prompt (UTF-8 bytes) and its largest output cap, with the
+    Anthropic thinking headroom where that stage has it (mll-cost adds headroom to want-text names only; this name is
+    not one, so the core adds it). None when the run plans no retryable chat stage."""
+    chat = [s for s in stages if s.name.startswith(RETRY_STAGES) and (s.prompts or s.max_output_tokens)]
+    if not chat:
+        return None
+    prompts = [p for s in chat for p in s.prompts] or [""]
+    longest = max(prompts, key=lambda p: len(p.encode("utf-8")))
+    out = max(s.max_output_tokens + (THINKING_HEADROOM if style == "anthropic" and s.name.startswith(WANT_TEXT_STAGES)
+                                     else 0) for s in chat)
+    return hooks.stage(RETRY_STAGE, 0, RETRY_BUDGET, [longest], out)
+
+
+# v0.43.0: what each chat reply reported (`deployment.reply_models`), from `_counted` only
+REPLY_FIELD = "deployment.reply_models"
+REPLY_SOURCE = "measure:replies"
+REPLY_CONFIDENCE = 0.8
+REPLY_MAX_PAIRS = 16
+REPLY_CUT = 120
+
+
+def reply_models_value(pairs: list) -> dict | None:
+    """`{"replies": N, "models": [{"model", "provider", "count"}…]}` (≤ REPLY_MAX_PAIRS pairs, the rest counted in
+    `other`), most frequent first, ties by model then provider; None without any reply."""
+    if not pairs:
+        return None
+    counts: dict[tuple, int] = {}
+    for pair in pairs:
+        counts[pair] = counts.get(pair, 0) + 1
+    order = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0][0] or "", kv[0][1] or ""))
+    out: dict[str, Any] = {"replies": len(pairs),
+                           "models": [{"model": m, "provider": p, "count": n} for (m, p), n in order[:REPLY_MAX_PAIRS]]}
+    if len(order) > REPLY_MAX_PAIRS:
+        out["other"] = sum(n for _, n in order[REPLY_MAX_PAIRS:])
+    return out
+
+
+def reply_models_evidence(pairs: list) -> list[Evidence]:
+    v = reply_models_value(pairs)
+    return [] if v is None else [E(REPLY_FIELD, v, REPLY_CONFIDENCE, REPLY_SOURCE)]
+
+
 @dataclass
 class ChatClient:
     base_url: str
@@ -608,6 +907,18 @@ class ChatClient:
     # (never reused as the listing or the first chat; never in a bundle) and the number of listing-path requests sent
     path_replies: list[dict] = field(default_factory=list)
     path_sent: int = 0
+    # v0.43.0: retries after a 429 this client may still send (0 = never) and what it did: the
+    # (model, provider) each 200 chat reply of `_counted` reported, cleaned (scrub, escape, cut), in memory only
+    retry_budget: int = 0
+    retries: int = 0
+    retry_waited: float = 0.0
+    reply_models: list = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        # v0.43.3 (review M2): every client (client_for, detect_keyless, rdap, RefClient, plugins) refuses a
+        # base URL with user info, a query, a fragment or another scheme before any transport call; requests would turn
+        # user info into `Authorization: Basic`, even under --no-key
+        check_url(self.base_url)
 
     @property
     def budget_used(self) -> int:
@@ -719,7 +1030,8 @@ class ChatClient:
         if timed:
             self._timed(method, path, status, data, hops, spent * 1000, note)
         self._report(method, path, status, t0, data, note, None)
-        if auth and kept and len(self.replies) < KEPT_REPLIES:     # v0.41.0: listing paths are never kept here
+        if auth and kept and len(self.replies) < KEPT_REPLIES and not getattr(self, "unmeasured", False):
+            # v0.41.0: listing paths are never kept here; v0.44.0: nor custom prompts
             self.replies.append({"method": method, "path": path, "status": status,
                                  "headers": {str(k).lower(): str(v) for k, v in (headers or {}).items()},
                                  "text": canonical_text(data)})
@@ -896,6 +1208,8 @@ class ChatClient:
         and the client never sends it again. retry=False leaves the retry to the caller (fingerprint budget).
         `max_bytes` (v0.39.0): the transport's read cap for this request (audio replies); None = its default."""
         status, headers, data = self._counted(path, body, note, {"path": path, "status": None}, max_bytes=max_bytes)
+        if retry:                          # v0.43.0: a short Retry-After on a 429, within the budget
+            status, headers, data = self._after_429(path, body, status, headers, data, max_bytes)
         if "temperature" not in body:
             return status, headers, data
         if temperature_rejected(status, data):
@@ -906,9 +1220,44 @@ class ChatClient:
             status, headers, data = self._counted(path, body, "retry without temperature",
                                                   {"path": path, "status": None, "retry": "without temperature"},
                                                   max_bytes=max_bytes)
+            status, headers, data = self._after_429(path, body, status, headers, data, max_bytes)
         elif status < 400:
             self.temperature_ok = True
         return status, headers, data
+
+    def _after_429(self, path: str, body: dict, status: int, headers: dict, data: Any,
+                   max_bytes: int | None) -> tuple[int, dict, Any]:
+        """v0.43.0: while the reply is a 429 whose Retry-After is at most RETRY_AFTER_MAX and the budget lasts,
+        wait and send the same body again (a counted request: `calls`, progress, plugin records). Not sent when the
+        request limit (level-2 guardrails) has no room: the 429 is returned, as without a budget. A wait cut short
+        raises SweepStopped (sweeps, multi-target probes); Ctrl-C on the calling thread raises KeyboardInterrupt. The
+        body is never sent again after a cut; nothing is learned from a 429."""
+        while status == 429 and self.retries < self.retry_budget:
+            secs = retry_after_seconds(headers)
+            if secs is None or secs > RETRY_AFTER_MAX:
+                break
+            if self.request_limit is not None and self.budget_used >= self.request_limit:
+                break
+            self._retry_wait(secs)
+            self.retries += 1
+            status, headers, data = self._counted(path, body, RETRY_NOTE,
+                                                  {"path": path, "status": None, "retry": "after 429"},
+                                                  max_bytes=max_bytes)
+        return status, headers, data
+
+    def _retry_wait(self, secs: float) -> None:
+        if self.progress is not None:
+            self.progress.waiting(secs)
+        wait = getattr(self.transport, "wait", None)
+        if wait is not None:
+            if wait(secs):
+                from ..parallel import SweepStopped
+                raise SweepStopped()
+        else:
+            SLEEP(secs)
+        self.retry_waited += secs
+        if self.progress is not None:
+            self.progress.retried(secs)
 
     def _counted(self, path: str, body: dict, note: str | None, call: dict, *, timed: bool = True,
                  max_bytes: int | None = None) -> tuple[int, dict, Any]:
@@ -916,13 +1265,24 @@ class ChatClient:
         out is not a call (v0.20.0). v0.39.0: `timed=False` keeps it out of `timings` (the media measurement)."""
         self.calls.append(call)
         try:
-            status, headers, data = self._http("POST", path, self._routed(body), note, timed=timed,
+            status, headers, data = self._http("POST", path, self._routed(body), note,
+                                               timed=timed and not getattr(self, "unmeasured", False),
                                                max_bytes=max_bytes)
         except RequestBudget:
             self.calls.remove(call)
             raise
         call["status"] = status
+        timed = timed and not getattr(self, "unmeasured", False)       # v0.44.0: custom prompts
+        if timed and path in CHAT_PATHS and status == 200 and isinstance(data, dict):   # v0.43.0
+            if (m := self._reply_text(data.get("model"))) is not None:
+                self.reply_models.append((m, self._reply_text(data.get("provider"))))
         return status, headers, data
+
+    def _reply_text(self, v: Any) -> str | None:
+        """A string the reply reported: scrubbed (with the key), escaped, cut to REPLY_CUT; anything else None."""
+        if not isinstance(v, str) or not v:
+            return None
+        return escape_control(scrub(v, [self.api_key]))[:REPLY_CUT] or None
 
     def _routed(self, body: dict) -> dict:
         """v0.27.0: the body with the route preference as `provider` (a copy), or the body itself without one."""
@@ -1219,6 +1579,28 @@ def listing_only(client: ChatClient) -> list[Evidence]:
     return ev
 
 
+# v0.43.2 (A5, review M2): `deployment.served_by` from the sampling check's own reply when the `/generation` lookup reports
+# nothing or is not run; replaced by every run that made a sampling check (drift.STAGES), never compared, and dropped in
+# a run whose `/generation` lookup answered (`drop_reply_provider`)
+REPLY_PROVIDER_SOURCE = "endpoint:response.provider"
+REPLY_PROVIDER_NOTE = "the provider the router named in its reply (a claim)"
+
+
+def drop_reply_provider(ev: list[Evidence]) -> list[Evidence]:
+    """`ev` without the reply's served_by claim when it holds the `/generation` lookup's answer (that one wins)."""
+    from .. import routing
+    if not any(e.field == routing.SERVED_FIELD and e.source == routing.SERVED_SOURCE for e in ev):
+        return ev
+    return [e for e in ev if e.source != REPLY_PROVIDER_SOURCE]
+
+
+def served_claim(gen_served: str | None, ev: list[Evidence]) -> str | None:
+    """The provider the router claimed for this run: the `/generation` answer, else the sampling check's reply."""
+    from .. import routing
+    return gen_served or next((e.value for e in ev if e.field == routing.SERVED_FIELD
+                               and e.source == REPLY_PROVIDER_SOURCE), None)
+
+
 def probe_metadata(client: ChatClient, before_check: Callable[[], None] | None = None,
                    between: Callable[[], list[Evidence]] | None = None) -> list[Evidence]:
     """The models listing, then (v0.41.0) `between` (the keyed listing-path stage; its evidence joins
@@ -1267,6 +1649,9 @@ def probe_metadata(client: ChatClient, before_check: Callable[[], None] | None =
                     "prompt tokens for the fixed fingerprint string; compare across models"))
     if isinstance(r.raw, dict) and r.raw.get("system_fingerprint"):
         ev.append(E("deployment.system_fingerprint", r.raw["system_fingerprint"], 0.9, "endpoint:system_fingerprint"))
+    if r.status == 200 and isinstance(r.raw, dict) and (prov := client._reply_text(r.raw.get("provider"))):
+        from .. import routing          # v0.43.2 (A5, review M2): the router's own claim in the sampling check's reply
+        ev.append(E(routing.SERVED_FIELD, prov, routing.SERVED_CONF, REPLY_PROVIDER_SOURCE, REPLY_PROVIDER_NOTE))
     for h, v in r.headers.items():
         for key, host in HOST_HEADERS.items():
             if key in h:
@@ -1399,6 +1784,45 @@ def probe_system_prompt(client: ChatClient) -> list[Evidence]:
         elif t.upper().startswith("NO"):
             ev.append(E("guardrails.system_prompt", "none reported", 0.4, f"probe:{p['id']}"))
     return ev
+
+
+CUSTOM_CONFIDENCE = 0.3          # v0.44.0: evidence only, never an identity or guardrail field
+CUSTOM_ANSWER_MAX = 2000
+
+
+def probe_custom(client: ChatClient, pset: Any) -> tuple[list[Evidence], dict]:
+    """v0.44.0: one chat request per probe of the user's set (want-text: the thinking retry
+    and the 429 rule apply; temperature as the identity probes). The replies stay out of `timings`, `reply_models`
+    and `replies` (`client.unmeasured`). Evidence `custom.<set>.<id>` = {set, set_sha256, prompt_sha256, status,
+    answer} (answer scrubbed with the key, cut CUSTOM_ANSWER_MAX); `details` = {set, sha256, sent, complete}. A stage
+    that did not send every probe is `complete: False` and the caller stores none of it."""
+    from .. import prompt_sets as ps
+    out, sent = [], 0
+    client.unmeasured = True
+    try:
+        for p in pset.probes:
+            try:
+                r = client.chat(p.prompt, max_tokens=p.max_tokens, want_text=True)
+            except RequestBudget:
+                break
+            except (hooks.PlanOnlyBreach, hooks.LocalOnlyBreach):
+                raise
+            except Exception as exc:  # noqa: BLE001 —: one failed prompt is that probe's error row
+                r = None
+                text, status = f"{type(exc).__name__}", "error"
+            sent += 1
+            if r is not None:
+                text = scrub(r.text or "", [client.api_key])
+                status = "error" if r.status >= 400 else ("ok" if text.strip() else "empty")
+                if status == "error":
+                    text = scrub(error_message(r.raw) or f"HTTP {r.status}", [client.api_key])
+            out.append(E(f"{ps.FIELD_PREFIX}{pset.name}.{p.id}",
+                         {"set": pset.name, "set_sha256": pset.sha256, "prompt_sha256": p.prompt_sha256,
+                          "status": status, "answer": text[:CUSTOM_ANSWER_MAX]},
+                         CUSTOM_CONFIDENCE, f"{ps.SOURCE_PREFIX}{pset.name}"))
+    finally:
+        client.unmeasured = False
+    return out, {"set": pset.name, "sha256": pset.sha256, "sent": sent, "complete": sent == len(pset.probes)}
 
 
 def guardrail_probes(level: int = 1) -> list[dict]:
@@ -1835,7 +2259,8 @@ def _guardrail_stages(level: int) -> list[hooks.PlannedStage]:
 def probe_stages(guardrails: bool = True, api_style: str = "openai",
                  service_probe_count: int = 0, guardrail_level: int | None = None,
                  keyless: int = 0, *, data_policy: int = 0, generation: bool = False,
-                 media: tuple = (), paths_nokey: int = 0, paths_key: int = 0) -> list[hooks.PlannedStage]:
+                 media: tuple = (), paths_nokey: int = 0, paths_key: int = 0,
+                 custom: Any = None) -> list[hooks.PlannedStage]:
     """v0.16.0: the stages of a probe for plugin hooks, with minimum and maximum requests, the probe
     texts and the output-token cap. Minimums are `expected_requests`; maximums add the temperature retry (+1), the
     thinking retries (+2, counted once on the first want-text stage), the cutoff follow-up (+1). Anthropic listings
@@ -1861,7 +2286,13 @@ def probe_stages(guardrails: bool = True, api_style: str = "openai",
     st.append(hooks.stage("system prompt", len(sp), len(sp), sp, 80))
     if generation:                    # v0.27.0 (M2): one free GET, 0 when not reported or not OpenRouter-shaped
         st.append(hooks.stage("generation", 0, 1))
-    return st + _guardrail_stages(resolve_guardrail_level(guardrails, guardrail_level)) + media_stages(media)
+    st += _guardrail_stages(resolve_guardrail_level(guardrails, guardrail_level))
+    if custom is not None:            # v0.44.0: the user's prompt set (placeholders of equal length, never the text)
+        from .. import prompt_sets as ps
+        st.append(hooks.stage(ps.stage_name(custom), len(custom.probes), len(custom.probes), ps.placeholders(custom),
+                              custom.max_output_tokens))
+    rs = retry_stage(st, api_style)           # v0.43.0 (review M4): 0..RETRY_BUDGET, before media (not retried)
+    return st + ([rs] if rs else []) + media_stages(media)
 
 
 def media_stages(names) -> list[hooks.PlannedStage]:
@@ -1879,7 +2310,9 @@ def drift_stages(api_style: str = "openai",
     """v0.17.0 (review m5): the cheap stages `drift` re-measures, with their bounds; no identity, cutoff, system-prompt
     or guardrail probe. v0.27.0 (M1, M2): the generation lookup with a route preference; never the data policy GETs."""
     keep = {"models", "sampling check", "service probes", "generation"}
-    return [s for s in probe_stages(False, api_style, service_probe_count, generation=generation) if s.name in keep]
+    st = [s for s in probe_stages(False, api_style, service_probe_count, generation=generation) if s.name in keep]
+    rs = retry_stage(st, api_style)   # v0.43.0: the kept set's own retry stage, priced from drift's stages
+    return st + ([rs] if rs else [])
 
 
 def plan_line(label: str, expected: dict[str, tuple[int, str]], thinking_note: bool | None = None) -> str:
@@ -1888,7 +2321,7 @@ def plan_line(label: str, expected: dict[str, tuple[int, str]], thinking_note: b
     if thinking_note is None:
         thinking_note = "identity" in expected
     extra = "; +1 or +2 once if the model thinks by default" if thinking_note else ""
-    return (f"{label}: at least {total} HTTP requests "
+    return (f"{label}: at least {total} HTTP request{'' if total == 1 else 's'} "       # v0.43.4 (B5)
             f"({', '.join(f'{k} {v[1]}' for k, v in expected.items())}{extra})")
 
 
@@ -2033,14 +2466,23 @@ def media_stage(client: ChatClient, names) -> dict:
 
 
 def probe_expected(spec: Any, style: str, guardrails: bool, intensity: int, level: int,
-                   generation: bool, media: tuple = (), paths: tuple[int, int] = (0, 0)) -> dict[str, tuple[int, str]]:
+                   generation: bool, media: tuple = (), paths: tuple[int, int] = (0, 0),
+                   custom: int = 0) -> dict[str, tuple[int, str]]:
     """v0.35.0: a keyed probe's planned stages (the one formula `detect_endpoint` and a multi-target probe's main
-    thread both use for the plan line)."""
+    thread both use for the plan line). v0.43.4 (B6): with the `retry after 0-4` stage where `probe_stages` plans it
+    (before media), as drift's line names it since 0.43.2; it gets no step line of its own."""
     from .. import service_probes as sp
-    return expected_requests(guardrails, len(sp.select(spec, intensity, style, [])), level,
-                             keyless=len(sp.keyless_probes(spec, intensity, style)),
-                             data_policy=len(sp.data_policy_probes(spec, intensity, style)), generation=generation,
-                             media=len(media), paths_nokey=paths[0], paths_key=paths[1])
+    exp = expected_requests(guardrails, len(sp.select(spec, intensity, style, [])), level,
+                            keyless=len(sp.keyless_probes(spec, intensity, style)),
+                            data_policy=len(sp.data_policy_probes(spec, intensity, style)), generation=generation,
+                            media=len(media), paths_nokey=paths[0], paths_key=paths[1])
+    out = {k: v for k, v in exp.items() if k != "media"}
+    if custom:                                          # v0.44.0: after guardrails, before the retry stage
+        out["custom prompts"] = (custom, str(custom))
+    out[RETRY_STAGE] = (0, f"0-{RETRY_BUDGET}")        # a keyed probe always plans chat stages (the sampling check)
+    if "media" in exp:
+        out["media"] = exp["media"]
+    return out
 
 
 def detect_keyless(base_url: str, model: str | None = None, api_style: str | None = None,
@@ -2088,8 +2530,9 @@ def detect_endpoint(base_url: str, model: str | None = None, api_style: str | No
                     later: dict[str, tuple[int, str]] | None = None,
                     guardrail_level: int | None = None, auth_header: str | None = None,
                     route_pref: dict | None = None, plan_shown: bool = False,
-                    media: tuple = (), lpaths: tuple | None = None) -> tuple[list[Evidence], dict]:
-    """`media` (v0.39.0): `probe --media` names, measured last (one request each; `details["media"]`).
+                    media: tuple = (), lpaths: tuple | None = None, custom: Any = None) -> tuple[list[Evidence], dict]:
+    """`custom` (v0.44.0): a validated `prompt_sets.PromptSet`, sent after guardrails (stage `custom prompts`).
+    `media` (v0.39.0): `probe --media` names, measured last (one request each; `details["media"]`).
     `route_pref` (v0.27.0): a resolved preference {"provider": ..., "preset": ...} sent on every chat POST; then
     the generation lookup runs (OpenRouter-shaped listing only). `later` (v0.19.0): stages the caller runs after these, counted in the plan
     line and numbered; `details["steps"]` gives their [n/N] labels. `guardrail_level` (v0.20.0): 0-2; None means 1,
@@ -2103,7 +2546,7 @@ def detect_endpoint(base_url: str, model: str | None = None, api_style: str | No
     transport = transport or requests_transport   # the module global, looked up at call time
     style = style_for(base_url, api_style)
     client = client_for(base_url, model, style, api_key or os.environ.get("MODELLENS_API_KEY"), transport,
-                        auth_header=auth_header, progress=progress, route_pref=route_pref)
+                        auth_header=auth_header, progress=progress, route_pref=route_pref, retry_budget=RETRY_BUDGET)
     level = resolve_guardrail_level(guardrails, guardrail_level)
     guardrails = level > 0
     guardrail_probes(level)         # a bad probes.yaml fails before any request is spent
@@ -2118,10 +2561,11 @@ def detect_endpoint(base_url: str, model: str | None = None, api_style: str | No
     nokey_part, key_part = lp.parts(lpaths, base_url, style, intensity, keyed=bool(client.api_key))
     prog = progress or Progress.null()
     expected = {**probe_expected(spec, style, guardrails, intensity, level, gen, media,
-                                 (len(nokey_part), len(key_part))), **(later or {})}
+                                 (len(nokey_part), len(key_part)), len(custom.probes) if custom else 0),
+                **(later or {})}
     if not plan_shown:                 # v0.35.0: a multi-target probe prints every plan line on the main thread
         prog.plan(plan_line("probe", expected))   # after the checks that cost nothing (review n12)
-    names = list(expected)
+    names = [k for k in expected if k != RETRY_STAGE]      # v0.43.4 (B6): no step line of its own (as drift)
 
     def step(name: str) -> None:
         cnt = expected[name][1].split()[0]
@@ -2153,7 +2597,7 @@ def detect_endpoint(base_url: str, model: str | None = None, api_style: str | No
         exc.details = {"model": client.model, "api_style": style, "keyless": kdet,
                        "service_probe": {"intensity": intensity, "sent": 0, "matched": res.matched,
                                          "softmatched": res.softmatched, "summary": res.summary},
-                       "calls": len(client.calls) + (kdet or {}).get("sent", 0) + client.path_sent}
+                       "calls": client.http_requests}     # v0.43.2 (A6, review M3): every request to the endpoint
         if lp_runs:
             exc.details["listing_paths"] = {r.auth: r.sent for r in lp_runs}
         raise
@@ -2183,7 +2627,7 @@ def detect_endpoint(base_url: str, model: str | None = None, api_style: str | No
         step("generation")
         if listing_shape_of(ev) == "openrouter":
             gev, gdet = generation_stage(client)
-            ev += gev
+            ev = drop_reply_provider(ev + gev)          # v0.43.2 (A5): the lookup's answer wins in this run
         else:
             gdet = {"status": "not reported", "served_by": None, "others": [], "sent": 0}
     details: dict[str, Any] = {"model": client.model, "api_style": style, "temperature_ok": client.temperature_ok,
@@ -2198,6 +2642,11 @@ def detect_endpoint(base_url: str, model: str | None = None, api_style: str | No
             details["guardrail_level"] = level
             if any(e.field == "guardrails.level" and CUSTOM_NOTE in (e.note or "") for e in g):
                 details["guardrail_custom"] = True
+    if custom is not None:                 # v0.44.0: never timed, never a reply model, never a kept reply
+        step("custom prompts")
+        cev, cdet = probe_custom(client, custom)
+        ev += cev if cdet["complete"] else []          # a partial stage stores nothing of the set
+        details["custom"] = cdet
     if media:                              # v0.39.0: after every other stage of this run, never timed
         step("media")
         details["media"] = media_stage(client, media)
@@ -2207,18 +2656,19 @@ def detect_endpoint(base_url: str, model: str | None = None, api_style: str | No
     from .. import timing                  # v0.32.0: always, measured or not
     from datetime import datetime, timezone
     ev.append(timing.evidence(client.timings, datetime.now(timezone.utc).isoformat()))
-    details["calls"] = len(client.calls) + sp_details.get("sent", 0)   # v0.16.0 (review N1): service probes too
+    ev += reply_models_evidence(client.reply_models)      # v0.43.0: what the replies reported
+    if client.retries:                      # v0.43.0: stderr summary only, never stored
+        details["retries"] = {"count": client.retries, "waited_s": round(client.retry_waited, 3)}
+    # v0.43.2 (A6, review M3): every transport call of this client (the keyed `GET /models`, service probes, data
+    # policy, generation, keyless, listing paths, retries and redirect hops included); host details are counted apart
+    details["calls"] = client.http_requests
     if dp_det is not None:                  # v0.27.0: only when the stage ran (0.26.2's details otherwise)
         details["data_policy"] = dp_det
-        details["calls"] += dp_det["sent"]
     if gdet is not None:
         details["generation"] = gdet["status"]
         details["generation_detail"] = gdet
-        details["calls"] += gdet["sent"]
     if kdet is not None:
         details["keyless"] = kdet
-        details["calls"] += kdet.get("sent", 0)
     if lp_runs:                             # v0.41.0: only when a listing-path part ran
         details["listing_paths"] = {r.auth: r.sent for r in lp_runs}
-        details["calls"] += client.path_sent
     return listings.with_findings(ev), details

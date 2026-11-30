@@ -83,7 +83,7 @@ print(json.dumps({{"cmds": cmds, "scan": r2.output, "modify": r3.output, "loaded
     assert r.returncode == 0, r.stderr
     out = json.loads(r.stdout.strip().splitlines()[-1])
     assert out["cmds"] == ["chat", "check-data", "diff", "doctor", "drift", "endpoints", "evaluate", "free",
-                           "inspect", "list", "probe", "provider", "refdata", "refine", "remove", "route", "scan", "serve",
+                           "inspect", "list", "probe", "prompts", "provider", "refdata", "refine", "remove", "route", "scan", "serve",
                            "shell", "show", "triage", "watchlist"]   # 0.9.0 shell, 0.37.0 watchlist,
     # 0.17.0 drift, 0.21.0 endpoints, 0.22.0 remove, 0.27.0 provider and route, 0.30.0 triage, 0.33.0 free,
     # 0.31.0 refdata
@@ -114,7 +114,9 @@ PLUGIN_API_V2_ADDED = ["SUPPORTED_APIS", "RequestPlan", "PlannedStage", "Request
                        "watchlist_stamp",
                        "watchlist_rules", "watchlist_items", "special_context",   # v0.40.0 (read-only, for mll-gui)
                        # v0.41.1: the media sniffer and limits, read-only, PLUGIN_API stays 2
-                       "media_sniff", "MEDIA_MAX_FILE", "MEDIA_MAX_ATTACH", "MEDIA_KINDS"]
+                       "media_sniff", "MEDIA_MAX_FILE", "MEDIA_MAX_ATTACH", "MEDIA_KINDS",
+                       "host_details", "host_stamp", "HOST_REGION_NOTE",   # v0.42.1
+                       "prompt_set_names"]   # v0.44.0
 
 
 def test_plugin_api_surface_is_stable():

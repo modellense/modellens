@@ -1,9 +1,9 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:modellens:mll-stix:schema:mll-model-profile:1.0.0",
-  "version": "1.0.0",
-  "title": "ModelLens model profile, a STIX 2.1 property extension (version 1.0.0)",
-  "description": "The value of the property extension extension-definition--bcad80af-3951-4466-bfc3-7c5e097763bf (name \"ModelLens model profile\", version 1.0.0), written by the mll-stix plugin of ModelLens. It holds extension_type \"property-extension\" and exactly one payload: mll_model on software, mll_profile (the profile snapshot) and mll_drift (a drift check) on observed-data, mll_deployment on infrastructure. Every key follows STIX 2.1 section 7.3.2 (^[a-z][a-z0-9_]{2,249}$, no _hex/_bin suffix); no value is null and no list or object is empty. Values that come from stored data are strings; structured values are canonical JSON text (value_json, alternatives_json, changes_json, model_status_json), so data never becomes a property name. stix_confidence is a field's confidence on the STIX 0-100 scale (it is not the STIX confidence common property, which does not apply to SCOs); mll_confidence is the stored value as text. Licence: Apache-2.0, Copyright (c) 2026, Filip Palian; developed by Filip Palian with LLM/AI assistance.",
+  "$id": "urn:modellens:mll-stix:schema:mll-model-profile:1.0.1",
+  "version": "1.0.1",
+  "title": "ModelLens model profile, a STIX 2.1 property extension (version 1.0.1)",
+  "description": "The value of the property extension extension-definition--bcad80af-3951-4466-bfc3-7c5e097763bf (name \"ModelLens model profile\", version 1.0.1), written by the mll-stix plugin of ModelLens. It holds extension_type \"property-extension\" and exactly one payload: mll_model on software, mll_profile (the profile snapshot) and mll_drift (a drift check) on observed-data, mll_deployment on infrastructure. Every key follows STIX 2.1 section 7.3.2 (^[a-z][a-z0-9_]{2,249}$, no _hex/_bin suffix); no value is null and no list or object is empty. Values that come from stored data are strings; structured values are canonical JSON text (value_json, alternatives_json, changes_json, model_status_json), so data never becomes a property name. stix_confidence is a field's confidence on the STIX 0-100 scale (it is not the STIX confidence common property, which does not apply to SCOs); mll_confidence is the stored value as text. Licence: Apache-2.0, Copyright 2026 Filip Palian; developed by Filip Palian with LLM/AI assistance.",
   "type": "object",
   "required": [
     "extension_type"

@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
+// mll-gui 0.17.0: the keyless check runs by itself: one Plan click = /api/keyless, its job
+// awaited with the long-poll, then /api/plan with that check (server rules unchanged; review M1). Skipped with
+// --no-key, with no key set (/api/start) and in list mode. Booleans are switches, --parallel/--host-interval sliders,
+// the local path has a folder browser (widgets.js).
 // mll-gui 0.7.0: New analysis (#/new, the "New" nav item, the empty Workbench). Three modes over existing
 // commands and routes:
-//  - Endpoint: Advanced's probe flow exactly (review M2): optional keyless check first (/api/keyless) → /api/plan with
+//  - Endpoint: Advanced's probe flow exactly (review M2): the keyless check (/api/keyless; 0.17.0: run by Plan) → /api/plan with
 //    check/keyless_check/acks (the body from advanced.planBody) → the warnings to tick → Confirm.
 //  - Local model: `scan PATH` through /api/run (the server checks the path).
 //  - List: a pasted or imported (FileReader, read in the page) targets list as /api/plan's `targets_text` (≤ 60 KiB of
@@ -17,11 +21,19 @@
   const PROBE = { path: ["probe"], label: "probe" };
 
   // ---------------------------------------------------------------- bodies (DOM-free)
+  // 0.19.0: the guided probe (wizard.js) fills the same values plus the probe options it asks about; the plain form
+  // never sets those, so its bodies are unchanged
   function endpointValues(f) {
     const v = {};
     if (f.base_url) v.base_url = f.base_url;
     if (f.model) v.model = f.model;
+    if (f.style) v.style = f.style;
     if (f.no_key) v.no_key = true;
+    if (f.auth_header && !f.no_key) v.auth_header = f.auth_header;
+    if (f.intensity !== undefined && f.intensity !== null && f.intensity !== "") v.intensity = String(f.intensity);
+    if (f.guardrail_level !== undefined && f.guardrail_level !== null && f.guardrail_level !== "") v.guardrail_level = String(f.guardrail_level);
+    if (f.no_tokenizer) v.no_tokenizer = true;
+    if (f.prompts && !f.no_key) v[f.prompts_field || "prompts"] = f.prompts;
     return v;
   }
 
@@ -51,16 +63,48 @@
     return null;
   }
 
+  // ---------------------------------------------------------------- 0.17.0: the automatic keyless check (DOM-free)
+  // the check runs before a keyed endpoint plan: not with --no-key, not when no key is set (keySet false; unknown =
+  // run it, the server decides), never for a list
+  function needsCheck(f, keySet) { return !f.no_key && keySet !== false; }
+
+  function targetHost(base) {
+    const s = String(base || "").trim();
+    const m = /^[a-z][a-z0-9+.-]*:\/\/(?:[^/?#@]*@)?([^/?#]*)/i.exec(s);
+    return m ? m[1].toLowerCase() : s;
+  }
+
+  const NOKEY_HINT = "--no-key: the probe itself sends no credential. The keyless check is something else: one free GET " +
+    "/models without a key before a keyed plan, to show who answers and the warnings to tick.";
+
+  function planHint(f, keySet) {
+    if (f.no_key) return "Plan sends nothing: it shows what the probe would send (no credential, so no keyless check).";
+    if (keySet === false) return "Plan sends nothing: no key is set, so there is no keyless check (nothing keyed to warn about).";
+    const host = targetHost(f.base_url);
+    return "Plan first sends one GET /models without a key to " + (host ? M.show(host, 200) : "<host>") +
+      " (the keyless check) and stores its answer; then it plans.";
+  }
+
+  // one Plan click: the keyless check (when needed) → its result → /api/plan with its token. deps: {api, watchJob,
+  // keylessResult(started, result)}; `reuse` = a check token kept from this click's earlier plan (Plan again with ticks)
+  function endpointFlow(f, keySet, acks, deps, reuse) {
+    const need = needsCheck(f, keySet);
+    return M.advanced.keylessThenPlan(endpointValues(f), need,
+      (check) => endpointPlanBody(Object.assign({}, f, { keyless_first: need }), acks, check), deps, reuse);
+  }
+
   // ---------------------------------------------------------------- the page
-  const ns = { mode: "endpoint", check: null, token: null, entry: null, warnings: [] };
+  const ns = { mode: "endpoint", check: null, token: null, entry: null, warnings: [], keySet: null, specs: null,
+               guided: false, pending: null };      // 0.19.0: the guided probe, and a prefill waiting for the next mount
+  const W = () => M.widgets;
 
   function $v(id) { const n = M.$(id); return n ? n.value : ""; }
-  function $c(id) { const n = M.$(id); return Boolean(n && n.checked); }
 
   function form() {
-    return { base_url: $v("new-base"), model: $v("new-model"), no_key: $c("new-nokey"), keyless_first: $c("new-keyless-first"),
-             path: $v("new-path"), targets_text: $v("new-targets"), parallel: $v("new-parallel"),
-             host_interval: $v("new-interval") };
+    if (ns.mode === "endpoint" && ns.guided && M.wizard) return M.wizard.currentFields();
+    return { base_url: $v("new-base"), model: $v("new-model"), no_key: W().isOn(M.$("new-nokey")),
+             path: $v("new-path"), targets_text: $v("new-targets"), parallel: W().readSlider(M.$("new-parallel")),
+             host_interval: W().readSlider(M.$("new-interval")) };
   }
 
   function setStatus(t) { const s = M.$("new-status"); if (s) s.textContent = t; }
@@ -73,13 +117,19 @@
     if (ns.token) setStatus(s.hint);
   }
 
+  function updateHint() {
+    const hn = M.$("new-plan-hint");
+    if (hn && ns.mode === "endpoint") hn.textContent = planHint(form(), ns.keySet);
+  }
+
   function changed() {
     if (ns.entry !== null && M.staleEntry) M.staleEntry(ns.entry);
-    ns.token = null; ns.entry = null;
+    ns.token = null; ns.entry = null; ns.check = null;
     const box = M.$("new-acks");
     if (box) M.clear(box);
     ns.warnings = [];
     setStatus("");
+    updateHint();
     updateConfirm();
   }
 
@@ -101,10 +151,7 @@
     setStatus("refused: see the console (Esc)");
   }
 
-  async function plan(body, title, again) {
-    ns.token = null; ns.entry = null;
-    updateConfirm();
-    const r = await M.api("POST", "/api/plan", body);
+  function planReply(r, title, again) {
     const d = r.data || {};
     ns.warnings = Array.isArray(d.warnings) ? d.warnings : [];
     if (r.status !== 200) {
@@ -124,31 +171,30 @@
     updateConfirm();
   }
 
-  async function doKeyless() {
-    const f = form();
-    const r = await M.api("POST", "/api/keyless", keylessBody(f));
-    if (r.status !== 200) return refused(r, "Keyless check refused");
-    ns.check = r.data.check;
-    setStatus("keyless check of " + M.show(r.data.location, 200) + " (no credentials): see the console");
-    await M.advanced.watchJob(r.data.job, r.data.cmdline, "Keyless check of " + M.show(r.data.location, 200));
-    const s = await M.api("GET", "/api/keyless/" + encodeURIComponent(r.data.check));
-    if (s.status !== 200) return refused(s, "Keyless check result");
-    const res = s.data.result || {};
-    M.consoleEntry({ kind: "keyless", title: "Keyless check result: " + M.show(r.data.location, 200), badge: res.ok ? "ok" : "failed",
-                     node: M.advanced.keylessNodes(M.el, res), cmdline: r.data.cmdline || "" });
-    setStatus("keyless check result: see the console");
+  function keylessResult(started, res) {
+    M.consoleEntry({ kind: "keyless", title: "Keyless check result: " + M.show(started.location, 200), badge: res.ok ? "ok" : "failed",
+                     node: M.advanced.keylessNodes(M.el, res), cmdline: started.cmdline || "" });
   }
 
-  function planEndpoint() {
+  async function planEndpoint(reuse) {
+    ns.token = null; ns.entry = null;
+    updateConfirm();
     const f = form();
-    return plan(endpointPlanBody(f, acksTicked(), ns.check), "Plan: mll probe", planEndpoint);
+    if (needsCheck(f, ns.keySet) && !(reuse && ns.check)) setStatus("keyless check of " + M.show(targetHost(f.base_url), 200) + " (no credentials): see the console");
+    const res = await endpointFlow(f, ns.keySet, acksTicked(), { api: M.api, watchJob: M.advanced.watchJob, keylessResult },
+                                   reuse ? ns.check : null);
+    if (res.refused) return refused(res.refused, res.title);
+    ns.check = res.check;
+    planReply(res.plan, "Plan: mll probe", () => planEndpoint(true));
   }
 
-  function planList() {
+  async function planList() {
     const f = form();
     const why = listProblem(f.targets_text);
-    if (why) { setStatus(why); return null; }
-    return plan(listPlanBody(f, acksTicked()), "Plan: mll probe --targets (list)", planList);
+    if (why) { setStatus(why); return; }
+    ns.token = null; ns.entry = null;
+    updateConfirm();
+    planReply(await M.api("POST", "/api/plan", listPlanBody(f, acksTicked())), "Plan: mll probe --targets (list)", planList);
   }
 
   async function doConfirm() {
@@ -187,39 +233,85 @@
     return M.el("div", { class: "field" }, M.el("label", { for: id, text: label }), input, hint ? M.el("div", { class: "hint", text: hint }) : null);
   }
 
+  // probe's list-mode bounds from command_tree() (/api/tree's `list_mode`); the CLI's own if the tree lacks them
+  const LIST_FALLBACK = { parallel: { name: "parallel", kind: "int", min: 1, max: 32, default: null },
+                          host_interval: { name: "host_interval", kind: "float", min: 0, max: 3600, default: null } };
+  function listSpecs(tree) {
+    const out = Object.assign({}, LIST_FALLBACK);
+    for (const g of tree || []) for (const c of g.commands || []) {
+      if (c.label !== "probe") continue;
+      for (const f of c.list_mode || []) if (out[f.name]) out[f.name] = f;
+    }
+    return { parallel: W().sliderSpec(out.parallel), host_interval: W().sliderSpec(out.host_interval) };
+  }
+
+  function switchField(id, text, hint) {
+    return M.el("div", { class: "field" }, M.el("label", { class: "sw-row" }, W().switchNode(M.el, { id, text, label: text })),
+                hint ? M.el("div", { class: "hint", text: hint }) : null);
+  }
+
   function modeBody(mode) {
     const el = M.el;
     if (mode === "local") {
       return el("div", {},
-        field("new-path", "Model file or folder (absolute path) *", el("input", { type: "text", id: "new-path", autocomplete: "off", placeholder: "/path/to/model" }),
-              "runs `mll scan PATH`: reads the files, sends nothing; mll's own home folder is refused"),
+        field("new-path", "Model file or folder (absolute path) *", W().pathField(el, "new-path", { placeholder: "/path/to/model" }),
+              "runs `mll scan PATH`: reads the files, sends nothing; mll's own home folder is refused. Browse… lists this machine's folders."),
         el("div", { class: "actions" }, el("button", { type: "button", class: "primary", text: "Scan", onclick: doScan })));
     }
     if (mode === "list") {
+      const sp = ns.specs || listSpecs([]);
       return el("div", {},
         field("new-targets", "Targets (one `URL|NAME MODEL` per line) *",
               el("textarea", { id: "new-targets", rows: "8", placeholder: "URL|NAME MODEL, one per line" }),
               "at most 60 KiB; a URL with user:password@ is refused. One key goes to one host only (--same-key-all-hosts is not offered)."),
         field("new-file", "Import a file (read in this page)", el("input", { type: "file", id: "new-file", accept: ".txt,text/plain", onchange: importFile })),
-        el("div", { class: "field" }, el("label", {}, el("input", { type: "checkbox", id: "new-nokey" }), " --no-key (send no credential)")),
-        field("new-parallel", "--parallel N", el("input", { type: "number", id: "new-parallel", min: "1", max: "32", step: "1" })),
-        field("new-interval", "--host-interval S", el("input", { type: "number", id: "new-interval", min: "0", step: "any" })),
+        switchField("new-nokey", "--no-key (send no credential)"),
+        field("new-parallel-range", "--parallel N", W().sliderNode(el, "new-parallel", sp.parallel, "--parallel")),
+        field("new-interval-range", "--host-interval S", W().sliderNode(el, "new-interval", sp.host_interval, "--host-interval"),
+              "0–10 s on the slider; the box takes an exact value. Untouched = the command's default (nothing sent)."),
         el("p", { class: "muted small", text: "No keyless check for a list: each distinct host a key would reach needs its own tick." }),
         el("div", { class: "actions" }, el("button", { type: "button", class: "primary", text: "Plan", onclick: planList }),
            el("button", { type: "button", id: "new-confirm", text: "Confirm and run", disabled: true, "data-confirm": "1", onclick: doConfirm })));
     }
-    return el("div", {},
+    const guide = el("div", { class: "field" }, el("label", { class: "sw-row" },
+      el("input", { type: "checkbox", id: "new-guided", checked: ns.guided, onchange: (ev) => { ev.stopPropagation(); setGuided(ev.target.checked); } }),
+      " Guided (step by step: target, credentials, depth, custom prompts, review, plan)"));
+    if (ns.guided && M.wizard) {
+      return el("div", {}, guide, M.wizard.render(el, { onPlan: () => planEndpoint(false), onConfirm: doConfirm, onChange: changed,
+                                                        onPaint: () => { updateHint(); updateConfirm(); }, keySet: ns.keySet }));
+    }
+    return el("div", {}, guide,
       field("new-base", "Endpoint (URL or known name) *", el("input", { type: "text", id: "new-base", list: "dl-endpoints", autocomplete: "off", placeholder: "URL|NAME" })),
       field("new-model", "--model MODEL", el("input", { type: "text", id: "new-model", autocomplete: "off" })),
-      el("div", { class: "field" }, el("label", {}, el("input", { type: "checkbox", id: "new-nokey" }), " --no-key (send no credential)")),
+      switchField("new-nokey", "--no-key (send no credential)", NOKEY_HINT),
       el("div", { class: "actions" },
-         el("label", {}, el("input", { type: "checkbox", id: "new-keyless-first", checked: true }), " keyless check first"),
-         el("button", { type: "button", text: "Keyless check", onclick: doKeyless }),
-         el("button", { type: "button", class: "primary", text: "Plan", onclick: planEndpoint }),
-         el("button", { type: "button", id: "new-confirm", text: "Confirm and run", disabled: true, "data-confirm": "1", onclick: doConfirm })));
+         el("button", { type: "button", class: "primary", text: "Plan", onclick: () => planEndpoint(false) }),
+         el("button", { type: "button", id: "new-confirm", text: "Confirm and run", disabled: true, "data-confirm": "1", onclick: doConfirm })),
+      el("p", { id: "new-plan-hint", class: "hint" }));
+  }
+
+  function setGuided(on) {
+    if (ns.guided === Boolean(on)) return;
+    changed();
+    if (on && M.wizard) {           // the form's target carries over into the wizard's first step
+      const f = form();
+      M.wizard.load({ base_url: f.base_url, model: f.model, no_key: f.no_key });
+    }
+    ns.guided = Boolean(on);
+    if (ns.container) render(ns.container);
+  }
+
+  // "Re-probe with prompts…" (contextmenu.js): the wizard at the prompt step, filled from the profile; New is mounted
+  // (or re-routed) next
+  function openGuided(pre) {
+    ns.pending = pre;
+    if (typeof location === "undefined") return;
+    if (location.hash === "#/new") root.dispatchEvent(new Event("hashchange"));
+    else location.hash = "#/new";
   }
 
   function render(container) {
+    ns.container = container;
     const el = M.el;
     M.clear(container);
     const tabs = el("div", { class: "modes", role: "radiogroup", "aria-label": "what to analyse" },
@@ -232,17 +324,30 @@
     container.append(el("h2", { text: "New analysis" }),
       el("p", { class: "muted", text: "Probe an endpoint, scan a local model, or probe a list of endpoints. Anything that sends requests is planned first; nothing is sent until you confirm." }),
       tabs, body, el("div", { id: "new-acks" }), el("p", { id: "new-status", class: "status", "aria-live": "polite" }));
+    updateHint();
     updateConfirm();
   }
 
+  // whether MODELLENS_API_KEY is set (Advanced's read of /api/start); unknown on any failure (the check runs, the server decides)
+  async function loadKeySet() { ns.keySet = await M.advanced.keySet(); }
+
   async function mount(container) {
-    ns.token = null; ns.entry = null; ns.warnings = [];
+    ns.token = null; ns.entry = null; ns.warnings = []; ns.check = null;
+    if (ns.pending && M.wizard) { M.wizard.load(ns.pending); ns.mode = "endpoint"; ns.guided = true; }
+    ns.pending = null;
     render(container);
+    try {
+      if (M.advanced.loadTree) { await M.advanced.loadTree(); ns.specs = listSpecs(M.advanced.tree()); }
+      await loadKeySet();
+    } catch (e) { /* defaults stay */ }
+    if (!container.isConnected) return;
+    if (ns.mode === "list" || (ns.mode === "endpoint" && ns.guided)) render(container); else updateHint();     // the list's sliders take the tree's bounds; 0.19.0: the wizard reads keySet and the tree
   }
 
   if (M.onConsoleChange) M.onConsoleChange(() => { if (HAS_DOM) updateConfirm(); });
 
   M.newAnalysis = { TARGETS_MAX, MODES, endpointValues, endpointPlanBody, keylessBody, localBody, listPlanBody, listProblem,
-                    targetsBytes, mount };
+                    targetsBytes, mount, needsCheck, planHint, targetHost, endpointFlow, listSpecs, NOKEY_HINT, openGuided,
+                    guidedState: () => ({ guided: ns.guided, pending: ns.pending, mode: ns.mode }) };
   if (typeof module !== "undefined") module.exports = M.newAnalysis;
 })(typeof window !== "undefined" ? window : globalThis);

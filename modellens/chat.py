@@ -613,6 +613,7 @@ def prepare(lens, pid: str, *, system: str | None = None, max_tokens: int = MAX_
     from .detectors import endpoint as ep
     from .service import _plan_pref
     p = lens.get(pid)
+    ep.check_stored_location(p)            # v0.43.3 (review M2): before any note names the location, and the plan
     req = routing.parse(route_pref)
     modalities = media.planned(attach_kinds, attachments, audio_voice is not None)
     if (modalities or out_dir is not None) and p.target.kind != "endpoint":

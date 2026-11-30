@@ -8,7 +8,11 @@ const M = root.MLL = root.MLL || {};
 const { el, $, clear, api } = M;
 
 const state = { tree: [], models: [], endpoints: [], packs: [], lists: {}, form: null, check: null, plan: null, job: null,
-                planEntry: null, versions: null, navClosed: null, navRows: [], navCursor: -1 };   // 0.5.0
+                planEntry: null, versions: null, navClosed: null, navRows: [], navCursor: -1,   // 0.5.0
+                keySet: null };                     // 0.17.0: MODELLENS_API_KEY set? (null = not known yet)
+// 0.17.0: booleans are switches, ranged numbers sliders (widgets.js), path fields naming a model
+// get Browse…, and probe's keyless check runs by itself when Plan is pressed (the tick and the button are gone)
+const W = () => M.widgets;
 
 // 0.2.4: a field's label. A model positional reads `target <metavar>` (brackets dropped), other
 // positionals their metavar (the name upper-cased when click gives none), options `--opt METAVAR`; never the internal
@@ -48,7 +52,10 @@ async function showStart() {
   const r = await (pending || api("GET", "/api/start"));
   if (r.status !== 200) { main.append(el("p", { class: "bad", text: r.data.error })); return; }
   $("key-set").textContent = "MODELLENS_API_KEY set: " + (r.data.key_set ? "yes" : "no");
+  state.keySet = Boolean(r.data.key_set);
   main.append(el("div", { class: "panel warn" }, el("strong", { text: "Warning: " }), r.data.warning));
+  // 0.17.0 (review m1): the folder browser is an O3 extension too
+  main.append(el("p", { class: "muted", text: FS_O3 }));
   main.append(el("p", {}, "MODELLENS_API_KEY set: ", el("strong", { text: r.data.key_set ? "yes" : "no" }),
     " (the key is never shown, sent to this page, or put on a command line)."));
   main.append(el("p", { class: "muted", text: "Pick a command on the left. Commands that send API requests are " +
@@ -308,10 +315,44 @@ async function loadLists() {
   }
 }
 
+// 0.17.0 (review m1): shown on the start page with the O3 warning
+const FS_O3 = "Folder browser (0.17.0): while this GUI runs, any local process that can reach its port can also list the " +
+  "folders your account can read (names, kinds and file sizes; never file contents; never inside mll's home).";
+
+// 0.17.0: whether MODELLENS_API_KEY is set (the start page's /api/start, joined with the splash's call while in flight)
+async function keySet() {
+  if (state.keySet !== null) return state.keySet;
+  const pending = typeof M.startPending === "function" ? M.startPending() : null;
+  const r = await (pending || api("GET", "/api/start"));
+  if (r && r.status === 200 && r.data && typeof r.data.key_set === "boolean") state.keySet = r.data.key_set;
+  return state.keySet;
+}
+
 // ---------------------------------------------------------------- forms
+// 0.17.0: drift's sweep-only options are shown only with --all or --provider (its own rule)
+const SWEEP_ONLY = { drift: { fields: ["host_interval", "parallel"], when: ["all_profiles", "provider"] } };
+
+function sweepShown(c, values) {
+  const r = SWEEP_ONLY[c.label];
+  if (!r) return true;
+  return r.when.some((n) => values[n] === true || (typeof values[n] === "string" && values[n].trim() !== ""));
+}
+
+function applySweepRule(c) {
+  const r = SWEEP_ONLY[c.label];
+  if (!r) return;
+  const on = sweepShown(c, collect(c));
+  for (const n of r.fields) { const box = $("fld-" + n); if (box) box.hidden = !on; }
+}
+
 function inputFor(f) {
   const id = "f-" + f.name;
-  if (f.widget === "checkbox") return el("input", { type: "checkbox", id, checked: f.default === true });
+  if (f.widget === "checkbox") return W().switchNode(el, { id, checked: f.default === true, label: fieldLabel(f).text });
+  const spec = W().sliderSpec(f);
+  if (spec && f.widget === "number") return W().sliderNode(el, id, spec, fieldLabel(f).text);
+  if (f.browse && (f.widget === "text" || f.widget === "model")) {
+    return W().pathField(el, id, { list: f.widget === "model" ? "dl-models" : undefined, placeholder: f.metavar || "/path/to/model" });
+  }
   if (f.widget === "select") {
     const s = el("select", { id }, el("option", { value: "", text: "(default)" }));
     for (const c of f.choices || []) s.append(el("option", { value: c, text: c }));
@@ -362,7 +403,12 @@ function collect(form) {
   for (const f of form.fields) {
     const node = $("f-" + f.name);
     if (!node) continue;
-    if (f.widget === "checkbox") { if (node.checked) values[f.name] = true; continue; }
+    if (f.widget === "checkbox") { if (W().isOn(node)) values[f.name] = true; continue; }
+    if (node.getAttribute && node.getAttribute("data-slider") === "1") {     // 0.17.0: untouched = omitted (review m6)
+      const v = W().readSlider(node);
+      if (v !== null && !node.closest("[hidden]")) values[f.name] = v;
+      continue;
+    }
     if (f.widget === "repeat") {
       const lines = node.value.split("\n").map((s) => s.trim()).filter(Boolean);
       if (lines.length) values[f.name] = lines;
@@ -376,7 +422,7 @@ function collect(form) {
 function historyRun(c) {
   // F1: drift --history sends no request: with History ticked it runs at once (/api/run), never planned
   const box = c && c.history_flag ? $("f-" + c.history_flag) : null;
-  return Boolean(box && box.checked);
+  return W().isOn(box);
 }
 
 // 0.5.0 (A5): a form change marks the shown plan entry stale and drops its token (as clearing the plan box did)
@@ -384,6 +430,8 @@ function formChanged() {
   if (state.planEntry !== null && M.staleEntry) M.staleEntry(state.planEntry);
   state.plan = null;
   state.planEntry = null;
+  state.check = null;                                    // 0.17.0: a new target needs a new keyless check
+  if (state.form) { applySweepRule(state.form); paintProbeHint(state.form); }
   const c = $("confirm");
   const pb = $("plan-btn");
   if (pb && state.form) pb.textContent = historyRun(state.form) ? "Run (history: no requests)" : "Plan";
@@ -453,6 +501,7 @@ function dryRunNodes(h, d) {
     h("h3", { text: "Dry run: " + d.count + " profile(s) would be removed (nothing removed yet)" }),
     h("p", {}, h("code", { text: M.show(d.cmdline) })),
     removeTable(h, d.items),
+    h("p", { class: "muted small", text: "Removed with each profile: its history rows, evaluations, jobs and your corrections (refine --set) shown above." }),
     d.whole_catalogue ? h("div", { class: "panel warn" }, h("strong", { text: "This removes the whole catalogue. " }),
                           "Type the number of profiles (" + d.count + ") in the form to confirm.") : null,
     d.stderr ? h("pre", { text: M.show(d.stderr) }) : null);
@@ -489,7 +538,7 @@ function showForm(c) {
     const lb = fieldLabel(f);
     const label = el("label", { for: "f-" + f.name, text: lb.text + (f.required ? " *" : "") },
                      lb.optional ? el("span", { class: "opt", text: " (optional)" }) : null);
-    box.append(el("div", { class: "field" }, label, inputFor(f),
+    box.append(el("div", { class: "field", id: "fld-" + f.name }, label, inputFor(f),
                   f.help ? el("div", { class: "hint", text: helpText(f.help) }) : null));
   }
   box.addEventListener("input", formChanged);
@@ -501,6 +550,16 @@ function showForm(c) {
   if (c.route === "remove") renderRemoveActions(main, c);
   main.append(el("div", { id: "plan-side" }, el("p", { id: "plan-status", class: "status", "aria-live": "polite" }),
                  el("div", { id: "form-inputs" })));
+  applySweepRule(c);
+  if (c.label === "probe") keySet().then(() => { if (state.form === c) paintProbeHint(c); }, () => {});
+}
+
+// 0.17.0: the line under probe's Plan saying what Plan sends (newanalysis.js words it)
+function paintProbeHint(c) {
+  const n = $("plan-hint");
+  if (!n || c.label !== "probe" || !M.newAnalysis) return;
+  const v = collect(c);
+  n.textContent = M.newAnalysis.planHint({ base_url: v.base_url, no_key: v.no_key === true }, state.keySet);
 }
 
 async function doRun(c) {
@@ -511,19 +570,14 @@ async function doRun(c) {
   if (state.form === c) setStatus(d ? "finished: the log is in the console" : "");
 }
 
-// ---------------------------------------------------------------- plan → confirm (+ keyless check for probe)
+// ---------------------------------------------------------------- plan → confirm (+ the keyless check for probe)
 function renderPlanActions(main, c) {
-  const isProbe = c.label === "probe";
   const row = el("div", { class: "actions" });
-  if (isProbe) {
-    row.append(el("label", {}, el("input", { type: "checkbox", id: "keyless-first", checked: true, onchange: formChanged }),
-                  " keyless check first"),
-               el("button", { type: "button", text: "Keyless check", onclick: () => doKeyless(c) }));
-  }
   row.append(el("button", { type: "button", class: "primary", id: "plan-btn", text: "Plan",
                      onclick: () => (historyRun(c) ? doRun(c) : doPlan(c, [])) }),
              el("button", { type: "button", id: "confirm", text: "Confirm and run", disabled: true, "data-confirm": "1", onclick: doConfirm }));
   main.append(row);
+  if (c.label === "probe") main.append(el("p", { id: "plan-hint", class: "hint" }));
 }
 
 function credText(cred) {
@@ -545,7 +599,7 @@ function planPanel(d, h) {
     const part = t.part && t.part[1] > 1 ? " (part " + t.part[0] + " of " + t.part[1] + ")" : "";
     const n = span(t.requests_min, t.requests_max);
     kids.push(h("p", {}, h("strong", { text: M.show(doc.command, 80) + part + ": " + n + (n === "1" ? " request" : " requests") }),
-                M.show(" · provider " + t.provider + " · model " + (t.model === null ? "(first listed)" : t.model) + " · host " + t.host_class)));
+                M.show(" · provider " + t.provider + (t.model !== null ? " · model " + t.model : t.provider === "rdap" ? "" : " · model (first listed)") + " · host " + t.host_class)));
     kids.push(h("p", {}, "credentials: ", h("code", { text: M.show(credText(t.credentials)) })));
     kids.push(h("ul", {}, (t.stages || []).map((s) => h("li", { text: M.show(s.name, 120) + ": " + span(s.requests_min, s.requests_max) +
       " request(s), output ≤ " + s.max_output_tokens + " tokens" + (s.credentials === "none" ? " (no credentials)" :
@@ -561,19 +615,29 @@ function planPanel(d, h) {
   return h("div", { class: "panel" }, kids);
 }
 
-async function doKeyless(c) {
-  const r = await api("POST", "/api/keyless", { values: collect(c) });
-  if (r.status !== 200) return showError(r, "Keyless check refused");
-  state.check = r.data.check;
-  setStatus("keyless check of " + M.show(r.data.location, 200) + " (no credentials): see the console");
-  await watchJob(r.data.job, r.data.cmdline, "Keyless check of " + M.show(r.data.location, 200));
-  loadLists();
-  const s = await api("GET", "/api/keyless/" + encodeURIComponent(r.data.check));
-  if (s.status !== 200) return showError(s, "Keyless check result");
-  const res = s.data.result || {};
-  M.consoleEntry({ kind: "keyless", title: "Keyless check result: " + M.show(r.data.location, 200), badge: res.ok ? "ok" : "failed",
-                   node: keylessNodes(el, res), cmdline: r.data.cmdline || "" });
-  setStatus("keyless check result: see the console");
+// 0.17.0 (review M1): one Plan click = the keyless check when it is needed (/api/keyless, its job awaited with
+// the long-poll, its result) and then /api/plan with that check's token. DOM-free: deps {api, watchJob,
+// keylessResult(started, result)}; body(check) builds the plan body; `reuse` = this form's earlier check (Plan again)
+async function keylessThenPlan(kvalues, need, body, deps, reuse) {
+  let check = null;
+  if (need) {
+    check = reuse || null;
+    if (!check) {
+      const r = await deps.api("POST", "/api/keyless", { values: kvalues });
+      if (r.status !== 200) return { refused: r, title: "Keyless check refused" };
+      await deps.watchJob(r.data.job, r.data.cmdline, "Keyless check of " + M.show(r.data.location, 200));
+      const s = await deps.api("GET", "/api/keyless/" + encodeURIComponent(r.data.check));
+      if (s.status !== 200) return { refused: s, title: "Keyless check result" };
+      if (deps.keylessResult) deps.keylessResult(r.data, (s.data && s.data.result) || {});
+      check = r.data.check;
+    }
+  }
+  return { plan: await deps.api("POST", "/api/plan", body(check)), check };
+}
+
+function keylessResultEntry(started, res) {
+  M.consoleEntry({ kind: "keyless", title: "Keyless check result: " + M.show(started.location, 200), badge: res.ok ? "ok" : "failed",
+                   node: keylessNodes(el, res), cmdline: started.cmdline || "" });
 }
 
 // 0.4.2 (G7): the keyless result and the removal dry run as the other tables: evTable with longCell values (DOM-free:
@@ -589,7 +653,7 @@ function keylessTable(h, res) {
     rows.map(([k, v]) => h("tr", {}, h("td", {}, h("code", { text: M.show(k, 200) })), M.longCell(h, M.show(v === null || v === undefined ? "" : v)))));
 }
 
-const REMOVE_COLS = ["ID", "kind", "family", "name", "location", "history", "evals", "jobs"];
+const REMOVE_COLS = ["ID", "kind", "family", "name", "location", "fields", "history", "evals", "jobs", "corrections"];   // 0.17.0; fields 0.18.3
 
 function removeTable(h, items) {
   const short = (v) => h("td", { text: v === null || v === undefined ? "" : M.show(v, 80) });
@@ -597,7 +661,8 @@ function removeTable(h, items) {
     (items || []).map((i) => h("tr", {}, h("td", {}, h("code", { text: M.show(i.id, 40) })), short(i.kind), short(i.family),
                                 M.longCell(h, M.show(i.name === null || i.name === undefined ? "" : i.name, 300)),
                                 M.longCell(h, M.show(i.location === null || i.location === undefined ? "" : i.location, 1000)),
-                                short(i.history), short(i.evals), short(i.jobs))));
+                                short(i.fields), short(i.history), short(i.evals), short(i.jobs),
+                                short(i.corrections === undefined || i.corrections === null ? "" : i.corrections ? i.corrections + " (yours)" : "0"))));
 }
 
 // review M2: the ticks are read from the form's own boxes, never from a console entry
@@ -616,17 +681,29 @@ function planBody(c, values, acks, keylessFirst, check) {
   return body;
 }
 
-async function doPlan(c, acks) {
+async function doPlan(c, acks, reuse) {
   const ticked = acks.length ? acks : currentAcks();   // F7: read the ticks before the form side is reset
   resetPlanSide();
   state.plan = null;
   state.planEntry = null;
   updateConfirm();
-  const body = c.label === "probe" ? planBody(c, collect(c), ticked, $("keyless-first").checked, state.check)
-                                    : planBody(c, collect(c), ticked);
-  const r = await api("POST", "/api/plan", body);
+  const values = collect(c);
+  let r;
+  if (c.label === "probe") {
+    await keySet();
+    const need = values.no_key !== true && state.keySet !== false;
+    if (need && !(reuse && state.check)) setStatus("keyless check (no credentials): see the console");
+    const res = await keylessThenPlan(values, need, (check) => planBody(c, values, ticked, need, check),
+                                      { api, watchJob, keylessResult: keylessResultEntry }, reuse ? state.check : null);
+    if (res.refused) return showError(res.refused, res.title);
+    state.check = res.check;
+    if (need && !reuse) loadLists();
+    r = res.plan;
+  } else {
+    r = await api("POST", "/api/plan", planBody(c, values, ticked));
+  }
   const warnings = r.data.warnings || [];
-  if (warnings.length) $("form-inputs").append(ackInputs(el, warnings, Boolean(r.data.token), () => doPlan(c, currentAcks())));
+  if (warnings.length) $("form-inputs").append(ackInputs(el, warnings, Boolean(r.data.token), () => doPlan(c, currentAcks(), true)));
   if (r.status !== 200) {
     if (warnings.length && r.data.plan) {
       M.consoleEntry({ kind: "plan", title: "Plan: mll " + c.label + " (warnings to tick)", badge: "plan",
@@ -661,7 +738,7 @@ async function doConfirm() {
 // ---------------------------------------------------------------- removal
 function renderRemoveActions(main, c) {
   main.append(el("div", { class: "field" }, el("label", { for: "rm-force", text: "--force" }),
-                 el("label", {}, el("input", { type: "checkbox", id: "rm-force", onchange: formChanged }),
+                 el("label", { class: "sw-row" }, W().switchNode(el, { id: "rm-force", label: "--force", onchange: formChanged }),
                     " remove a lineage parent and keep its children (their lineage is not rewritten)")));
   main.append(el("div", { class: "actions" },
     el("button", { type: "button", class: "primary", text: "Dry run", onclick: () => doDryRun(c) }),
@@ -678,7 +755,7 @@ async function doDryRun(c) {
     setStatus("name the profiles or use family/kind, not both");
     return;
   }
-  values.force = $("rm-force").checked;
+  values.force = W().isOn($("rm-force"));
   const r = await api("POST", "/api/remove/dry-run", { values });
   if (r.status !== 200) return showError(r, "Dry run refused");
   if (r.data.whole_catalogue) $("form-inputs").append(typedCountInput(el, r.data.count));
@@ -724,7 +801,8 @@ function prefill(c, values) {
     const node = $("f-" + name);
     if (!node) continue;
     const f = c.fields.find((x) => x.name === name);
-    if (f && f.widget === "checkbox") node.checked = v === true;
+    if (f && f.widget === "checkbox") W().setOn(node, v === true);
+    else if (node.getAttribute && node.getAttribute("data-slider") === "1") { const sp = W().sliderSpec(f); if (sp) W().setSlider(node, sp, v); }
     else if (f && f.widget === "repeat") { (node.tagName === "TEXTAREA" ? node : node.querySelector("textarea")).value = [].concat(v).join("\n"); }
     else node.value = String(v);
   }
@@ -759,7 +837,7 @@ async function mount(container, path, values) {
   renderNav();
   await loadLists();
   const c = path && path.length ? navTo(path) : null;
-  if (c) { showForm(c); prefill(c, values); } else showStart();
+  if (c) { showForm(c); prefill(c, values); applySweepRule(c); } else showStart();
 }
 
 // 0.6.0: the palette's read of the tree it already has, and its expand/collapse-all actions for the folds
@@ -784,6 +862,6 @@ function navSetAll(open) {
 M.advanced = { tree, navSetAll, navState, mount, showForm, loadLists, loadTree, planPanel, showError, credText, span, fieldLabel, listValues,
                 keylessTable, removeTable, navTree, navKey, loadNavClosed, saveNavClosed, NAV_CLOSED_KEY, versionTitle,
                 versionRows, confirmState, planEntryNodes, errorNodes, keylessNodes, dryRunNodes, ackInputs,
-                typedCountInput, planBody, watchJob, collect };
+                typedCountInput, planBody, watchJob, collect, keylessThenPlan, keySet, sweepShown, SWEEP_ONLY, REMOVE_COLS, FS_O3 };
 if (typeof module !== "undefined") module.exports = M.advanced;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -48,6 +48,9 @@ def valid_label(v, what: str = "label") -> None:
                          "no '..' (labels are never used as paths)")
 
 
+CLEAN_BUSY_MS = 200     # v0.43.3: the start-up cleaning's busy timeout, restored afterwards
+
+
 def _clean_location(loc: str | None) -> str | None:
     """scheme://host[:port]/path only: no userinfo, query or fragment (keys can hide there; v0.12.0 #19)."""
     if not loc:
@@ -148,6 +151,24 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _key_hosts(key: str) -> list[str]:
+    """0.43.6 (E2): the host of a `location_key` (brackets dropped for IPv6) and, for an IDNA host, its Unicode form:
+    the substrings a stored spelling of it must contain."""
+    rest = key.split("://", 1)[1]
+    host = rest.split("/", 1)[0].split("?", 1)[0]
+    if host.startswith("["):
+        host = host[1:host.find("]")] if "]" in host else host[1:]
+    else:
+        host = host.rsplit(":", 1)[0] if ":" in host else host
+    out = [host]
+    if "xn--" in host:
+        try:
+            out.append(host.encode("ascii").decode("idna"))
+        except UnicodeError:
+            pass
+    return out
+
+
 class Store:
     def __init__(self, path: str | Path = "modellens.db"):
         self.path = str(path)
@@ -161,6 +182,95 @@ class Store:
             if col not in cols:  # upgrade a v0.1 database in place
                 self._conn.execute(f"ALTER TABLE jobs ADD COLUMN {col} {ddl}")
         self._conn.commit()
+
+    def clean_credential_locations(self) -> tuple[int, bool]:
+        """v0.43.3 (review M3): start-up housekeeping. Endpoint profiles whose stored location carries user
+        info, a query or a fragment get it stripped (`endpoint.strip_location`: everything else as stored) in the
+        `location` column, the profile's `target.location` and the history rows of those profiles only (a history row
+        that does not parse is left as it is). One indexed SQL query first; nothing found = no write, no transaction.
+        A locked or read-only catalogue: a short busy timeout for this step only, then (0, True) and the command goes
+        on. Returns (profiles cleaned, skipped). `updated_at` and ids are unchanged. Prints nothing."""
+        q = ("SELECT id, location FROM profiles WHERE kind='endpoint' AND "
+             "(location LIKE '%@%' OR location LIKE '%?%' OR location LIKE '%#%')")
+        try:
+            rows = self._conn.execute(q).fetchall()
+        except sqlite3.Error:
+            return 0, True
+        if not rows:
+            return 0, False
+        from .detectors.endpoint import strip_location
+        if not any(strip_location(r["location"]) != r["location"] for r in rows):
+            return 0, False
+
+        def clean_doc(text: str) -> str | None:
+            try:
+                d = json.loads(text)
+            except ValueError:
+                return None
+            t = d.get("target") if isinstance(d, dict) else None
+            if not isinstance(t, dict) or not isinstance(t.get("location"), str):
+                return None
+            new = strip_location(t["location"])
+            if new == t["location"]:
+                return None
+            t["location"] = new
+            return json.dumps(d, ensure_ascii=False, separators=(",", ":"))
+
+        conn, n = self._conn, 0
+        with self._lock:
+            try:
+                old_ms = conn.execute("PRAGMA busy_timeout").fetchone()[0]
+                old_sd = conn.execute("PRAGMA secure_delete").fetchone()[0]
+            except sqlite3.Error:
+                return 0, True
+            try:
+                conn.execute(f"PRAGMA busy_timeout = {CLEAN_BUSY_MS}")
+                # 0.43.3: the old row content would stay readable in the file's freed space; zero it as it is freed
+                conn.execute("PRAGMA secure_delete = ON")
+                conn.execute("BEGIN IMMEDIATE")
+                try:
+                    for r in conn.execute(q).fetchall():          # re-selected inside: two commands never both clean
+                        loc = strip_location(r["location"])
+                        if loc == r["location"]:
+                            continue
+                        prow = conn.execute("SELECT data FROM profiles WHERE id=?", (r["id"],)).fetchone()
+                        data = clean_doc(prow["data"]) if prow else None
+                        conn.execute("UPDATE profiles SET location=?, data=coalesce(?, data) WHERE id=?",
+                                     (loc, data, r["id"]))
+                        for h in conn.execute("SELECT rowid, data FROM history WHERE profile_id=?",
+                                              (r["id"],)).fetchall():
+                            if (hd := clean_doc(h["data"])) is not None:
+                                conn.execute("UPDATE history SET data=? WHERE rowid=?", (hd, h["rowid"]))
+                        n += 1
+                    conn.commit()
+                    if n:
+                        # secure_delete zeroes only what this transaction frees; copies from earlier saves
+                        # (older row versions, deleted history rows) live elsewhere in the file. VACUUM rewrites the
+                        # whole file from the live rows; then the WAL is emptied. A failure is reported, never fatal.
+                        try:
+                            conn.execute("VACUUM")
+                        except sqlite3.Error:
+                            self.cleaning_vacuum_failed = True
+                        try:
+                            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                        except sqlite3.Error:
+                            pass
+                except BaseException:
+                    try:
+                        conn.rollback()
+                    except sqlite3.Error:
+                        pass
+                    raise
+            except sqlite3.Error:            # locked by another writer (the GUI, a probe) or read-only: skip, warn
+                return 0, True
+            finally:
+                for pragma in (f"PRAGMA busy_timeout = {int(old_ms)}",        # restored,
+                               f"PRAGMA secure_delete = {int(old_sd)}"):       # each on its own (re-check m)
+                    try:
+                        conn.execute(pragma)
+                    except sqlite3.Error:
+                        pass
+        return n, False
 
     def close(self) -> None:
         """Close the connection under the lock, so no other thread is inside an execute (v0.9.2 review R1)."""
@@ -271,8 +381,31 @@ class Store:
                 self._conn.execute("UPDATE providers SET name=? WHERE id=?", (new, a["id"]))
 
     def find_by_target(self, kind: str, location: str, model_hint: str | None = None) -> ModelProfile | None:
-        rows = self._conn.execute("SELECT data FROM profiles WHERE kind=? AND location=?", (kind, location)).fetchall()
-        for r in rows:
+        """The stored profile of this target: the same kind and model hint, the newest `updated_at` first (v0.43.3).
+        0.43.5 (R1, review M1): an endpoint matches its exact location or any spelling with the same
+        `endpoint.location_key` (default port, one trailing `/`, scheme/host case), the union ordered as one list.
+        0.43.6 (E2): the key scan reads only rows whose stored location contains the key's host (`LIKE`, ASCII case
+        folded by SQLite; an IDNA host also in its Unicode form), and candidates are read one at a time, newest first,
+        until the hint matches (no `IN (…)` list)."""
+        cand = {r["id"]: r["updated_at"] or "" for r in self._conn.execute(
+            "SELECT id, updated_at FROM profiles WHERE kind=? AND location=?", (kind, location))}
+        if kind == "endpoint":
+            from .detectors.endpoint import location_key
+            key = location_key(location)
+            if key is not None:
+                # review M1: a stored spelling with any non-ASCII character (fullwidth letters, an ideographic dot,
+                # non-ASCII case) is compared too, whatever its host; review M2: the host is escaped for LIKE
+                pats = ["%" + h.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+                        for h in _key_hosts(key)]
+                where = " OR ".join(["location LIKE ? ESCAPE '\\'"] * len(pats) + ["location GLOB '*[^ -~]*'"])
+                for r in self._conn.execute(f"SELECT id, location, updated_at FROM profiles WHERE kind=? AND ({where})",
+                                            (kind, *pats)):
+                    if r["id"] not in cand and location_key(r["location"]) == key:
+                        cand[r["id"]] = r["updated_at"] or ""
+        for pid in sorted(cand, key=lambda i: (cand[i], [-ord(c) for c in i]), reverse=True):
+            r = self._conn.execute("SELECT data FROM profiles WHERE id=?", (pid,)).fetchone()
+            if r is None:
+                continue
             p = _profile(r["data"])
             if p.target.model_hint == model_hint:
                 return p

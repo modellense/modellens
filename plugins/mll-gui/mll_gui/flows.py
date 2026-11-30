@@ -28,7 +28,8 @@ ROUTE_NAMES = {"run": "/api/run", "plan": "/api/plan", "remove": "/api/remove/dr
 # MAX_BODY as JSON (core's own 64 KiB limit is not reached); `targets` itself stays refused as a client value
 TARGETS_MAX = 60 * 1024
 LIST_ONLY = ("parallel", "host_interval")           # accepted only together with targets_text
-LIST_REFUSED = ("base_url", "model", "contribute", "contributor")       # core's P3 set and the single-target fields
+LIST_REFUSED = ("base_url", "model", "contribute", "contributor",       # core's P3 set and the single-target fields
+                "prompts")                         # 0.19.0: core refuses --prompts with --targets
 # W2: a keyless rule names the service (`nokey-<service>[-variant]`, `nf-<service>`); a few services
 # answer under other names in endpoint names and hosts
 SERVICE_ALIASES = {"zhipu": {"zai", "z", "bigmodel"}, "dashscope": {"qwen", "aliyuncs"},
@@ -243,7 +244,10 @@ def target_tokens(base: str, known: dict | None) -> set:
     toks = set()
     if known is not None:
         toks |= set(re.split(r"[-_.]", str(known.get("name", "")).lower()))
-    host = clean_location(base).split("://", 1)[-1].split("/", 1)[0].rsplit(":", 1)[0].lower()
+    try:                                     # 0.18.2: clean_location no longer always carries a port
+        host = (urlsplit(clean_location(base)).hostname or "").lower()
+    except ValueError:
+        host = ""
     toks |= set(re.split(r"[-.]", host))
     return {t for t in toks if t}
 
@@ -330,6 +334,8 @@ class Flows:
             paths.check(values["path"], folder_ok=True, outside=str(mll_home()), name="path")
         except paths.PathRefused as exc:
             raise Refusal(400, str(exc)) from None
+        if paths.inside(str(mll_home()), os.path.expanduser(values["path"])):   # 0.18.1 (row C1): `~`, `/`, …
+            raise Refusal(400, "path: a folder that contains mll's own home folder is not scanned; choose the model's folder")
         return {**values, "path": os.path.expanduser(values["path"])}
 
     def _build(self, cmd: dict, values: dict, *, owned_ok: bool = False) -> argv.Built:
@@ -412,6 +418,10 @@ class Flows:
         values = self._values(body)
         if introspect.route_of(cmd) == "plan":            # only drift --history gets here (F1)
             self._history_only(cmd, values)
+        if cmd["path"] == ["endpoints", "lookup"]:       # 0.17.0: the URL box; user info is a credential
+            t = values.get("targets")
+            if any(isinstance(x, str) and USERINFO.search(x) for x in (t if isinstance(t, list) else [t])):
+                raise Refusal(400, "targets: a URL with user info (user:password@) is not taken")
         b = self._build(cmd, values)
         if cmd["path"] == MODIFY:
             self._modify_check(b, values)
@@ -852,7 +862,9 @@ class Flows:
             m = rows.get(pid, {})
             items.append({"id": pid, "kind": m.get("kind"), "family": m.get("family"), "name": m.get("name"),
                           "location": m.get("location"), "history": len(r.get("history") or []),
-                          "evals": len(r.get("evals") or []), "jobs": len(r.get("jobs") or [])})
+                          "evals": len(r.get("evals") or []), "jobs": len(r.get("jobs") or []),
+                          "corrections": self.reads.corrections(pid),       # 0.17.0 (review M5c)
+                          "fields": self.reads.fields(pid)})                 # 0.18.3 (E4)
         whole = set(rm) == self.reads.ids()
         tok = self.removals.issue({"ids": rm, "force": force, "whole": whole})
         return {"token": tok, "items": items, "count": len(rm), "whole_catalogue": whole, **common}

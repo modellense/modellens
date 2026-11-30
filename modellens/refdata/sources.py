@@ -106,8 +106,14 @@ def creators_loaded() -> RefRows:
 
 
 def modelsdev_url() -> str:
-    """models.dev's URL; `MODELLENS_REFDATA_MODELSDEV_URL` overrides it for the test server (dev/trials only)."""
-    return os.environ.get("MODELLENS_REFDATA_MODELSDEV_URL") or MODELSDEV_URL
+    """models.dev's URL; `MODELLENS_REFDATA_MODELSDEV_URL` overrides it for the test server (dev/trials only).
+    0.43.7 (F4, review M2): the override follows the free overrides' rule (loopback http(s), no user info, query,
+    fragment, whitespace or control character), ValueError before any request."""
+    raw = os.environ.get("MODELLENS_REFDATA_MODELSDEV_URL")
+    if not raw:
+        return MODELSDEV_URL
+    from ..free.sources import check_override
+    return check_override("MODELLENS_REFDATA_MODELSDEV_URL", raw)
 
 
 def _fetch_modelsdev(client) -> Any:

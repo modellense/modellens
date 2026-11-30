@@ -6,7 +6,9 @@
 # no prices. Your own entries go in $MODELLENS_HOME/endpoints.yaml (same format; a shipped name there is ignored).
 # v0.27.0: `kind` (storefront, the default, or router) is what a provider link from this entry says (`mll provider`).
 # v0.41.0: the last 113 entries come from the owner's list of 2026-11-29 and are not verified (facts: base URL only;
-# `docs` is optional and they have none).
+# `docs` is optional and they have none). After them: berget, added at (after v0.41.1;
+# from the owner's .mll_urls.txt; not verified). v0.43.0: pollinations and llm7 (anonymous chat, a key
+# raises limits; not verified). A remote `auth: none` entry named by NAME never gets the key (probe its URL to send one).
 # Validated before use (modellens/endpoints.py).
 version: 1
 endpoints:
@@ -501,3 +503,6 @@ endpoints:
   - {name: zerogpu, base_url: 'https://api.zerogpu.ai/v1', api_style: openai, auth: bearer}
   - {name: submodel, base_url: 'https://llm.submodel.ai/v1', api_style: openai, auth: bearer}
   - {name: ai21, base_url: 'https://api.ai21.com/studio/v1', api_style: openai, auth: bearer}
+  - {name: berget, base_url: 'https://api.berget.ai/v1', api_style: openai, auth: bearer}
+  - {name: pollinations, base_url: 'https://gen.pollinations.ai/v1', api_style: openai, auth: none}
+  - {name: llm7, base_url: 'https://api.llm7.io/v1', api_style: openai, auth: none}

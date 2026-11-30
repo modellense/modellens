@@ -63,7 +63,7 @@ def test_check_plans_first_then_runs_in_the_slot(served):
     assert doc["plan"]["targets"][0]["credentials"] == {"sent": False, "reason": "--no-key"}
     r = res["result"]
     assert r["ok"] is True and r["auth"] == "required (bearer)" and r["listing_public"] is False
-    assert r["location"] == "https://api.example.com:443/v1"
+    assert r["location"] == "https://api.example.com/v1"
 
 
 def test_check_refused_when_its_plan_would_send_credentials(served):
@@ -292,7 +292,7 @@ def test_locations_cleaned(served):
     st, _, raw = c.get(f"/api/keyless/{doc['check']}")
     body = raw.decode() + json.dumps(doc["location"])
     assert "pw" not in body and "user" not in body and "secretq" not in body and "frag" not in body
-    assert json.loads(raw)["result"]["location"] == "https://api.example.com:443/v1"
+    assert json.loads(raw)["result"]["location"] == "https://api.example.com/v1"
     st, d = keyed(served, target, doc["check"])
     assert "pw@" not in json.dumps(d)
 

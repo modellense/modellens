@@ -21,19 +21,101 @@ SIG_SOURCES = ("keyless:nokey-", "keyless:nf-")
 
 
 def clean_location(url) -> str:
-    """scheme://host:port/path: no user info, query or fragment. Text without a scheme is returned as is."""
+    """scheme://host[:port]/path: no user info, query or fragment. Text without a scheme is returned as is.
+    0.18.2: the scheme's default port is never added (and an explicit default one is dropped), so a re-probe or a
+    copied command from the page uses the stored base, not a second spelling of it."""
     s = str(url or "")
     if "://" not in s:
         return s
     try:
         u = urlsplit(s)
-        port = u.port or {"https": 443, "http": 80}.get(u.scheme.lower())
+        port = u.port if u.port != DEFAULT_PORTS.get(u.scheme.lower()) else None
         host = u.hostname or ""
     except ValueError:
         return "(unreadable URL)"
     if ":" in host:
         host = f"[{host}]"
     return f"{u.scheme.lower()}://{host}{f':{port}' if port else ''}{u.path}"
+
+
+DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
+def norm_url(url) -> str | None:
+    """0.17.0 (review M5d): a base URL as one comparable string, from the stored text only (no DNS, no file
+    system): scheme lower-case, host IDNA-encoded and lower-case, the scheme's default port dropped (http 80, https 443),
+    one trailing `/` dropped, path and query case kept, user info and fragment never kept. None when it is not a URL."""
+    s = str(url or "")
+    if "://" not in s:
+        return None
+    try:
+        u = urlsplit(s)
+        host = u.hostname or ""
+        port = u.port
+    except ValueError:
+        return None
+    scheme = u.scheme.lower()
+    if not scheme or not host:
+        return None
+    try:
+        host = host.encode("idna").decode("ascii").lower()
+    except UnicodeError:
+        host = host.lower()
+    if ":" in host:
+        host = f"[{host}]"
+    path = u.path[:-1] if u.path.endswith("/") else u.path
+    keep = f":{port}" if port is not None and port != DEFAULT_PORTS.get(scheme) else ""
+    return f"{scheme}://{host}{keep}{path}" + (f"?{u.query}" if u.query else "")
+
+
+def _count(v) -> int:
+    return v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else 0
+
+
+def _field_count(p) -> int:
+    """0.18.2 (R2): distinct fields with evidence in a stored profile; 0 when it is missing or unreadable."""
+    try:
+        return len({e.field for e in p.evidence}) if p is not None else 0
+    except (AttributeError, TypeError):
+        return 0
+
+
+def duplicate_sets(rows: list[dict]) -> list[dict]:
+    """0.17.0 (review M5): sets of >= 2 catalogue rows with the same kind and target, from stored values only.
+    Endpoints: the same `norm_url` base and the same model hint (None only with None); files: the same stored location
+    string. `kept` = 0.18.2 (R2, owner): the member with the most distinct evidence fields (`fields`, user corrections
+    included; unreadable = 0), ties by the newest creation (`created_at`, then the larger model ID), never `updated_at`;
+    members with a child in the catalogue are `held` (remove would refuse them); `remove` = the rest, in that order.
+    rows: {model_id, kind, location, model_hint, created_at, parent_model_id, lineage_refs, fields}."""
+    groups: dict = {}
+    for r in rows:
+        if r.get("kind") == "endpoint":
+            base = norm_url(r.get("location"))
+            if base is None:
+                continue
+            key = ("endpoint", base, r.get("model_hint") or None)
+        else:                                # 0.18.1 (C2): files by location and model hint too
+            key = (str(r.get("kind")), str(r.get("location") or ""), r.get("model_hint") or None)
+            if not key[1]:
+                continue
+        groups.setdefault(key, []).append(r)
+    parents = {r.get("parent_model_id") for r in rows if r.get("parent_model_id")}
+    parents |= {ref for r in rows for ref in (r.get("lineage_refs") or ())}         # 0.18.1 (C2): both fields
+    out = []
+    for key, members in groups.items():
+        if len(members) < 2:
+            continue
+        members = sorted(members, key=lambda r: (_count(r.get("fields")), str(r.get("created_at") or ""), r["model_id"]),
+                         reverse=True)
+        kept = members[0]["model_id"]
+        held = [m["model_id"] for m in members[1:] if m["model_id"] in parents]
+        label = key[1] + (f" · {key[2]}" if key[2] else "")
+        out.append({"kind": key[0], "label": label, "model_hint": key[2], "kept": kept,
+                    "fields": {m["model_id"]: _count(m.get("fields")) for m in members},
+                    "members": [m["model_id"] for m in members], "held": held,
+                    "remove": [m["model_id"] for m in members[1:] if m["model_id"] not in held]})
+    out.sort(key=lambda d: (d["kind"], d["label"]))
+    return out
 
 
 class Reads:
@@ -89,6 +171,29 @@ class Reads:
         except Exception:  # noqa: BLE001 — a pick-list never fails the page
             return []
 
+    def prompt_sets(self) -> list:
+        """0.19.0 (contract v0.44.0): the stored prompt sets' names through `plugin_api.prompt_set_names()` (read-only,
+        no text); [] on a core without it or when it fails."""
+        fn = getattr(plugin_api, "prompt_set_names", None)
+        try:
+            rows = list(fn()) if fn is not None else []
+        except Exception:  # noqa: BLE001 — a pick-list never fails the page
+            return []
+        return [r.get("name") for r in rows if isinstance(r, dict) and isinstance(r.get("name"), str)]
+
+    def corrections(self, pid: str) -> int:
+        """0.17.0 (review M5c): how many user corrections (`refine --set`) the profile carries."""
+        with self.lock:
+            p = self.store.get(pid)
+        user = plugin_api.refine.USER
+        return 0 if p is None else sum(1 for e in p.evidence if e.source == user)
+
+    def fields(self, pid: str) -> int:
+        """0.18.3 (E4): distinct evidence fields of a stored profile (the Deduplicate measure); 0 when missing."""
+        with self.lock:
+            p = self.store.get(pid)
+        return _field_count(p)
+
     def stored_auth(self, pid: str):
         with self.lock:
             p = self.store.get(pid)
@@ -142,6 +247,17 @@ def _lineage(p) -> tuple[str | None, str | None]:
         if isinstance(v, str) and v:
             return v, f
     return None, None
+
+
+def _lineage_refs(p) -> tuple:
+    """0.18.1 (row C2): every profile this one names as its parent, through either lineage field (remove refuses a
+    profile any child names, whichever field)."""
+    out = []
+    for f in ("lineage.parent", "lineage.base_profile"):
+        v = p.get(f)
+        if isinstance(v, str) and v and v not in out:
+            out.append(v)
+    return tuple(out)
 
 
 def _badges(p, rules, runs) -> tuple[list[str], dict]:
@@ -311,7 +427,11 @@ class Workbench:
                         p = self.store.get(r["id"])
                     par, field = _lineage(p) if p is not None else (None, None)
                     bp = _badges(p, rules, runs) if p is not None else ([], {})
-                    hit = (r["updated_at"], par, field, _ref_vendor(p), wdig, bp[0], bp[1], p.target.model_hint if p is not None else None)
+                    hit = (r["updated_at"], par, field, _ref_vendor(p), wdig, bp[0], bp[1],
+                           p.target.model_hint if p is not None else None,
+                           p.created_at if p is not None else None,         # 0.17.0: duplicates keep the newest created
+                           _lineage_refs(p) if p is not None else (),       # 0.18.1 (C2): every lineage field
+                           _field_count(p))                                 # 0.18.2 (R2): duplicates keep the richest
                     self._lin[r["id"]] = hit
                 out.append({"model_id": r["id"], "kind": r["kind"], "family": r["family"], "name": r["name"],
                             "location": clean_location(r["location"]), "updated_at": r["updated_at"],
@@ -325,6 +445,23 @@ class Workbench:
                 spec = _special({"location": r["location"], "kind": r["kind"], "model_hint": hit[7]}, hit[6], badges, sctx)
                 if spec:                         # Special view and the map's Special cluster
                     out[-1]["special"] = spec
+        # 0.17.0: duplicate sets from the stored values of these rows (no file-system access)
+        hints = {k: (v[7], v[8]) for k, v in self._lin.items()}
+        locs = {r["id"]: r["location"] for r in rows}
+        lin_refs = lambda pid: (self._lin.get(pid) or ())[9] if len(self._lin.get(pid) or ()) > 9 else ()  # noqa: E731
+        n_fields = lambda pid: (self._lin.get(pid) or ())[10] if len(self._lin.get(pid) or ()) > 10 else 0  # noqa: E731
+        dups = duplicate_sets([{"model_id": m["model_id"], "kind": m["kind"], "location": locs.get(m["model_id"]),
+                                "model_hint": hints.get(m["model_id"], (None, None))[0],
+                                "created_at": hints.get(m["model_id"], (None, None))[1],
+                                "parent_model_id": m["parent_model_id"],
+                                "lineage_refs": lin_refs(m["model_id"]), "fields": n_fields(m["model_id"])}
+                               for m in out])
+        dup_of = {pid: (i, d) for i, d in enumerate(dups) for pid in d["members"]}
+        for m in out:
+            hit = dup_of.get(m["model_id"])
+            if hit is not None:
+                i, d = hit
+                m["dup"] = {"set": i, "kept": m["model_id"] == d["kept"], "held": m["model_id"] in d["held"]}
         # 0.3.0 (review M6): provider links, read on every request (they change without a profile
         # save), and the home folder for the tree's `~`
         links = self.provider_links()
@@ -333,7 +470,8 @@ class Workbench:
                 m["provider"] = links[m["model_id"]]
         digest = hashlib.sha256(json.dumps(sorted((k, v["name"], v["kind"]) for k, v in links.items())).encode())
         return {"version": f"{len(rows)}:{newest}:{digest.hexdigest()[:12]}:{wdig}:{sctx['digest']}", "models": out,
-                "home": os.path.expanduser("~"), "special": [{"id": k, "label": v} for k, v in SPECIAL]}
+                "home": os.path.expanduser("~"), "special": [{"id": k, "label": v} for k, v in SPECIAL],
+                "duplicates": dups}
 
     def provider_links(self) -> dict:
         """{profile id: {name, kind}} through the store's provider reads: the hop-0 link, else the lowest hop."""

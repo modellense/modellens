@@ -84,7 +84,7 @@ def test_real_start_serves_and_sigint_exits_130(tmp_path):
         port = int(first.split("127.0.0.1:")[1].split("/")[0])
         assert second == (f"single-user machine only: while it runs, any local process that can reach "
                           f"127.0.0.1:{port} can use this GUI and the key it was started with; while a chat session is open, a "
-                          "process that obtains its id can send prompts with that key until the session ends (0.8.0)")
+                          "process that obtains its id can send prompts with that key until the session ends")
         c = gfix.Client(port)
         st, hs, body = c.get("/")
         assert st == 200 and b"/core.js" in body

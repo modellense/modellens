@@ -254,7 +254,10 @@ def test_7_one_row_per_request_and_privacy(tmp_path, monkeypatch):
     monkeypatch.setenv("MODELLENS_API_KEY", key)
     lz = ModelLens(tmp_path / "db.sqlite", tmp_path / "o")
     api = FakeAPI()
-    lz.probe(f"http://127.0.0.1:1/v1?api-key={key}", "m", transport=api, guardrails=False)
+    with pytest.raises(ep.CredentialURLError):       # core 0.43.3: a key in the query is refused before any plan
+        lz.probe(f"http://127.0.0.1:1/v1?api-key={key}", "m", transport=api, guardrails=False)
+    assert api.log == [] and not core.paths()["ledger"].exists()
+    lz.probe("http://127.0.0.1:1/v1", "m", transport=api, guardrails=False)
     rows = ledger.rows(core.paths()["ledger"], ledger.this_month())
     assert len(rows) == len(api.log)
     assert all(r["command"] == "probe" and r["host_class"] == "loopback" for r in rows)
@@ -480,8 +483,8 @@ def test_F9_retries_stay_inside_the_estimate(tmp_path, monkeypatch):
     r = run(["probe", URL, "--model", "m", "--max-cost", "1000"], rejecting, monkeypatch, tmp_path)
     assert r.exit_code == 0
     import re as _re
-    m = _re.search(r"cost: (\d+)–(\d+) requests", r.stderr)
-    assert m and int(m.group(1)) <= len(api.log) <= int(m.group(2))
+    m = _re.search(r"cost: (\d+)(?:–(\d+))? requests?", r.stderr)      # core 0.43.4 (B5): equal ends print once
+    assert m and int(m.group(1)) <= len(api.log) <= int(m.group(2) or m.group(1))
 
 
 def test_F10_existing_wide_modes_are_tightened(tmp_path):

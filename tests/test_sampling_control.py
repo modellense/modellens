@@ -84,7 +84,7 @@ def test_0131_1_rejected_temperature_retried_once_then_never_sent(style):
     assert sc.value == "temperature not accepted; provider default used" and sc.confidence == 0.9
     assert ("deprecated" if style == "anthropic" else "Only the default") in sc.note
     assert details["temperature_ok"] is False
-    assert details["calls"] == len(chats)
+    assert details["calls"] == len(chats) + 1           # v0.43.2 (A6): the keyed GET /models counts too
 
 
 def test_0131_2_non_default_only_endpoint_is_retried():

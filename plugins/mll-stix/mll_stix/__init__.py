@@ -5,7 +5,7 @@ core has it). The export is local: it reads the profile, its history and its lin
 sends nothing and writes nothing (the core writes `-o`)."""
 from __future__ import annotations
 
-__version__ = "0.1.2"
+__version__ = "0.1.3"
 PLUGIN_API = 2
 MEDIA_TYPE = "application/stix+json"      # the core's media-type rule has no parameters (TAXII: ;version=2.1)
 SUFFIX = ".stix.json"

@@ -59,7 +59,9 @@ __all__ = ["PLUGIN_API", "deps", "forensics", "paths", "procs", "quantformat", "
            "free_providers",   # v0.35.1
            "watchlist_stamp",   # v0.38.0
            "watchlist_rules", "watchlist_items", "special_context",   # v0.40.0
-           "media_sniff", "MEDIA_MAX_FILE", "MEDIA_MAX_ATTACH", "MEDIA_KINDS"]   # v0.41.1
+           "media_sniff", "MEDIA_MAX_FILE", "MEDIA_MAX_ATTACH", "MEDIA_KINDS",   # v0.41.1
+           "host_details", "host_stamp", "HOST_REGION_NOTE",   # v0.42.1
+           "prompt_set_names"]   # v0.44.0
 
 # v0.41.1: the chat media limits (read-only copies of `media`'s; one source)
 from .media import KINDS as MEDIA_KINDS  # noqa: E402
@@ -154,6 +156,25 @@ def watchlist_stamp() -> tuple:
         except OSError:
             out.append((name, None))
     return tuple(out)
+
+
+# v0.42.1: host details for the GUI, read-only (hostinfo.sqlite never created)
+from .hostinfo import REGION_NOTE as HOST_REGION_NOTE  # noqa: E402
+
+
+def host_details(location: str) -> dict | None:
+    """v0.42.1 (api 2 addition, read-only): `mll endpoints show --json`'s document (`endpoint`, `host`, `details`,
+    `measured`, `note`) for a URL or a known endpoint name; None for a local path, a local endpoint, an unknown name, a
+    host never looked up, or any read error (never raises). A URL's host is read as `mll show` reads it."""
+    from . import hostinfo
+    return hostinfo.details(location)
+
+
+def host_stamp() -> tuple:
+    """v0.42.1 (api 2 addition): a stamp of what `host_details` reads (hostinfo.sqlite, its -wal/-journal, the user's
+    endpoints.yaml), like `watchlist_stamp()`: `os.stat` only, nothing opened or created."""
+    from . import hostinfo
+    return hostinfo.stamp()
 
 
 def watchlist_rules() -> tuple:
@@ -296,6 +317,10 @@ def _tree_commands(path: list, cmd, sends: set) -> list:
     from .detectors.endpoint import escape_control
     if isinstance(cmd, click.Group):
         out = []
+        if getattr(cmd, "invoke_without_command", False):    # v0.42.0: a group that also runs alone (`endpoints`)
+            out.append({"path": list(path), "help": escape_control(cmd.help or "") or None,
+                        "epilog": escape_control(cmd.epilog or "") or None, "plugin": getattr(cmd, "mll_plugin", None),
+                        "sends_requests": id(cmd) in sends, "params": [_param_entry(q) for q in cmd.params]})
         for name in sorted(cmd.commands):
             sub = cmd.commands[name]
             if not getattr(sub, "hidden", False):
@@ -324,3 +349,15 @@ def in_shell() -> bool:
     """v0.23.0: True while the interactive shell (or `shell -r`) runs the current line."""
     from . import cli
     return bool(cli.IN_SHELL.get())
+
+
+def prompt_set_names() -> list[dict]:
+    """v0.44.0 (api 2 addition, read-only; plan revision): the user's usable prompt sets as {name, sha256, probes}
+    sorted by name, never their text (mll-gui reads a set's text through `mll prompts show NAME --json`). A damaged
+    set or folder is left out; reading creates nothing."""
+    from . import prompt_sets as ps
+    try:
+        good, _ = ps.summaries()
+    except ps.PromptSetError:
+        return []
+    return [{"name": d["name"], "sha256": d["sha256"], "probes": d["probes"]} for d in good]

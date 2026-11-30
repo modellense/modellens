@@ -294,6 +294,15 @@ def plan_only() -> bool:
     return bool(PLAN_ONLY.get())
 
 
+def _sends_no_key(style: str, auth_header: str | None, profile) -> bool:
+    """v0.43.2 (A3): the client of this target is built without the key (`endpoint.client_for`: NO_AUTH)."""
+    from .detectors import endpoint as ep
+    try:
+        return ep.effective_auth_header(style, auth_header, profile) == ep.NO_AUTH
+    except ValueError:      # a header the style cannot take is refused by the command itself
+        return False
+
+
 def make_plan(command: str, base_url: str, provider: str, model: str | None, api_key: str | None,
               stages: list[PlannedStage], part: tuple[int, int] = (1, 1),
               listed_price: dict | None = None, *, auth_header: str | None = None, profile=None,
@@ -306,12 +315,16 @@ def make_plan(command: str, base_url: str, provider: str, model: str | None, api
     explicit one), `profile` (its stored header) and `no_key`; none of these reach the plan itself. v0.27.0: `route_pref`
     (the router `provider` object the run sends; None = the profile's stored one, if any) is shown in the document."""
     check_local(f"plan requests for {command}")     # v0.24.0: before the salt or any listener is touched
+    from .detectors.endpoint import check_url
+    check_url(base_url)         # v0.43.3 (review M2): the last net under every plan (plugins' scopes too)
     po = plan_only()
     if not po and not _listeners("before_requests"):
         return None
     cli = _CLI.get() or {}
+    # v0.43.2 (A3, review M1): an `auth: none` target gets "no-key" (as --no-key does), never a salted alias
+    sent_key = None if no_key or not api_key or _sends_no_key(provider, auth_header, profile) else api_key
     plan = RequestPlan(command=command, provider=provider, model=model, host_class=host_class(base_url),
-                       key_alias=key_alias(None if no_key else api_key, create=not po), stages=tuple(stages),
+                       key_alias=key_alias(sent_key, create=not po), stages=tuple(stages),
                        options=dict(cli.get("options") or {}), confirm=None if po else cli.get("confirm"), part=part,
                        listed_price=dict(listed_price) if isinstance(listed_price, dict) else None, plan_only=po)
     if po:
@@ -328,7 +341,10 @@ def make_plan(command: str, base_url: str, provider: str, model: str | None, api
     return plan
 
 
-KEYLESS_STAGES = ("keyless", "listing paths (no key)")     # v0.41.0: stages sent without any credential
+KEYLESS_STAGES = ("keyless", "listing paths (no key)",     # v0.41.0: stages sent without any credential
+                  "host details")                           # v0.42.0 (review M5): DNS and the RDAP registries
+# v0.42.0 (review M5): stages whose requests go somewhere other than the target; the plan document and text say where
+STAGE_DESTINATIONS = {"host details": "the resolver and the RDAP registries (not the endpoint)"}
 
 
 def _target_record(plan: RequestPlan) -> dict:
@@ -341,7 +357,8 @@ def _target_record(plan: RequestPlan) -> dict:
     stages = [{"name": s.name, "requests_min": s.requests_min, "requests_max": s.requests_max,
                "max_output_tokens": s.max_output_tokens, "n": s.n,
                "credentials": "unknown" if unknown else "key" if sent and s.name not in KEYLESS_STAGES else "none",
-               **({"media": list(s.media)} if getattr(s, "media", ()) else {})}      # v0.39.0: only when non-empty
+               **({"media": list(s.media)} if getattr(s, "media", ()) else {}),     # v0.39.0: only when non-empty
+               **({"to": STAGE_DESTINATIONS[s.name]} if s.name in STAGE_DESTINATIONS else {})}     # v0.42.0
               for s in plan.stages]
     out = {"part": list(plan.part), "provider": plan.provider, "model": plan.model, "host_class": plan.host_class,
            "credentials": creds, "stages": stages, "requests_min": plan.requests_min,
@@ -393,9 +410,11 @@ def _with_record(exc: Refused, record: dict | None) -> Refused:
     return exc
 
 
-def _plan_only_stop(command_name: str, plans: list) -> None:
-    """Plan-only: guard every plan (collecting what plugins return), then raise PlanOnly with the document."""
+def _plan_only_stop(command_name: str, plans: list, notes=()) -> None:
+    """Plan-only: guard every plan (collecting what plugins return), then raise PlanOnly with the document.
+    v0.42.0: `notes` (the core's own, e.g. a `--max-requests` cut) go into the document's notes."""
     record = new_record(command_name)
+    record["notes"] += [str(n) for n in notes]
     real = [p for p in plans if p is not None]
     record["targets"] = [_target_record(p) for p in real]
     if not real:
@@ -428,15 +447,16 @@ def stop_if_plan_only(command: str | None = None) -> None:
 
 
 @contextlib.contextmanager
-def command(name: str, plan: RequestPlan | None):
+def command(name: str, plan: RequestPlan | None, *, notes=()):
     """The scope of one command: plugins see the plan first (may refuse), then every request is attributed to it.
     v0.23.0: in plan-only (also with plan=None) the body never runs: PlanOnly is raised instead.
-    v0.24.0: under LOCAL_ONLY it raises LocalOnlyBreach before anything runs."""
+    v0.24.0: under LOCAL_ONLY it raises LocalOnlyBreach before anything runs. v0.42.0: `notes` for the
+    plan-only document."""
     check_local(f"open the request scope of {name}")
     tok = _COMMAND.set({"command": name, "warned": set()})
     try:
         if plan_only():
-            _plan_only_stop(name, [plan])
+            _plan_only_stop(name, [plan], notes)
         guard(plan)
         yield
     finally:

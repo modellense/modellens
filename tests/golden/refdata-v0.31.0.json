@@ -797,7 +797,7 @@
    "status"
   ],
   "exit": 0,
-  "out": "refdata: <HOME>/refdata.sqlite\n  creators     Apache-2.0    redistributable (declared by the source); 21 models, 23 prices; last ok 2026-11-26T12:00:00+00:00, last try 2026-11-26T12:00:00+00:00\n  models.dev   MIT           redistributable (declared by the source); 1 model, 1 price; last ok 2026-11-26T12:00:00+00:00, last try 2026-11-26T12:00:00+00:00\n"
+  "out": "refdata: <HOME>/refdata.sqlite\n  creators     Apache-2.0  redistributable (declared by the source); 21 models, 23 prices; last ok 2026-11-26T12:00:00+00:00, last try 2026-11-26T12:00:00+00:00\n  models.dev   MIT           redistributable (declared by the source); 1 model, 1 price; last ok 2026-11-26T12:00:00+00:00, last try 2026-11-26T12:00:00+00:00\n"
  },
  "status-json": {
   "argv": [

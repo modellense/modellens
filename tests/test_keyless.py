@@ -558,7 +558,7 @@ def test_t6_no_key_plan_line_and_shell_setting(tmp_path, monkeypatch):
         cli.GUARDRAIL_LEVEL_SETTING.reset(tok)
     assert r.exit_code == 0, r.output
     assert "guardrail-level 2 ignored with --no-key" in r.stderr
-    assert "probe: at least 1 HTTP requests (keyless 1)" in r.stderr
+    assert "probe: at least 1 HTTP request (keyless 1)" in r.stderr          # v0.43.4 (B5): the noun
 
 
 def test_t6_on_a_real_socket_no_auth_header_and_no_netrc(server, tmp_path, monkeypatch):

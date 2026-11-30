@@ -40,11 +40,13 @@ class EndpointEvaluator:
 
     def __init__(self, base_url: str, model: str | None, api_style: str | None = None,
                  api_key: str | None = None, transport: Callable | None = None, temperature_ok: bool | None = None,
-                 auth_header: str | None = None, route_pref=None):
+                 auth_header: str | None = None, route_pref=None, retry_budget: int = 0):
+        # v0.43.0 (review M4): `retry_budget` only from `ModelLens.evaluate`, never `evaluator_for` (mll-modify's plan)
         self.client = ep.client_for(base_url, model, api_style or "openai",
                                     api_key or os.environ.get("MODELLENS_API_KEY"),
                                     transport or DEFAULT_TRANSPORT or ep.requests_transport,
-                                    auth_header=auth_header, temperature_ok=temperature_ok, route_pref=route_pref)
+                                    auth_header=auth_header, temperature_ok=temperature_ok, route_pref=route_pref,
+                                    retry_budget=retry_budget)
         self._describe = {"runner": "endpoint", "base_url": base_url, "model": model}
 
     @property

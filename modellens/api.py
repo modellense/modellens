@@ -18,7 +18,7 @@ import os
 import sqlite3
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, StrictInt, ValidationError
+from pydantic import BaseModel, ConfigDict, StrictInt, ValidationError, field_validator
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -42,7 +42,7 @@ class JSONResponse(_JSONResponse):
             return body
         return scrub_registered(body.decode("utf-8"), extras).encode("utf-8")
 from .hooks import Refused
-from .detectors.endpoint import AuthHeaderError, GuardrailLevelError
+from .detectors.endpoint import HOST_PORT_PARTS, AuthHeaderError, GuardrailLevelError, url_credential_problem
 from .service import Conflict, ModelLens, NotFound, NotServed
 
 
@@ -61,6 +61,17 @@ class ProbeReq(BaseModel):
     guardrail_level: StrictInt | None = None
     auth_header: str | None = None       # v0.21.0: Anthropic style, x-api-key or bearer (400 otherwise)
     plan_only: bool = False              # v0.23.0: the plan document, nothing sent or stored
+
+    @field_validator("base_url")
+    @classmethod
+    def _no_credential(cls, v: str) -> str:
+        """v0.43.3: a URL with user info, a query, a fragment or another scheme is a 422 naming the field
+        and the error kind only (`validation_message`), never the value."""
+        if (what := url_credential_problem(v)) is not None:
+            if set(what.split(", ")) <= set(HOST_PORT_PARTS):        # v0.43.4 (B3): its own sentence
+                raise ValueError("the URL's host or port is not valid")
+            raise ValueError("the URL carries a credential or parameters")
+        return v
 
 
 class RefineReq(BaseModel):

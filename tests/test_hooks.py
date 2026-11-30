@@ -111,11 +111,16 @@ def test_3_probe_plan_matches_expected_requests_and_hides_key_and_base(tmp_path,
     rec = plug(Recorder())
     secret_base = f"http://user:{KEY}@127.0.0.1:1/v1?api-key={KEY}"
     monkeypatch.setenv("MODELLENS_API_KEY", KEY)
-    lens(tmp_path).probe(secret_base, "gpt-4o-2024-08-06", transport=FakeAPI())
+    lz = lens(tmp_path)
+    with pytest.raises(ep.CredentialURLError) as ei:       # v0.43.3: refused before any plan
+        lz.probe(secret_base, "gpt-4o-2024-08-06", transport=FakeAPI())
+    assert KEY not in str(ei.value) and "user:" not in str(ei.value) and rec.plans == []
+    lz.probe(URL, "gpt-4o-2024-08-06", transport=FakeAPI())
     (plan,) = rec.plans
     assert plan.command == "probe" and plan.provider == "openai" and plan.model == "gpt-4o-2024-08-06"
     mins = {s.name: s.requests_min for s in plan.stages}
-    assert mins == {k: v[0] for k, v in ep.expected_requests(True).items()}
+    assert mins == {**{k: v[0] for k, v in ep.expected_requests(True).items()},
+                    ep.RETRY_STAGE: 0}                        # v0.43.0: 0-4 retries after a 429
     probes = ep.load_probes()
     ident = next(s for s in plan.stages if s.name == "identity")
     assert ident.prompts == tuple(p["prompt"] for p in probes["identity"] if p["id"] == "self_id")

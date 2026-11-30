@@ -33,10 +33,10 @@ test("AT1: empty query = views, actions, then commands in tree order", () => {
   const shown = M.paletteFilter(items, "");
   const kinds = shown.map((i) => i.kind);
   const firstAction = kinds.indexOf("action"), firstCmd = kinds.indexOf("command");
-  assert.deepStrictEqual(kinds.slice(0, 7), Array(7).fill("view"));   // 0.10.0: Special, Watchlist; Map view, In catalogue tab
-  assert.deepStrictEqual(shown.slice(0, 7).map((i) => i.label), ["Map", "Workbench", "Special", "Special models in the catalogue",
-                                                                 "Free models", "Watchlist", "Advanced"]);
-  assert.ok(firstAction === 7 && firstCmd > firstAction);
+  assert.deepStrictEqual(kinds.slice(0, 9), Array(9).fill("view"));   // 0.10.0: Special, Watchlist; Map view, In catalogue tab; 0.15.0: Endpoints; 0.19.0: Prompt sets
+  assert.deepStrictEqual(shown.slice(0, 9).map((i) => i.label), ["Map", "Workbench", "Special", "Special models in the catalogue",
+                                                                 "Free models", "Watchlist", "Endpoints", "Prompt sets", "Advanced"]);
+  assert.ok(firstAction === 9 && firstCmd > firstAction);
   assert.ok(kinds.slice(firstCmd).every((k) => k === "command"));
   const cmds = shown.filter((i) => i.kind === "command").map((i) => i.label);
   assert.deepStrictEqual(cmds, GROUPS.flatMap((g) => g.commands.map((c) => c.label)));

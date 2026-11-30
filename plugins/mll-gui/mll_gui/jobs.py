@@ -48,7 +48,59 @@ class Captured(NamedTuple):
 
 
 def mask_userinfo(text: str) -> str:
-    return USERINFO.sub(lambda m: m[1] + "***@", text)
+    """URL user info masked (`***@`); 0.18.1 (core, review M3): each `://` URL's query and fragment too
+    (`?…`, `#…`), so command lines (`argv.cmdline`: plans, job records, History, Copy) and `clean_text` lines (the
+    shell's recall line, console output) never hold them."""
+    return mask_url_params(USERINFO.sub(lambda m: m[1] + "***@", text))
+
+
+def mask_url_params(text: str) -> str:
+    """Each `://` URL's query and fragment replaced by `?…`/`#…`: the core shell's `strip_url_params`, copied (mll-gui
+    imports only plugin_api; a test pins the two equal). Quote-aware; linear, no regex."""
+    out, last, k, n, quote = [], 0, 0, len(text), None
+    while k < n:
+        c = text[k]
+        if text.startswith("://", k):
+            # 0.43.5 (backlog 161): the URL runs to the end of its shell word (unquoted whitespace), through quotes and
+            # escapes (`\"` inside double quotes, `'"'"'` from shlex.quote); the kept part's open quote is closed again
+            e, wq, cut, cut_q, mark = k + 3, quote, -1, None, ""
+            while e < n:
+                ch = text[e]
+                if wq is None and ch.isspace():
+                    break
+                if cut == -1 and ch in "?#":
+                    cut, cut_q, mark = e, wq, ch
+                if wq:
+                    if ch == wq:
+                        wq = None
+                    elif ch == "\\" and wq == '"':
+                        e += 1
+                elif ch in "'\"":
+                    wq = ch
+                elif ch == "\\":
+                    e += 1
+                e += 1
+            e = min(e, n)
+            if cut == -1:
+                out.append(text[last:e])
+            else:
+                out.append(text[last:cut] + ("?…" if mark == "?" else "") + ("#…" if "#" in text[cut:e] else "")
+                           + (cut_q or ""))
+            last = k = e
+            quote = None
+            continue
+        if quote:
+            if c == quote:
+                quote = None
+            elif c == "\\" and quote == '"':
+                k += 1
+        elif c in "'\"":
+            quote = c
+        elif c == "\\":
+            k += 1
+        k += 1
+    out.append(text[last:])
+    return "".join(out)
 
 
 def mask_cut_tail(text: str, keys) -> str:

@@ -28,6 +28,7 @@ class Counted:
     def __init__(self, transport):
         self.transport, self.sent = transport, 0
         self.pre_send = getattr(transport, "pre_send", None)
+        self.wait = getattr(transport, "wait", None)        # v0.43.0: the Retry-After wait hook, passed through
 
     def __call__(self, method, url, headers, body, **kw):
         try:
@@ -128,6 +129,7 @@ def run_parallel(n_items: int, *, location_of: Callable[[int], str], weight: Cal
             w.sent += 1
             return out
         send.pre_send = getattr(tr, "pre_send", None)      # v0.35.0 (M1): pacing waits before the client's timer
+        send.wait = w.wait                         # v0.43.0 (review M3): a Retry-After wait the first Ctrl-C cuts
         return send
 
     def worker(seed: int) -> None:

@@ -30,7 +30,7 @@ def test_provider_line_home_and_no_user_info(lens):
         assert rows[E1]["provider"] == {"name": "<b>Acme</b>", "kind": "upstream"}
         assert "provider" not in rows[E2] and "provider" not in rows[F1]
         assert d["version"] != v0                           # review M6: the page sees the change
-        assert rows[E1]["location"] == "https://api.example.com:443/v1"
+        assert rows[E1]["location"] == "https://api.example.com/v1"
         text = c.get("/api/catalogue")[2].decode()
         assert "secret" not in text and "key=q" not in text
     finally:

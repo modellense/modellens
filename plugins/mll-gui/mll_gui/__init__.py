@@ -9,12 +9,12 @@ from __future__ import annotations
 
 import click
 
-__version__ = "0.14.0"
+__version__ = "0.19.1"
 PLUGIN_API = 2
 
 O3_WARNING = ("single-user machine only: while it runs, any local process that can reach 127.0.0.1:{port} can use this "
               "GUI and the key it was started with; while a chat session is open, a process that obtains its id can "
-              "send prompts with that key until the session ends (0.8.0)")
+              "send prompts with that key until the session ends")
 
 
 def gui_command():

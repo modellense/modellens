@@ -323,6 +323,18 @@ def ratios(new: list[dict], old: dict[tuple, dict]) -> list[float]:
     return out
 
 
+VANISH_MIN = 10          # 0.43.7 (F1): below this many stored rows a source may shrink freely
+
+
+def vanish_problem(before: int, kept: int, noun: str, store: str) -> str | None:
+    """0.43.7 (F1, backlog 29/33): why a read that would drop most stored rows is skipped, or None. A source holding at
+    least VANISH_MIN rows is skipped when the read keeps fewer than half of them."""
+    if before >= VANISH_MIN and kept * 2 < before:
+        return (f"{before - kept} of {before} stored {noun} would go (fewer than half kept): source skipped (move {store} "
+                "aside to start again)")
+    return None
+
+
 def systematic_problem(new: list[dict], previous: dict[tuple, dict], creators: dict[tuple, dict]) -> tuple[str | None,
                                                                                                          str | None]:
     """Revision M5: (why the source is skipped, or None; a note when nothing overlapped)."""

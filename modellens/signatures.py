@@ -79,12 +79,14 @@ def version_from_name(name: str | None) -> str | None:
     """Best-effort version pull from ids like 'gpt-4o-2024-08-06' or 'Llama-3.1-8B'."""
     if not name:
         return None
+    name = name[:256]      # v0.43.0: API-supplied ids can be megabytes; the search is quadratic on digits
     # dated snapshots first
     m = re.search(r"(\d{4}-\d{2}-\d{2}|20\d{6})", name)
     if m:
         return m.group(1)
-    # family-number like llama-3.1 / qwen2.5 / gemma-3 / claude-sonnet-4-5
-    m = re.search(r"[a-z](?:[\s\-_]?)(\d+(?:[.\-]\d+)?)(?![\d]*[bmkBMK]\b)", name, re.IGNORECASE)
+    # family-number like llama-3.1 / qwen2.5 / gemma-3 / claude-sonnet-4-5. v0.43.0: a number followed by
+    # `.digits` + a size unit is the start of a size, so `lfm-3-1.7b` is 3 (not 3.1) and `tinyllama-1.1b` has none
+    m = re.search(r"[a-z](?:[\s\-_]?)(\d+(?:[.\-]\d+)?)(?!\d*(?:\.\d+)?[bmkBMK]\b)", name, re.IGNORECASE)
     if m:
         v = m.group(1)
         return v.replace("-", ".") if len(v) <= 5 else v

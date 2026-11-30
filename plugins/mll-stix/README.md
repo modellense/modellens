@@ -22,7 +22,7 @@ parameters in 0.25.0, a later core may widen it). The suffix is `.stix.json`.
 | STIX object | When | What it carries |
 |---|---|---|
 | `identity` (§4.5) | always | the producer, ModelLens (`identity_class` `system`); constant content |
-| `extension-definition` (§7.3) | always | mll's property extension "ModelLens model profile" version 1.0.0 (below) |
+| `extension-definition` (§7.3) | always | mll's property extension "ModelLens model profile" version 1.0.1 (below) |
 | `software` (§6.14), the model | always | `name`, `vendor`, `version`; extension `mll_model` {`profile_id`, `target_kind`, `file_name` or `host_class`} |
 | `software`, a lineage neighbour | parent in the catalogue, children | the same object as in the neighbour's own export |
 | `observed-data` (§4.14), profile snapshot | always, one per stored state | extension `mll_profile`: every field with kind, confidence, sources, value; producer versions; lineage status; guardrail counts; timestamps |
@@ -71,10 +71,10 @@ LLM API endpoint).
 
 ## The extension
 
-`extension-definition--bcad80af-3951-4466-bfc3-7c5e097763bf`, "ModelLens model profile", version 1.0.0, a property
+`extension-definition--bcad80af-3951-4466-bfc3-7c5e097763bf`, "ModelLens model profile", version 1.0.1, a property
 extension (never top-level). Its `schema` is plain text (STIX 2.1 §7.3.1 allows a URL or plain text); the normative
 JSON schema (draft 2020-12, BSD-3-Clause) is shipped in this package as
-`mll_stix/schemas/mll-model-profile-1.0.0.json` (`$id` `urn:modellens:mll-stix:schema:mll-model-profile:1.0.0`).
+`mll_stix/schemas/mll-model-profile-1.0.1.json` (`$id` `urn:modellens:mll-stix:schema:mll-model-profile:1.0.1`).
 There is no public URL yet. The extension object holds `extension_type` "property-extension" and exactly one payload:
 `mll_model` (software), `mll_profile` and `mll_drift` (observed-data), `mll_deployment` (infrastructure). Every key
 follows §7.3.2; no value is null and no list or object is empty.

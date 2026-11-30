@@ -23,6 +23,7 @@ from .store import Store
 SECRET_KEYS = ("api_key", "token", "password", "secret")
 # evidence that a rescan of the same files cannot reproduce, so it is kept
 KEEP_ON_RESCAN = ("user", "forensics:", "eval:", "gate:", "modellens:")
+CUSTOM_PREFIX = "probe:custom:"                      # v0.44.0: prompt_sets.SOURCE_PREFIX
 MAX_EXPOSURE, EXPOSURE_CHARS = 200, 300            # v0.28.0: exposure findings per source, characters per finding
 _CAMPAIGN_CHARS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789-")
 
@@ -74,6 +75,8 @@ class ProbePrep:
     contributor: str | None = None
     media: tuple = ()                  # v0.39.0: `--media` names
     lpaths: tuple | None = None        # v0.41.0: the command's listing paths, read once
+    host: str | None = None            # v0.42.0: the host whose details the last stage looks up (intensity >= 2)
+    custom: Any = None                 # v0.44.0: the user's prompt set (`prompt_sets.PromptSet`), read once
 
     @property
     def key(self) -> str | None:
@@ -134,6 +137,8 @@ def parse_targets(data: bytes, max_targets: int, max_bytes: int) -> list[tuple[i
             raise ValueError(f"line {n}: missing MODEL (each line is `URL|NAME MODEL`)")
         if len(parts) != 2:
             raise ValueError(f"line {n}: expected `URL|NAME MODEL`, got {len(parts)} fields")
+        if (what := ep.url_credential_problem(parts[0])) is not None:      # v0.43.3
+            raise ep.CredentialURLError(f"line {n}: {ep.url_problem_text(what)}")
         if "://" in parts[0]:                   # v0.35.1 (C1): an invalid port is refused here, before any plan
             from urllib.parse import urlsplit
             try:
@@ -349,6 +354,8 @@ def _same_state(a: ModelProfile, b: ModelProfile) -> bool:
 class ModelLens:
     def __init__(self, db_path: str | Path | None = None, output_dir: str | Path | None = None):
         self.store = Store(db_path or os.environ.get("MODELLENS_DB", "modellens.db"))
+        # v0.43.3: (count cleaned, skipped) of the start-up cleaning; only the CLI and the shell print it
+        self.cleaned_locations = self.store.clean_credential_locations()
         self.output_dir = Path(output_dir or os.environ.get("MODELLENS_OUTPUT", "modellens_output"))
         self.store.interrupt_stale_jobs()
         self.path_guard = None  # set by the API: every file path used on behalf of a request is checked
@@ -377,12 +384,17 @@ class ModelLens:
         (v0.23.1): applied to the kept + new list of an existing profile (`probe` passes `_recon_scoped`)."""
         existing = self.store.find_by_target(target.kind, target.location, target.model_hint)
         if existing:  # a rescan replaces automated evidence but keeps user corrections
+            if existing.target.location != target.location:   # 0.43.5 (R1, review m2): the stored spelling stays
+                target = target.model_copy(update={"location": existing.target.location})
+            new_custom = {e.source for e in evidence if e.source.startswith(CUSTOM_PREFIX)}
             kept = [e for e in existing.evidence if e.source.startswith(KEEP_ON_RESCAN) or (keep and keep(e))
                     or e.field.startswith("exposure.")        # v0.28.0: exposure findings survive every rescan
+                    # v0.44.0: a set's answers stay until a run that sent the whole set replaces them
+                    or (e.source.startswith(CUSTOM_PREFIX) and e.source not in new_custom)
                     or e.source == INDICATORS_SOURCE]         # v0.29.0: lends its first-seen dates to the rebuild
             merged = kept + list(evidence)
             merged = scope(merged) if scope else merged
-            p = build_profile(target, self._with_reference(target, merged, existing.id))
+            p = build_profile(target, self._with_reference(target, merged, existing.id, prior=existing.evidence))
             p.id, p.created_at, p.refinement_rounds = existing.id, existing.created_at, existing.refinement_rounds
         else:
             p = build_profile(target, self._with_reference(target, list(evidence), None))
@@ -401,14 +413,41 @@ class ModelLens:
         except (sqlite3.Error, OSError, ValueError, KeyError, TypeError):
             return rs.View()
 
-    def _with_reference(self, target: Target, evidence: list, pid: str | None, view=None, now: str | None = None):
+    @staticmethod
+    def _readable_view():
+        """0.43.7 (F3, backlog 36): the reference view for a save, or None when an existing refdata.sqlite cannot be
+        read (damaged, locked): then the save keeps the profile's `refdata:*` evidence as it is. An absent file is the
+        snapshot, as in `_reference_view`."""
+        import sqlite3
+
+        from .refdata import store as rs
+        try:
+            return rs.read_view()
+        except (sqlite3.Error, OSError, ValueError, KeyError, TypeError):
+            return None
+
+    def _with_reference(self, target: Target, evidence: list, pid: str | None, view=None, now: str | None = None,
+                        prior: list | None = None):
         """Endpoint profiles: every earlier `refdata:*` item replaced by the current reference evidence (none without a
-        match). Other targets unchanged."""
+        match). Other targets unchanged. 0.43.7 (F3): when a store cannot be read, the stored profile's (`prior`)
+        `refdata:*` / `free:*` items are kept as they were."""
         if target.kind != "endpoint":
             return evidence
+        from .free import link
         from .refdata import match as rm
-        new = rm.reference_evidence(view or self._reference_view(), evidence, pid, target.model_hint, now)
-        return self._with_free(target, rm.replace(evidence, new)[0])[0]
+        view = view or self._readable_view()
+        if view is not None:
+            evidence = rm.replace(evidence, rm.reference_evidence(view, evidence, pid, target.model_hint, now))[0]
+        elif prior is not None:
+            evidence = [e for e in evidence if not e.source.startswith(rm.SOURCE_PREFIX)] + \
+                [e for e in prior if e.source.startswith(rm.SOURCE_PREFIX)]
+        free = self._readable_free()
+        if free is None:
+            if prior is not None:
+                evidence = [e for e in evidence if not e.source.startswith(link.SOURCE_PREFIX)] + \
+                    [e for e in prior if e.source.startswith(link.SOURCE_PREFIX)]
+            return evidence
+        return self._with_free(target, evidence, free)[0]
 
     @staticmethod
     def _free_rows() -> tuple[dict, list]:
@@ -422,12 +461,29 @@ class ModelLens:
         except (sqlite3.Error, OSError, ValueError, KeyError, TypeError):
             return {}, []
 
+    @staticmethod
+    def _readable_free():
+        """0.43.7 (F3): the free rows for a save, or None when an existing free.sqlite cannot be read (then the save
+        keeps the profile's `free:*` evidence as it is). An absent file gives no rows, as in `_free_rows`."""
+        import sqlite3
+
+        from .free import store as fst
+        try:
+            srcs, offers, _ = fst.read()
+            return srcs, offers
+        except (sqlite3.Error, OSError, ValueError, KeyError, TypeError):
+            return None
+
     def _with_free(self, target: Target, evidence: list, free=None) -> tuple[list, bool]:
-        """v0.33.0: every earlier `free:*` item replaced by the current link (none without a matching row)."""
+        """v0.33.0: every earlier `free:*` item replaced by the current link (none without a matching row).
+        0.43.7 (F3): an unreadable free.sqlite keeps the earlier items."""
         if target.kind != "endpoint":
             return evidence, False
         from .free import link
-        srcs, offers = free if free is not None else self._free_rows()
+        free = free if free is not None else self._readable_free()
+        if free is None:
+            return evidence, False
+        srcs, offers = free
         return link.replace(evidence, link.evidence(offers, srcs, target.location, target.model_hint))
 
     def _apply_reference(self, p: ModelProfile, view=None, free=None) -> tuple[ModelProfile, bool]:
@@ -436,8 +492,10 @@ class ModelLens:
         if p.target.kind != "endpoint":
             return p, False
         from .refdata import match as rm
-        new = rm.reference_evidence(view or self._reference_view(), p.evidence, p.id, p.target.model_hint)
-        ev, changed = rm.replace(p.evidence, new)
+        view = view or self._readable_view()
+        ev, changed = p.evidence, False
+        if view is not None:                          # 0.43.7 (F3): an unreadable store changes nothing
+            ev, changed = rm.replace(p.evidence, rm.reference_evidence(view, p.evidence, p.id, p.target.model_hint))
         ev, fchanged = self._with_free(p.target, ev, free)
         if changed or fchanged:
             p.evidence = ev
@@ -447,8 +505,8 @@ class ModelLens:
     def refdata_apply_all(self, view=None) -> list[str]:
         """Re-apply the reference evidence (v0.33.0: and the free link) to every stored endpoint profile; saves (a
         history row each) only the profiles whose evidence changed. Returns their IDs."""
-        view = view or self._reference_view()
-        free = self._free_rows()
+        view = view or self._readable_view()             # 0.43.7 (F3): None (unreadable) leaves refdata items alone
+        free = self._readable_free()
         out = []
         for row in self.store.list():
             if row.get("kind") != "endpoint":
@@ -754,24 +812,40 @@ class ModelLens:
                       guardrail_level: int | None = None, intensity: int = 0, contribute: str | None = None,
                       contributor: str | None = None, no_key: bool = False, auth_header: str | None = None,
                       route_pref: list[str] | None = None, names: bool = False, note=None,
-                      media: tuple = (), lpaths: tuple | None = None) -> "ProbePrep":
-        """v0.35.0: every check and choice of one probe before any request, on the
+                      media: tuple = (), lpaths: tuple | None = None, prompts: str | None = None) -> "ProbePrep":
+        """v0.44.0: `prompts` names a prompt set (`mll prompts`), read and checked here, once (the plan's hash is what
+        is sent). v0.35.0: every check and choice of one probe before any request, on the
         caller's thread: with `names` (the CLI) the endpoint name is resolved and the CLI's notes are given to `note`
         in their 0.34.0 order; then the argument checks, the route preference against the stored profile, the stages
         and the listed price. Raises on any refusal (nothing sent, nothing written)."""
         from . import routing
         from . import service_probes as sp
         say = note or (lambda s: None)
+        ep.check_url(base_url)      # v0.43.3: before any note, plan, request or write
         written = base_url
+        withhold = False            # v0.43.0 (review M5): a remote `auth: none` endpoint named by NAME gets no key
         if names:
             base_url, known = self.resolve_endpoint_name(base_url, say)
             if known is not None:
                 api_style = api_style or known.api_style
                 if auth_header is None and known.auth == "bearer" and api_style == "anthropic" and not no_key:
                     auth_header = "bearer"  # the default for keyed runs; only a typed one is refused
-                if known.auth == "none" and not no_key and os.environ.get("MODELLENS_API_KEY"):
+                remote = hooks.host_class(base_url) not in ("loopback", "private")
+                if known.auth == "none" and remote and not no_key:
+                    if auth_header is not None:
+                        raise ep.AuthHeaderError(f"endpoint {known.name} takes no key when named: --auth-header needs "
+                                                 f"its URL ({ep.escape_control(base_url)[:120]})")
+                    withhold = True
+                    if os.environ.get("MODELLENS_API_KEY") or api_key:
+                        say(f"note: endpoint {known.name} expects no key; none is sent (to use your own key, probe "
+                            f"its URL: mll probe {ep.escape_control(base_url)[:120]} …)")
+                elif known.auth == "none" and not no_key and os.environ.get("MODELLENS_API_KEY"):
                     say(f"note: endpoint {known.name} expects no key; the key is sent with the style's default header "
                         "(use --no-key to send none)")
+        if (cut := ep.chat_url_base(base_url, api_style)) is not None:     # v0.43.0: before the rest
+            say(f"note: {ep.CHAT_URL_NOTE.format(base=ep.escape_control(cut)[:200])}")
+            base_url = cut
+        if names:
             if not route_pref and not no_key and (api_style or "openai") != "anthropic" \
                     and "anthropic.com" not in base_url:
                 stored_pref = routing.stored(self.store.find_by_target("endpoint", base_url, model))
@@ -790,15 +864,17 @@ class ModelLens:
                 raise ep.NoKeyError("--no-key sends no chat request: --route-pref cannot be used with it")
             bad = [name for name, on in (("--contribute", contribute), ("--auth-header", auth_header is not None),
                                          ("--guardrail-level", guardrail_level not in (None, 0)),
-                                         ("--media", bool(media))) if on]
+                                         ("--media", bool(media)), ("--prompts", bool(prompts))) if on]
             if bad:
                 raise ep.NoKeyError(f"--no-key sends no chat request: {', '.join(bad)} cannot be used with it")
             style = ep.style_for(base_url, api_style)
             n = len(sp.keyless_probes(sp.load(), intensity, style, model, no_key=True))
             n_lp = len(lp.parts(lpaths, base_url, style, intensity, keyed=False, no_key=True)[0])
             stages = [hooks.stage("keyless", n, n)] + ([hooks.stage(lp.STAGE_NOKEY, n_lp, n_lp)] if n_lp else [])
+            host = self._host_stage(stages, base_url, intensity)
             return ProbePrep(**common, style=style, no_key=True, stages=stages,
-                             listed_price=self._listed_price(base_url, model), plan_text=ep.keyless_plan_text(n, n_lp))
+                             listed_price=self._listed_price(base_url, model), plan_text=ep.keyless_plan_text(n, n_lp),
+                             host=host)
         # v0.20.0: 0 none, 1 today's probes, 2 adds the rephrasings; None = 1, or 0 with guardrails=False
         level = ep.resolve_guardrail_level(guardrails, guardrail_level)
         guardrails = level > 0
@@ -806,6 +882,8 @@ class ModelLens:
             sp.check_bundle_args(contribute, contributor)
         style = ep.style_for(base_url, api_style)
         ep.check_auth_header(style, auth_header)        # v0.21.0: before any request
+        if withhold:                                    # v0.43.0 (review M5): client_for and the plan withhold the key
+            auth_header = common["auth_header"] = ep.NO_AUTH
         if style == "anthropic" and any(n != "image-in" for n in media):     # v0.39.0
             from .media import MediaUsage
             raise MediaUsage("Anthropic style measures image-in only (--media audio-in/audio-out are OpenAI style)")
@@ -822,21 +900,49 @@ class ModelLens:
         if resolved is None and style != "anthropic":   # a re-probe reuses the stored choice
             resolved = routing.stored(known)
         pref = resolved if isinstance(resolved, dict) else None
+        custom = None
+        if prompts:                                     # v0.44.0: read once; a prompt holding the key refuses
+            from . import prompt_sets as psets
+            custom = psets.load(prompts)
+            if (why := psets.key_problem(custom, api_key or os.environ.get("MODELLENS_API_KEY"))) is not None:
+                raise psets.PromptSetError(why)
         spec = sp.load()
         n_kl = len(sp.keyless_probes(spec, intensity, style))
         n_dp = len(sp.data_policy_probes(spec, intensity, style))
-        keyed = bool(api_key or os.environ.get("MODELLENS_API_KEY"))
+        keyed = bool(api_key or os.environ.get("MODELLENS_API_KEY")) and not withhold
         lp_n = tuple(len(x) for x in lp.parts(lpaths, base_url, style, intensity, keyed))
         stages = ep.probe_stages(guardrails, style, sp.count(intensity, style), level,
-                                                      keyless=n_kl, data_policy=n_dp, generation=pref is not None,
-                                                      media=tuple(media), paths_nokey=lp_n[0], paths_key=lp_n[1])
-        return ProbePrep(**common, style=style, no_key=False, stages=stages,
+                                 keyless=n_kl, data_policy=n_dp, generation=pref is not None,
+                                 media=tuple(media), paths_nokey=lp_n[0], paths_key=lp_n[1], custom=custom)
+        host = self._host_stage(stages, base_url, intensity)
+        return ProbePrep(**common, style=style, no_key=False, stages=stages, host=host,
                          listed_price=self._listed_price(base_url, model),
                          plan_text=ep.plan_line("probe", ep.probe_expected(spec, style, guardrails,
                                                                            intensity, level, pref is not None,
-                                                                           tuple(media), lp_n)),
+                                                                           tuple(media), lp_n,
+                                                                           len(custom.probes) if custom else 0)),
                          level=level, guardrails=guardrails, pref=pref, contribute=contribute,
-                         contributor=contributor, media=tuple(media))
+                         contributor=contributor, media=tuple(media), custom=custom)
+
+    @staticmethod
+    def _host_stage(stages: list, base_url: str, intensity: int) -> str | None:
+        """v0.42.0: at intensity >= 2 on a remote host, the last stage `host details` (DNS + RDAP, keyless,
+        to the resolver and the registries); the host, or None."""
+        from . import hostinfo
+        got = hostinfo.probe_span(base_url, intensity)
+        if got is None:
+            return None
+        host, lo, hi = got
+        stages.append(hooks.stage(hostinfo.STAGE, lo, hi))
+        return host
+
+    def _host_details(self, preps: list, transport=None, progress=None) -> dict:
+        """v0.42.0: the `host details` stage of these probes, once per distinct host (main thread, inside the scope)."""
+        from . import hostinfo
+        hosts = [p.host for p in preps if p.host]
+        if not hosts:
+            return {}
+        return hostinfo.probe_lookup(hosts, transport=transport, progress=progress)
 
     @staticmethod
     def probe_plan(prep: "ProbePrep", part: tuple[int, int] = (1, 1)):
@@ -859,7 +965,7 @@ class ModelLens:
         return ep.detect_endpoint(prep.base_url, prep.model, prep.api_style, prep.api_key, prep.guardrails, transport,
                                   progress=progress, intensity=prep.intensity,
                                   guardrail_level=prep.level, auth_header=prep.auth_header, route_pref=prep.pref,
-                                  plan_shown=plan_shown, media=prep.media, lpaths=prep.lpaths)
+                                  plan_shown=plan_shown, media=prep.media, lpaths=prep.lpaths, custom=prep.custom)
 
     def _store_rejected(self, prep: "ProbePrep", exc: ep.AuthRejected) -> None:
         """v0.21.0: keep what was learned before a 401/403; sets `exc.profile_id`."""
@@ -886,7 +992,7 @@ class ModelLens:
               guardrail_level: int | None = None, progress=None, intensity: int = 0,
               contribute: str | None = None, contributor: str | None = None, no_key: bool = False,
               auth_header: str | None = None, route_pref: list[str] | None = None, names: bool = False,
-              note=None, media: tuple = ()) -> tuple[ModelProfile, dict]:
+              note=None, media: tuple = (), prompts: str | None = None) -> tuple[ModelProfile, dict]:
         """v0.21.0: `no_key` sends no credential at all (keyless reconnaissance only); `auth_header`
         (Anthropic style) x-api-key or bearer. A keyed probe whose first chat gets 401/403 stores what it
         learned before (stage-wise) and re-raises `endpoint.AuthRejected` with `profile_id` set.
@@ -894,7 +1000,7 @@ class ModelLens:
         prep = self.prepare_probe(base_url, model, api_style, api_key, guardrails, guardrail_level=guardrail_level,
                                   intensity=intensity, contribute=contribute, contributor=contributor,
                                   no_key=no_key, auth_header=auth_header, route_pref=route_pref,
-                                  names=names, note=note, media=media)
+                                  names=names, note=note, media=media, prompts=prompts)
         return self.run_probe(prep, transport, progress=progress)
 
     def run_probe(self, prep: "ProbePrep", transport=None, *, progress=None) -> tuple[ModelProfile, dict]:
@@ -903,6 +1009,8 @@ class ModelLens:
         if prep.no_key:                                 # `mll probe --no-key`
             with hooks.command("probe", plan):
                 ev, details = self.measure_probe(prep, transport, progress=progress)
+                if (hd := self._host_details([prep], transport, progress)):
+                    details["host_details"] = hd
             return self._store_keyless(prep, ev, details)
         with hooks.command("probe", plan):   # v0.16.0: plugins may price or refuse it before any request
             try:
@@ -912,6 +1020,8 @@ class ModelLens:
                 raise
             except ep.ModelNotServed as exc:     # v0.17.0: a known profile records it (M6); otherwise an error
                 self._store_not_served(prep, exc)
+            if (hd := self._host_details([prep], transport, progress)):     # v0.42.0: last, keyless
+                details["host_details"] = hd
         return self.store_probe(prep, ev, details)
 
     def store_probe(self, prep: "ProbePrep", ev: list[Evidence], details: dict) -> tuple[ModelProfile, dict]:
@@ -966,7 +1076,8 @@ class ModelLens:
         return profile, details
 
     def probe_many(self, preps: list["ProbePrep"], *, transport=None, progress=None, parallel: int = 8,
-                   host_interval: float = 0.0, state: dict | None = None, on_row=None, rng=None) -> list["ProbeRow"]:
+                   host_interval: float = 0.0, state: dict | None = None, on_row=None, rng=None,
+                   host_note=None) -> list["ProbeRow"]:
         """v0.35.0: several prepared targets as parts of one guarded `probe` command
         (every plan shown to plugins before any request; plan-only stops with all parts), the plan lines printed here,
         then measured per host by the shared engine (one worker and one open request per host, paced by
@@ -1035,11 +1146,18 @@ class ModelLens:
         with hooks.command_parts("probe", plans):
             for i, p in enumerate(preps):               # review minor: every plan line here, before any request
                 prog.plan(f"{i + 1}/{n} {p.plan_text}")
-            return par.run_parallel(
+            rows = par.run_parallel(
                 n, location_of=lambda i: preps[i].base_url,
                 weight=lambda i: sum(s.requests_min for s in preps[i].stages), measure=measure_one, finish=finish,
                 not_run=not_run, on_row=on_row, state=state, rng=rng or _random.Random(), parallel=parallel,
                 host_interval=host_interval, transport=transport, prog=prog, aborts=aborts, stop_on_interrupt=True)
+            # v0.42.0 (review M4): host details after the workers, on this thread, each host and address once
+            done = [preps[r.index - 1] for r in rows if r.status not in ("not run", "stopped")]
+            if done and not state.get("interrupted"):
+                hd = self._host_details(done, transport, prog)
+                if hd and hd.get("note") and host_note is not None:
+                    host_note(f"note: host details: {ep.escape_control(str(hd['note']))}")
+            return rows
 
     @staticmethod
     def _routing_kept(existing: ModelProfile | None, ev: list[Evidence], details: dict, pref: dict | None):
@@ -1056,7 +1174,8 @@ class ModelLens:
         if policy is None and keep_old:
             policy = old[-1].value
         g = details.get("generation_detail") or {}
-        items = routing.findings(pref["provider"] if pref else None, g.get("served_by"), g.get("others") or [], policy)
+        items = routing.findings(pref["provider"] if pref else None, ep.served_claim(g.get("served_by"), ev),
+                                 g.get("others") or [], policy)     # v0.43.2 (A5): from either claim
         if items:
             ev = routing.with_routing_findings(ev, [*[x for e in ev if e.field == "deployment.listing_findings"
                                                       for x in (e.value or []) if str(x).startswith(routing.FINDING)],
@@ -1176,8 +1295,8 @@ class ModelLens:
         correction of that field), `unset` drops the user's corrections of those fields; the profile is rebuilt (derived
         fields) and saved. Refuses, before any write: security/exposure findings, the derived-only fields, a field both
         set and unset, and an unset of a field that has no correction."""
-        from .refine import (DERIVED_ONLY, MEASURED_ONLY, NO_USER_OVERRIDE, add_user_corrections, remove_user_corrections,
-                             user_corrected)
+        from .refine import (DERIVED_ONLY, MEASURED_ONLY, MEASURED_ONLY_PREFIXES, NO_USER_OVERRIDE,
+                             add_user_corrections, remove_user_corrections, user_corrected)
         corrections, unset = dict(corrections or {}), list(unset or [])
         names = list(corrections) + unset
         # v0.40.0: leading/trailing whitespace is refused (" security.x" would dodge the prefix check
@@ -1190,6 +1309,9 @@ class ModelLens:
                              "no user correction overrides")
         if bad := sorted(k for k in names if k in MEASURED_ONLY):     # v0.41.0: set and unset
             raise ValueError(f"cannot correct {', '.join(bad)}: listing paths are measured bookkeeping (probe again)")
+        if bad := sorted(k for k in names if k.startswith(MEASURED_ONLY_PREFIXES)):      # v0.44.0
+            raise ValueError(f"cannot correct {', '.join(bad)}: answers to your prompt sets are measured (probe again "
+                             "with --prompts)")
         if bad := sorted(k for k in corrections if k in DERIVED_ONLY):
             raise ValueError(f"cannot correct {', '.join(bad)}: indicators and vendor traits come from stored evidence only")
         if both := sorted(set(corrections) & set(unset)):
@@ -1344,6 +1466,7 @@ class ModelLens:
         p = self.get(pid)
         if p.target.kind != "endpoint":
             raise ValueError("route suggest works on endpoint profiles")
+        ep.check_stored_location(p)                       # v0.43.3 (review M2): before any plan or printed command
         style = p.target.api_style or "openai"
         sent = 0
         if refresh:
@@ -1508,8 +1631,9 @@ class ModelLens:
     def evaluator_for(self, p: ModelProfile, transport=None):
         return self._evaluator_for(p, transport)
 
-    def _evaluator_for(self, p: ModelProfile, transport=None, route_pref=None):
-        """v0.27.0: `evaluator_for` (plugin_api signature unchanged) plus an explicit route preference."""
+    def _evaluator_for(self, p: ModelProfile, transport=None, route_pref=None, retry_budget: int = 0):
+        """v0.27.0: `evaluator_for` (plugin_api signature unchanged) plus an explicit route preference. v0.43.0:
+        `retry_budget` (retries after a 429's Retry-After) only from `evaluate` (review M4)."""
         from .evals.evaluators import EndpointEvaluator, LocalHFEvaluator
         if self.evaluator_factory is not None:
             ev = self.evaluator_factory(p)
@@ -1524,7 +1648,7 @@ class ModelLens:
             eff = routing.effective(route_pref, p)          # v0.27.0: the explicit choice, else the stored one
             return EndpointEvaluator(p.target.location, p.target.model_hint, p.target.api_style, transport=transport,
                                      temperature_ok=known, auth_header=ep.stored_auth_header(p),
-                                     route_pref=eff if eff else "none")
+                                     route_pref=eff if eff else "none", retry_budget=retry_budget)
         loc = Path(p.target.location)
         if not (loc.is_dir() and (loc / "config.json").exists()):
             raise ValueError("local evaluation needs a Hugging Face model folder (config.json + weights)")
@@ -1548,14 +1672,15 @@ class ModelLens:
         from .evals import runner, suites
         req = routing.parse(route_pref)
         p = self.get(pid)
+        ep.check_stored_location(p)                       # v0.43.3 (review M2): before the evaluator and the plan
         resolved = None
         if req is not None:
             if p.target.kind != "endpoint":
                 raise routing.RoutePrefError("--route-pref is for endpoint profiles")
             resolved = routing.resolve(req, p, p.target.api_style or "openai")
         s = suites.load(suite)
-        ev = evaluator or (self._evaluator_for(p, transport, route_pref=resolved) if resolved is not None
-                           else self.evaluator_for(p, transport))
+        # v0.43.0 (review M4): only `evaluate` gives its endpoint evaluator the Retry-After budget
+        ev = evaluator or self._evaluator_for(p, transport, route_pref=resolved, retry_budget=ep.RETRY_BUDGET)
         plan = None
         if getattr(ev, "kind", None) == "endpoint":
             items = s.items[:limit] if limit else s.items
@@ -1564,6 +1689,8 @@ class ModelLens:
             if guardrails:
                 g = [q["prompt"] for q in ep.guardrail_probes()]
                 stages.append(hooks.stage("guardrails", len(g), len(g), g, 250))
+            if (rs := ep.retry_stage(stages, p.target.api_style or "openai")) is not None:     # v0.43.0 (M4)
+                stages.append(rs)
             plan = hooks.make_plan("evaluate", p.target.location, p.target.api_style or "openai", p.target.model_hint,
                                    os.environ.get("MODELLENS_API_KEY"), stages,
                                    listed_price=self._listed_price(p.target.location, p.target.model_hint),

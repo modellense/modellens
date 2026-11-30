@@ -14,6 +14,8 @@
 <script src="/keys.js" defer></script>
 <script src="/catalogue.js" defer></script>
 <script src="/drawer.js" defer></script>
+<script src="/widgets.js" defer></script>
+<script src="/dupes.js" defer></script>
 <script src="/tab_overview.js" defer></script>
 <script src="/tab_evidence.js" defer></script>
 <script src="/tab_history.js" defer></script>
@@ -31,9 +33,12 @@
 <script src="/history.js" defer></script>
 <script src="/shell.js" defer></script>
 <script src="/newanalysis.js" defer></script>
+<script src="/wizard.js" defer></script>
+<script src="/prompts.js" defer></script>
 <script src="/palette.js" defer></script>
 <script src="/contextmenu.js" defer></script>
 <script src="/map.js" defer></script>
+<script src="/endpoints.js" defer></script>
 <script src="/workspace.js" defer></script>
 </head>
 <body>
@@ -71,6 +76,8 @@
     <a href="#/" id="nav-map">Map</a>
     <a href="#/work" id="nav-work">Workbench</a>
     <a href="#/special" id="nav-special">Special</a>
+    <a href="#/endpoints" id="nav-endpoints">Endpoints</a>
+    <a href="#/prompts" id="nav-prompts">Prompts</a>
     <a href="#/advanced" id="nav-adv">Advanced</a>
     <a href="#/new" id="nav-new">New</a>
   </nav>
@@ -90,6 +97,8 @@
       <label><input type="checkbox" id="f-lineage" checked> Lineage</label>
       <label><input type="checkbox" id="f-group" checked> Group</label>
       <button type="button" id="cat-all" class="small-btn">Collapse all</button>
+      <button type="button" id="cat-dups" class="small-btn chip" role="switch" aria-checked="false" title="Show only the duplicate sets (same target; the newest is kept)" hidden></button>
+      <button type="button" id="cat-dedupe" class="small-btn danger" title="Removal dry run of every set's older duplicates" hidden>Deduplicate all…</button>
     </div>
     <p class="muted small" id="cat-count"></p>
     <p class="warn small" id="cat-note"></p>

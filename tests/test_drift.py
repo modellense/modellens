@@ -150,7 +150,7 @@ def test_6_hooks_plan_and_veto(tmp_path, monkeypatch):
     with pytest.raises(Exception, match="refused by plugin rec"):
         run_drift(lz, p.id, api)
     assert api.log == [] and rec.plans[0].command == "drift"
-    assert [s.name for s in rec.plans[0].stages] == ["models", "sampling check"]
+    assert [s.name for s in rec.plans[0].stages] == ["models", "sampling check", "retry after"]   # v0.43.0: 0-4 retries
 
 
 # ---------------------------------------------------------------- 7, M5, R3: retired / not served
@@ -423,9 +423,22 @@ def test_F9_more_signals(tmp_path, api, signal):
 def test_F9_key_in_url_query_never_in_record(tmp_path):
     key = "sk-querykey-0123456789abcdef"
     lz = lens(tmp_path)
-    p, _ = lz.probe(f"http://127.0.0.1:1/v1?api-key={key}", M, transport=FakeAPI(), guardrails=False)
+    with pytest.raises(ep.CredentialURLError) as ei:       # v0.43.3: such a URL is never probed
+        lz.probe(f"http://127.0.0.1:1/v1?api-key={key}", M, transport=FakeAPI(), guardrails=False)
+    assert key not in str(ei.value)
+    p, _ = lz.probe("http://127.0.0.1:1/v1", M, transport=FakeAPI(), guardrails=False)
     r = lz.drift(p.id, transport=Variant(served="changed"), api_key=key)
     assert key not in json.dumps(r.as_dict())
+    # a stored location that still carries one (a pre-0.43.3 row the start-up cleaning could not reach) is refused
+    d = json.loads(lz.store._conn.execute("SELECT data FROM profiles WHERE id=?", (p.id,)).fetchone()[0])
+    d["target"]["location"] = f"http://127.0.0.1:1/v1?api-key={key}"
+    lz.store._conn.execute("UPDATE profiles SET location=?, data=? WHERE id=?",
+                           (d["target"]["location"], json.dumps(d), p.id))
+    lz.store._conn.commit()
+    sent = Variant(served="changed")
+    with pytest.raises(ep.StoredLocationError) as ei:
+        lz.drift(p.id, transport=sent, api_key=key)
+    assert key not in str(ei.value) and sent.log == []
 
 
 def test_F9_unparseable_history_row_is_skipped(tmp_path):

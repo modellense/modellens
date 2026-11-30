@@ -294,12 +294,16 @@ def test_AT5_P4_one_host_needs_nothing(tmp_path, monkeypatch):
 
 
 def test_AT5_duplicate_refusal_strips_and_scrubs_the_url(tmp_path, monkeypatch):
-    """Work review m1: the duplicate message shows the target as the rows do."""
+    """Work review m1: the duplicate message shows the target as the rows do. v0.43.3: a line whose URL
+    carries a credential is refused at that line first, without the URL."""
     url = f"http://user:pw@127.0.0.1:1/v1?token={KEY}#frag"
     f = fleet([(H1, M1)])
     r = run(tmp_path, ["probe", "--targets", tfile(tmp_path, [f"{url} {M1}", f"{url} {M1}"])], monkeypatch, f)
+    assert r.exit_code == 2 and "line 1: the URL carries a credential or parameters" in r.output, r.output
+    assert ":pw" not in r.output and KEY not in r.output and "#frag" not in r.output and f.log == []
+    r = run(tmp_path, ["probe", "--targets", tfile(tmp_path, [f"{H1} {M1}", f"{H1} {M1}"])],
+            monkeypatch, f)
     assert r.exit_code == 2 and f"name the same target (http://127.0.0.1:1/v1 {M1})" in r.output, r.output
-    assert "pw" not in r.output and KEY not in r.output and "frag" not in r.output and f.log == []
 
 
 def test_AT5_leading_utf8_bom_is_ignored():

@@ -169,6 +169,9 @@ def test_2_plugin_sees_plan_only_and_plan_has_no_url_or_key(world, monkeypatch):
     monkeypatch.setattr(plugins, "active", lambda: [rec])
     secret = f"http://user:pw@127.0.0.1:1/v1?api-key={KEY}"
     r = world.run(["probe", secret, "--model", M, "--plan-only", "--json"])
+    assert r.exit_code == 2 and rec.plans == [], r.output      # v0.43.3: refused before any plan
+    assert KEY not in r.output and "user:pw" not in r.output and not (world.home / "key-alias-salt").exists()
+    r = world.run(["probe", URL, "--model", M, "--plan-only", "--json"])
     assert r.exit_code == 0, r.output
     (plan,) = rec.plans
     assert plan.plan_only is True and plan.confirm is None
@@ -272,10 +275,12 @@ def test_3_no_key_set(world, monkeypatch, key):
 
 def test_3_userinfo_and_query_never_shown(world):
     r = world.run(["probe", f"https://bob:{KEY}@example.com:8443/base/?k={KEY}#frag", "--plan-only", "--json"])
+    assert r.exit_code == 2 and "(user info, query, fragment)" in r.output, r.output   # v0.43.3
+    assert KEY not in r.output and "bob" not in r.output and "#frag" not in r.output and world.api.calls == 0
+    r = world.run(["probe", "https://example.com:8443/base/", "--plan-only", "--json"])
     doc = json.loads(r.stdout)
     assert doc["targets"][0]["credentials"] == {"sent": True, "scheme": "https", "host": "example.com", "port": 8443,
                                                 "path_prefix": "/base", "header": "authorization: bearer"}
-    assert KEY not in r.output and "bob" not in r.output and "frag" not in r.output
 
 
 def _stored_bearer(world):

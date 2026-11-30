@@ -11,6 +11,7 @@ MAX_REFDATA_BYTES = 32 * 1024 * 1024   # decoded bytes read from a reference sou
 REQUEST_CAP = 20                       # GETs of one `refdata update`, every source together (0.31.1: 20, was 10)
 SOURCE_REQUEST_CAP = 10                # GETs one source may declare (`RefSource.requests`); its client stops past it
 STALE_DAYS = 60                        # reference data older than this is said to be so (owner-approved)
+REFRESH_DAYS = STALE_DAYS // 2                  # 0.43.7 (F2): a moving as_of alone re-saves a profile after this
 PRICE_RATIO = 0.5                      # listed below half the creator's price: the indicator (owner-approved)
 PRICE_CONFIDENCE = 0.4                 # a claim compared with a claim
 NO_KEY_REASON = "reference data needs none"

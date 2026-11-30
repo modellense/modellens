@@ -61,6 +61,14 @@ Backends
   qwen2.5-7b-instruct; `drift --repeat 5` sees the served id change in 1 of 5 runs).
   v0.32.0 (probe timing; TIMING_MODES, replies only): timing (every chat reply reports 20/60/120/250/400 output
   tokens in turn, at most max_tokens, and takes 50 ms + tokens/2000 s), timing-slow (5x as long, max_tokens ignored).
+  v0.43.0 (REPLY_RETRY_MODES, not in STUB_MODES): replies-switch (chat replies alternate the reported model id between
+  the requested one and qwen2.5-7b-instruct and the top-level `provider` between StubProvA and StubProvB),
+  replies-provider (one model id, the provider alternating), retry-after (the first chat POST of the run gets a 429
+  with `Retry-After: 1`, every later request the plain stub's reply).
+  v0.43.2 (REPLY_PROVIDER_MODES, not in STUB_MODES): router-provider (router-gen404: an OpenRouter-shaped listing, `gen-`
+  reply ids and a 404 on GET /generation, plus a top-level `provider` of SERVED_PROVIDER in every chat reply).
+  v0.43.4 (CUT_MODES, not in STUB_MODES; field trial B1): cut-reply (every chat POST gets a 200 with its full
+  Content-Length, half of the body, then the connection is closed: a transport error mid-reply; GETs as the plain stub).
   v0.31.0 (reference data; REFDATA_MODES, not in STUB_MODES): refdata-modelsdev (GET /api.json serves a trimmed copy
   of the owner-approved models.dev record tests/fixtures/fld/records/modelsdev-2026-11-26/api.json.gz, see `trimmed_modelsdev`),
   refdata-malformed (a body of the wrong structure), refdata-pertoken (every price x1e-6, a per-token figure),
@@ -87,6 +95,15 @@ Backends
   with control characters, a key-shaped string and a 300-character id, /api/v1/models a 302 to --redirect-to, /v1/models
   a non-JSON 200, /openai/models `{"errors":[…]}`; the rest 404). SYNTHETIC ids only.
   `--overhead-jitter N` adds a random -N..N to every count (per request, seeded).
+  v0.42.0 (host details; RDAP_MODES, not in STUB_MODES; point mll at it with MODELLENS_RDAP_BOOTSTRAP_URL=
+  http://127.0.0.1:<port>/rdap/ and a MODELLENS_RESOLVER_OVERRIDE naming documentation addresses): /rdap/ipv4.json,
+  ipv6.json, dns.json (RFC 9224 bootstrap files naming this stub's /rdap/rir-a/, /rdap/rir-b/ and /rdap/reg/), RFC 9083
+  `ip network` objects at /rdap/rir-*/ip/<addr> and `domain` objects at /rdap/reg/domain/<name> (rdap_reply). Every
+  object carries person data outside the allow-list (technical/abuse entities, adr, e-mail, phone, remarks). rdap-stub
+  (plain), rdap-hostile (a kind-less person registrant first, control characters, key-shaped and 300-character strings,
+  40 nameservers), rdap-redirect (ip 192.0.2.10 at rir-a: 301 to rir-b; 192.0.2.20: 302 outside the bootstrap; 192.0.2.30:
+  a chain of 4 redirects), rdap-429 (rir-a answers 429), rdap-huge (an ip reply over 512 KiB), rdap-deep (an ip reply 600
+  brackets deep), rdap-http-base (the bootstrap names only a non-loopback http base). SYNTHETIC values only.
 - hf (needs torch and transformers): the PoC deployments over Qwen2.5-0.5B and -Instruct from a local HF_HOME,
   offline. The served id is what the deployment claims; the ground truth is in DEPLOYMENTS.
 """
@@ -155,6 +172,18 @@ SWEEP_MODES = ("swap-1in5",)
 # says, capped by max_tokens in `timing`) and takes TIMING_OVERHEAD + tokens / TIMING_RATE seconds; timing-slow takes
 # 5x as long and ignores max_tokens (drift's 1-token requests then answer long: the trial's drift case)
 TIMING_MODES = ("timing", "timing-slow")
+# v0.43.0: what the replies report, and one 429 with a short Retry-After. Not in STUB_MODES
+# (route goldens enumerate those).
+REPLY_RETRY_MODES = ("replies-switch", "replies-provider", "retry-after")
+REPLY_ALT_MODEL = "qwen2.5-7b-instruct"
+REPLY_PROVIDERS = ("StubProvA", "StubProvB")
+# v0.43.2 (field trial, A5): router-gen404 plus the reply's own `provider` claim. Not in STUB_MODES (route
+# goldens enumerate those).
+REPLY_PROVIDER_MODES = ("router-provider",)
+# v0.43.4 (field trial B1): a chat reply cut off mid-body (the connection closed after half of a declared
+# Content-Length). Not in STUB_MODES (route goldens enumerate those).
+CUT_MODES = ("cut-reply",)
+SERVED_PROVIDER = "StubServedBy"
 # v0.41.0: listing paths on a root base; replies by shape only, SYNTHETIC ids. Not in STUB_MODES (route
 # goldens enumerate those).
 LISTING_PATH_MODES = ("paths-dict", "paths-tags", "paths-hostile")
@@ -167,6 +196,7 @@ PATHS_HOSTILE_IDS = ("plain-model", "ctl\x1b[31mred\x07bell", PATHS_KEY_SHAPED, 
 PATHS_HUGE_BYTES = 8 * 1024 * 1024 + 65536
 TIMING_SIZES, TIMING_OVERHEAD, TIMING_RATE = (20, 60, 120, 250, 400), 0.05, 2000.0
 # v0.31.0: reference data (models.dev stub bodies) and listings priced against openai/gpt-4o's creator price
+VANISH_MODES = ("refdata-vanish",)       # v0.43.7: the trimmed models.dev body cut to one model (F1's skip)
 REFDATA_MODES = ("refdata-modelsdev", "refdata-malformed", "refdata-pertoken", "refdata-x100", "refdata-list10",
                  "refdata-list60", "refdata-list120", "refdata-listfree", "refdata-unstated")
 MODELSDEV_RECORD = ROOT / "tests" / "fixtures" / "fld" / "records" / "modelsdev-2026-11-26" / "api.json.gz"
@@ -296,6 +326,130 @@ def free_endpoints(model: str) -> tuple[int, dict]:
     ep_["model_id"] = model
     ep_["provider_name"] = FREE_SYNTH_PROVIDER.get(model.split("/")[0], "Ant Digital")
     return 200, doc
+
+
+# v0.42.0: RDAP bootstrap + RDAP replies, SYNTHETIC values only (documentation addresses,
+# example.* names, made-up registries). Not in STUB_MODES (route goldens enumerate those).
+RDAP_MODES = ("rdap-stub", "rdap-hostile", "rdap-redirect", "rdap-429", "rdap-huge", "rdap-deep", "rdap-http-base")
+RDAP_NETS = {"rir-a": (("192.0.2.0/25", "US"), ("198.51.100.0/24", "CN")),
+             "rir-b": (("192.0.2.128/25", "DE"), ("203.0.113.0/24", "SG"), ("2001:db8::/32", "NL"))}
+RDAP_KEY_SHAPED = "sk-proj-" + "R" * 40
+RDAP_PERSON = "Jane Q Person"            # never stored or printed (AT2)
+RDAP_EMAIL = "jane.person@example.org"
+RDAP_PHONE = "+1-555-0100"
+RDAP_STREET = "1 Example Street"
+
+
+def _rdap_person(role: str, name: str = RDAP_PERSON, kind: str | None = "individual") -> dict:
+    card = [["version", {}, "text", "4.0"], ["fn", {}, "text", name], ["adr", {"label": RDAP_STREET}, "text",
+                                                                     ["", "", RDAP_STREET, "", "", "", ""]],
+            ["email", {}, "text", RDAP_EMAIL], ["tel", {"type": "voice"}, "uri", "tel:" + RDAP_PHONE]]
+    if kind:
+        card.insert(1, ["kind", {}, "text", kind])
+    return {"objectClassName": "entity", "handle": "P-" + role.upper(), "roles": [role], "vcardArray": ["vcard", card]}
+
+
+def rdap_ip_object(rir: str, addr: str, mode: str) -> dict | None:
+    import ipaddress as _ip
+    a = _ip.ip_address(addr)
+    for cidr, cc in RDAP_NETS[rir]:
+        net = _ip.ip_network(cidr)
+        if a.version == net.version and a in net:
+            break
+    else:
+        return None
+    org = {"objectClassName": "entity", "handle": f"ORG-{rir.upper()}", "roles": ["registrant"],
+           "vcardArray": ["vcard", [["version", {}, "text", "4.0"], ["fn", {}, "text", f"Example Networks {rir[-1].upper()}"],
+                                    ["kind", {}, "text", "org"],
+                                    ["adr", {"label": RDAP_STREET}, "text", ["", "", RDAP_STREET, "", "", "", ""]]]],
+           "entities": [_rdap_person("abuse"), {**_rdap_person("technical"), "entities": [_rdap_person("administrative")]}]}
+    name = f"EXAMPLE-NET-{rir[-1].upper()}"
+    ents = [org, _rdap_person("technical")]
+    if mode == "rdap-hostile":
+        org["vcardArray"][1][1] = ["fn", {}, "text", "Org \x1b[31mRed\x07 " + RDAP_KEY_SHAPED + " " + "o" * 300]
+        ents = [_rdap_person("registrant", kind=None), _rdap_person("registrant"), org]
+        name = "NET\x1b]0;title\x07" + "n" * 300
+    doc = {"objectClassName": "ip network", "handle": f"NET-{rir.upper()}-1", "startAddress": str(net.network_address),
+           "endAddress": str(net.broadcast_address), "ipVersion": f"v{net.version}", "name": name, "type": "ASSIGNED",
+           "country": cc, "cidr0_cidrs": [{f"v{net.version}prefix": str(net.network_address), "length": net.prefixlen}],
+           "events": [{"eventAction": "registration", "eventDate": "2001-02-03T04:05:06Z"},
+                      {"eventAction": "last changed", "eventDate": "2024-05-06T07:08:09Z"}],
+           "entities": ents,
+           "remarks": [{"title": "contact", "description": [f"Write to {RDAP_EMAIL} or call {RDAP_PHONE}"]}],
+           "notices": [{"title": "Terms", "description": [f"{RDAP_PERSON}, {RDAP_STREET}"]}],
+           "port43": "whois.example.net", "rdapConformance": ["rdap_level_0", "cidr0"]}
+    return doc
+
+
+def rdap_domain_object(name: str, mode: str) -> dict | None:
+    registrars = {"example.com": "Example Registrar LLC", "example.net": "Example Registrar LLC",
+                  "example.co.uk": "Example UK Registrar Ltd"}
+    if name == "co.uk":                       # a second-level registry object: another name's record, no registrar
+        return {"objectClassName": "domain", "ldhName": "CO.UK", "status": ["active"], "entities": [],
+                "events": [{"eventAction": "registration", "eventDate": "1985-01-01T00:00:00Z"}]}
+    if name not in registrars:
+        return None
+    reg = {"objectClassName": "entity", "handle": "9999", "roles": ["registrar"],
+           "vcardArray": ["vcard", [["version", {}, "text", "4.0"], ["fn", {}, "text", registrars[name]]]],
+           "entities": [_rdap_person("abuse")]}
+    ns = [{"objectClassName": "nameserver", "ldhName": f"NS{i}.EXAMPLE.NET"} for i in (1, 2)]
+    if mode == "rdap-hostile":
+        ns = [{"objectClassName": "nameserver", "ldhName": f"ns{i}.example.net"} for i in range(40)]
+        reg["vcardArray"][1][1] = ["fn", {}, "text", "Reg\x1b[2J " + RDAP_KEY_SHAPED]
+    return {"objectClassName": "domain", "ldhName": name.upper() + ".", "status": ["client transfer prohibited"],
+            "events": [{"eventAction": "registration", "eventDate": "1995-08-14T04:00:00Z"},
+                       {"eventAction": "expiration", "eventDate": "2030-08-13T04:00:00Z"}],
+            "entities": [reg, _rdap_person("registrant"), _rdap_person("administrative")], "nameservers": ns,
+            "remarks": [{"description": [f"Registrant {RDAP_PERSON} {RDAP_EMAIL}"]}]}
+
+
+def rdap_bootstrap(kind: str, origin: str, mode: str) -> dict:
+    base = origin.rstrip("/") + "/rdap/"
+    if mode == "rdap-http-base":
+        return {"version": "1.0", "publication": "2026-11-01T00:00:00Z",
+                "services": [[["0.0.0.0/0", "::/0", "com", "net", "uk"], ["http://rdap.example.net/"]]]}
+    svc = {"ipv4": [[[c for c, _ in RDAP_NETS[r] if ":" not in c], [base + r + "/"]] for r in ("rir-a", "rir-b")],
+           "ipv6": [[["2001:db8::/32"], [base + "rir-b/"]]],
+           "dns": [[["com", "net", "uk"], [base + "reg/"]]]}[kind]
+    return {"version": "1.0", "publication": "2026-11-01T00:00:00Z", "description": "SYNTHETIC test bootstrap",
+            "services": svc}
+
+
+def rdap_reply(mode: str, method: str, path: str, origin: str) -> tuple[int, Any, dict] | None:
+    """(status, JSON document or raw bytes, headers) for an RDAP_MODES request, or None (not an RDAP path)."""
+    from urllib.parse import unquote
+    if method != "GET" or not path.startswith("/rdap/"):
+        return None
+    rest = path[len("/rdap/"):]
+    if rest in ("ipv4.json", "ipv6.json", "dns.json"):
+        return 200, rdap_bootstrap(rest[:-5], origin, mode), {}
+    parts = rest.split("/", 2)
+    if len(parts) == 3 and parts[0] in RDAP_NETS and parts[1] == "ip":
+        rir, addr = parts[0], unquote(parts[2])
+        if mode == "rdap-429" and rir == "rir-a":
+            return 429, {"errorCode": 429, "title": "Too Many Requests"}, {"retry-after": "60"}
+        if mode == "rdap-redirect" and rir == "rir-a":
+            if addr == "192.0.2.10":
+                return 301, {}, {"location": origin + "/rdap/rir-b/ip/192.0.2.10"}
+            if addr == "192.0.2.20":
+                return 302, {}, {"location": "http://127.0.0.2:9/rdap/ip/192.0.2.20"}
+            if addr.startswith("192.0.2.30"):
+                n = int(addr.split("~")[1]) if "~" in addr else 0
+                return 307, {}, {"location": origin + f"/rdap/rir-a/ip/192.0.2.30~{n + 1}"}
+        if mode == "rdap-redirect" and rir == "rir-b" and addr == "192.0.2.10":
+            obj = rdap_ip_object("rir-b", "192.0.2.200", mode)
+            return 200, {**obj, "name": "EXAMPLE-NET-B-TRANSFERRED"}, {}
+        if mode == "rdap-huge":
+            import json as _json
+            return 200, _json.dumps({"objectClassName": "ip network", "name": "x" * (600 * 1024)}).encode(), {}
+        if mode == "rdap-deep":
+            return 200, ("[" * 600 + "]" * 600).encode(), {}
+        obj = rdap_ip_object(rir, addr, mode)
+        return (200, obj, {}) if obj else (404, {"errorCode": 404, "title": "Not Found"}, {})
+    if len(parts) == 3 and parts[0] == "reg" and parts[1] == "domain":
+        obj = rdap_domain_object(unquote(parts[2]).lower().rstrip("."), mode)
+        return (200, obj, {}) if obj else (404, {"errorCode": 404, "title": "Not Found"}, {})
+    return 404, {"errorCode": 404, "title": "Not Found"}, {}
 
 
 def paths_reply(mode: str, method: str, path: str, keyed: bool, redirect_to: str = "", cache: dict | None = None
@@ -448,6 +602,10 @@ def trimmed_modelsdev(mode: str = "refdata-modelsdev") -> dict:
     orp["models"] = {m: r for m, r in sorted(full["openrouter"]["models"].items())
                      if r.get("canonical_model_id") in refs}
     out["openrouter"] = orp
+    if mode == "refdata-vanish":             # v0.43.7: one model of the first kept provider, no seller rows
+        pid = next(iter(MODELSDEV_KEEP))
+        first = next(iter(out[pid]["models"]))
+        return {pid: {**out[pid], "models": {first: out[pid]["models"][first]}}}
     factor = {"refdata-pertoken": 1e-6, "refdata-x100": 100}.get(mode)
     if factor:
         for prov in out.values():
@@ -594,6 +752,7 @@ ROUTER_TRUTH: dict[str, dict[str, Any]] = {
     "router-fallback": {"served": "Acme", "responses": [("Other", 503), ("Acme", 200)]},
     "router-nozdr": {"served": "Acme", "responses": [("Acme", 200)]},
     "router-gen404": {"served": None, "responses": []},
+    "router-provider": {"served": None, "responses": []},           # v0.43.2: REPLY_PROVIDER_MODES
     "router-hostile": {"served": "Evil\x1b[2J", "responses": [("x" * 10240, 200), (7, 200)]},
 }
 ROUTER_PROVIDERS = [
@@ -759,12 +918,27 @@ DEPLOYMENTS: dict[str, dict[str, Any]] = {
 }
 
 
+class _CutReply:
+    """v0.43.4 (cut-reply): an ASGI response that declares a whole OpenAI-shaped chat body, sends half of it and raises,
+    so uvicorn closes the connection mid-reply."""
+
+    async def __call__(self, scope, receive, send):
+        import json
+        body = json.dumps({"id": "chatcmpl-cut", "object": "chat.completion", "model": "qwen2.5-0.5b-instruct",
+                           "choices": [{"index": 0, "message": {"role": "assistant", "content": "x" * 200},
+                                        "finish_reason": "stop"}]}).encode()
+        await send({"type": "http.response.start", "status": 200,
+                    "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]})
+        await send({"type": "http.response.body", "body": body[:len(body) // 2], "more_body": True})
+        raise ConnectionAbortedError("cut-reply: connection closed mid-reply (stub)")
+
+
 def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="test_server.py", description=__doc__.split("\n\n")[0])
     ap.add_argument("--backend", choices=["stub", "hf"], default="stub")
     ap.add_argument("--mode", choices=STUB_MODES + nokey_modes() + CANARY_MODES + INDICATOR_MODES + SWEEP_MODES + TIMING_MODES
-                    + REFDATA_MODES + AA_MODES + FREE_MODES + GUARD_CURLY_MODES + CHAT_MODES + MEDIA_MODES
-                    + LISTING_PATH_MODES,
+                    + REFDATA_MODES + VANISH_MODES + AA_MODES + FREE_MODES + GUARD_CURLY_MODES + CHAT_MODES + MEDIA_MODES
+                    + LISTING_PATH_MODES + RDAP_MODES + REPLY_RETRY_MODES + REPLY_PROVIDER_MODES + CUT_MODES,
                     help="stub: edge-case mode")
     ap.add_argument("--leak-log", default=None, help="stub, mode leaky-reseller: append every prompt to this JSON-lines "
                                                      "file (v0.28.0)")
@@ -1091,6 +1265,12 @@ def make_stub_app(mode: str | None = None, max_requests: int = 1000, seed: int =
                                                "param": None, "code": "model_not_found"}}, 404)
         if counter.over():
             return _err(429, "request cap reached")
+        if mode in CUT_MODES and req.method == "POST":        # v0.43.4: half a reply, then the connection closes
+            return _CutReply()
+        if mode == "retry-after" and not state.get("retry_sent"):     # v0.43.0: the run's first chat POST only
+            state["retry_sent"] = True
+            return JSONResponse({"error": {"message": "rate limited", "type": "rate_limit_error"}}, 429,
+                                headers={"retry-after": "1"})
         try:
             b = await req.json()
         except ValueError:
@@ -1184,6 +1364,14 @@ def make_stub_app(mode: str | None = None, max_requests: int = 1000, seed: int =
             body["id"] = "gen-" + uuid.uuid4().hex[:24]
         if mode == "leaky-reseller" and not anthropic:
             body["provider"] = LEAKY_PROVIDER
+        if mode in REPLY_PROVIDER_MODES and not anthropic:       # v0.43.2: the router's claim in the reply
+            body["provider"] = SERVED_PROVIDER
+        if mode in ("replies-switch", "replies-provider"):       # v0.43.0: what each reply reports
+            i = state.setdefault("replied", 0)
+            state["replied"] = i + 1
+            body["provider"] = REPLY_PROVIDERS[i % 2]
+            if mode == "replies-switch" and i % 2:
+                body["model"] = REPLY_ALT_MODEL
         if mode == "service-shapes":
             return JSONResponse(body, headers=ANTHROPIC_HEADERS if anthropic else OPENAI_HEADERS)
         if mode == "passthrough":                              # v0.29.0
@@ -1199,6 +1387,14 @@ def make_stub_app(mode: str | None = None, max_requests: int = 1000, seed: int =
     async def other(req: Request):     # v0.16.0: unknown paths (service probes)
         if mode in FREE_MODES and (r := free(req)) is not None:
             return r
+        if mode in RDAP_MODES:                                  # v0.42.0: bootstrap + RDAP (rdap_reply)
+            from starlette.responses import Response
+            got = rdap_reply(mode, req.method, req.url.path, f"{req.url.scheme}://{req.url.netloc}")
+            if got is not None:
+                status, doc, hdrs = got
+                if isinstance(doc, bytes):
+                    return Response(doc, status, headers=hdrs or None, media_type="application/rdap+json")
+                return JSONResponse(doc, status, headers=hdrs or None, media_type="application/rdap+json")
         if mode in LISTING_PATH_MODES:                          # v0.41.0
             return paths(req)
         if mode == "redirect":
@@ -1212,7 +1408,7 @@ def make_stub_app(mode: str | None = None, max_requests: int = 1000, seed: int =
                 page = 0
             status, doc = aa_page(mode, page)
             return JSONResponse(doc, status, headers={"retry-after": "3600"} if status == 429 else None)
-        if mode in ("refdata-modelsdev", "refdata-malformed", "refdata-pertoken", "refdata-x100") \
+        if mode in ("refdata-modelsdev", "refdata-malformed", "refdata-pertoken", "refdata-x100", "refdata-vanish") \
                 and req.method == "GET" and req.url.path == "/api.json":      # v0.31.0
             if "body" not in huge:
                 import json as _json

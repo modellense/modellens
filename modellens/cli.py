@@ -68,7 +68,8 @@ SKIP_IN_TABLE = {("guardrails", "discrepancies"),   # v0.14.0: printed in their 
                  # v0.31.0: reference data and the price check have one place, their own block (`show`)
                  ("deployment", "reference_model"), ("deployment", "reference_price"), ("deployment", "price_ratio"),
                  ("deployment", "timing"),                 # v0.32.0: one line of its own (`show`)
-                 ("deployment", "free_offer")}             # v0.33.0: one line of its own (`show`)
+                 ("deployment", "free_offer"),             # v0.33.0: one line of its own (`show`)
+                 ("deployment", "reply_models")}           # v0.43.0: one line under the identity block
 INDICATOR_HEADING = "  Indicators (evidence, not a verdict):"
 
 
@@ -121,6 +122,31 @@ def _print_reference(p) -> None:
         elif isinstance(sk, dict):
             for k, why in sk.items():
                 click.echo(f"    price check, {esc(str(k))}: {esc(str(why))}")
+
+
+TOKEN_FINGERPRINT_NOTE = "one prompt-token count of a fixed string (not the tokenizer measurement)"   # v0.43.0 A3
+
+
+def reply_line(p) -> str | None:
+    """v0.43.0: what the API reported in the latest probe's chat replies, one line, or None."""
+    from .detectors.endpoint import escape_control as esc
+    v = p.get("deployment.reply_models")
+    if not isinstance(v, dict) or not isinstance(v.get("models"), list) or not v["models"]:
+        return None
+    rows = [m for m in v["models"] if isinstance(m, dict)]
+    n = v.get("replies")
+
+    def one(m) -> str:
+        prov = f" (provider {esc(str(m['provider']))})" if m.get("provider") else ""
+        return f"{esc(str(m.get('model')))} ×{m.get('count')}{prov}"
+    other = f", {v['other']} others" if isinstance(v.get("other"), int) and v["other"] else ""
+    if len(rows) == 1 and not other:
+        m = rows[0]
+        prov = f" (provider {esc(str(m['provider']))})" if m.get("provider") else ""
+        return f"  replies: {n} × {esc(str(m.get('model')))}{prov} (the API reported)"
+    models = len({m.get("model") for m in rows})
+    what = f"{models} model{'' if models == 1 else 's'}"
+    return f"  replies: {what} across {n} replies (the API reported): {', '.join(one(m) for m in rows)}{other}"
 
 
 def _timing_line(p) -> str | None:
@@ -367,18 +393,28 @@ LINEAGE_LINKS = ("parent", "base_profile")
 _ID_RE = re.compile(r"[0-9a-f]{12}")
 
 
-def _print_profile(p, lookup=None):
-    """`lookup(id)` (v0.22.0, `show`/`refine`): a lineage parent/base that no longer exists is marked `(removed)`."""
+def _print_profile(p, lookup=None, *, show: bool = False):
+    """`lookup(id)` (v0.22.0, `show`/`refine`): a lineage parent/base that no longer exists is marked `(removed)`.
+    `show` (v0.43.0): `mll show`'s text only: the replies line under the identity block and the token_fingerprint note
+    (probe and refine output keep their bytes)."""
     from .detectors.endpoint import escape_control
-    click.secho(f"\n[{p.id}] {p.target.kind}: {p.target.location}", bold=True)
+    from .detectors.endpoint import strip_location
+    loc = strip_location(p.target.location) if p.target.kind == "endpoint" else p.target.location   # v0.43.3 (m6)
+    click.secho(f"\n[{p.id}] {p.target.kind}: {loc}", bold=True)
     summary = p.summary()
     if "exposure" in summary:              # v0.28.0: exposure findings right after the security section
         order = [s for s in summary if s != "exposure"]
         order.insert(order.index("security") + 1 if "security" in order else len(order), "exposure")
         summary = {s: summary[s] for s in order}
+    replies = reply_line(p) if show else None     # v0.43.0: under the identity block (at the end when none)
     for section, kv in summary.items():
+        if section == "custom":                # v0.44.0: its own block below (`_print_custom`)
+            continue
         kv = {k: v for k, v in kv.items() if (section, k) not in SKIP_IN_TABLE}
         if not kv:
+            if section == "identity" and replies is not None:
+                click.echo(replies)
+                replies = None
             continue
         click.secho(f"  {section}", fg="cyan")
         for k, v in kv.items():
@@ -395,6 +431,32 @@ def _print_profile(p, lookup=None):
                     and lookup(val) is None:     # "(removed)" only for a value shaped like an ID
                 shown += " (removed)" if _ID_RE.fullmatch(val) else " (not in the catalogue)"
             click.echo(f"    {k:<22} {shown:<60} {bar:<10} {v['confidence']:.2f}")
+            if show and section == "deployment" and k == "token_fingerprint":    # v0.43.0: name unchanged
+                click.echo(f"      {TOKEN_FINGERPRINT_NOTE}")
+        if section == "identity" and replies is not None:
+            click.echo(replies)
+            replies = None
+    if replies is not None:
+        click.echo(replies)
+    _print_custom(p)
+
+
+def _print_custom(p) -> None:
+    """v0.44.0: the answers to the user's prompt sets, one block per set: id, status and the answer's first
+    line (cut to 100; escaped). `show --evidence` prints the whole answers. Evidence, never a verdict."""
+    from .detectors.endpoint import escape_control as esc
+    sets: dict = {}
+    for e in p.evidence:
+        if e.source.startswith("probe:custom:") and isinstance(e.value, dict):
+            sets.setdefault(str(e.value.get("set")), []).append(e)
+    for name, items in sorted(sets.items()):
+        sha = str(items[0].value.get("set_sha256") or "")[:12]
+        click.secho(f"  custom prompts (set {esc(name)}, sha256 {sha}; evidence only)", fg="cyan")
+        for e in items:
+            v = e.value
+            first = (str(v.get("answer") or "").strip().splitlines() or [""])[0]
+            pid = e.field.split(".", 2)[-1]
+            click.echo(f"    {esc(pid):<22} {esc(str(v.get('status'))):<6} {esc(first)[:100]}".rstrip())
 
 
 # ---------------------------------------------------------------- model IDs (v0.19.1)
@@ -436,7 +498,9 @@ def resolve_model_id(lens, value: str, *, path_ok: bool = False, url_ok: bool = 
     store = lens.store
     if value and store.get(value) is not None:
         return value
-    if url_ok and re.match(r"https?://", value):
+    if url_ok and "://" in value:
+        from .detectors.endpoint import check_url
+        check_url(value)                  # v0.43.3: exit 2 before anything else
         return value
     if path_ok and value and Path(value).expanduser().exists():
         return value
@@ -536,6 +600,7 @@ class FriendlyGroup(click.Group):
         return super().main(args, prog_name, **extra)
 
     def invoke(self, ctx):
+        from .detectors.endpoint import CredentialURLError
         from .hooks import Refused
         from .service import NotFound
         try:
@@ -543,7 +608,11 @@ class FriendlyGroup(click.Group):
         except Refused as exc:            # v0.18.0 (review F6): plugin text and model ids, escaped
             from .detectors.endpoint import escape_control
             raise click.ClickException(escape_control(str(exc))) from None
+        except CredentialURLError as exc:  # v0.43.3: a usage error (exit 2); the text names no URL part
+            raise click.UsageError(str(exc)) from None
         except (NotFound, ValueError, FileNotFoundError) as exc:
+            if os.environ.get("MODELLENS_DEBUG") == "1":       # 0.43.5 (backlog 162): the traceback when asked
+                raise
             raise click.ClickException(str(exc)) from None
 
 
@@ -573,6 +642,26 @@ def main(ctx, db):
     """Identify AI models (files or live APIs), refine the findings, plan modifications."""
     if ctx.obj is None:          # the interactive shell passes its session's ModelLens (v0.9.0)
         ctx.obj = ModelLens(db)
+        report_cleaning(ctx.obj)
+
+
+CLEANED_LINE = ("cleaned {n} stored endpoint location(s): user info, query and fragment removed (the key belongs in "
+                "MODELLENS_API_KEY)")
+VACUUM_FAILED = ("warning: older copies of those locations may remain in the catalogue file until it is compacted "
+                 "(another program held it); compact it when nothing else uses it: `sqlite3 <catalogue> VACUUM`")
+CLEANING_SKIPPED = ("warning: stored endpoint locations that carry a credential or parameters were not cleaned (the "
+                    "catalogue is locked or read-only); nothing is sent to them")
+
+
+def report_cleaning(lens) -> None:
+    """v0.43.3: the start-up cleaning's one line (stderr), printed by the CLI and the shell only."""
+    n, skipped = getattr(lens, "cleaned_locations", (0, False))
+    if n:
+        click.echo(CLEANED_LINE.format(n=n), err=True)
+        if getattr(getattr(lens, "store", None), "cleaning_vacuum_failed", False):
+            click.echo(VACUUM_FAILED, err=True)
+    if skipped:
+        click.echo(CLEANING_SKIPPED, err=True)
 
 
 @main.command()
@@ -622,7 +711,13 @@ def _print_routing(p, details: dict) -> None:
     used = p.get("deployment.route_pref_used")
     if "generation" in details:
         sb = p.get("deployment.served_by")
-        click.echo(f"  served by (claimed by the router): {esc(str(sb)) if sb and details['generation'] == 'reported' else 'not reported'}")
+        # v0.43.2: when the generation lookup reported nothing, the reply's own `provider` claim (this run's
+        # sampling check, which replaced any earlier one) is shown and named as such
+        from_reply = any(e.field == "deployment.served_by" and e.source == "endpoint:response.provider"
+                         for e in getattr(p, "evidence", []) or [])
+        shown = (esc(str(sb)) if sb and details["generation"] == "reported"
+                 else f"{esc(str(sb))} (named in its reply)" if sb and from_reply else "not reported")
+        click.echo(f"  served by (claimed by the router): {shown}")
     if isinstance(used, dict) and "generation" in details:
         click.echo(f"  route preference: {esc(json.dumps(used.get('provider'), sort_keys=True))}"
                    + (f" (preset {esc(str(used['preset']))})" if used.get("preset") else ""))
@@ -713,15 +808,60 @@ ROUTE_NO_ANSWER = "  route: no route probe got an answer (429, 5xx or no reply);
               help="measure image/audio support: image-in, audio-in, audio-out (comma-separated; one request each, "
                    "last; \"Reply with MLL.\" with mll's own 1x1 PNG or 0.1 s silent wav; Anthropic style: image-in "
                    "only). Stored as deployment.media_support; `mll chat --attach/--audio-out` reads it")
+@click.option("--prompts", "prompts", default=None, metavar="NAME",
+              help="also send your prompt set NAME (`mll prompts`), one request per probe after the shipped probes; "
+                   "answers stored as evidence (custom.NAME.<id>), never identity or guardrail fields")
 @route_pref_option
 @progress_options
 @click.pass_obj
 def probe(lens, base_url, model, style, no_key, auth_header, no_guardrails, guardrail_level, intensity, contribute,
-          contributor, targets, parallel, host_interval, same_key, media_names, route_pref, verbose, quiet):
+          contributor, targets, parallel, host_interval, same_key, media_names, prompts, route_pref, verbose, quiet):
     """Identify a model behind a chat API. Key from $MODELLENS_API_KEY.
 
     URL|NAME: the API base URL, or a known endpoint name from `mll endpoints` (fills the base URL, --style and the
     default --auth-header). Or `--targets FILE` for several targets."""
+    return one_line_errors("probe", lambda: _probe(
+        lens, base_url, model, style, no_key, auth_header, no_guardrails, guardrail_level, intensity, contribute,
+        contributor, targets, parallel, host_interval, same_key, media_names, route_pref, verbose, quiet, prompts))
+
+
+def error_text(exc: BaseException) -> str:
+    """v0.43.4 (B1): an exception's text for one `Error:` line: scrubbed whole with the key, escaped, cut to 300."""
+    from .detectors.endpoint import escape_control
+    from .secrets import scrub
+    return escape_control(scrub(str(exc), [os.environ.get("MODELLENS_API_KEY")]))[:300]
+
+
+def one_line_errors(label: str, call):
+    """v0.43.4 (B1, review M1): run a command body; any failure that is not control flow or a usage error becomes one
+    `Error:` line (exit 1). Passed through untouched, in `run_export`'s order: LocalOnlyBreach, PlanOnly/PlanOnlyBreach,
+    Refused (a plugin veto keeps its document and exit), click's own exceptions (usage errors, exits), a URL refusal
+    (a usage error in FriendlyGroup); KeyboardInterrupt/SystemExit are not Exceptions. The texts FriendlyGroup prints
+    today (NotFound, ValueError, FileNotFoundError) get the same scrub and escape. MODELLENS_DEBUG=1 re-raises an
+    unexpected exception (the traceback)."""
+    from . import hooks
+    from .detectors.endpoint import CredentialURLError
+    from .service import NotFound
+    try:
+        return call()
+    except hooks.LocalOnlyBreach:
+        raise
+    except (hooks.PlanOnly, hooks.PlanOnlyBreach, hooks.Refused):
+        raise
+    except (click.exceptions.ClickException, click.exceptions.Exit, click.exceptions.Abort, CredentialURLError):
+        raise
+    except (NotFound, ValueError, FileNotFoundError) as exc:
+        if os.environ.get("MODELLENS_DEBUG") == "1":           # 0.43.5 (backlog 162): this branch shows it too
+            raise
+        raise click.ClickException(error_text(exc)) from None
+    except Exception as exc:  # noqa: BLE001 — B1: one line, never a traceback (MODELLENS_DEBUG=1 shows it)
+        if os.environ.get("MODELLENS_DEBUG") == "1":
+            raise
+        raise click.ClickException(f"{label} failed: {type(exc).__name__}: {error_text(exc)}") from None
+
+
+def _probe(lens, base_url, model, style, no_key, auth_header, no_guardrails, guardrail_level, intensity, contribute,
+           contributor, targets, parallel, host_interval, same_key, media_names, route_pref, verbose, quiet, prompts=None):
     from .detectors.endpoint import AuthHeaderError, AuthRejected, NoKeyError
     from .media import MediaUsage, parse_probe
     level, from_setting = probe_guardrail_level(guardrail_level, no_guardrails)     # usage errors before anything else
@@ -736,6 +876,8 @@ def probe(lens, base_url, model, style, no_key, auth_header, no_guardrails, guar
     if targets is not None or base_url is None:
         if media_sel:                                     # v0.39.0: one target only
             raise click.UsageError("--media cannot be used with --targets (it measures one target)")
+        if prompts:                                       # v0.44.0: one target only
+            raise click.UsageError("--prompts cannot be used with --targets (it sends to one target)")
         ctx = click.get_current_context()
         ctx.exit(_probe_targets(lens, base_url, targets, model, style, no_key, auth_header, level, intensity,
                                 contribute, contributor, parallel, host_interval, same_key, route_pref, verbose, quiet))
@@ -744,7 +886,9 @@ def probe(lens, base_url, model, style, no_key, auth_header, no_guardrails, guar
         if on:
             raise click.UsageError(f"{opt} goes with --targets FILE")
     prog = progress_for(verbose, quiet)
+    _hostinfo_env_warning(intensity)
     from .detectors.endpoint import escape_control
+    from .prompt_sets import PromptSetError
     from .routing import RoutePrefError
     from .service import NotServed
     try:
@@ -754,23 +898,28 @@ def probe(lens, base_url, model, style, no_key, auth_header, no_guardrails, guar
                                     contributor=contributor, no_key=no_key,
                                     auth_header=auth_header, route_pref=list(route_pref) or None, names=True,
                                     note=lambda s: click.echo(s, err=True),     # v0.35.0: the CLI's notes, in order
-                                    media=media_sel)
+                                    media=media_sel, prompts=prompts)
+    except PromptSetError as exc:       # v0.44.0: an unknown or unusable prompt set; nothing sent
+        for line in exc.problems[1:]:
+            click.echo(f"Error: {escape_control(line)}", err=True)
+        raise click.UsageError(error_text(PromptSetError(exc.problems[0]))) from None
     except (NoKeyError, AuthHeaderError, RoutePrefError, MediaUsage) as exc:    # usage errors; nothing sent
-        raise click.UsageError(escape_control(str(exc))) from None
+        raise click.UsageError(error_text(exc)) from None
     except AuthRejected as exc:         # v0.21.0: what the probe learned before the 401/403 is stored
         if exc.profile_id:              # v0.41.0 (M2): ChatNotFound's note says no chat API answered at this base
             click.echo(f"  {exc.stop_note}; what it learned before is stored as profile "
                        f"{exc.profile_id} (`mll show {exc.profile_id}`)")
-        raise click.ClickException(escape_control(str(exc))) from None
+        raise click.ClickException(error_text(exc)) from None
     except NotServed as exc:            # v0.17.0: recorded on the existing profile, exit 4
         click.echo(f"  not served: {escape_control(str(exc))}")
         raise SystemExit(4) from None
     except RuntimeError as exc:         # v0.17.0 (review m10): endpoint errors are one line, not a traceback
-        raise click.ClickException(escape_control(str(exc))) from None
+        raise click.ClickException(error_text(exc)) from None
     _print_profile(p)
     if no_key:
         _print_keyless(details)
         _print_listing_paths(p)
+        _print_host_details(p, details.get("host_details"))
         click.echo(f"  ({details['calls']} API calls, no key sent)")
         return
     _print_listing(p)
@@ -792,7 +941,33 @@ def probe(lens, base_url, model, style, no_key, auth_header, no_guardrails, guar
     if details.get("contribution"):
         click.echo(f"  contribution bundle written: {details['contribution']} (check it before you send it; "
                    "CONTRIBUTING-DATA.md)")
+    _print_host_details(p, details.get("host_details"))
     click.echo(f"  ({details['calls']} API calls)")
+
+
+def _hostinfo_env_warning(intensity) -> None:
+    """v0.42.0 fix round m5: one stderr line when a probe that may look its host up runs with a test-only variable."""
+    if (intensity or 0) >= 2:
+        from . import hostinfo
+        if (w := hostinfo.test_env_warning()) is not None:
+            click.echo(w, err=True)
+
+
+def _print_host_details(p, hd: dict | None) -> None:
+    """v0.42.0: this run's host details: the `show` line from the store, and one note when a part failed
+    (a failed lookup never changes the probe's exit)."""
+    if not hd:
+        return
+    from . import hostinfo
+    from .detectors.endpoint import escape_control
+    line = hostinfo.host_line(hostinfo.host_of(p.target.location))
+    if line:
+        click.echo(line)
+    if hd.get("requests") is not None:
+        click.echo(f"  host details: {_n(hd['requests'], 'request')} to the resolver and the RDAP registries "
+                   "(no key sent)")
+    if hd.get("note"):
+        click.echo(f"  note: host details: {escape_control(str(hd['note']))}")
 
 
 def _print_media(results: dict | None) -> None:
@@ -813,7 +988,7 @@ def _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, l
     """v0.35.0: `mll probe --targets FILE`. Every refusal exits 2 naming the line before
     any plan; then one guarded command of N parts, measured per host, one row per target in input order."""
     from . import drift as dm
-    from .detectors.endpoint import escape_control
+    from .detectors.endpoint import NO_AUTH, escape_control, location_key
     from .drift import HostPacer
     from .service import parse_targets
     if base_url is not None and targets is not None:
@@ -850,7 +1025,7 @@ def _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, l
             raise click.UsageError(f"--targets line {n}: {escape_control(str(exc))[:300]}") from None
     seen: dict = {}
     for (n, _, _), p in zip(lines, preps):        # one profile per target
-        k = (p.base_url, p.model)
+        k = (location_key(p.base_url) or p.base_url, p.model)   # 0.43.6 (E1): one target in two spellings too
         if k in seen:
             from .secrets import scrub                # shown as the rows show a target
             from .service import shown_target
@@ -863,6 +1038,8 @@ def _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, l
     if key and not no_key and not same_key:       # credential origin = scheme, host, port
         origins: dict = {}
         for (n, _, _), p in zip(lines, preps):
+            if p.auth_header == NO_AUTH:          # v0.43.0 (review M5): a NAME of a remote auth: none endpoint
+                continue                          # gets no key, so it is no second credential origin
             origins.setdefault(HostPacer.host_key(p.base_url), n)
         if len(origins) > 1:
             (k1, n1), (k2, n2) = list(origins.items())[:2]
@@ -870,13 +1047,15 @@ def _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, l
             raise click.UsageError(f"--targets line {n2}: the key would go to a second host ({shown(k2)}; line {n1} "
                                    f"sends it to {shown(k1)}): use one file per host, or --same-key-all-hosts")
     prog = progress_for(verbose, quiet)
+    _hostinfo_env_warning(intensity)
     state: dict = {}
     try:
         with _reporting(prog, "probe"), _sweep_sigint(state):
             rows = lens.probe_many(preps, progress=prog,
                                    parallel=dm.PARALLEL_DEFAULT if parallel is None else parallel,
                                    host_interval=0.0 if host_interval is None else host_interval, state=state,
-                                   on_row=lambda r: click.echo(r.line(key)))
+                                   on_row=lambda r: click.echo(r.line(key)),
+                                   host_note=lambda t: click.echo(t, err=True))      # v0.42.0
     except KeyboardInterrupt:
         click.echo("interrupted", err=True)
         return 130
@@ -913,6 +1092,9 @@ def _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, l
 @click.option("--parallel", type=click.IntRange(1, 32), default=None, metavar="N",
               help="sweeps: measure up to N hosts at once (default 8); one connection per host, paced as above, so "
                    "the busiest host sets the time; results are stored as they come, rows printed in ID order")
+@click.option("--same-key-all-hosts", "same_key", is_flag=True,
+              help="sweeps: let $MODELLENS_API_KEY go to every scheme+host+port the swept profiles name (a keyed sweep "
+                   "over more than one is refused without it)")
 @click.option("--repeat", type=click.IntRange(1, 20), default=1, show_default=True,
               help="run each check N times, each compared with the baseline as it stood before the command; a "
                    "signal that changed in some runs only is reported as intermittent (k of n, a lower bound) and the "
@@ -929,7 +1111,7 @@ def _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, l
 @progress_options
 @click.pass_context
 def drift(ctx, pid, intensity, show_history, limit, as_json, auth_header, route_pref, all_profiles,
-          provider, host_interval, parallel, repeat, jitter, prune, dry_run, yes, verbose, quiet):
+          provider, host_interval, parallel, same_key, repeat, jitter, prune, dry_run, yes, verbose, quiet):
     """Has the deployment behind an endpoint profile changed? Re-measures the cheap signals (models listing, sampling
     check, service probes) and compares them with the previous ones. Exit status: 0 no drift, 3 drift, 4 the
     model id is no longer served, 1 error (also when nothing could be compared); a sweep (--all, --provider) exits with
@@ -957,6 +1139,8 @@ def drift(ctx, pid, intensity, show_history, limit, as_json, auth_header, route_
         raise click.UsageError("--host-interval is for sweeps (--all, --provider)")
     if parallel is not None and not sweep:
         raise click.UsageError("--parallel is for sweeps (--all, --provider)")
+    if same_key and not sweep:
+        raise click.UsageError("--same-key-all-hosts is for sweeps (--all, --provider)")
     wait = 0.0
     if jitter is not None:
         try:
@@ -968,7 +1152,7 @@ def drift(ctx, pid, intensity, show_history, limit, as_json, auth_header, route_
     if sweep:
         ctx.exit(_drift_sweep(lens, provider, intensity, as_json, auth_header, route_pref, repeat, wait,
                               dm.HOST_INTERVAL if host_interval is None else host_interval, verbose, quiet,
-                              dm.PARALLEL_DEFAULT if parallel is None else parallel))
+                              dm.PARALLEL_DEFAULT if parallel is None else parallel, same_key=same_key))
     pid = resolve_model_id(lens, pid)         # v0.19.1: exit 1 before any request; 0/3/4/1 below are unchanged
     if show_history:
         rows = dm.history(lens, pid, limit)
@@ -979,6 +1163,10 @@ def drift(ctx, pid, intensity, show_history, limit, as_json, auth_header, route_
         for c in rows:
             click.echo(f"  {c['at']}  {c['signal']}: {escape_control(str(c['from']))} -> {escape_control(str(c['to']))}")
         return
+    if auth_header is not None:               # v0.43.2 (A1): never silently ignored on an `auth: none` profile
+        prof = lens.store.get(pid)
+        if prof is not None and dm.auth_none(prof):
+            raise click.UsageError(dm.AUTH_NONE_REFUSAL)
     prog = progress_for(verbose, quiet)
     try:
         if repeat == 1:
@@ -1042,12 +1230,49 @@ def _sweep_pids(lens, provider):
             from None
 
 
+def sweep_key_hosts(lens, pids, auth_header=None) -> dict:
+    """v0.43.1 (rule P4 of `probe --targets`): the scheme+host+port each swept profile would send $MODELLENS_API_KEY
+    to, mapped to its first profile ID. A profile that gets no key (stored or explicit `auth: none`, v0.43.0) is no
+    credential origin; a location whose port cannot be read is left to its own row's error."""
+    from .detectors import endpoint as ep
+    from .drift import HostPacer
+    origins: dict = {}
+    for pid in pids:
+        prof = lens.store.get(pid)
+        if prof is None or prof.target.kind != "endpoint":
+            continue
+        style = prof.target.api_style or ep.style_for(prof.target.location, None)
+        try:
+            if ep.effective_auth_header(style, auth_header, prof) == ep.NO_AUTH:
+                continue
+            origins.setdefault(HostPacer.host_key(str(prof.target.location)), pid)
+        except ValueError:
+            continue
+    return origins
+
+
 def _drift_sweep(lens, provider, intensity, as_json, auth_header, route_pref, repeat, wait,
-                 host_interval, verbose, quiet, parallel=1) -> int:
-    """v0.30.0: one line per profile; exit = worst of 1 > 4 > 3 > 0; 130 when interrupted."""
+                 host_interval, verbose, quiet, parallel=1, same_key=False) -> int:
+    """v0.30.0: one line per profile; exit = worst of 1 > 4 > 3 > 0; 130 when interrupted.
+    v0.43.1: a keyed sweep whose profiles name more than one scheme+host+port is refused (exit 2, before any plan)
+    unless --same-key-all-hosts."""
     from . import drift as dm
     from . import hooks
+    from .detectors.endpoint import escape_control
     pids = _sweep_pids(lens, provider)
+    if pids and os.environ.get("MODELLENS_API_KEY") and not same_key:
+        origins = sweep_key_hosts(lens, pids, auth_header)
+        if len(origins) > 1:
+            (k1, p1), (k2, p2) = list(origins.items())[:2]
+            shown = lambda k: escape_control(f"{k[0]}://{k[1]}:{k[2]}")[:120]       # noqa: E731
+            raise click.UsageError(f"the key would go to {len(origins)} hosts ({shown(k1)} for {p1}, {shown(k2)} for "
+                                   f"{p2}{', …' if len(origins) > 2 else ''}): sweep one provider at a time "
+                                   "(--provider NAME), or pass --same-key-all-hosts")
+    if pids and auth_header is not None:      # v0.43.2 (A1): the option applies to the others; the skipped are named
+        skipped = [p for p in pids if (pr := lens.store.get(p)) is not None and dm.auth_none(pr)]
+        if skipped:
+            click.echo(f"note: --auth-header not applied to {len(skipped)} profile{'' if len(skipped) == 1 else 's'} "
+                       f"that send no key (auth: none), e.g. {skipped[0]}", err=True)
     if not pids:
         click.echo("drift sweep: no endpoint profiles" + (f" linked to {provider}" if provider else ""), err=as_json)
         if as_json:
@@ -1257,11 +1482,19 @@ def watchlist(lens, category, kind, as_json, show_rules):
             click.echo(f"  {WARNING}")
 
 
-@main.command("endpoints")
+@main.group("endpoints", invoke_without_command=True)
 @click.option("--json", "as_json", is_flag=True, help="print the entries as JSON")
-def endpoints_(as_json):
-    """List known endpoints: the names `mll probe NAME` takes (shipped, plus $MODELLENS_HOME/endpoints.yaml)."""
-    from . import endpoints
+@click.pass_context
+def endpoints_(ctx, as_json):
+    """List known endpoints: the names `mll probe NAME` takes (shipped, plus $MODELLENS_HOME/endpoints.yaml).
+
+    v0.42.0: `endpoints lookup` looks their hosts up (DNS, RDAP; MEASURED = registry countries of the address holders,
+    not where the servers are) and `endpoints show` prints what is kept."""
+    if ctx.invoked_subcommand is not None:
+        if as_json:
+            raise click.UsageError("--json goes after the subcommand (`mll endpoints lookup … --json`)")
+        return
+    from . import endpoints, hostinfo
     from .detectors.endpoint import escape_control
     try:
         eps, warnings = endpoints.load()
@@ -1269,22 +1502,157 @@ def endpoints_(as_json):
         raise click.ClickException(escape_control(str(exc))) from None
     for w in warnings:
         click.echo(f"warning: {escape_control(w)}", err=True)
+    known = hostinfo._read_known()
+    meas = {e.name: (None if e.local else hostinfo.measured(hostinfo.host_of(e.base_url), e.region, known))
+            for e in eps}
     if as_json:
-        click.echo(json.dumps([e.row() for e in eps], indent=2))
+        click.echo(json.dumps([{**e.row(), "measured": meas[e.name]} for e in eps], indent=2))
         return
-    click.echo(f"{'NAME':<18} {'STYLE':<9} {'AUTH':<9} {'REGION':<18} BASE URL")
-    for e in eps:
+    click.echo(f"{'NAME':<18} {'STYLE':<9} {'AUTH':<9} {'REGION':<18} BASE URL  MEASURED")
+    for e in eps:               # fix round m1: MEASURED last, so every 0.41.1 line is an exact prefix
         tag = " (local)" if e.local else (" (user)" if e.origin == "user" else "")
+        m = meas[e.name]
+        cell = "-" if m is None else (",".join(m["countries"]) or "none") + ("*" if m["compared"] == "differs" else "")
         click.echo(f"{escape_control(e.name):<18} {e.api_style:<9} {e.auth:<9} {escape_control(e.region or ''):<18} "
-                   f"{escape_control(e.base_url)}{tag}")
+                   f"{escape_control(e.base_url)}{tag}  {cell}")
+    if any(m and m["compared"] == "differs" for m in meas.values()):
+        click.echo(f"* {hostinfo.DIFFERS}; MEASURED is the {hostinfo.REGION_NOTE}")
+
+
+def _hostinfo_errors(call):
+    from . import hostinfo
+    from .detectors.endpoint import escape_control
+    try:
+        return call()
+    except hostinfo.HostinfoUsage as exc:
+        raise click.UsageError(escape_control(str(exc))) from None
+
+
+@endpoints_.command("lookup")
+@click.argument("targets", nargs=-1, metavar="NAME|URL...")
+@click.option("--all", "all_", is_flag=True, help="every known endpoint that is not local")
+@click.option("--refresh", is_flag=True, help="fetch the bootstrap files again and ask about addresses and domains "
+                                              "looked up in the last 7 days")
+@click.option("--max-requests", type=click.IntRange(1, 2000), default=200, show_default=True,
+              help="DNS lookups and RDAP requests of this run, at most")
+@click.option("--json", "as_json", is_flag=True, help="print the result as JSON")
+@progress_options
+def endpoints_lookup(targets, all_, refresh, max_requests, as_json, verbose, quiet):
+    """Look up the hosts of known endpoints (NAME) or URLs: DNS through the system resolver, then RDAP over HTTPS for
+    each public address and for the domain, at the registry the IANA bootstrap names. Keyless: no key, no base path and
+    no model is sent, and the endpoint itself is never contacted. Kept in $MODELLENS_HOME/hostinfo.sqlite; an address
+    or domain looked up in the last 7 days is not asked again. Country = the registry country of the address holder,
+    not where the servers are.
+
+    MODELLENS_RDAP_BOOTSTRAP_URL and MODELLENS_RESOLVER_OVERRIDE are for tests and trials only."""
+    from . import hostinfo
+    from .detectors.endpoint import escape_control as esc
+    prog = progress_for(verbose, quiet)
+    try:
+        with _reporting(prog, "endpoints lookup"):
+            run = _hostinfo_errors(lambda: hostinfo.run_command(list(targets), all_, refresh=refresh,
+                                                                limit=max_requests, progress=prog,
+                                                                note=lambda t: click.echo(t, err=True)))
+    except KeyboardInterrupt:
+        click.echo("interrupted", err=True)
+        raise SystemExit(130) from None
+    if as_json:
+        click.echo(json.dumps({"hosts": run.hosts, "requests": run.sent, "stopped": run.stopped,
+                               "note": hostinfo.REGION_NOTE}, indent=2))
+    else:
+        known = hostinfo._read_known()
+        for h in run.hosts:
+            names = [n for n in h.get("names") or [] if n != h["host"]]
+            v = hostinfo.view(h["host"], known)
+            cc = ",".join(v["countries"]) if v else ""
+            head = (", ".join(esc(n) for n in names) + ": ") if names else ""
+            click.echo(f"{head}{esc(h['host'])} {h['status']}" + (f" ({cc})" if cc else "")
+                       + (f": {esc(str(h['note']))}" if h.get("note") else ""))
+        click.echo(f"endpoints lookup: {_n(run.sent, 'request')} (DNS lookups included); see `mll endpoints show NAME`")
+    if run.failed:
+        raise SystemExit(1)
+
+
+def _show_rdap_ip(r: dict) -> str:
+    from . import hostinfo
+    from .detectors.endpoint import escape_control as esc
+    parts = [esc(r.get("holder") or "holder not given")]
+    if r.get("name") or r.get("cidr"):
+        parts.append("network " + " ".join(esc(str(x)) for x in (r.get("name"), r.get("cidr")) if x))
+    if r.get("country"):
+        src = "; from the holder's registration address" if r.get("country_source") == "holder" else ""
+        parts.append(f"{r['country']} ({hostinfo.REGION_NOTE}{src})")
+    if r.get("registry"):
+        parts.append(f"registry {esc(r['registry'])}")
+    for k, word in (("registered", "registered"), ("last_changed", "changed"), ("looked_at", "looked up")):
+        if r.get(k):
+            parts.append(f"{word} {esc(str(r[k]))[:10]}")
+    return ", ".join(parts)
+
+
+@endpoints_.command("show")
+@click.argument("target", metavar="NAME|URL")
+@click.option("--json", "as_json", is_flag=True, help="print the host details as JSON")
+def endpoints_show(target, as_json):
+    """What `endpoints lookup` kept for one endpoint (NAME) or URL: addresses, holder, network, registry country,
+    registry, domain registrar, dates and nameservers, and the measured region beside the listed one (no request)."""
+    from . import hostinfo
+    from .detectors.endpoint import escape_control as esc
+    targets, warnings = _hostinfo_errors(lambda: hostinfo.targets_for([target], False))
+    for w in warnings:
+        click.echo(f"warning: {esc(w)}", err=True)
+    t = targets[0]
+    e = t.endpoint
+    doc = hostinfo.show_doc(t)          # 0.42.1: one builder, shared with plugin_api.host_details
+    v = doc["details"]
+    region = getattr(e, "region", None)
+    cmp_ = hostinfo.compare(region, v["countries"]) if v else None
+    if as_json:
+        click.echo(json.dumps(doc, indent=2))
+        return
+    if e is not None:
+        click.echo(f"{esc(e.name)}: {esc(e.base_url)} ({e.origin})")
+        click.echo(f"  listed region: {esc(region) if region else '-'}")
+    click.echo(f"  host: {esc(t.host)}")
+    if v is None:
+        click.echo(f"  not looked up yet (`mll endpoints lookup {esc(target)}`)")
+        return
+    click.echo(f"  looked up {esc(str(v['looked_at']))[:10]} (addresses the resolver gave on that date)"
+               + (f": {esc(str(v['note']))}" if v.get("note") else ""))
+    for a in v["addresses"]:
+        if a["class"] != "public":
+            click.echo(f"  address {esc(str(a['address']))} ({a['class']}): no RDAP query")
+        elif a["rdap"] is None:
+            click.echo(f"  address {esc(str(a['address']))} (public): no RDAP record kept")
+        else:
+            click.echo(f"  address {esc(str(a['address']))} (public): {_show_rdap_ip(a['rdap'])}")
+    d = v.get("domain")
+    if d:
+        bits = [f"registrar {esc(d['registrar'])}" if d.get("registrar") else "registrar not given"]
+        bits += [f"{w} {esc(str(d[k]))[:10]}" for k, w in (("created", "created"), ("expires", "expires")) if d.get(k)]
+        if d.get("nameservers"):
+            bits.append("nameservers " + ", ".join(esc(n) for n in d["nameservers"]))
+        if d.get("status"):
+            bits.append("status " + ", ".join(esc(x) for x in d["status"]))
+        if d.get("looked_at"):
+            bits.append(f"looked up {esc(str(d['looked_at']))[:10]}")
+        click.echo(f"  domain {esc(d['domain'])}: {'; '.join(bits)}")
+    click.echo(f"  measured region: {', '.join(v['countries']) or '-'} ({hostinfo.REGION_NOTE})")
+    if region:
+        word = {"same": "same as the listed region", "differs": hostinfo.DIFFERS}.get(
+            cmp_, "not compared with the listed region")
+        click.echo(f"  listed region {esc(region)}: {word}")
 
 
 # ---------------------------------------------------------------- providers and routing (v0.27.0)
 def _provider_errors(call):
     from .detectors.endpoint import escape_control
     from .service import NotFound
+    from .detectors.endpoint import CredentialURLError
     try:
         return call()
+    except CredentialURLError:            # v0.43.3: a usage error, exit 2 (FriendlyGroup.invoke)
+        raise
     except (ValueError, NotFound) as exc:
         raise click.ClickException(escape_control(str(exc))) from None
 
@@ -1734,6 +2102,129 @@ def _free_errors(call):
         raise click.UsageError(escape_control(str(exc))) from None
     except (ValueError, NotFound, TiersFileError) as exc:
         raise click.ClickException(escape_control(str(exc))) from None
+
+
+# ---------------------------------------------------------------- v0.44.0: the user's own probe prompt sets
+PROMPTS_EPILOG = ("Sets live in $MODELLENS_HOME/prompts/<NAME>.yaml (0600). `mll probe URL --model M --prompts NAME` sends "
+                  "each probe once, after the shipped probes; answers are evidence only (custom.<set>.<id>). Never put a "
+                  "key or token in a prompt: such a set is refused.")
+
+
+def _prompt_errors(fn):
+    from . import prompt_sets as ps
+    try:
+        return fn()
+    except ps.PromptSetError as exc:
+        from .detectors.endpoint import escape_control
+        for line in exc.problems:                         # key names come from the file: escaped
+            click.echo(f"Error: {escape_control(line)}", err=True)
+        raise SystemExit(2) from None
+
+
+@main.group("prompts", epilog=PROMPTS_EPILOG)
+def prompts_group():
+    """Your own probe prompt sets (no request, no plan): list, show, new, import, check, remove."""
+
+
+@prompts_group.command("list", epilog=PROMPTS_EPILOG)
+@click.option("--json", "as_json", is_flag=True, help="one JSON document")
+def prompts_list(as_json):
+    """The prompt sets in the home: name, probes, size, description (a set that fails its checks is named apart)."""
+    from . import prompt_sets as ps
+    from .detectors.endpoint import escape_control as esc
+    good, warn = _prompt_errors(ps.summaries)
+    if as_json:
+        click.echo(json.dumps({"prompt_sets": good, "warnings": warn}, indent=2, ensure_ascii=False))
+        return
+    if not good and not warn:
+        click.echo("no prompt sets (`mll prompts new NAME` writes a template)")
+    for d in good:
+        click.echo(f"{d['name']}  {_n(d['probes'], 'probe')}  {d['bytes']} bytes  sha256 {d['sha256'][:12]}"
+                   + (f"  {esc(d['description'])}" if d.get("description") else ""))
+    for w in warn:
+        click.secho(f"warning: {esc(w)} (not usable)", fg="yellow", err=True)
+
+
+@prompts_group.command("show", epilog=PROMPTS_EPILOG)
+@click.argument("name")
+@click.option("--json", "as_json", is_flag=True, help="one JSON document")
+def prompts_show(name, as_json):
+    """One prompt set in full (its prompts, max_tokens and notes)."""
+    from . import prompt_sets as ps
+    from .detectors.endpoint import escape_control as esc
+    s = _prompt_errors(lambda: ps.load(name))
+    if as_json:
+        click.echo(json.dumps(s.doc(), indent=2, ensure_ascii=False))
+        return
+    click.echo(f"prompt set {s.name}: {_n(len(s.probes), 'probe')}, {s.size} bytes, sha256 {s.sha256}")
+    if s.description:
+        click.echo(f"  {esc(s.description)}")
+    for p in s.probes:
+        click.echo(f"- {p.id} (max_tokens {p.max_tokens})" + (f"  # {esc(p.note)}" if p.note else ""))
+        for line in p.prompt.splitlines() or [""]:
+            click.echo(f"    {esc(line)}")
+
+
+@prompts_group.command("new", epilog=PROMPTS_EPILOG)
+@click.argument("name")
+def prompts_new(name):
+    """Write a commented template set NAME (one example probe) to edit; an existing NAME is refused."""
+    from . import prompt_sets as ps
+    path = _prompt_errors(lambda: ps.write(name, None, replace=False, text=ps.TEMPLATE.format(name=ps.check_name(name))))
+    click.echo(f"prompt set {name}: template written to {path} (edit it, then `mll prompts check {name}`)")
+
+
+@prompts_group.command("import", epilog=PROMPTS_EPILOG)
+@click.argument("name")
+@click.argument("file", type=click.Path(dir_okay=False))
+@click.option("--replace", is_flag=True, help="replace an existing set of that name")
+def prompts_import(name, file, replace):
+    """Check FILE (YAML or JSON) and store it as set NAME (0600; an existing NAME only with --replace)."""
+    from pathlib import Path
+    from . import prompt_sets as ps
+    s = _prompt_errors(lambda: ps.load_file(Path(file), name))
+    try:
+        ps.write(name, s, replace=replace)
+    except ps.PromptSetError as exc:
+        raise click.ClickException(exc.problems[0]) from None
+    click.echo(f"prompt set {name}: {_n(len(s.probes), 'probe')}, sha256 {s.sha256} ({'replaced' if replace else 'stored'})")
+
+
+@prompts_group.command("check", epilog=PROMPTS_EPILOG)
+@click.argument("target")
+@click.option("--json", "as_json", is_flag=True, help="one JSON document")
+def prompts_check(target, as_json):
+    """Check a set: an existing FILE path wins over a set NAME (as a path wins over a model ID prefix)."""
+    from pathlib import Path
+    from . import prompt_sets as ps
+    p = Path(target)
+    if p.exists():
+        stem = p.name.rsplit(".", 1)[0].lower()
+        name = stem if ps.NAME_RE.fullmatch(stem) and not ps.HEXLIKE.fullmatch(stem) else "checked"
+        s = _prompt_errors(lambda: ps.load_file(p, name))
+    else:
+        s = _prompt_errors(lambda: ps.load(target))
+    if as_json:
+        click.echo(json.dumps({**s.doc(with_text=False), "ok": True}, indent=2))
+    else:
+        click.echo(f"ok: {_n(len(s.probes), 'probe')}, {s.size} of {ps.MAX_SET_BYTES} bytes, sha256 {s.sha256}")
+
+
+@prompts_group.command("remove", epilog=PROMPTS_EPILOG)
+@click.argument("name")
+@click.option("--yes", is_flag=True, help="do not ask")
+def prompts_remove(name, yes):
+    """Delete set NAME (asked on a terminal, else --yes). Stored answers of earlier probes stay in their profiles."""
+    from . import prompt_sets as ps
+    _prompt_errors(lambda: ps.path_of(name))
+    if not yes:
+        if not (sys.stdin.isatty() and sys.stderr.isatty()) or IN_SHELL.get():
+            raise click.UsageError("removing a prompt set needs --yes when no terminal can ask")
+        if not click.confirm(f"remove prompt set {name}?", default=False, err=True):
+            raise SystemExit(1)
+    if not _prompt_errors(lambda: ps.remove(name)):
+        raise click.ClickException(f"no prompt set named {name!r}")
+    click.echo(f"prompt set {name}: removed")
 
 
 @main.group("free", epilog=FREE_EPILOG)
@@ -2219,8 +2710,10 @@ def _removed_line(info: dict) -> str:
 def _list_row(r: dict) -> str:
     """One `list` line; name, family and location escaped (v0.22.0; identical bytes for printable text)."""
     from .detectors.endpoint import escape_control as esc
+    from .detectors.endpoint import strip_location
+    loc = strip_location(r["location"]) if r["kind"] == "endpoint" else r["location"]     # v0.43.3: second layer
     return (f"{esc(str(r['id']))}  {esc(str(r['kind'] or '?')):<8} {esc(str(r['family'] or '?')):<10} "
-            f"{esc(str(r['name'] or ''))[:40]:<40} {esc(str(r['location']))}")
+            f"{esc(str(r['name'] or ''))[:40]:<40} {esc(str(loc))}")
 
 
 def _level2_note(e) -> None:
@@ -2459,7 +2952,7 @@ def write_export(target: str, data: bytes, overwrite: bool, db_path: str | None 
 
 def _show_text(lens, p, evidence: bool) -> None:
     """`show`'s text, printed with click (unchanged since v0.23.1: golden tests/golden/show-text-v0.23.1.json)."""
-    _print_profile(p, lens.store.get)
+    _print_profile(p, lens.store.get, show=True)
     _print_listing(p)
     _print_listing_paths(p)             # v0.41.0: nothing for a profile without listing paths
     _print_discrepancies(p)
@@ -2472,6 +2965,10 @@ def _show_text(lens, p, evidence: bool) -> None:
         click.echo(tl)
     if (fl := _free_line(p)) is not None:       # v0.33.0: nothing for a profile without a free link
         click.echo(fl)
+    if p.target.kind == "endpoint":             # v0.42.0 (m5): only when hostinfo.sqlite has a row for the host
+        from . import hostinfo
+        if (hl := hostinfo.host_line(hostinfo.host_of(p.target.location))) is not None:
+            click.echo(hl)
     note = lens.unverified_note(p)
     if note:
         click.secho(f"  WARNING: {note}", fg="yellow", bold=True)
@@ -2996,6 +3493,13 @@ def doctor():
                     f"{e['name']} ({e['media_type']}, {e['suffix']})" for e in i["exporters"]))
             for k, v in (i["doctor"] or {}).items():
                 click.echo(f"           {k}: {v}")
+    from .hostinfo import store as hstore           # v0.42.0: the host-details store (never created by doctor)
+    hp = hstore.home_path()
+    click.echo(f"\nHost details store: {esc(str(hp))}" if hp.is_file()
+               else f"\nHost details store: $MODELLENS_HOME/{hstore.FILE} (not created yet)")
+    from . import hostinfo
+    for v in hostinfo.test_envs():                  # fix round m5: a leaked test variable is visible
+        click.echo(f"  set: {v} (tests and trials only)")
     from . import listing_paths                     # v0.41.0: the overlay's file and a count only
     try:
         st = listing_paths.overlay_status()
@@ -3047,7 +3551,8 @@ REQUEST_COMMANDS = (("probe",), ("evaluate",),   # v0.16.0; refine left in 2026-
                     ("route", "suggest"),                                                # v0.27.0 (--refresh)
                     ("refdata", "update"),                                               # v0.31.0 (models.dev)
                     ("free", "update"), ("free", "check"),                               # v0.33.0
-                    ("chat",))                                                           # v0.36.0
+                    ("chat",),                                                           # v0.36.0
+                    ("endpoints", "lookup"))                                             # v0.42.0
 
 
 def request_commands(group) -> list:
@@ -3077,6 +3582,15 @@ def _span(lo: int, hi: int | None) -> str:
     return str(lo) if lo == hi else f"{lo}–{hi}"
 
 
+def _stage_extra(s: dict, keyed: bool) -> str:
+    """` (no credentials)` on a keyless stage of a keyed plan; v0.42.0 (review M5): where a stage's requests go when
+    that is not the target."""
+    from .detectors.endpoint import escape_control
+    extra = (["no credentials"] if keyed and s.get("credentials") == "none" else []) + (
+        [f"to {escape_control(str(s['to']))}"] if s.get("to") else [])
+    return f" ({', '.join(extra)})" if extra else ""
+
+
 def plan_target_lines(record: dict) -> list[str]:
     """The core's per-target lines (`plan:`, `credentials:`) of the plan-only text."""
     from .detectors.endpoint import escape_control, origin_text
@@ -3085,8 +3599,7 @@ def plan_target_lines(record: dict) -> list[str]:
         i, n = t.get("part") or (1, 1)
         part = f" (part {i} of {n})" if n > 1 else ""
         keyed = (t.get("credentials") or {}).get("sent") is True
-        stages = [f"{escape_control(s['name'])} {_span(s['requests_min'], s['requests_max'])}"
-                  + (" (no credentials)" if keyed and s.get("credentials") == "none" else "")
+        stages = [f"{escape_control(s['name'])} {_span(s['requests_min'], s['requests_max'])}" + _stage_extra(s, keyed)
                   for s in t.get("stages") or []]
         span = _span(t['requests_min'], t['requests_max'])
         out.append(f"plan: {escape_control(record['command'])}{part}: {span} "

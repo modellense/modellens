@@ -45,7 +45,7 @@ def test_models_read(served):
     no_raw_html(raw)
     m = json.loads(raw)["models"][0]
     assert m["id"] == "abcdef012345" and m["name"] == SHOWN and m["family"] == SHOWN
-    assert m["location"].startswith("https://h.example:443/v1")       # cleaned: no query
+    assert m["location"].startswith("https://h.example/v1")       # cleaned: no query
     assert rec.captures == []
 
 
@@ -114,7 +114,7 @@ def test_start_page(served, monkeypatch):
     assert d["key_set"] is True and "numpy" in d["doctor"]
     assert d["warning"] == (f"single-user machine only: while it runs, any local process that can reach "
                             f"127.0.0.1:{c.port} can use this GUI and the key it was started with; while a chat session is open, "
-                            "a process that obtains its id can send prompts with that key until the session ends (0.8.0)")
+                            "a process that obtains its id can send prompts with that key until the session ends")
     app.flows.key_set = False
     assert c.jget("/api/start")[1]["key_set"] is False
     st, _, html = c.get("/")

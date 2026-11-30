@@ -386,6 +386,53 @@
       sp.map((x) => M.el("span", { class: "chip-b " + (x.id.startsWith("watch:") ? "b-watchlist" : "s-" + x.id), title: x.title || x.label, text: x.glyph + " " + x.label })));
   }
 
+  // 0.18.1 (row C6): the shift that moves the span [x0, x1] inside [lo, hi] (0 when it fits; left-aligned when too wide); pure
+  // 0.18.2 (backlog 164): the `i` summary's next value (pure, tested): another `i` toggles it, Esc or a new selection
+  // drops it, anything else (hover hints, the same selection) keeps it
+  function nextSticky(cur, ev) {
+    const t = ev && ev.type;
+    if (t === "i") return cur ? null : (ev.summary || null);
+    if (t === "escape") return null;
+    if (t === "select") return ev.same ? cur : null;
+    return cur;
+  }
+
+  function clampShift(x0, x1, lo, hi) {
+    if (x1 - x0 > hi - lo) return lo - x0;
+    if (x0 < lo) return lo - x0;
+    if (x1 > hi) return hi - x1;
+    return 0;
+  }
+
+  // owner (2026-11-30, mll-gui 0.18.0): the factor a name drawn at `base` px (world units) is enlarged by so that it is at
+  // least `min` px on screen at zoom k (1 when it already is); pure
+  function labelScale(k, base, min) { return k > 0 && base * k < min ? min / (base * k) : 1; }
+  // the scale rounded to steps of ~6 % (log-sized), so most wheel ticks change nothing on the page (review m3)
+  function labelStep(f) { return f <= 1 ? 1 : Math.exp(Math.round(Math.log(f) * 16) / 16); }
+  const NAME_MIN = { outer: [15, 12], sub: [12, 11], bubble: [13, 11] };     // [base px, minimum on-screen px]
+
+  // owner (2026-11-30, mll-gui 0.18.0): zoom by f about a node's screen position, then pan so the node stays inside the
+  // visible area (the stage minus the toolbar, inspector and legend insets, with a margin); pure, tested in node
+  function zoomFocus(v, n, f, sz, ins) {
+    const k = Math.max(0.08, Math.min(4, v.k * f)), r = k / v.k;
+    const px = v.x + n.x * v.k, py = v.y + n.y * v.k;
+    let x = px - (px - v.x) * r, y = py - (py - v.y) * r;
+    const i = ins || { top: 0, right: 0, bottom: 0, left: 0 }, m = 60;
+    const lo = [i.left + m, i.top + m], hi = [sz[0] - i.right - m, sz[1] - i.bottom - m];
+    const sx = x + n.x * k, sy = y + n.y * k;
+    if (hi[0] > lo[0]) { if (sx < lo[0]) x += lo[0] - sx; else if (sx > hi[0]) x -= sx - hi[0]; }
+    if (hi[1] > lo[1]) { if (sy < lo[1]) y += lo[1] - sy; else if (sy > hi[1]) y -= sy - hi[1]; }
+    return { k, x, y };
+  }
+
+  // owner (2026-11-30): a bubble or cluster matches when its own name (path) holds the words, or a member model matches
+  function clusterMatches(c, q, test) {
+    const t = String(q || "").toLowerCase().trim();             // the same test as matchesQ: one substring
+    if (!t) return false;
+    if ((c.path || [c.key]).some((p) => String(p).toLowerCase().includes(t))) return true;
+    return (c.members || []).some((m) => test(m));
+  }
+
   // the search box's test (pure; the page's matches() uses it with S.q)
   function matchesQ(m, q) {
     q = String(q || "").trim().toLowerCase();
@@ -437,7 +484,7 @@
     nodeMulti: [[["⇧", "click"], "add to or remove from the selection"], [["right-click"], "selection menu"], [["click"], "inspect only this one"], [["dbl-click"], "open"]],
     label: [[["click"], "collapse this bubble"], [["right-click"], "select / copy its models"], [["dbl-click"], "the bubble zooms to it"]],
     cnode: [[["click"], "expand"], [["drag"], "move it (remembered)"], [["right-click"], "menu / unpin"], [["⇧", "drag"], "lasso takes all its models"]],
-    one: [[["s"], "show"], [["d"], "/ r plan drift / re-probe"], [["Enter"], "Workbench"], [["←↑→↓"], "next model"], [["⇧", "click"], "compare"], [["x"], "collapse its bubble"], [["⇧", "X"], "its cluster"], [["Esc"], "clear"]],
+    one: [[["s"], "show"], [["d"], "/ r plan drift / re-probe"], [["Enter"], "Workbench"], [["←↑→↓"], "next model"], [["⇧", "click"], "compare"], [["x"], "collapse its bubble"], [["⇧", "X"], "its cluster"], [["i"], "its cluster's facts"], [["Esc"], "clear"]],
     onePinned: [[["u"], "unpin it"], [["s"], "show"], [["Enter"], "Workbench"], [["←↑→↓"], "next model"], [["⇧", "click"], "compare"], [["x"], "collapse its bubble"], [["Esc"], "clear"]],
     two: [[["Compare"], "the pair"], [["⇧", "click"], "swap the second model"], [["Esc"], "clear"]],
     multi: [[["⇧", "click"], "add / remove"], [["⌘", "⇧", "drag"], "lasso more"], [["Probe"], "/ Drift put a plan in the console"], [["Esc"], "clear"]],
@@ -484,9 +531,13 @@
   function save(key, v) { try { store().setItem(key, JSON.stringify(v)); } catch (e) { /* storage is best effort */ } }
 
   const INSP_W_KEY = "mll-gui.map.insp.width";
+  const NAMES_KEY = "mll-gui.map.names";          // 0.18.0: "fit" (default) or "all": or "none"
+  const NAMES_MODES = ["fit", "all", "none"];
+  // the next Names mode in the cycle fit → all → none → fit; anything unknown counts as fit (pure)
+  function nextNames(mode) { const i = NAMES_MODES.indexOf(mode); return NAMES_MODES[(i < 0 ? 1 : i + 1) % NAMES_MODES.length]; }
   const S = { mounted: false, models: [], group: load("mll-gui.map.group", "family"), within: load("mll-gui.map.within", ""), kind: "",
               flagged: load("mll-gui.map.flagged", false) === true, special: load("mll-gui.map.special", false) === true, multi: new Set(), visited: new Set(), q: "", lineage: true,
-              view: { k: 1, x: 0, y: 0 }, lay: null, sel: null, inspTab: load("mll-gui.map.insp.tab", "info"), inspW: load(INSP_W_KEY, null), full: null, second: null, ctx: null, els: null, hoverId: null };
+              view: { k: 1, x: 0, y: 0 }, names: NAMES_MODES.includes(load(NAMES_KEY, "fit")) ? load(NAMES_KEY, "fit") : "fit", lay: null, sel: null, inspTab: load("mll-gui.map.insp.tab", "info"), inspW: load(INSP_W_KEY, null), full: null, second: null, ctx: null, els: null, hoverId: null };
 
   function within() { return S.within && S.within !== S.group ? S.within : ""; }
   function pinsKey() { return "mll-gui.map.pins." + S.group + (within() ? "." + within() : ""); }
@@ -531,11 +582,23 @@
     const zoomIn = el("button", { type: "button", class: "icon", "aria-label": "Zoom in (+)", title: "Zoom in (+)", text: "+" });
     const fitBtn = el("button", { type: "button", class: "icon wide", title: "Fit everything (f)", text: "Fit" });
     const resetBtn = el("button", { type: "button", class: "icon wide", title: "Forget dragged positions and expand every cluster", text: "Re-layout" });
+    // owner (2026-11-30): collapse or expand every bubble at once (Shift-click: only the sub-bubbles inside each cluster)
+    const collapseBtn = el("button", { type: "button", class: "icon wide", text: "Collapse all",
+                                       title: "Collapse every cluster to one bubble (Shift-click: collapse only the sub-bubbles)" });
+    const expandBtn = el("button", { type: "button", class: "icon wide", text: "Expand all", title: "Expand every bubble and cluster" });
     const stats = el("span", { class: "map-stats muted" });
     const helpBtn = el("button", { type: "button", class: "icon", "aria-label": "Keys and features (?)", title: "Keys and features (?)", text: "?", onclick: () => toggleHelp() });
-    const bar = el("div", { class: "map-bar glass" }, search, el("span", { class: "lbl", text: "Cluster" }), groupBar,
-                   el("span", { class: "lbl", text: "within" }), withinSel, kindBar, linBtn, flagBtn, specBtn,
-                   el("span", { class: "sp" }), stats, zoomOut, zoomIn, fitBtn, resetBtn, helpBtn);
+    // owner (2026-11-30): Names fit | all | none (overlapping cluster names hidden, every name drawn, or no names; hover
+    // still lifts a name and the card names its cluster)
+    const namesNote = el("span", { class: "map-stats muted names-note", title: "Overlapping cluster names are hidden; hover a cluster, zoom in or set Names: all" });
+    const namesBtn = el("button", { type: "button", class: "icon wide", text: "Names: " + S.names,
+                                    title: "Cluster names (click to cycle): fit hides names that would overlap (bigger clusters first); all draws every name; none draws no names" });
+    // owner (2026-11-30): row 1 = search and filters, row 2 = the view tools from Collapse all to ?, stats on the right
+    const bar = el("div", { class: "map-bar glass" },
+                   el("div", { class: "bar-row" }, search, el("span", { class: "lbl", text: "Cluster" }), groupBar,
+                      el("span", { class: "lbl", text: "within" }), withinSel, kindBar, linBtn, flagBtn, specBtn),
+                   el("div", { class: "bar-row tools" }, collapseBtn, expandBtn, zoomOut, zoomIn, fitBtn, resetBtn, namesBtn, helpBtn,
+                      el("span", { class: "sp" }), namesNote, stats));
     const insp = el("aside", { class: "map-insp glass", "aria-live": "polite", hidden: true });
     const mini = svg("svg", { class: "map-mini-svg", "aria-hidden": "true" });
     const miniBox = el("div", { class: "map-mini glass", title: "Minimap: click to move there" });
@@ -553,9 +616,15 @@
       el("div", { class: "help-cols" }, KEYS.map(([title, rows]) => el("section", {}, el("h4", { text: title }),
         el("dl", {}, rows.flatMap(([keys, what]) => [el("dt", {}, keyNodes(keys)), el("dd", { text: what })]))))),
       el("p", { class: "muted small", text: "⌘ is Ctrl outside macOS. Keys work while the map has focus (click it once). Nothing on the map sends a request by itself: Show runs in the console, Re-probe, Drift and Evaluate put their plan there (Confirm and run sends it); correct a field with ✎ in the Overview tab." }));
-    const wrap = el("div", { class: "map-wrap" }, stage, bar, insp, miniBox, legend, tip, helpBox);
+    // 0.18.0: the cluster hover card: a dwell element whose CSS animation end shows it (no timers),
+    // a leader line in screen pixels, and the card itself; none of them takes the pointer
+    const dwell = el("span", { class: "map-dwell", "aria-hidden": "true" });
+    const leader = svg("svg", { class: "map-leader", "aria-hidden": "true" });
+    const card = el("div", { class: "map-card glass", "aria-hidden": "true", hidden: true });   // review M5: `i` speaks it
+    const wrap = el("div", { class: "map-wrap" }, stage, bar, insp, miniBox, legend, tip, helpBox, leader, card, dwell);
+    dwell.addEventListener("animationend", (ev) => { if (ev.animationName === "map-dwell") showCard(); });
     work.append(wrap);
-    S.els = { hintLine, helpBox, flagBtn, specBtn, stage, vp, lHulls, lEdges, lNodes, lLabels, lLift, lLasso, search, groupBar, withinSel, kindBar, linBtn, insp, mini, miniBox, stats, tip, wrap };
+    S.els = { hintLine, helpBox, flagBtn, specBtn, stage, vp, lHulls, lEdges, lNodes, lLabels, lLift, lLasso, search, groupBar, withinSel, kindBar, linBtn, insp, mini, miniBox, stats, namesNote, tip, wrap, dwell, leader, card };
     S.mounted = true;
     setInspW(S.inspW);
     if (M.onPendingChange) M.onPendingChange(paintPending);
@@ -578,6 +647,14 @@
     zoomOut.addEventListener("click", () => zoomBy(1 / 1.3));
     fitBtn.addEventListener("click", () => fit(true));
     resetBtn.addEventListener("click", () => { save(pinsKey(), {}); save(collapsedKey(), []); relayout(true); });
+    collapseBtn.addEventListener("click", (ev) => setCollapsed(collapseKeys(S.lay, ev.shiftKey ? "sub" : "all")));
+    expandBtn.addEventListener("click", () => setCollapsed([]));
+    namesBtn.addEventListener("click", () => {
+      S.names = nextNames(S.names);
+      save(NAMES_KEY, S.names);
+      namesBtn.textContent = "Names: " + S.names;
+      S.declutterKey = null; declutter();
+    });
     miniBox.addEventListener("click", onMiniClick);
     bindPointer(stage);
     stage.addEventListener("keydown", onKey);
@@ -598,6 +675,10 @@
     if (!S.els) return;
     if (passing !== undefined) S.passing = passing;
     const sn = S.sel && nodeOf(S.sel);
+    if (S.hintSticky) {                  // 0.18.1 (row C5): the `i` summary stays until the selection changes or Esc
+      if (S.hintShown !== "sticky") { S.hintShown = "sticky"; S.els.hintLine.textContent = S.hintSticky; }
+      return;
+    }
     const key = hintKey({ passing: S.passing, multi: S.multi.size, sel: S.sel, second: S.second, far: S.view.k < 0.3, pinned: Boolean(sn && sn.pinned) });
     if (key === S.hintShown) return;
     S.hintShown = key;
@@ -710,7 +791,7 @@
       const hull = svg("circle", { class: "hull outer m" + ot.color, cx: String(ot.x), cy: String(ot.y), r: String(ot.r), "data-cluster": ot.key });
       e.lHulls.append(hull);
       ot.hull = hull;
-      e.lLabels.append(label(ot, ot.path, false));
+      e.lLabels.append(ot.labG = label(ot, ot.path, false));
     }
     for (const c of S.lay.clusters) {
       const rel = c.parent && !c.parent.solo ? c.path.slice(1) : c.path, sub = Boolean(c.parent && !c.parent.solo);
@@ -728,7 +809,7 @@
       const hull = svg("circle", { class: "hull m" + c.color + (sub ? " sub" : ""), cx: String(c.x), cy: String(c.y), r: String(c.r), "data-cluster": c.key });
       e.lHulls.append(hull);
       c.hull = hull;
-      e.lLabels.append(label(c, rel, sub));
+      e.lLabels.append(c.labG = label(c, rel, sub));
     }
     for (const n of S.lay.nodes) {
       const from = prev && prev.get(n.id);
@@ -757,28 +838,42 @@
   }
 
   // hide the labels that would overlap a more important one at this zoom (bigger clusters win; outer before sub)
+  const BOXES = new WeakMap();      // label element -> its unscaled box (labels are new elements after every redraw)
   function declutter() {
     const e = S.els; if (!e || !S.lay) return;
-    const zc = S.view.k < 0.3 ? "vf" : S.view.k < 0.55 ? "f" : "n";
+    // 0.18.0: names are enlarged by --ls-* when zoomed out, so overlaps change with every zoom step (the key is the
+    // rounded scale, not three zoom classes); getBBox ignores the CSS scale, so each box is scaled about its anchor
+    const scl = (c) => labelStep(labelScale(S.view.k, ...(c.collapsed ? NAME_MIN.bubble : c.labSub ? NAME_MIN.sub : NAME_MIN.outer)));
+    const zc = S.names + ":" + Math.round(Math.log(S.view.k) * 8);
     if (S.declutterKey === zc) return;
     S.declutterKey = zc;
     const seen = new Set(), items = [];
     for (const c of S.lay.outers.concat(S.lay.clusters)) if (c.lab && !seen.has(c) && c.lab.isConnected) { seen.add(c); items.push(c); }
     for (const c of items) c.lab.classList.remove("lhide");
+    S.namesHidden = 0;
+    if (S.names === "all") { paintNamesStat(); return; }
+    if (S.names === "none") { for (const c of items) c.lab.classList.add("lhide"); paintNamesStat(); return; }
     const boxes = [];
     for (const c of items) {
-      const b = c.lab.getBBox();
+      let b = BOXES.get(c.lab);                       // review M2: measured once per drawn label, not on every zoom step
+      if (!b) { const g = c.lab.getBBox(); b = { x: g.x, y: g.y, width: g.width, height: g.height }; if (b.width) BOXES.set(c.lab, b); }
       if (!b.width) continue;
-      const ox = c.labLocal ? c.x : 0, oy = c.labLocal ? c.y : 0;
-      boxes.push({ c, x0: b.x + ox, y0: b.y + oy, x1: b.x + b.width + ox, y1: b.y + b.height + oy,
+      const f = scl(c), ox = c.labLocal ? c.x : 0, oy = c.labLocal ? c.y : 0;
+      const cx = b.x + b.width / 2 + ox, by = b.y + b.height + oy;         // transform-origin: centre bottom
+      boxes.push({ c, x0: cx - b.width * f / 2, y0: by - b.height * f, x1: cx + b.width * f / 2, y1: by,
                    prio: (c.labSub ? 0 : 2e6) + (c.collapsed ? 1e6 : 0) + c.members.length });
     }
     boxes.sort((a, b) => b.prio - a.prio);
     const pad = 4 / S.view.k, kept = [];
     for (const b of boxes) {
-      if (kept.some((k) => b.x0 < k.x1 + pad && b.x1 > k.x0 - pad && b.y0 < k.y1 + pad && b.y1 > k.y0 - pad)) b.c.lab.classList.add("lhide");
+      if (kept.some((k) => b.x0 < k.x1 + pad && b.x1 > k.x0 - pad && b.y0 < k.y1 + pad && b.y1 > k.y0 - pad)) { b.c.lab.classList.add("lhide"); S.namesHidden++; }
       else kept.push(b);
     }
+    paintNamesStat();
+  }
+  function paintNamesStat() {
+    const e = S.els; if (!e || !e.namesNote) return;
+    e.namesNote.textContent = S.names === "none" ? "" : S.namesHidden ? S.namesHidden + " names hidden" : "";
   }
 
   // a dragged collapsed bubble: moved, its lineage arrows follow, the big bubble around it stretches
@@ -794,7 +889,7 @@
     for (const l of ot.leaves) rr = Math.max(rr, Math.hypot(l.x - ot.x, l.y - ot.y) + l.r);
     ot.r = rr + OUTER_PAD;
     ot.hull.setAttribute("r", ot.r.toFixed(1));
-    if (ot.lab) ot.lab.setAttribute("y", (ot.y - ot.r - ot.labDy).toFixed(1));
+    if (ot.lab) { ot.lab.setAttribute("y", (ot.y - ot.r - ot.labDy).toFixed(1)); BOXES.delete(ot.lab); }   // review m2
   }
   function unpinBubble(key) {
     const pins = load(pinsKey(), {});
@@ -811,14 +906,14 @@
     for (const n of S.lay.nodes) if (n.cluster === c) r = Math.max(r, Math.hypot(n.x - c.x, n.y - c.y) + NODE_R + 18);
     c.r = r;
     if (c.hull) c.hull.setAttribute("r", r.toFixed(1));
-    if (c.lab && !c.labLocal) c.lab.setAttribute("y", (c.y - r - c.labDy).toFixed(1));
+    if (c.lab && !c.labLocal) { c.lab.setAttribute("y", (c.y - r - c.labDy).toFixed(1)); BOXES.delete(c.lab); }
     const ot = c.parent;
     if (ot && !ot.solo && ot.hull) {
       let rr = 0;
       for (const l of ot.leaves) rr = Math.max(rr, Math.hypot(l.x - ot.x, l.y - ot.y) + l.r);
       ot.r = rr + OUTER_PAD;
       ot.hull.setAttribute("r", ot.r.toFixed(1));
-      if (ot.lab) ot.lab.setAttribute("y", (ot.y - ot.r - ot.labDy).toFixed(1));
+      if (ot.lab) { ot.lab.setAttribute("y", (ot.y - ot.r - ot.labDy).toFixed(1)); BOXES.delete(ot.lab); }   // review m2
     }
   }
 
@@ -852,6 +947,13 @@
     S.els.stage.classList.toggle("searching", Boolean(q));
     let hits = 0;
     for (const n of S.lay.nodes) { const ok = q ? matches(n.model) : false; n.g.classList.toggle("match", ok); if (ok) hits++; }
+    // owner (2026-11-30): bubbles and clusters light up too: one whose own name matches, or that holds a matching model
+    // (a collapsed bubble's hidden models included); the others dim like unmatched nodes
+    for (const c of S.lay.outers.concat(S.lay.clusters)) {
+      const ok = Boolean(q) && clusterMatches(c, q, matches);
+      for (const x of [c.g, c.hull, c.labG]) if (x) x.classList.toggle("match", ok);
+      if (ok && c.collapsed) hits++;
+    }
     S.els.search.classList.toggle("nohit", Boolean(q) && hits === 0);
   }
 
@@ -862,10 +964,18 @@
     vp.style.transform = "translate(" + v.x + "px," + v.y + "px) scale(" + v.k + ")";
     S.els.stage.classList.toggle("far", v.k < 0.55);
     S.els.stage.classList.toggle("very-far", v.k < 0.3);
+    for (const [name, [base, min]] of Object.entries(NAME_MIN)) {      // 0.18.0: names keep a readable on-screen size;
+      const q = labelStep(labelScale(v.k, base, min)).toFixed(3);   // review M2/m3: log-sized steps, set only where used
+      const host = name === "bubble" ? S.els.lNodes : S.els.lLabels;
+      S.lsSet = S.lsSet || {};
+      if (S.lsSet[name] !== q || S.lsHost !== S.els.lLabels) { S.lsSet[name] = q; host.style.setProperty("--ls-" + name, q); }
+    }
     paintMiniView();
     updateHint();
     declutter();
     paintLift();                         // a zoom change while lifted decides again
+    S.lsHost = S.els.lLabels;           // a remount gets fresh layers: set every variable once again
+    hideCard();                          // 0.18.0: the card is anchored in screen pixels
   }
   function size() { const r = S.els.stage.getBoundingClientRect(); return [r.width || 800, r.height || 600]; }
   function inset() {
@@ -882,6 +992,12 @@
   }
   function zoomBy(f, cx, cy) {
     const [w, h] = size(); const v = S.view;
+    const sn = cx === undefined && S.sel ? nodeOf(S.sel) : null;
+    if (sn && sn.g) {                     // owner (2026-11-30): with a selection, zoom towards it (kept inside the view)
+      S.view = zoomFocus(v, sn, f, [w, h], inset());
+      applyView(true);
+      return;
+    }
     const px = cx === undefined ? w / 2 : cx, py = cy === undefined ? h / 2 : cy;
     const k = Math.max(0.08, Math.min(4, v.k * f)), r = k / v.k;
     S.view = { k, x: px - (px - v.x) * r, y: py - (py - v.y) * r };
@@ -935,7 +1051,7 @@
   function select(id, second) {
     if (!second && S.multi.size) S.multi.clear();
     if (second) { S.second = id && id !== S.sel ? id : null; }
-    else { S.sel = id; if (S.second === id) S.second = null; if (!id && S.liftKey) { S.liftKey = null; paintLift(); } }
+    else { S.hintSticky = nextSticky(S.hintSticky, { type: "select", same: S.sel === id }); S.sel = id; if (S.second === id) S.second = null; if (!id && S.liftKey) { S.liftKey = null; paintLift(); } }
     paintSelection();
     renderInspector();
     updateHint();
@@ -988,6 +1104,21 @@
     for (const x of S.lit) x.classList.add("lit");
   }
 
+  // owner (2026-11-29): a catalogue row under the pointer highlights its model here: the node (or the collapsed bubble
+  // holding it) is enlarged (.cat-hover, CSS only: nodes are never moved or re-ordered), its neighbourhood lit and its
+  // name lifted, as a hover on the map would; null clears it. Only while the map is mounted.
+  function catHover(id) {
+    if (!S.mounted || !S.els || !S.lay) return;
+    if (S.catEl) { S.catEl.classList.remove("cat-hover"); S.catEl = null; }
+    if (!id) { hover(null, null); return; }
+    const n = nodeOf(id);
+    if (n && n.g) { S.catEl = n.g; n.g.classList.add("cat-hover"); hover(id, id); return; }
+    const key = S.lay.clusterOf && S.lay.clusterOf.get(id);
+    const c = key != null ? S.lay.clusters.find((x) => x.collapsed && x.key === key && x.g) : null;
+    if (c) { S.catEl = c.g; c.g.classList.add("cat-hover"); hover(null, "c:" + c.key); return; }
+    hover(null, null);
+  }
+
   // 0.13.0 (M4/M5): the lifted label, in the `lift` layer (nodes are never moved or re-ordered): the full name at LIFT_PX
   // on a plate, inverse-scaled by 1 / k, just below the node's on-screen edge; nothing while dragging
   function liftInfo(id) {
@@ -1027,11 +1158,16 @@
     let w = 0;
     try { w = t.getBBox().width; } catch (err) { w = 0; }
     if (!(w > 0)) w = info.name.length * LIFT_PX * 0.6;
-    plate.setAttribute("x", String(-w / 2 - LIFT_PAD));
+    // 0.18.1 (row C6): a long name near the edge is shifted to stay inside the visible stage (inspector inset included)
+    let ins = { left: 0, right: 0 }, W = 0;
+    try { ins = inset(); W = size()[0]; } catch (err) { W = 0; }
+    const dx = W ? clampShift(sx - w / 2 - LIFT_PAD, sx + w / 2 + LIFT_PAD, ins.left + 4, W - ins.right - 4) : 0;
+    if (dx) t.setAttribute("x", String(dx));
+    plate.setAttribute("x", String(-w / 2 - LIFT_PAD + dx));
     plate.setAttribute("y", String(top));
     plate.setAttribute("width", String(w + 2 * LIFT_PAD));
     plate.setAttribute("height", String(h));
-    S.liftBox = { x0: sx - w / 2 - LIFT_PAD, y0: sy + top, x1: sx + w / 2 + LIFT_PAD, y1: sy + top + h, flip };   // stage px
+    S.liftBox = { x0: sx - w / 2 - LIFT_PAD + dx, y0: sy + top, x1: sx + w / 2 + LIFT_PAD + dx, y1: sy + top + h, flip };   // stage px
   }
   // the tooltip never covers the lifted plate: if their boxes meet, the tooltip goes just below the plate
   function tipClear(t, wrapRect) {
@@ -1054,6 +1190,94 @@
     t.style.left = Math.min(r.width - 300, cx - r.left + 16) + "px";
     t.style.top = (cy - r.top + 16) + "px";
     tipClear(t, r);
+  }
+
+  // ---------------------------------------------------------------- 0.18.0: cluster hover card
+  // counts and the top values of a cluster's models; pure
+  function clusterStats(c) {
+    const ms = (c && c.members) || [];
+    const top = (vals) => {
+      const n = new Map();
+      for (const v of vals) if (v) n.set(v, (n.get(v) || 0) + 1);
+      const all = Array.from(n).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+      return { top: all.slice(0, 3), more: Math.max(0, all.length - 3) };
+    };
+    return { name: c ? String(c.path ? c.path[c.path.length - 1] : c.key) : "", path: c && c.path ? c.path.map(String) : [],
+             models: ms.length, files: ms.filter((m) => m.kind === "file").length, endpoints: ms.filter((m) => m.kind === "endpoint").length,
+             families: top(ms.map((m) => m.family)), providers: top(ms.map((m) => m.provider && m.provider.name)),
+             hosts: top(ms.filter((m) => m.kind === "endpoint").map(hostOf)), badged: ms.filter((m) => badgesOf(m).length).length,
+             collapsed: Boolean(c && c.collapsed) };
+  }
+  // 0.18.0: the card's facts as one line for the keyboard (`i`) and screen readers (the aria-live hint)
+  function clusterSummary(st) {
+    const t = (label, x) => x.top.length ? "; " + label + " " + x.top.map(([v, n]) => v + " (" + n + ")").join(", ") + (x.more ? " +" + x.more : "") : "";
+    return "cluster " + st.name + ": " + st.models + " models (" + st.files + " files, " + st.endpoints + " endpoints)"
+      + t("families", st.families) + t("providers", st.providers) + t("hosts", st.hosts) + (st.badged ? "; " + st.badged + " with badges" : "");
+  }
+  // the diagonal from the pointer with the most room inside the box (screen px, the insets left out); pure
+  function freeSide(p, box, ins) {
+    const i = ins || { top: 0, right: 0, bottom: 0, left: 0 };
+    const room = { r: box.w - i.right - p.x, l: p.x - i.left, d: box.h - i.bottom - p.y, u: p.y - i.top };
+    let best = null;
+    for (const [dx, dy] of [[1, -1], [1, 1], [-1, -1], [-1, 1]]) {
+      const r = Math.min(dx > 0 ? room.r : room.l, dy > 0 ? room.d : room.u);
+      if (!best || r > best.room) best = { dx, dy, room: r };
+    }
+    return best;
+  }
+  function dwellOn(key, cx, cy) {
+    const e = S.els; if (!e) return;
+    const r = e.wrap.getBoundingClientRect();
+    S.dwellAt = { x: cx - r.left, y: cy - r.top };
+    if (S.dwellKey === key) return;
+    hideCard();
+    S.dwellKey = key;
+    if (!key) return;
+    e.dwell.classList.remove("on");
+    void e.dwell.offsetWidth;            // restart the CSS animation (the dwell's clock)
+    e.dwell.classList.add("on");
+  }
+  function hideCard() {
+    const e = S.els; if (!e) return;
+    S.dwellKey = null;
+    e.dwell.classList.remove("on");
+    e.card.hidden = true;
+    M.clear(e.leader);
+  }
+  function showCard() {
+    const e = S.els; if (!e || !S.dwellKey || !S.lay) return;
+    const c = S.lay.outers.concat(S.lay.clusters).find((x) => x.key === S.dwellKey);
+    if (!c) return;
+    const st = clusterStats(c), el = M.el;
+    const line = (label, t) => t.top.length ? el("div", {}, el("span", { class: "muted", text: label + " " }),
+      t.top.map(([v, n]) => M.show(v, 40) + " (" + n + ")").join(", ") + (t.more ? " +" + t.more : "")) : null;
+    M.clear(e.card).append(...[el("strong", { text: M.show(st.name, 80) }),
+      st.path.length > 1 ? el("div", { class: "muted small", text: st.path.map((x) => M.show(x, 40)).join(" › ") }) : null,
+      el("div", { text: st.models + " model" + (st.models === 1 ? "" : "s") + " · " + st.files + " file" + (st.files === 1 ? "" : "s") + " · " + st.endpoints + " endpoint" + (st.endpoints === 1 ? "" : "s") }),
+      line("families", st.families), line("providers", st.providers), line("hosts", st.hosts),
+      st.badged ? el("div", { text: st.badged + " with badges" }) : null,
+      st.collapsed ? el("div", { class: "muted small", text: "collapsed" }) : null].filter(Boolean));
+    const r = e.wrap.getBoundingClientRect(), p = S.dwellAt || { x: r.width / 2, y: r.height / 2 };
+    let ins = { top: 0, right: 0, bottom: 0, left: 0 };
+    try { ins = inset(); } catch (err) { /* layout not ready */ }
+    const side = freeSide(p, { w: r.width, h: r.height }, ins), L = 70;
+    const end = { x: p.x + side.dx * L, y: p.y + side.dy * L * 0.7 };
+    e.card.hidden = false;
+    const cw = e.card.offsetWidth || 260, ch = e.card.offsetHeight || 120;
+    let left = side.dx > 0 ? end.x : end.x - cw, top = side.dy > 0 ? end.y : end.y - ch;
+    left = Math.max(ins.left + 6, Math.min(r.width - ins.right - cw - 6, left));
+    top = Math.max(ins.top + 6, Math.min(r.height - ins.bottom - ch - 6, top));
+    e.card.style.left = Math.round(left) + "px";
+    e.card.style.top = Math.round(top) + "px";
+    // owner (2026-11-30): animated: a pulse at the pointer, the line draws out, the card grows from the line's end
+    // (its corner), then its lines slide in one by one; CSS animations only, none with reduced motion
+    for (const c of ["o-tl", "o-tr", "o-bl", "o-br", "show"]) e.card.classList.remove(c);
+    void e.card.offsetWidth;
+    e.card.classList.add((side.dy > 0 ? "o-t" : "o-b") + (side.dx > 0 ? "l" : "r"), "show");
+    M.clear(e.leader).append(svg("circle", { class: "ld-pulse", cx: p.x.toFixed(1), cy: p.y.toFixed(1), r: "10" }),
+      svg("circle", { class: "ld-dot", cx: p.x.toFixed(1), cy: p.y.toFixed(1), r: "3.5" }),
+      svg("line", { class: "ld-line", pathLength: "1", x1: p.x.toFixed(1), y1: p.y.toFixed(1), x2: end.x.toFixed(1), y2: end.y.toFixed(1) }),
+      svg("circle", { class: "ld-end", cx: end.x.toFixed(1), cy: end.y.toFixed(1), r: "3" }));
   }
 
   function childrenOf(id) { return S.models.filter((m) => m.parent_model_id === id); }
@@ -1199,6 +1423,7 @@
       m.provider ? [el("dt", { text: "Provider" }), el("dd", { text: M.show(m.provider.name, 80) })] : null,
       m.vendor ? [el("dt", { text: "Vendor" }), el("dd", { text: M.show(m.vendor, 80) })] : null,
       el("dt", { text: "Where" }), el("dd", { class: "wrap", text: M.show(m.location, 300) }),
+      m.kind === "endpoint" ? [el("dt", { text: "Host" }), el("dd", { class: "host-line muted small", text: "reading…" })] : null,
       el("dt", { text: "Updated" }), el("dd", { text: M.show(m.updated_at, 40) }),
       nodeOf(id) && nodeOf(id).pinned ? [el("dt", { text: "Position" }), el("dd", {}, "pinned ",
         el("button", { type: "button", class: "tiny-btn", title: "Let the layout place it again (u)", text: "Unpin", onclick: () => unpin(id) }))] : null,
@@ -1212,6 +1437,21 @@
       second ? el("div", { class: "insp-compare" }, el("span", { class: "muted", text: "second: " + M.show(second.name || second.model_id, 50) }),
                   el("button", { type: "button", class: "primary", text: "Compare", onclick: () => { location.hash = M.compareHash(id, second.model_id); } }))
              : el("p", { class: "muted small", text: "Shift-click another model to compare." }));
+    const hostDd = body.querySelector ? body.querySelector(".host-line") : null;          // 0.15.0: `<CC…> · <holder> · <date>` or Look up
+    if (hostDd && M.hostLineNodes) {
+      // read again after a Look up run from this line ends
+      const fillHost = () => M.api("GET", "/api/model/" + id + "/host").then((r) => {
+        if (S.sel !== id || !hostDd.isConnected) return;
+        const reply = r.status === 200 ? r.data : { available: false, reason: "not looked up" };
+        const vals = reply.location && M.lookupValues({ url: reply.location });
+        const onLookup = vals ? async () => {
+          const res = await M.runLookup({ url: reply.location }, inspCtx());
+          if (res && res.done === "run") fillHost();
+        } : null;
+        M.clear(hostDd).append(...M.hostLineNodes(el, reply, onLookup).filter(Boolean));
+      });
+      fillHost();
+    }
     fullModel(m).then((d) => {
       if (S.sel !== id || !S.els || !extra.isConnected) return;
       if (!d) { extra.textContent = ""; return; }
@@ -1310,6 +1550,15 @@
     zoomTo([n], 1.3);
   }
 
+  // owner (2026-11-30): the collapsed set for "Collapse all" (every outer cluster) or its Shift variant (every sub-bubble
+  // inside an expanded cluster, the clusters themselves left open); pure, so it is tested without a page
+  function collapseKeys(lay, mode) {
+    if (!lay) return [];
+    if (mode === "sub") return lay.clusters.filter((c) => !c.outer && c.key !== c.base).map((c) => c.key);
+    return lay.outers.map((o) => o.key);
+  }
+  function setCollapsed(keys) { save(collapsedKey(), Array.from(new Set(keys))); relayout(true); }
+
   function toggleCluster(key) {
     const set = new Set(load(collapsedKey(), []));
     if (set.has(key)) set.delete(key); else set.add(key);
@@ -1321,6 +1570,7 @@
   function bindPointer(stage) {
     let drag = null;
     stage.addEventListener("pointerdown", (ev) => {
+      hideCard();
       if (ev.button !== 0) return;
       stage.focus({ preventScroll: true });
       const ng = ev.target.closest("g.node");
@@ -1350,6 +1600,8 @@
         const over = ng ? "node" : ev.target.closest && ev.target.closest("g.cnode") ? "cnode" : ev.target.closest && ev.target.closest("g.clabel") ? "label" : null;
         updateHint(over || (ev.shiftKey ? "shift" : null));
         if (id) showTip(nodeOf(id), ev.clientX, ev.clientY);
+        const hc = !ng && ev.target.closest && ev.target.closest(".hull, g.clabel, g.cnode");     // 0.18.0: cluster card
+        dwellOn(hc ? hc.getAttribute("data-cluster") : null, ev.clientX, ev.clientY);
         return;
       }
       const dx = ev.clientX - drag.sx, dy = ev.clientY - drag.sy;
@@ -1430,7 +1682,7 @@
     });
     stage.addEventListener("pointerup", end);
     stage.addEventListener("pointercancel", end);
-    stage.addEventListener("pointerleave", () => { if (!drag) { hover(null); updateHint(null); } });
+    stage.addEventListener("pointerleave", () => { if (!drag) { hover(null); updateHint(null); } hideCard(); });
     stage.addEventListener("keyup", (ev) => { if (ev.key === "Shift" && S.passing === "shift") updateHint(null); });
     stage.addEventListener("dblclick", (ev) => {
       const ng = ev.target.closest("g.node");
@@ -1508,7 +1760,7 @@
       nb.ids.size > 1 ? { label: "Select its lineage", run: () => setMulti(Array.from(nb.ids)) } : null,
       parent ? { label: "Go to parent", run: () => focusNode(parent.model_id) } : null,
       kids.length === 1 ? { label: "Go to child", run: () => focusNode(kids[0].model_id) } : null,
-      { sep: true }, s.forms, s.more, { sep: true }, s.copy, { sep: true },
+      { sep: true }, s.forms, s.guided, s.more, { sep: true }, s.copy, { sep: true },
       n && n.pinned ? { label: "Unpin", hint: "u", run: () => unpin(id) } : null,
       n ? { label: "Collapse its bubble", hint: "x", run: () => toggleCluster(n.cluster.key) } : null,
       n && n.cluster.parent ? { label: "Collapse its cluster", hint: "⇧X", run: () => toggleCluster(n.cluster.parent.key) } : null,
@@ -1555,6 +1807,8 @@
     const k = ev.key;
     if (k === "Shift") { if (!S.passing) updateHint("shift"); return; }
     if (k === "?") { ev.preventDefault(); ev.stopPropagation(); toggleHelp(); return; }
+    if (k === "Escape" && S.hintSticky) { ev.preventDefault(); ev.stopPropagation(); S.hintSticky = nextSticky(S.hintSticky, { type: "escape" }); S.hintShown = null; updateHint(); return; }
+    if (k === "Escape" && S.els.card && !S.els.card.hidden) { ev.preventDefault(); ev.stopPropagation(); hideCard(); return; }
     if (k === "Escape" && !S.els.helpBox.hidden) { ev.preventDefault(); ev.stopPropagation(); toggleHelp(false); return; }
     if (DIRS[k]) {
       ev.preventDefault(); ev.stopPropagation();
@@ -1570,6 +1824,11 @@
     if (k === "g") { ev.stopPropagation(); const i = GROUPS.findIndex((g) => g.id === S.group); setGroup(GROUPS[(i + 1) % GROUPS.length].id); return; }
     if (k === "x") { ev.stopPropagation(); const n = nodeOf(S.sel); if (n) toggleCluster(n.cluster.key); return; }
     if (k === "u") { ev.stopPropagation(); if (S.sel) unpin(S.sel); return; }
+    if (k === "i") {                     // 0.18.1 (row C5): sticky until the selection changes, Esc or another `i`
+      ev.stopPropagation(); const n = nodeOf(S.sel);
+      S.hintSticky = nextSticky(S.hintSticky, { type: "i", summary: n ? clusterSummary(clusterStats(n.cluster)) : null });
+      S.hintShown = null; updateHint(); return;
+    }
     if ((k === "s" || k === "d" || k === "r") && S.sel) { if (runKey(k)) { ev.preventDefault(); ev.stopPropagation(); } return; }
     if (k === "X") { ev.stopPropagation(); const n = nodeOf(S.sel); if (n) toggleCluster((n.cluster.parent || n.cluster).key); return; }
     if (k === "/") { ev.preventDefault(); ev.stopPropagation(); S.els.search.focus(); }
@@ -1601,8 +1860,8 @@
   function isMounted() { return S.mounted && Boolean(S.els) && document.body.contains(S.els.stage); }
 
   const out = { HINTS, KEYS, hintKey, inPolygon, lassoIds, GROUPS, BADGES, badgesOf, SPECIALS, specialsOf, hostOf, orgOf, splitCluster, packCircles, SPLIT_AT, spiral, lineageOrder, layout, bounds, fitView, nearestInDirection,
-                matchesQ, mapChange, labelSmall, liftTarget, LABEL_PX, CNAME_PX, LIFT_MIN_PX, LIFT_PX };
-  M.map = Object.assign({ mount, unmount, update, isMounted, focusNode, select: (id) => select(id), hover: (id, lift) => hover(id, lift), state: S }, out);
+                matchesQ, clusterMatches, collapseKeys, zoomFocus, labelScale, labelStep, nextNames, clampShift, nextSticky, clusterStats, clusterSummary, freeSide, mapChange, labelSmall, liftTarget, LABEL_PX, CNAME_PX, LIFT_MIN_PX, LIFT_PX };
+  M.map = Object.assign({ mount, unmount, update, isMounted, focusNode, select: (id) => select(id), hover: (id, lift) => hover(id, lift), catHover: (id) => catHover(id), state: S }, out);
   M.mapChange = mapChange;
   if (typeof module !== "undefined") module.exports = out;
 })(typeof window !== "undefined" ? window : globalThis);

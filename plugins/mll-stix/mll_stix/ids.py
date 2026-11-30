@@ -36,15 +36,16 @@ IDENTITY_NAME = "ModelLens"
 IDENTITY_DESCRIPTION = "ModelLens (mll): identifies AI models from files and live APIs"
 
 # ---------------------------------------------------------------- the extension definition: one constant
-SCHEMA_VERSION = "1.0.0"
+SCHEMA_VERSION = "1.0.1"                # 1.0.1 (mll-stix 0.1.3): the licence named in its texts is Apache-2.0
 SCHEMA_FILE = f"mll-model-profile-{SCHEMA_VERSION}.json"
 SCHEMA_ID = f"urn:modellens:mll-stix:schema:mll-model-profile:{SCHEMA_VERSION}"
 EXTENSION_CREATED = "2026-11-25T00:00:00.000000Z"
+EXTENSION_MODIFIED = "2026-11-30T00:00:00.000000Z"   # 1.0.1: never two contents under one id+modified
 EXTENSION_ID = "extension-definition--bcad80af-3951-4466-bfc3-7c5e097763bf"     # uuid4, generated once, committed
 SCHEMA_TEXT = (
     "Plain-text definition (STIX 2.1 section 7.3.1). The normative JSON schema of this extension is the file "
     f"mll_stix/schemas/{SCHEMA_FILE} ($id {SCHEMA_ID}), shipped in the mll-stix plugin of ModelLens (first in mll-stix "
-    "0.1.0, Apache-2.0). It is a property extension: the extension object holds extension_type "
+    "0.1.0; Apache-2.0). It is a property extension: the extension object holds extension_type "
     "\"property-extension\" and exactly one of these properties. mll_model (on software): the ModelLens profile id, "
     "the target kind (file or endpoint), and the weight file's name or the endpoint's host class "
     "(loopback/private/public). mll_profile (on observed-data, one profile snapshot per stored state): every stored "
@@ -73,7 +74,7 @@ EXTENSION = {
     "id": EXTENSION_ID,
     "created_by_ref": identity_id(),
     "created": EXTENSION_CREATED,
-    "modified": EXTENSION_CREATED,
+    "modified": EXTENSION_MODIFIED,
     "name": EXTENSION_NAME,
     "description": EXTENSION_DESCRIPTION,
     "schema": SCHEMA_TEXT,

@@ -261,6 +261,15 @@ def update_source(con, s, rows: RefRows, at: str) -> dict:
             if note:
                 rows.notes.append(note)
         before = {r["ref_id"] for r in con.execute("SELECT ref_id FROM model WHERE source = ?", (s.name,))}
+        live = con.execute("SELECT 1 FROM update_log WHERE source = ? LIMIT 1", (s.name,)).fetchone() is not None
+        # 0.43.7 (F1): mll's own creators.yaml is never second-guessed, and rows only seeded from the shipped snapshot
+        # (no earlier live update of this source) may be replaced whole by the first live read
+        if s.name != "creators" and live:
+            from .validate import vanish_problem
+            why = vanish_problem(len(before), len(before & {m["ref_id"] for m in rows.models}), "models",
+                                 "refdata.sqlite")
+            if why is not None:
+                raise SourceSkipped(f"{s.name}: {why}")
         con.execute("DELETE FROM model WHERE source = ?", (s.name,))
         con.execute("DELETE FROM alias WHERE source = ?", (s.name,))
         con.execute("DELETE FROM price_current WHERE source = ?", (s.name,))

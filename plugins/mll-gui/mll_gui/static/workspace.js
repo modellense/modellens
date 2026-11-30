@@ -8,7 +8,8 @@
   const { el, $, clear, api, show } = M;
   const ROW_H = 44;
   const st = { models: [], rows: [], version: null, sel: null, second: null, model: null, tab: "overview",
-               modify: { ok: false, loaded: false, reason: "loading" }, prefill: null, filter: { q: "", kind: "", family: "" },
+               modify: { ok: false, loaded: false, reason: "loading" }, prefill: null, filter: { q: "", kind: "", family: "", dups: false },
+               dupSets: [],                    // 0.17.0: the catalogue's duplicate sets
                lineage: true, group: true, home: "", closed: M.loadClosed(storage()), view: null, cursor: -1 };
   const openGuard = M.latestOnly();          // 0.4.2 (G6): a model left with j/k while loading is never painted
 
@@ -25,6 +26,8 @@
     st.models = data.models || [];
     st.version = data.version;
     st.home = typeof data.home === "string" ? data.home : "";
+    st.dupSets = M.dupes.dupSets(data);
+    paintDupChip();
     const fam = $("f-family"), keep = fam.value;
     clear(fam).append(el("option", { value: "", text: "all" }));
     for (const f of Array.from(new Set(st.models.map((m) => m.family).filter(Boolean))).sort()) {
@@ -47,13 +50,40 @@
     if (!st.models.length && location.hash === "") showEmpty();
   }
 
+  // 0.17.0: the "duplicates: N sets" chip toggles the Duplicates filter; Deduplicate all shows with it
+  function paintDupChip() {
+    const chip = $("cat-dups"), all = $("cat-dedupe");
+    if (!chip || !all) return;
+    const text = M.dupes.dupChip(st.dupSets);
+    if (!text) st.filter.dups = false;
+    chip.hidden = !text;
+    chip.textContent = text;
+    chip.setAttribute("aria-checked", st.filter.dups ? "true" : "false");
+    const n = M.dupes.dedupeIds(st.dupSets, null).length;
+    all.hidden = !st.filter.dups;
+    all.disabled = !n;
+    all.textContent = "Deduplicate all (" + n + ")…";
+  }
+
+  // the existing removal dry run in the console (then the typed count where it asks, then Remove); nothing removed here
+  function dedupe(which) {
+    const ids = M.dupes.dedupeIds(st.dupSets, which);
+    if (!ids.length) { $("cat-note").textContent = "nothing to remove: each set keeps its newest profile and any profile with children"; return; }
+    if (M.consoleRun) M.consoleRun(["remove"], { model_ids: ids }, "remove");
+  }
+
   function renderCatalogue() {
-    const shown = M.filterModels(st.models, st.filter);
+    let shown = M.filterModels(st.models, st.filter);
     const key = st.rows[st.cursor] && st.rows[st.cursor].type === "group" ? st.rows[st.cursor].key : null;
     const searching = String(st.filter.q || "").trim() !== "";
     M.treeSearch(st, searching);               // 0.4.2 (G1): a search's toggles change only its own view
-    st.rows = M.catalogueRows(shown, { group: st.group, lineage: st.lineage, home: st.home, closed: st.closed,
-                                       viewClosed: st.view, searching });
+    if (st.filter.dups) {
+      shown = shown.filter((m) => m.dup);
+      st.rows = M.dupes.dupRows(shown, st.dupSets, { closed: st.view || st.closed });
+    } else {
+      st.rows = M.catalogueRows(shown, { group: st.group, lineage: st.lineage, home: st.home, closed: st.closed,
+                                         viewClosed: st.view, searching });
+    }
     st.cursor = key ? st.rows.findIndex((r) => r.key === key) : st.rows.findIndex((r) => r.model && r.model.model_id === st.sel);
     $("cat-count").textContent = shown.length + " of " + st.models.length + " models · newest first";
     const all = M.allButton(st.rows);                // 0.5.0 (A3): one button, its label follows the closed set
@@ -149,6 +179,8 @@
       st.cursor = st.rows.indexOf(row); paintRows();
       CM.show(x, y, [{ heading: show(row.label, 60) + " (" + row.count + ")" },
         { label: row.open ? "Collapse" : "Expand", hint: row.open ? "←" : "→", run: () => toggleGroup(row) },
+        row.set !== undefined ? { label: "Deduplicate this set…", title: "removal dry run of all but the newest (and any with children)",
+                                  run: () => dedupe(row.set) } : null,
         { sep: true },
         { label: "Expand all", run: () => setAll(true) },
         { label: "Collapse all", run: () => setAll(false) }], { label: "group menu" });
@@ -164,7 +196,7 @@
       { sep: true }, s.compare,
       st.sel !== id ? { label: "Set as second model", hint: "⇧click", title: "Marks it for Compare (c)",
                         run: () => { st.second = id; paintRows(); } } : null,
-      { sep: true }, s.forms, s.more, { sep: true }, s.copy, { sep: true }, s.remove], { label: "model menu" });
+      { sep: true }, s.forms, s.guided, s.more, { sep: true }, s.copy, { sep: true }, s.remove], { label: "model menu" });
   }
 
   function move(delta) {
@@ -191,6 +223,8 @@
     $("nav-adv").classList.toggle("active", which === "adv");
     $("nav-special").classList.toggle("active", which === "special");   // 0.10.0: Special (Free and Watchlist tabs)
     $("nav-new").classList.toggle("active", which === "new");          // 0.7.0 (N1)
+    if ($("nav-endpoints")) $("nav-endpoints").classList.toggle("active", which === "endpoints");   // 0.15.0
+    if ($("nav-prompts")) $("nav-prompts").classList.toggle("active", which === "prompts");         // 0.19.0
   }
 
   // 0.7.0: the empty Workbench is the New analysis pane
@@ -278,6 +312,14 @@
     if (r.view === "new") {                     // 0.7.0 (N1): New analysis
       setNav("new");
       return M.newAnalysis.mount(work());
+    }
+    if (r.view === "endpoints") {               // 0.15.0: known endpoints with host details
+      setNav("endpoints");
+      return M.endpointsView.mount(work(), ctx);
+    }
+    if (r.view === "prompts") {                 // 0.19.0: prompt sets (list, editor, remove)
+      setNav("prompts");
+      return M.promptsView.mount(work());
     }
     if (r.view === "free") {                    // 0.10.0 (G1): the 0.4.0 link lives on as the Special view's Free tab
       location.replace(M.specialHash("free"));  // special never redirects back: no loop
@@ -378,11 +420,21 @@
       replayBtn.addEventListener("click", () => { M.replaySplash(replayBtn, document, window); });
     }
     $("cat-list").addEventListener("click", onRowClick);
+    // owner (2026-11-29): hovering a model row highlights and enlarges it on the map when the map is the active view
+    const catHover = (id) => { if (M.map && M.map.catHover && M.map.isMounted()) M.map.catHover(id); };
+    $("cat-list").addEventListener("mouseover", (ev) => {
+      const li = ev.target.closest && ev.target.closest("li[data-id]");
+      const id = li ? li.getAttribute("data-id") : null;
+      catHover(M.isModelId(id) ? id : null);
+    });
+    $("cat-list").addEventListener("mouseleave", () => catHover(null));
     $("cat-list").addEventListener("contextmenu", onRowMenu);
     $("cat-list").addEventListener("scroll", paintRows);
     $("search").addEventListener("input", () => { st.filter.q = $("search").value; renderCatalogue(); });
     $("f-kind").addEventListener("change", () => { st.filter.kind = $("f-kind").value; renderCatalogue(); });
     $("f-family").addEventListener("change", () => { st.filter.family = $("f-family").value; renderCatalogue(); });
+    $("cat-dups").addEventListener("click", () => { st.filter.dups = !st.filter.dups; paintDupChip(); renderCatalogue(); });   // 0.17.0
+    $("cat-dedupe").addEventListener("click", () => dedupe(null));
     $("f-lineage").addEventListener("change", () => { st.lineage = $("f-lineage").checked; renderCatalogue(); });
     $("f-group").addEventListener("change", () => { st.group = $("f-group").checked; renderCatalogue(); });
     $("cat-all").addEventListener("click", () => setAll(M.allButton(st.rows).open));

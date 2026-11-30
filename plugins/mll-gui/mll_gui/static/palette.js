@@ -16,6 +16,8 @@
                  { id: "view-special-cat", label: "Special models in the catalogue", hash: "#/special/catalogue" },
                  { id: "view-free", label: "Free models", hash: "#/special/free" },
                  { id: "view-watchlist", label: "Watchlist", hash: "#/special/watchlist" },
+                 { id: "view-endpoints", label: "Endpoints", hash: "#/endpoints" },     // 0.15.0: host details
+                 { id: "view-prompts", label: "Prompt sets", hash: "#/prompts" },       // 0.19.0: custom probe prompts
                  { id: "view-adv", label: "Advanced", hash: "#/advanced" }];
   const ACTIONS = [{ id: "theme", label: "Toggle theme" }, { id: "console", label: "Toggle console" },
                    { id: "pane-catalogue", label: "Toggle catalogue pane" },

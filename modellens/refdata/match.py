@@ -207,12 +207,47 @@ def reference_evidence(v: View, evidence: list[Evidence], pid: str | None, model
     return out
 
 
+def _dateless(e: Evidence) -> dict:
+    d = e.model_dump()
+    if isinstance(d.get("value"), dict):
+        d["value"] = {k: v for k, v in d["value"].items() if k != "as_of"}
+    return d
+
+
+def _days_between(a: Any, b: Any) -> int | None:
+    try:
+        return (date.fromisoformat(str(b)[:10]) - date.fromisoformat(str(a)[:10])).days
+    except (TypeError, ValueError):
+        return None
+
+
+def same_but_dates(old: list[Evidence], new: list[Evidence]) -> bool:
+    """0.43.7 (F2, backlog 31/34; review M1): the new items equal the old ones but for an `as_of` that moved less than
+    REFRESH_DAYS (or not at all): then the stored items stay (no rebuild, no save, no history row). A stored `as_of`
+    so lags the source's last good update by under REFRESH_DAYS, so `age_days` (taken at save) never reaches
+    STALE_DAYS for a source that keeps updating."""
+    from . import REFRESH_DAYS
+    if len(old) != len(new) or [_dateless(e) for e in old] != [_dateless(e) for e in new]:
+        return False
+    for o, n in zip(old, new):
+        a = o.value.get("as_of") if isinstance(o.value, dict) else None
+        b = n.value.get("as_of") if isinstance(n.value, dict) else None
+        if a == b:
+            continue
+        gap = _days_between(a, b)
+        if gap is None or gap >= REFRESH_DAYS or gap < 0:
+            return False
+    return True
+
+
 def replace(evidence: list[Evidence], new: list[Evidence]) -> tuple[list[Evidence], bool]:
-    """(evidence without earlier `refdata:*` items plus `new`, whether that changed anything)."""
+    """(evidence without earlier `refdata:*` items plus `new`, whether that changed anything). 0.43.7 (F2): when only
+    a recent `as_of` moved, the evidence is returned as it was (unchanged)."""
     old = [e for e in evidence if e.source.startswith(SOURCE_PREFIX)]
     kept = [e for e in evidence if not e.source.startswith(SOURCE_PREFIX)]
-    same = [e.model_dump() for e in old] == [e.model_dump() for e in new]
-    return kept + list(new), not same
+    if same_but_dates(old, list(new)):
+        return list(evidence), False
+    return kept + list(new), True
 
 
 def age_days(as_of: Any, now: str | None) -> int | None:

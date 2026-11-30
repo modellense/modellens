@@ -88,10 +88,13 @@ def evidence(offers: list[dict], sources: dict, location: str | None, model: str
 
 
 def replace(ev: list[Evidence], new: list[Evidence]) -> tuple[list[Evidence], bool]:
+    """0.43.7 (F2): unchanged when only a recent `as_of` moved (refdata's rule, `match.same_but_dates`)."""
+    from ..refdata.match import same_but_dates
     old = [e for e in ev if e.source.startswith(SOURCE_PREFIX)]
     kept = [e for e in ev if not e.source.startswith(SOURCE_PREFIX)]
-    same = [e.model_dump() for e in old] == [e.model_dump() for e in new]
-    return kept + list(new), not same
+    if same_but_dates(old, list(new)):
+        return list(ev), False
+    return kept + list(new), True
 
 
 def line(v: Any) -> str | None:

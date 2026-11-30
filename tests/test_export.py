@@ -594,7 +594,9 @@ def test_a11_plugin_api_gains_exactly_exporter_and_export_context():
                                                    "watchlist_stamp",   # + v0.38.0
                                                    "watchlist_rules", "watchlist_items", "special_context",   # + v0.40.0
                                                    "media_sniff", "MEDIA_MAX_FILE", "MEDIA_MAX_ATTACH",
-                                                   "MEDIA_KINDS"}   # + v0.41.1
+                                                   "MEDIA_KINDS",   # + v0.41.1
+                                                   "host_details", "host_stamp", "HOST_REGION_NOTE",   # + v0.42.1
+                                                   "prompt_set_names"}   # + v0.44.0
     assert V0231_ALL <= set(plugin_api.__all__)
     assert plugin_api.PLUGIN_API == 2 and plugin_api.SUPPORTED_APIS == (1, 2)
     assert plugin_api.Exporter is hooks.Exporter and plugin_api.ExportContext is hooks.ExportContext

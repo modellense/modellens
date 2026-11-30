@@ -6,7 +6,7 @@ export is local: it reads the profile, its history and its lineage neighbours fr
 writes nothing (the core writes `-o`)."""
 from __future__ import annotations
 
-__version__ = "0.1.3"
+__version__ = "0.1.4"
 PLUGIN_API = 2
 MEDIA_TYPE = "application/vnd.cyclonedx+json"
 SUFFIX = ".cdx.json"

@@ -305,10 +305,17 @@ def test_f7_acks_read_before_the_plan_box_is_cleared():
     assert body.index("currentAcks()") < body.index("resetPlanSide()")
 
 
-@pytest.mark.parametrize("name", ["doConfirm", "doKeyless", "doRemove"])
+@pytest.mark.parametrize("name", ["doConfirm", "doRemove"])
 def test_t2_lists_reloaded_after_runs(name):
     body = _fn((STATIC / "advanced.js").read_text(), name)
     assert "loadLists()" in body and body.index("watchJob(") < body.index("loadLists()")
+
+
+def test_t2_lists_reloaded_after_the_keyless_check():
+    """0.17.0: doKeyless is gone; the check runs inside doPlan (keylessThenPlan) and the
+    lists are read again after it."""
+    body = _fn((STATIC / "advanced.js").read_text(), "doPlan")
+    assert "loadLists()" in body and body.index("keylessThenPlan(") < body.index("loadLists()")
 
 
 # ---------------------------------------------------------------- F8: a busy slot keeps the confirm token

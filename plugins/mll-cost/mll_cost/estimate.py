@@ -19,7 +19,8 @@ from modellens.plugin_api import endpoint
 # prompt's UTF-8 bytes by more than 2 (tests/fixtures/fld/claude-v0.13.1.json); the test server adds a 20-token template and its
 # proxy+7 mode 7 more. A gateway that multiplies counts (proxy-x2) is outside any bound computed beforehand.
 TEMPLATE_ALLOWANCE = 27
-WANT_TEXT = ("identity", "cutoff", "system prompt", "guardrails", "suite", "identity paraphrases")
+WANT_TEXT = ("identity", "cutoff", "system prompt", "guardrails", "suite", "identity paraphrases",
+             "custom prompts")                 # 0.1.6: core 0.44.0's prompt sets
 
 
 def _want_text(name: str) -> bool:

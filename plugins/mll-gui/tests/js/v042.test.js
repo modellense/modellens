@@ -186,7 +186,7 @@ test("G7: the keyless result and the removal dry run render through evTable with
   assert.strictEqual(r.props.class, "tscroll");
   assert.strictEqual(r.kids[0].props.class, "ev");
   const tds = find(r, (n) => n.tag === "td");
-  assert.strictEqual(tds.length, 8);
+  assert.strictEqual(tds.length, 10);                                             // 0.17.0: + corrections (review M5c); 0.18.3: + fields
   assert.strictEqual(find(r, (n) => n.tag === "td" && n.props.class === "long").length, 2);
   assert.strictEqual(tds[2].props.text, "");                                      // null family: empty, not "null"
 });

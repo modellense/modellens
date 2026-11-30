@@ -25,23 +25,25 @@ from modellens.plugin_api import command_tree, endpoint, scrub
 
 from . import O3_WARNING, __version__, introspect
 from .flows import Flows, Refusal
+from .fsbrowse import FsBrowser, FsRefused
 from .jobs import Runner, clean_text
 from . import modaccess
 from .analysis import NO_MODEL, Analysis, AnalysisError
 from .chatflows import ChatFlows
 from .modflows import ModFlows
-from .reads import ID_RE, NotInCatalogue, Reads, Workbench, clean_location
+from .promptflows import PromptFlows
+from .reads import ID_RE, NotInCatalogue, Reads, Workbench, clean_location, norm_url
 
 known_values = getattr(plugin_api, "known_values", None)          # core 0.30.1 (review M3: the floor is 0.30.1)
 escape_control = endpoint.escape_control
 
 STATIC = Path(__file__).resolve().parent / "static"
 # 0.2.0: an explicit allow-list of the static files (flat folder, no directory serving)
-SCRIPTS = ("core.js", "router.js", "keys.js", "catalogue.js", "drawer.js", "tab_overview.js", "tab_evidence.js",
+SCRIPTS = ("core.js", "router.js", "keys.js", "catalogue.js", "drawer.js", "widgets.js", "dupes.js", "tab_overview.js", "tab_evidence.js",
            "tab_history.js", "tab_weights.js", "tab_evals.js", "tab_modify.js", "tab_chat.js",
            "compare.js", "advanced.js", "free.js", "special.js", "specialcat.js", "watchlist.js", "monogram.js", "history.js", "shell.js",
-           "newanalysis.js", "palette.js", "contextmenu.js", "map.js", "workspace.js")
-# 0.4.0: free.js; 0.6.0: palette.js; 0.7.0: monogram..newanalysis; 0.8.0: tab_chat; 0.10.0: special.js, watchlist.js
+           "newanalysis.js", "wizard.js", "prompts.js", "palette.js", "contextmenu.js", "map.js", "endpoints.js", "workspace.js")
+# 0.19.0: wizard.js (the guided probe), prompts.js (the Prompt sets view); 0.17.0: widgets.js (switches, sliders, folder browser), dupes.js (catalogue duplicates); 0.15.0: endpoints.js (host details); 0.4.0: free.js; 0.6.0: palette.js; 0.7.0: monogram..newanalysis; 0.8.0: tab_chat; 0.10.0: special.js, watchlist.js
 # 0.2.3: loaded in <head> without defer, before the stylesheet (sets the theme before the body is parsed); 0.9.0: splash.js
 # decides there whether this tab shows the start-up splash
 HEAD_SCRIPTS = ("theme.js", "splash.js")
@@ -70,9 +72,10 @@ CSP = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 
 HEADERS = {"Content-Security-Policy": CSP, "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
            "X-Frame-Options": "DENY", "Cache-Control": "no-store"}
 # F2: GET routes that start a subprocess; one capture per route at a time (a second one gets 429)
-CAPTURE_GETS = ("/api/start", "/api/reads/endpoints", "/api/reads/packs")
+CAPTURE_GETS = ("/api/start", "/api/reads/endpoints", "/api/reads/packs",
+                "/api/prompts", "/api/prompts/set")      # 0.19.0: `mll prompts list|show --json`
 SAME_SITE = ("same-origin", "none")
-WB_MODEL = re.compile(r"^/api/model/([^/]*)(?:/(evidence|history|evals|jobs|gates|modifiers))?$")
+WB_MODEL = re.compile(r"^/api/model/([^/]*)(?:/(evidence|history|evals|jobs|gates|modifiers|host))?$")   # 0.15.0: host
 WB_ANALYSIS = re.compile(r"^/api/model/([^/]*)/analysis/([a-z-]{1,40})$")
 NO_MODEL_ANALYSIS = re.compile(r"^/api/analysis/([a-z-]{1,40})$")     # 0.4.0 (M9): free-list
 WB_OTHER = re.compile(r"^/api/(evals|modjobs)/([^/]*)$")
@@ -82,9 +85,56 @@ POST_ROUTES = {"/api/run": "run", "/api/plan": "plan", "/api/confirm": "confirm"
 # 0.8.0: the Chat tab; the session id travels only in these POST bodies and the confirm reply
 CHAT_ROUTES = {"/api/chat/plan": "plan", "/api/chat/confirm": "confirm", "/api/chat/send": "send",
                "/api/chat/stop": "stop", ATTACH_PATH: "attach", "/api/chat/detach": "detach"}    # 0.14.0: attach, detach
+# 0.19.0: the Prompt sets view's writes, each one `mll prompts …` in the run slot
+PROMPT_ROUTES = {"/api/prompts/save": "save", "/api/prompts/remove": "remove"}
 MOD_ROUTES = {"/api/modify/dry-run": "dry_run", "/api/modify/apply": "apply", "/api/edit-search/run": "search_run",
               "/api/edit-search/apply": "search_apply", "/api/directions/dry-run": "directions_dry_run",
               "/api/directions/confirm": "directions_confirm"}
+
+
+# 0.15.0: a plain endpoint name for /api/endpoint-host (the endpoints.yaml name rule, at most 64; never a URL)
+ENDPOINT_NAME = re.compile(r"[a-z][a-z0-9-]{1,63}")
+HOST_CACHE_MAX = 256
+LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
+
+
+def is_local_url(url) -> bool:
+    """A loopback base URL (`localhost`, `*.localhost`, 127.0.0.0/8, ::1): a local server has no host details."""
+    try:
+        h = (urlsplit(str(url or "")).hostname or "").rstrip(".").lower()
+    except ValueError:
+        return False
+    return h in LOCAL_HOSTS or h.endswith(".localhost") or h.startswith("127.")
+
+
+# 0.17.0 (review M4): the `?url=` rules of /api/endpoint-host
+URL_MAX = 2048
+URL_REFUSED = ("url: not a URL this view reads (http or https, no user info, query or fragment, at most "
+               f"{URL_MAX} characters)")
+
+
+def url_ok(url, keys=()) -> bool:
+    if not isinstance(url, str) or not url or len(url) > URL_MAX:
+        return False
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in url) or "?" in url or "#" in url or scrub(url, list(keys)) != url:
+        return False
+    try:
+        u = urlsplit(url)
+        host = u.hostname
+        u.port
+    except ValueError:
+        return False
+    return u.scheme.lower() in ("http", "https") and bool(host) and "@" not in u.netloc
+
+
+def is_private_url(url) -> bool:
+    """A private or link-local IP literal (10/8, 192.168/16, fc00::/7, …): no registry to ask."""
+    import ipaddress
+    try:
+        h = (urlsplit(str(url or "")).hostname or "")
+        return not ipaddress.ip_address(h).is_global
+    except ValueError:
+        return False
 
 
 class PortInUse(OSError):
@@ -143,8 +193,13 @@ class App:
         self.forms = introspect.forms(self.tree)
         self.flows = Flows(self.runner, self.reads, self.tree)
         self.chat = ChatFlows(self.runner, self.reads)             # 0.8.0
+        self.prompts = PromptFlows(self.runner, self.tree)         # 0.19.0
         self.port = port
         self.capturing = {p: threading.Lock() for p in CAPTURE_GETS}
+        # 0.17.0: the folder browser behind /api/fs (in process, never under self.lock)
+        self.fs = FsBrowser(plugin_api.mll_home, lens.store.path, lambda: self.runner.keys)
+        self.host_lock = threading.Lock()            # 0.15.0: the host-details cache, keyed with plugin_api.host_stamp()
+        self.host_cache: dict = {}
         self.wb = Workbench(self.reads, lambda: self.runner.keys)
         self.modflows = ModFlows(self.runner, self.wb, lens, self.tree, self.lock)
         self.analysis = Analysis(self.wb, prefix=self.runner.prefix, env=self.runner.env, cwd=self.runner.cwd,
@@ -211,10 +266,92 @@ class App:
 
     def endpoints(self) -> dict:
         eps, err = self.flows._endpoints()
+        # 0.15.0 (review m1): `measured` (null when never looked up) and `local` passed on from `endpoints --json`
         return {"endpoints": [{"name": e.get("name"), "location": clean_location(e.get("base_url")),
                                "base_url": clean_location(e.get("base_url")), "style": e.get("api_style"),
-                               "auth": e.get("auth"), "region": e.get("region"), "origin": e.get("origin")}
+                               "auth": e.get("auth"), "region": e.get("region"), "origin": e.get("origin"),
+                               "measured": e.get("measured") if isinstance(e.get("measured"), dict) else None,
+                               "local": bool(e.get("local"))}
                               for e in eps], "error": err}
+
+    # ---- 0.15.0 host details: in-process reads through plugin_api, never a subprocess
+    def _lookup_running(self) -> bool:
+        """Review m2: a host read taken while `endpoints lookup` runs in the run slot is never cached."""
+        job = self.runner.current
+        return job is not None and not job.done and list(job.path[:2]) == ["endpoints", "lookup"]
+
+    def _host_read(self, key: tuple, read):
+        stamp = plugin_api.host_stamp()
+        with self.host_lock:
+            hit = self.host_cache.get(key)
+            if hit is not None and hit[0] == stamp:
+                return hit[1]
+        reply = read()
+        if not self._lookup_running():
+            with self.host_lock:
+                if len(self.host_cache) >= HOST_CACHE_MAX:
+                    self.host_cache.clear()
+                self.host_cache[key] = (stamp, reply)
+        return reply
+
+    def model_host(self, model_id: str) -> dict:
+        p = self.wb.profile(model_id)
+        if p is None:
+            raise NotInCatalogue("not in this catalogue")
+        t = p.target
+        if t.kind != "endpoint":
+            return {"available": False, "reason": "file profile", "model_id": model_id}
+        loc = clean_location(t.location)
+
+        def read():
+            if is_local_url(t.location):
+                return {"available": False, "reason": "local server", "model_id": model_id, "location": loc}
+            with self.lock:
+                doc = plugin_api.host_details(t.location)
+            if doc is None:
+                return {"available": False, "reason": "not looked up", "model_id": model_id, "location": loc}
+            return {"available": True, "model_id": model_id, "location": loc, "doc": doc}
+        return self._host_read(("model", model_id, p.updated_at), read)
+
+    def endpoint_host(self, name, url=None) -> dict:
+        """0.15.0 `name=` (a plain endpoint name); 0.17.0 (review M4) `url=` (exactly one of them)."""
+        if url is not None:
+            if name is not None:
+                raise Refusal(400, "give name or url, not both")
+            return self.url_host(url)
+        if not isinstance(name, str) or not ENDPOINT_NAME.fullmatch(name):
+            raise NotInCatalogue("no host details for this name (a plain endpoint name: see Endpoints)")
+
+        def read():
+            with self.lock:
+                doc = plugin_api.host_details(name)
+            return None if doc is None else {"available": True, "name": name, "doc": doc}
+        reply = self._host_read(("endpoint", name), read)
+        if reply is None:
+            raise NotInCatalogue("no host details for this name (unknown, local or not looked up)")
+        return reply
+
+    def url_host(self, url) -> dict:
+        """0.17.0 (review M4): a URL typed in the Endpoints view's box. Refused without echoing it: over URL_MAX
+        characters, a scheme other than http/https, user info, a query, a fragment, a control character, or a value
+        `scrub` changes. A loopback or private host is a local server (no read). Cached by the normalised URL and
+        `host_stamp()`; the location comes back through `clean_location`."""
+        if not url_ok(url, self.keys):
+            raise Refusal(400, URL_REFUSED)
+        loc = clean_location(url)
+        if is_local_url(url) or is_private_url(url):
+            return {"available": False, "reason": "local server", "url": loc}
+
+        key = norm_url(url) or url                   # 0.18.1 (C3): the read and the cache key use the same URL
+
+        def read():
+            with self.lock:
+                doc = plugin_api.host_details(key)
+            return None if doc is None else {"available": True, "url": loc, "doc": doc}
+        reply = self._host_read(("url", key), read)
+        if reply is None:
+            raise NotInCatalogue("not looked up: press Look up")
+        return reply
 
     def lists(self) -> dict:
         """0.2.4 (review M2): every pick-list in one read, in-process, no subprocess.
@@ -226,7 +363,8 @@ class App:
                "families": [*stored["families"], *kv.get("families", [])],
                "route_pref": kv.get("route_pref", []), "formats": kv.get("formats", []),
                "guardrail_levels": ["0", "1", "2"],    # 0.12.0: the refine-only list is gone
-               "free_sources": kv.get("free_sources", []), "free_providers": self.reads.free_providers()}
+               "free_sources": kv.get("free_sources", []), "free_providers": self.reads.free_providers(),
+               "prompt_sets": self.reads.prompt_sets()}        # 0.19.0: plugin_api.prompt_set_names(), names only
         keys = list(self.keys)
         out = {}
         for name, vals in raw.items():
@@ -355,7 +493,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         u = urlsplit(self.path)
         path = u.path
-        if path in POST_ROUTES or path in MOD_ROUTES or path in CHAT_ROUTES or path == "/api/analysis" or \
+        if path in POST_ROUTES or path in MOD_ROUTES or path in CHAT_ROUTES or path in PROMPT_ROUTES or path == "/api/analysis" or \
                 (path.startswith("/api/jobs/") and path.endswith("/stop")):
             return self._error(405, "runs only by POST", {"Allow": "POST"})
         if path in FILES:
@@ -378,10 +516,19 @@ class Handler(BaseHTTPRequestHandler):
                 return self._capture_get(path, self.app.endpoints)
             if path == "/api/reads/packs":
                 return self._capture_get(path, self.app.packs)
+            if path == "/api/prompts":                     # 0.19.0: `mll prompts list --json`
+                return self._capture_get(path, self.app.prompts.list)
+            if path == "/api/prompts/set":                 # 0.19.0: `mll prompts show NAME --json`
+                q = parse_qs(u.query, keep_blank_values=True)
+                if set(q) - {"name"} or len(q.get("name") or []) != 1:
+                    raise Refusal(400, "one name only")
+                return self._capture_get(path, lambda: self.app.prompts.show(q["name"][0]))
             if path == "/api/reads/lists":
                 return self._json(200, self.app.lists())
             if path == "/api/status":
                 return self._json(200, self.app.status())
+            if path == "/api/fs":                          # 0.17.0: one folder's direct entries
+                return self._fs(parse_qs(u.query, keep_blank_values=True))   # 0.18.1 (C4): an empty path is refused
             if path.startswith("/api/keyless/"):
                 return self._json(200, self.app.flows.keyless_status(path[len("/api/keyless/"):]))
             if path.startswith("/api/jobs/"):
@@ -427,6 +574,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(416, b"", "audio/wav", {**hs, "Content-Range": f"bytes */{n}"})
         return self._send(206, data[lo:hi + 1], "audio/wav", {**hs, "Content-Range": f"bytes {lo}-{hi}/{n}"})
 
+    def _fs(self, q: dict):
+        """0.17.0: `?path=<abs>` (absent = the user's home folder) and `hidden=1`; parse_qs decodes the query once (m8)."""
+        vals = q.get("path") or []
+        if len(vals) > 1 or set(q) - {"path", "hidden"}:
+            return self._json(400, {"error": "one path only"})
+        try:
+            return self._json(200, self.app.fs.list(vals[0] if vals else None, self._one(q, "hidden") == "1"))
+        except FsRefused as exc:
+            return self._json(exc.status, {"error": exc.error})
+
     @staticmethod
     def _one(q: dict, name: str):
         vals = q.get(name)
@@ -443,6 +600,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/api/catalogue":
                 return app.wb.catalogue()
+            if path == "/api/endpoint-host":                 # 0.15.0 (review M1): in-process, never a capture
+                return app.endpoint_host(one(q, "name"), one(q, "url"))
             if path == "/api/modify/status":
                 return app.modify_status()
             if path == "/api/resolve":
@@ -474,6 +633,8 @@ class Handler(BaseHTTPRequestHandler):
                     return app.gates(mid)
                 if sub == "modifiers":
                     return app.modifiers(mid)
+                if sub == "host":
+                    return app.model_host(mid)
                 return None
             m = WB_OTHER.match(path)
             if m:
@@ -545,6 +706,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, getattr(self.app.modflows, MOD_ROUTES[path])(body))
             if path in CHAT_ROUTES:
                 return self._json(200, getattr(self.app.chat, CHAT_ROUTES[path])(body))
+            if path in PROMPT_ROUTES:
+                return self._json(200, getattr(self.app.prompts, PROMPT_ROUTES[path])(body))
             if path.startswith("/api/jobs/") and path.endswith("/stop"):
                 job_id = path[len("/api/jobs/"):-len("/stop")]
                 job = self.app.runner.get(job_id)
@@ -645,6 +808,7 @@ def run(lens, port: int, open_browser: bool, *, out=None, stopper: Stopper | Non
         app.analysis.stop_all()
         app.flows.close()                   # 0.7.0 (review M3): the last owner of any targets file left
         app.chat.close()                    # 0.8.0: the open chat session and its file
+        app.prompts.close()                 # 0.19.0: a set file whose import has not ended
         if main:
             signal.set_wakeup_fd(old_fd if old_fd is not None else -1)
             signal.signal(signal.SIGINT, old_handler if old_handler is not None else signal.SIG_DFL)

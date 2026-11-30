@@ -118,7 +118,7 @@ def test_at6_watchlist_stamp_creates_nothing(tmp_path):
 
 
 def test_at6_version_floor_is_core_0_38_0():
-    assert re.search(r'"modellens>=0\.41\.1"', (ROOT / "pyproject.toml").read_text())   # 0.14.0: core 0.41.1
+    assert re.search(r'"modellens>=0\.42\.1"', (ROOT / "pyproject.toml").read_text())   # 0.15.0: core 0.42.1
 
 
 def test_g1_watchlist_js_bans_and_listing_kind():

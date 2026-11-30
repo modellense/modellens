@@ -166,9 +166,11 @@ test("AT7: palette VIEWS: Map, Workbench, Special and its tabs, Advanced with th
   const views = shown.filter((i) => i.kind === "view");
   assert.deepStrictEqual(views.map((i) => [i.label, i.hash]),
     [["Map", "#/"], ["Workbench", "#/work"], ["Special", "#/special"], ["Special models in the catalogue", "#/special/catalogue"],
-     ["Free models", "#/special/free"], ["Watchlist", "#/special/watchlist"], ["Advanced", "#/advanced"]]);
+     ["Free models", "#/special/free"], ["Watchlist", "#/special/watchlist"], ["Endpoints", "#/endpoints"],   // 0.15.0
+     ["Prompt sets", "#/prompts"],     // 0.19.0
+     ["Advanced", "#/advanced"]]);
   assert.ok(views.every((v) => M.okHref(v.hash)));
-  assert.strictEqual(shown.findIndex((i) => i.kind === "action"), 7);
+  assert.strictEqual(shown.findIndex((i) => i.kind === "action"), 9);
 });
 
 // ---------------------------------------------------------------- 0.11.0: listing rows

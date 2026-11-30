@@ -29,6 +29,9 @@ REFUSED_PARAMS = {("show",): {"o": WRITE_REASON, "overwrite": WRITE_REASON},
 REQUIRED_ARGS = {("probe",): {"base_url"}}
 # F1: a request command whose history view sends no request runs through /api/run when this flag is
 # ticked, with only these parameters (anything that would make it send is refused)
+# owner (2026-11-29): keyless lookups run at once, without a plan (DNS + RDAP only, no credential, capped by the
+# command's own --max-requests)
+DIRECT_RUN = frozenset({("endpoints", "lookup")})
 HISTORY_RUN = {("drift",): ("show_history", frozenset({"pid", "show_history", "limit", "as_json", "verbose", "quiet"}))}
 _TOKEN = re.compile(r"[A-Z0-9_]+")
 
@@ -51,9 +54,18 @@ def find(tree: list, path) -> dict | None:
     return None
 
 
+# 0.19.0: the writing `prompts` subcommands belong to the Prompt sets view (typed confirm, the
+# server's own file); Advanced and the palette never run them
+EXCLUDED_SUB = {("prompts", "import"): "owned by the Prompt sets view (#/prompts)",
+                ("prompts", "remove"): "owned by the Prompt sets view (#/prompts)",
+                ("prompts", "new"): "owned by the Prompt sets view (#/prompts)"}
+
+
 def excluded_reason(cmd: dict) -> str | None:
     if cmd["path"][0] in EXCLUDED:
         return EXCLUDED[cmd["path"][0]]
+    if tuple(cmd["path"][:2]) in EXCLUDED_SUB:
+        return EXCLUDED_SUB[tuple(cmd["path"][:2])]
     if any(p.get("secret") for p in cmd["params"]):
         return SECRET_REASON
     return None
@@ -65,6 +77,8 @@ def route_of(cmd: dict) -> str | None:
         return None
     if tuple(cmd["path"]) == REMOVE:
         return "remove"
+    if tuple(cmd["path"]) in DIRECT_RUN:
+        return "run"
     return "plan" if cmd.get("sends_requests") else "run"
 
 
@@ -125,7 +139,8 @@ def refused_args(cmd: dict, opts) -> list[tuple[str, str]]:
 # (source, strict): strict = only listed values are valid (a <select>); otherwise free text is valid too (a combo box)
 LIST_SOURCES = ("providers", "suites", "families", "route_pref", "formats",
                 "guardrail_levels", "packs",
-                "free_sources", "free_providers")      # 0.4.2 (G7); 0.12.0: guardrail_levels_refine gone (refine corrects)
+                "free_sources", "free_providers",       # 0.4.2 (G7); 0.12.0: guardrail_levels_refine gone (refine corrects)
+                "prompt_sets")          # 0.19.0: probe --prompts (plugin_api.prompt_set_names())
 FREE_LISTS = (("free", "list"), ("free", "show"), ("free", "check"), ("free", "update"))   # 0.6.0 (F1): update
 _PROVIDER_FIELDS = {("provider", "show"): {"name": True}, ("provider", "unlink"): {"name": True},
                     ("provider", "link"): {"name": False}, ("provider", "rename"): {"old": True, "new": False}}
@@ -142,6 +157,8 @@ def list_source(cmd: dict, p: dict):
         return "free_sources", True
     if path in FREE_LISTS and "--provider" in opts:          # 0.4.2 (G7): the stored free offers' providers
         return "free_providers", False
+    if path == ("probe",) and "--prompts" in opts:          # 0.19.0: one stored set, strict
+        return "prompt_sets", True
     if "--provider" in opts:                     # drift/triage filter stored providers; canary's ledger may name others
         return "providers", path in (("drift",), ("triage",))
     if "--suite" in opts:
@@ -159,6 +176,18 @@ def list_source(cmd: dict, p: dict):
     if path == ("match",) and "--pack" in opts:
         return "packs", True
     return None
+
+
+def browse_field(cmd: dict, p: dict) -> bool:
+    """0.17.0: a field naming a local model file or folder gets the folder browser: `scan PATH` and every
+    argument whose metavar has a PATH token (MODEL_ID|PATH, URL|MODEL_ID|PATH)."""
+    if cmd["path"] == ["scan"] and p["name"] == "path":
+        return True
+    return p["param"] == "argument" and "PATH" in _TOKEN.findall(str(p.get("metavar") or ""))
+
+
+# 0.17.0: New → List shows probe's list-mode options (refused as Advanced form values) with their bounds
+LIST_MODE = {("probe",): ("parallel", "host_interval")}
 
 
 def _packs_loaded(tree: list) -> bool:
@@ -195,6 +224,7 @@ def field(cmd: dict, p: dict, packs: bool) -> dict:
            "multiple": p["kind"] == "multiple", "model": is_model_id(p.get("metavar"))}
     src = list_source(cmd, p)
     out["source"], out["strict"] = (src if src else (None, False))
+    out["browse"] = browse_field(cmd, p)                 # 0.17.0: path field + Browse…
     for k in ("min", "max"):
         if k in p:
             out[k] = p[k]
@@ -205,7 +235,9 @@ def form(cmd: dict, packs: bool) -> dict:
     why = excluded_reason(cmd)
     fields = [] if why else [field(cmd, p, packs) for p in cmd["params"]
                              if not p.get("hidden") and not is_flow_owned(cmd, p) and not refused_param(cmd, p)]
-    return {"path": list(cmd["path"]), "label": " ".join(cmd["path"]), "help": cmd.get("help"),
+    lm = LIST_MODE.get(tuple(cmd["path"]), ())
+    extra = {"list_mode": [field(cmd, p, packs) for p in cmd["params"] if p["name"] in lm]} if lm and not why else {}
+    return {**extra, "path": list(cmd["path"]), "label": " ".join(cmd["path"]), "help": cmd.get("help"),
             "epilog": cmd.get("epilog"), "plugin": cmd.get("plugin"), "sends_requests": bool(cmd.get("sends_requests")),
             "route": route_of(cmd), "excluded": why, "fields": fields,
             "has_force": tuple(cmd["path"]) == REMOVE, "history_flag": None if why else history_flag(cmd)}
