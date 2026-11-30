@@ -2,11 +2,8 @@
 
 ## [Unreleased]
 
-<!-- DRAFT from upstream v0.44.1: review before release -->
 ## [0.1.4] - 2026-11-30
-Packaging alignment only (the community edition has always been Apache-2.0).
-### Changed
-- Packaging aligned with the upstream project: LICENSE and NOTICE texts and `license`/`license-files` metadata as before (the community edition has always been Apache-2.0); no change in behaviour.
+- Packaging update.
 
 ## [0.1.3] - 2026-11-29
 
