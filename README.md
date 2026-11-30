@@ -13,8 +13,15 @@ evidence behind it, and you can correct the results by hand.
 
 This is the community edition, licensed under the [Apache License 2.0](LICENSE).
 
+## Demo
+
+https://github.com/user-attachments/assets/033b31ad-ca80-4448-8e3e-246a9002e921
+
+A short tour (3 min 42 s, with sound) of the command line, the interactive shell and the web GUI.
+
 ## Contents
 
+- [Demo](#demo)
 - [What it finds](#what-it-finds)
 - [Install](#install)
 - [Quick start](#quick-start)
