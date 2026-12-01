@@ -154,6 +154,7 @@ SUB_TABLE: dict[tuple, Row] = {
     ("proxy", "run"): Row(None, "refused inside the shell", options=False, kinds=None),
     ("proxy", "sessions"): _NONE,
     ("proxy", "report"): _NONE,
+    ("proxy", "remove"): _NONE,            # v0.45.1 (mll-proxy 0.1.2): needs --yes inside the shell
     ("cost", "init"): _NONE,
     ("cost", "prices"): _NONE,
 }

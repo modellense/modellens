@@ -58,7 +58,9 @@ def find(tree: list, path) -> dict | None:
 # server's own file); Advanced and the palette never run them
 EXCLUDED_SUB = {("prompts", "import"): "owned by the Prompt sets view (#/prompts)",
                 ("prompts", "remove"): "owned by the Prompt sets view (#/prompts)",
-                ("prompts", "new"): "owned by the Prompt sets view (#/prompts)"}
+                ("prompts", "new"): "owned by the Prompt sets view (#/prompts)",
+                # 0.19.3 (backlog 176): mll-proxy's listener runs until Ctrl-C and would hold the run slot
+                ("proxy", "run"): "a long-running local proxy: start it in the terminal (`mll proxy run`)"}
 
 
 def excluded_reason(cmd: dict) -> str | None:

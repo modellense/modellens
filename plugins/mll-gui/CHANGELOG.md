@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.19.3] - 2026-12-01
+- Small improvements.
+
 ## [0.19.2] - 2026-12-01
 - Small improvements.
 
