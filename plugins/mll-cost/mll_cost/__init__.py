@@ -4,8 +4,16 @@
 ledger of the usage APIs report. Built only on `modellens.plugin_api` 2 (request hooks)."""
 from __future__ import annotations
 
-__version__ = "0.1.7"
+__version__ = "0.1.8"
 PLUGIN_API = 2
+
+
+class CostState(dict):
+    """0.1.8 (core): `lens.ext["cost"]`, still equal to 0.1.7's `{"ready": True}`, plus `read_api`."""
+
+    def read_api(self):
+        from . import read_api
+        return read_api
 
 
 class CostPlugin:
@@ -20,7 +28,7 @@ class CostPlugin:
     def setup(self, lens):
         self.lens = lens              # nothing here can fail
         self.ready = True
-        return {"ready": True}
+        return CostState(ready=True)
 
     def commands(self):
         from .cli import commands

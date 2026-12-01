@@ -2,6 +2,9 @@
 
 All notable changes to ModelLens (core) are listed here. Plugins keep their own changelogs under `plugins/`.
 
+## [0.45.0] - 2026-12-01
+- Plugin interface additions for recording traffic mll did not send.
+
 ## [0.44.3] - 2026-12-01
 - Bug fixes.
 

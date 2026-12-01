@@ -1089,19 +1089,13 @@ class ChatClient:
     def _dispatch(self, method: str, path: str, status: int | None, data: Any, body: dict | None,
                   error: str | None) -> None:
         def make(command: str) -> hooks.RequestRecord:
-            u = data.get("usage") if isinstance(data, dict) else None
-            u = u if isinstance(u, dict) else {}
-            details = u.get("prompt_tokens_details") if isinstance(u.get("prompt_tokens_details"), dict) else {}
             outcome = ("transport_error" if status is None else "http_error" if status >= 400 else "ok")
             err = escape_control(scrub(error, [self.api_key]))[:300] if error else None
             b = body if isinstance(body, dict) else {}
             return hooks.RequestRecord(
                 command=command, provider=self.api_style, model=self.model, key_alias=self.key_alias(),
                 method=method, path=escape_control(scrub(path, [self.api_key]))[:PATH_SHOWN], status=status,
-                outcome=outcome, input_tokens=_count(u.get("input_tokens", u.get("prompt_tokens"))),
-                output_tokens=_count(u.get("output_tokens", u.get("completion_tokens"))),
-                cache_read_tokens=_count(u.get("cache_read_input_tokens", details.get("cached_tokens"))),
-                cache_write_tokens=_count(u.get("cache_creation_input_tokens")),
+                outcome=outcome, **record_usage(data),
                 max_tokens=_count(b.get("max_tokens")), n=_count(b.get("n")), error=err)
         hooks.after(make)
 
@@ -1692,6 +1686,18 @@ def probe_metadata(client: ChatClient, before_check: Callable[[], None] | None =
 
 
 # ------------------------------------------------------------------ token accounting
+
+def record_usage(data: Any) -> dict:
+    """v0.45.0: the four token fields of a request record from a reply body's `usage` (OpenAI or Anthropic
+    style; `plugin_api.usage_fields`), each an int >= 0 or None. Extracted from `ChatClient._dispatch`, which uses it."""
+    u = data.get("usage") if isinstance(data, dict) else None
+    u = u if isinstance(u, dict) else {}
+    details = u.get("prompt_tokens_details") if isinstance(u.get("prompt_tokens_details"), dict) else {}
+    return {"input_tokens": _count(u.get("input_tokens", u.get("prompt_tokens"))),
+            "output_tokens": _count(u.get("output_tokens", u.get("completion_tokens"))),
+            "cache_read_tokens": _count(u.get("cache_read_input_tokens", details.get("cached_tokens"))),
+            "cache_write_tokens": _count(u.get("cache_creation_input_tokens"))}
+
 
 def _count(x: Any) -> int | None:
     return x if isinstance(x, int) and not isinstance(x, bool) and x >= 0 else None

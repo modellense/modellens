@@ -196,6 +196,9 @@ PATHS_HOSTILE_IDS = ("plain-model", "ctl\x1b[31mred\x07bell", PATHS_KEY_SHAPED, 
 PATHS_HUGE_BYTES = 8 * 1024 * 1024 + 65536
 TIMING_SIZES, TIMING_OVERHEAD, TIMING_RATE = (20, 60, 120, 250, 400), 0.05, 2000.0
 # v0.31.0: reference data (models.dev stub bodies) and listings priced against openai/gpt-4o's creator price
+# v0.45.0: agent-shaped upstreams for mll-proxy, served by the stdlib stub in scripts/proxy_stub.py (own tuple,
+# not STUB_MODES)
+PROXY_MODES = ("agent-openai", "agent-anthropic", "agent-switch", "agent-no-usage-option")
 VANISH_MODES = ("refdata-vanish",)       # v0.43.7: the trimmed models.dev body cut to one model (F1's skip)
 REFDATA_MODES = ("refdata-modelsdev", "refdata-malformed", "refdata-pertoken", "refdata-x100", "refdata-list10",
                  "refdata-list60", "refdata-list120", "refdata-listfree", "refdata-unstated")
@@ -938,7 +941,7 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--backend", choices=["stub", "hf"], default="stub")
     ap.add_argument("--mode", choices=STUB_MODES + nokey_modes() + CANARY_MODES + INDICATOR_MODES + SWEEP_MODES + TIMING_MODES
                     + REFDATA_MODES + VANISH_MODES + AA_MODES + FREE_MODES + GUARD_CURLY_MODES + CHAT_MODES + MEDIA_MODES
-                    + LISTING_PATH_MODES + RDAP_MODES + REPLY_RETRY_MODES + REPLY_PROVIDER_MODES + CUT_MODES,
+                    + LISTING_PATH_MODES + RDAP_MODES + REPLY_RETRY_MODES + REPLY_PROVIDER_MODES + CUT_MODES + PROXY_MODES,
                     help="stub: edge-case mode")
     ap.add_argument("--leak-log", default=None, help="stub, mode leaky-reseller: append every prompt to this JSON-lines "
                                                      "file (v0.28.0)")
@@ -1569,6 +1572,16 @@ def make_hf_app(max_requests: int = 2000, repos: list[str] | None = None, seed: 
 
 def main() -> None:
     a = parser().parse_args()
+    if a.mode in PROXY_MODES:                     # v0.45.0: the stdlib agent stub (scripts/proxy_stub.py)
+        if not 0 <= a.port <= 65535:
+            sys.exit("--port must be 0-65535")
+        if a.redirect_to and not a.redirect_to.startswith("http://127.0.0.1:"):
+            sys.exit("--redirect-to must be http://127.0.0.1:<port>")
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import proxy_stub
+        assert proxy_stub.PROXY_MODES == PROXY_MODES
+        proxy_stub.serve_forever(a.mode, a.port, a.redirect_to)
+        return
     import uvicorn
     if a.backend == "stub":
         if a.redirect_to and not a.redirect_to.startswith("http://127.0.0.1:"):

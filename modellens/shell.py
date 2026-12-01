@@ -104,8 +104,10 @@ MODIFY_TABLE: dict[str, Row] = {
 _GROUP = "subcommands take their own arguments (see SUB_TABLE)"
 COST_TABLE: dict[str, Row] = {"cost": Row(None, _GROUP, options=False, kinds=None)}
 GUI_TABLE: dict[str, Row] = {"gui": Row(None, "refused inside the shell", options=False, kinds=None)}
+PROXY_TABLE: dict[str, Row] = {"proxy": Row(None, _GROUP, options=False, kinds=None)}   # v0.45.0 (mll-proxy)
 # a table is used only for commands installed by the loaded plugin of that name (as "modify" since v0.9.0)
-PLUGIN_TABLES: dict[str, dict[str, Row]] = {"modify": MODIFY_TABLE, "cost": COST_TABLE, "gui": GUI_TABLE}
+PLUGIN_TABLES: dict[str, dict[str, Row]] = {"modify": MODIFY_TABLE, "cost": COST_TABLE, "gui": GUI_TABLE,
+                                            "proxy": PROXY_TABLE}
 # v0.30.1 (item 4, review M1/M4): subcommand rows by command path, looked up before the group's own row. Filled:
 # read-only or plan-first commands the owner named (route suggest). Never filled: commands that change stored data
 # (provider link/unlink, v0.27.0: a guidance line instead of click's error). No row fills session options.
@@ -148,6 +150,10 @@ SUB_TABLE: dict[tuple, Row] = {
                           guide="model", guide_why="it takes the provider's model id, not a profile ID"),
     ("free", "check"): Row(None, "sends a keyed request: never filled from `use`", options=False, kinds=None,
                            guide="model", guide_why="it takes the provider's model id and sends a keyed request"),
+    # v0.45.0 (mll-proxy): `proxy run` is refused inside the shell (like gui); sessions/report read the store only
+    ("proxy", "run"): Row(None, "refused inside the shell", options=False, kinds=None),
+    ("proxy", "sessions"): _NONE,
+    ("proxy", "report"): _NONE,
     ("cost", "init"): _NONE,
     ("cost", "prices"): _NONE,
 }

@@ -62,7 +62,8 @@ __all__ = ["PLUGIN_API", "deps", "forensics", "paths", "procs", "quantformat", "
            "media_sniff", "MEDIA_MAX_FILE", "MEDIA_MAX_ATTACH", "MEDIA_KINDS",   # v0.41.1
            "host_details", "host_stamp", "HOST_REGION_NOTE",   # v0.42.1
            "prompt_set_names",   # v0.44.0
-           "endpoint_kind"]      # v0.44.2
+           "endpoint_kind",      # v0.44.2
+           "passive_record", "usage_fields", "key_alias"]   # v0.45.0
 
 # v0.41.1: the chat media limits (read-only copies of `media`'s; one source)
 from .media import KINDS as MEDIA_KINDS  # noqa: E402
@@ -371,3 +372,64 @@ def prompt_set_names() -> list[dict]:
     except ps.PromptSetError:
         return []
     return [{"name": d["name"], "sha256": d["sha256"], "probes": d["probes"]} for d in good]
+
+
+# v0.45.0: traffic mll did not send (mll-proxy), delivered to `after_request` listeners
+from .detectors.endpoint import record_usage as usage_fields  # noqa: E402
+from .hooks import key_alias as _key_alias  # noqa: E402
+
+import re as _re  # noqa: E402
+
+_PASSIVE_COMMAND = _re.compile(r"[a-z][a-z0-9-]{0,31}")
+_CORE_NAMES: frozenset | None = None
+
+
+def key_alias(key: str | None) -> str:
+    """v0.45.0 (api 2 addition): the salted alias every request record carries (`key-` + 12 hex, `no-key`); creates the
+    salt file like any keyed command. Never the key."""
+    return _key_alias(key)
+
+
+def _core_command_names() -> frozenset:
+    global _CORE_NAMES
+    if _CORE_NAMES is None:
+        from . import cli
+        _CORE_NAMES = frozenset({"library", *(k for k, v in cli.main.commands.items()
+                                              if not getattr(v, "mll_plugin", None))})
+    return _CORE_NAMES
+
+
+def passive_record(command: str, *, provider: str, model: str | None, key: str | None, host_class: str | None,
+                   method: str, path: str, status: int | None, usage: dict | None = None,
+                   error: str | None = None) -> None:
+    """v0.45.0 (api 2 addition): deliver one record of a request mll did not send (no plan, no
+    ChatClient) to every `after_request` listener, through the delivery `hooks.after` uses (one lock, a failure warned
+    once, never raises). The core builds the record: `key_alias(key)` (never the key), path and error scrubbed with
+    the key, escaped and cut, the outcome from the status (None = transport_error, >= 400 = http_error, else ok), the
+    token fields from `usage` (keys input_tokens, output_tokens, cache_read_tokens, cache_write_tokens).
+    `host_class` is the caller's class name (loopback, private, public or a provider host, as plans carry).
+    Refused (ValueError, nothing delivered): a `command` not matching `[a-z][a-z0-9-]{0,31}` or naming a core command,
+    a path that is not a string or holds `?` or `#` (pass the path without its query). Under LOCAL_ONLY it raises
+    LocalOnlyBreach."""
+    from . import hooks as _hooks
+    from .detectors.endpoint import PATH_SHOWN, _count, escape_control
+    _hooks.check_local("record passive traffic")
+    if not isinstance(command, str) or not _PASSIVE_COMMAND.fullmatch(command) or command in _core_command_names():
+        raise ValueError("passive_record: command must match [a-z][a-z0-9-]{0,31} and must not be a core command")
+    if not isinstance(path, str) or "?" in path or "#" in path:
+        raise ValueError("passive_record: path must be a string without a query or fragment")
+
+    def make() -> RequestRecord:
+        keys = [key] if key else []
+        u = usage if isinstance(usage, dict) else {}
+        outcome = "transport_error" if status is None else "http_error" if status >= 400 else "ok"
+        return RequestRecord(
+            command=command, provider=str(provider),
+            model=None if model is None else escape_control(scrub(str(model), keys))[:120],
+            key_alias=_key_alias(key), method=str(method)[:16],
+            path=escape_control(scrub(path, keys))[:PATH_SHOWN], status=status, outcome=outcome,
+            input_tokens=_count(u.get("input_tokens")), output_tokens=_count(u.get("output_tokens")),
+            cache_read_tokens=_count(u.get("cache_read_tokens")), cache_write_tokens=_count(u.get("cache_write_tokens")),
+            error=escape_control(scrub(str(error), keys))[:300] if error else None,
+            host_class=None if host_class is None else str(host_class)[:64])
+    _hooks.deliver_passive(make)

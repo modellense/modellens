@@ -56,8 +56,8 @@ import sys, importlib.abc
 class Block(importlib.abc.MetaPathFinder):
     def find_spec(self, name, path, target=None):
         if name.split(".")[0] in {"torch", "transformers", "peft", "bitsandbytes", "mll_modify", "mll_cost",
-                                     "mll_packs", "mll_gui", "mll_canary"}:
-            # 0.18.0: + mll_cost; 0.19.0: + mll_packs; 0.23.0: + mll_gui; 0.28.0: + mll_canary
+                                     "mll_packs", "mll_gui", "mll_canary", "mll_proxy"}:
+            # 0.18.0: + mll_cost; 0.19.0: + mll_packs; 0.23.0: + mll_gui; 0.28.0: + mll_canary; 0.45.0: + mll_proxy
             raise ImportError(f"blocked: {name}")
         return None
 sys.meta_path.insert(0, Block())
@@ -117,7 +117,8 @@ PLUGIN_API_V2_ADDED = ["SUPPORTED_APIS", "RequestPlan", "PlannedStage", "Request
                        "media_sniff", "MEDIA_MAX_FILE", "MEDIA_MAX_ATTACH", "MEDIA_KINDS",
                        "host_details", "host_stamp", "HOST_REGION_NOTE",   # v0.42.1
                        "prompt_set_names",   # v0.44.0
-                       "endpoint_kind"]   # v0.44.2
+                       "endpoint_kind",   # v0.44.2
+                       "passive_record", "usage_fields", "key_alias"]   # v0.45.0
 
 
 def test_plugin_api_surface_is_stable():
@@ -173,7 +174,7 @@ SIGNATURES_V1 = {
                              'plan_only'],                            # v0.23.0: an addition with a default
     'RequestRecord.__init__': ['self', 'command', 'provider', 'model', 'key_alias', 'method', 'path', 'status', 'outcome',
                                'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens', 'max_tokens',
-                               'n', 'error'],
+                               'n', 'error', 'host_class'],          # v0.45.0: an addition with a default
     'ModelLens.add_evidence': ['self', 'pid', 'evidence', 'plugin', 'replace'],   # 0.19.0: + replace (keyword, M1)
     # v0.19.0
     'data_dir': ['name', 'create'],   # create: keyword

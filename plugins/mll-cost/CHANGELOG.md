@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.1.8] - 2026-12-01
+- A read interface for pricing usage; ledger rows keep the host class reported by other plugins.
+
 ## [0.1.7] - 2026-11-30
 - Packaging update.
 

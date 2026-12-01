@@ -251,6 +251,8 @@ def after(plugin, r) -> None:
         same = [h for prov, model, h in group["plans"] if prov == r.provider and model == r.model]
         hosts = set(same) or ({group["plans"][0][2]} if len(group["plans"]) == 1 else set())
         host = hosts.pop() if len(hosts) == 1 else "unknown"   # review F1: each target's own host class
+    elif getattr(r, "host_class", None):
+        host = r.host_class        # 0.1.8 (core): a passive record (mll-proxy) names its own
     ledger.append(paths(create=True)["ledger"], {
         "provider": r.provider, "host_class": host, "key_alias": r.key_alias, "model": r.model, "command": r.command,
         "method": r.method, "path": r.path, "status": r.status, "outcome": r.outcome, "input_tokens": r.input_tokens,

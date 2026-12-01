@@ -143,6 +143,7 @@ class RequestRecord:
     max_tokens: int | None = None
     n: int | None = None
     error: str | None = None          # scrubbed and escaped
+    host_class: str | None = None     # v0.45.0: set by `plugin_api.passive_record` only; core records: None
 
 
 _LIBRARY_WARNED: set[str] = set()      # review F10: outside a command, warn once per process
@@ -528,6 +529,23 @@ def after(make_record: Callable[[str], RequestRecord]) -> None:
         record = make_record(current_command())
     except Exception:  # noqa: BLE001
         return
+    _deliver(ls, record, ctx)
+
+
+def deliver_passive(make_record: Callable[[], RequestRecord]) -> None:
+    """v0.45.0: one record of traffic mll did not send, through `after`'s delivery (one lock, a failure warned
+    once per process, never raises). Built only when someone listens."""
+    ls = _listeners("after_request")
+    if not ls:
+        return
+    try:
+        record = make_record()
+    except Exception:  # noqa: BLE001
+        return
+    _deliver(ls, record, None)
+
+
+def _deliver(ls: list, record: RequestRecord, ctx: dict | None) -> None:
     with _LOCK:
         for p in ls:
             try:
