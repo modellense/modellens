@@ -53,7 +53,7 @@ With [uv](https://docs.astral.sh/uv/) (recommended):
 ```bash
 uv sync                          # ModelLens + the dev group (pytest)
 uv sync --extra train            # + torch and transformers: local evaluation of Hugging Face folders
-uv sync --extra cost --extra gui --extra cyclonedx --extra stix   # the bundled plugins
+uv sync --extra cost --extra gui --extra cyclonedx --extra stix --extra proxy   # the bundled plugins
 uv run mll doctor                # dependencies and loaded plugins
 ```
 
@@ -130,6 +130,9 @@ Plugins are separate packages that `mll` loads when installed (`mll doctor` list
   sends anything.
 - **[mll-cyclonedx](plugins/mll-cyclonedx/README.md)**: `mll show <id> --format cyclonedx`, a CycloneDX 1.7 BOM.
 - **[mll-stix](plugins/mll-stix/README.md)**: `mll show <id> --format stix`, a STIX 2.1 bundle.
+- **[mll-proxy](plugins/mll-proxy/README.md)**: `mll proxy run --upstream NAME|URL`, a local proxy (127.0.0.1) between an
+  agent framework and its LLM API that forwards traffic unchanged and records hashes and counts only; `mll proxy report`
+  shows tokens, cache hits, timing, reply models, tool-call repeats and loops. The GUI's Proxy view shows the same.
 
 Writing your own: a plugin is a Python package with a `modellens.plugins` entry point that uses only
 `modellens.plugin_api` (see `modellens/plugin_api.py`).

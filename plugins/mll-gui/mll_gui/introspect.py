@@ -59,8 +59,10 @@ def find(tree: list, path) -> dict | None:
 EXCLUDED_SUB = {("prompts", "import"): "owned by the Prompt sets view (#/prompts)",
                 ("prompts", "remove"): "owned by the Prompt sets view (#/prompts)",
                 ("prompts", "new"): "owned by the Prompt sets view (#/prompts)",
-                # 0.19.3 (backlog 176): mll-proxy's listener runs until Ctrl-C and would hold the run slot
-                ("proxy", "run"): "a long-running local proxy: start it in the terminal (`mll proxy run`)"}
+                # 0.19.3 (backlog 176): mll-proxy's listener runs until Ctrl-C and would hold the run slot; 0.20.0: the
+                # Proxy view starts it in a slot of its own and owns removal (dry run → typed count → confirm)
+                ("proxy", "run"): "start it in the Proxy view (#/proxy) or the terminal",
+                ("proxy", "remove"): "owned by the Proxy view (#/proxy)"}
 
 
 def excluded_reason(cmd: dict) -> str | None:

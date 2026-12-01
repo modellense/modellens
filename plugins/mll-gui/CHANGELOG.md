@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.20.2] - 2026-12-02
+- Proxy view: select all sessions at once; sessions listed newest first.
+
+## [0.20.1] - 2026-12-02
+- Proxy view: the session selection column is labelled.
+
+## [0.20.0] - 2026-12-01
+- Proxy view: sessions, reports and live requests; start, stop and remove from the page. Requires mll-proxy 0.1.4 for the Proxy view.
+
 ## [0.19.3] - 2026-12-01
 - Small improvements.
 

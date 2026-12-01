@@ -32,3 +32,4 @@ Plugins:
            exporters: stix (application/stix+json, .stix.json)
            stix: STIX 2.1 JSON bundle (application/stix+json, .stix.json); standard library only
   loaded   gui 0.8.0 mll-gui <checkout>/plugins/mll-gui/mll_gui/__init__.py
+  loaded   proxy 0.1.0 mll-proxy <checkout>/plugins/mll-proxy/mll_proxy/__init__.py

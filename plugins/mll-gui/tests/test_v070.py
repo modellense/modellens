@@ -297,7 +297,7 @@ def test_at3_busy_confirm_keeps_the_file_with_the_token(served):
 def test_at4_status_slots_in_process(served):
     app, rec, c = served
     st, d = c.jget("/api/status")
-    assert st == 200 and d == {"run": None, "analysis": None}
+    assert st == 200 and d == {"run": None, "analysis": None, "proxy": None}     # 0.20.0 (review M4): the proxy slot
     rec.hold = True
     st, run = c.jpost("/api/run", {"path": ["list"], "values": {}})
     n_caps, n_started = len(rec.captures), len(rec.started)

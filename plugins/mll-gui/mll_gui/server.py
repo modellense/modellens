@@ -32,6 +32,7 @@ from .analysis import NO_MODEL, Analysis, AnalysisError
 from .chatflows import ChatFlows
 from .modflows import ModFlows
 from .promptflows import PromptFlows
+from .proxyflows import DELAYS as PROXY_DELAYS, MAX_WAIT as PROXY_MAX_WAIT, ProxyFlows
 from .reads import ID_RE, NotInCatalogue, Reads, Workbench, clean_location, norm_url
 
 known_values = getattr(plugin_api, "known_values", None)          # core 0.30.1 (review M3: the floor is 0.30.1)
@@ -42,8 +43,8 @@ STATIC = Path(__file__).resolve().parent / "static"
 SCRIPTS = ("core.js", "router.js", "keys.js", "catalogue.js", "drawer.js", "widgets.js", "dupes.js", "tab_overview.js", "tab_evidence.js",
            "tab_history.js", "tab_weights.js", "tab_evals.js", "tab_modify.js", "tab_chat.js",
            "compare.js", "advanced.js", "free.js", "special.js", "specialcat.js", "watchlist.js", "monogram.js", "history.js", "shell.js",
-           "newanalysis.js", "wizard.js", "prompts.js", "palette.js", "contextmenu.js", "map.js", "endpoints.js", "workspace.js")
-# 0.19.0: wizard.js (the guided probe), prompts.js (the Prompt sets view); 0.17.0: widgets.js (switches, sliders, folder browser), dupes.js (catalogue duplicates); 0.15.0: endpoints.js (host details); 0.4.0: free.js; 0.6.0: palette.js; 0.7.0: monogram..newanalysis; 0.8.0: tab_chat; 0.10.0: special.js, watchlist.js
+           "newanalysis.js", "wizard.js", "prompts.js", "proxy.js", "palette.js", "contextmenu.js", "map.js", "endpoints.js", "workspace.js")
+# 0.20.0: proxy.js (the Proxy view); 0.19.0: wizard.js (the guided probe), prompts.js (the Prompt sets view); 0.17.0: widgets.js (switches, sliders, folder browser), dupes.js (catalogue duplicates); 0.15.0: endpoints.js (host details); 0.4.0: free.js; 0.6.0: palette.js; 0.7.0: monogram..newanalysis; 0.8.0: tab_chat; 0.10.0: special.js, watchlist.js
 # 0.2.3: loaded in <head> without defer, before the stylesheet (sets the theme before the body is parsed); 0.9.0: splash.js
 # decides there whether this tab shows the start-up splash
 HEAD_SCRIPTS = ("theme.js", "splash.js")
@@ -87,6 +88,12 @@ CHAT_ROUTES = {"/api/chat/plan": "plan", "/api/chat/confirm": "confirm", "/api/c
                "/api/chat/stop": "stop", ATTACH_PATH: "attach", "/api/chat/detach": "detach"}    # 0.14.0: attach, detach
 # 0.19.0: the Prompt sets view's writes, each one `mll prompts …` in the run slot
 PROMPT_ROUTES = {"/api/prompts/save": "save", "/api/prompts/remove": "remove"}
+# 0.20.0: the Proxy view's writes (start is a preview with a token; confirm starts the proxy in its
+# own slot; remove is dry run → typed count → confirm in the run slot)
+PROXY_ROUTES = {"/api/proxy/start": "start", "/api/proxy/confirm": "confirm", "/api/proxy/stop": "stop",
+                "/api/proxy/remove/dry-run": "remove_dry_run", "/api/proxy/remove/confirm": "remove_confirm"}
+PROXY_AFTER = re.compile(r"[0-9]{1,18}")
+PROXY_WAIT = re.compile(r"[0-9]{1,2}(?:\.[0-9]{1,3})?")
 MOD_ROUTES = {"/api/modify/dry-run": "dry_run", "/api/modify/apply": "apply", "/api/edit-search/run": "search_run",
               "/api/edit-search/apply": "search_apply", "/api/directions/dry-run": "directions_dry_run",
               "/api/directions/confirm": "directions_confirm"}
@@ -179,7 +186,7 @@ class App:
     flows and their tokens."""
 
     def __init__(self, lens, *, runner: Runner | None = None, tree: list | None = None, port: int = 0,
-                 no_splash: bool = False):
+                 no_splash: bool = False, proxy_runner: Runner | None = None):
         self.lens = lens
         self.no_splash = bool(no_splash)                # 0.9.0: `mll gui --no-splash` (the two splash files served empty)
         self.lock = threading.Lock()                  # one lock around every catalogue read
@@ -194,6 +201,13 @@ class App:
         self.flows = Flows(self.runner, self.reads, self.tree)
         self.chat = ChatFlows(self.runner, self.reads)             # 0.8.0
         self.prompts = PromptFlows(self.runner, self.tree)         # 0.19.0
+        # 0.20.0: the proxy slot, independent of the run and analysis slots; the child's
+        # stdin is a kept-open pipe (the proxy stops when the GUI process ends, however it ends)
+        if proxy_runner is None:
+            proxy_runner = Runner(env=self.runner.env, cwd=self.runner.cwd, key=self.runner.key,
+                                  prefix=self.runner.prefix, delays=PROXY_DELAYS, stdin_pipe=True)
+        self.proxy_runner = proxy_runner
+        self.proxy = ProxyFlows(lens, self.tree, self.runner, self.proxy_runner, self.flows, lambda: self.port)
         self.port = port
         self.capturing = {p: threading.Lock() for p in CAPTURE_GETS}
         # 0.17.0: the folder browser behind /api/fs (in process, never under self.lock)
@@ -262,7 +276,10 @@ class App:
         analysis = None
         if cur is not None:
             analysis = {"kind": cur.key[0], "state": "done" if cur.done else "running"}
-        return {"run": run, "analysis": analysis}
+        pv = self.proxy.run_view()           # 0.20.0 (review M4): the proxy slot
+        proxy = None if pv is None else {"id": pv["job"], "path": ["proxy", "run"], "state": pv["state"],
+                                         "started": pv["started"]}
+        return {"run": run, "analysis": analysis, "proxy": proxy}
 
     def endpoints(self) -> dict:
         eps, err = self.flows._endpoints()
@@ -506,7 +523,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         u = urlsplit(self.path)
         path = u.path
-        if path in POST_ROUTES or path in MOD_ROUTES or path in CHAT_ROUTES or path in PROMPT_ROUTES or path == "/api/analysis" or \
+        if path in POST_ROUTES or path in MOD_ROUTES or path in CHAT_ROUTES or path in PROMPT_ROUTES or \
+                path in PROXY_ROUTES or path == "/api/analysis" or \
                 (path.startswith("/api/jobs/") and path.endswith("/stop")):
             return self._error(405, "runs only by POST", {"Allow": "POST"})
         if path in FILES:
@@ -542,6 +560,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, self.app.status())
             if path == "/api/fs":                          # 0.17.0: one folder's direct entries
                 return self._fs(parse_qs(u.query, keep_blank_values=True))   # 0.18.1 (C4): an empty path is refused
+            if path.startswith("/api/proxy/"):              # 0.20.0: the Proxy view's reads
+                return self._proxy_get(path, parse_qs(u.query, keep_blank_values=True))
             if path.startswith("/api/keyless/"):
                 return self._json(200, self.app.flows.keyless_status(path[len("/api/keyless/"):]))
             if path.startswith("/api/jobs/"):
@@ -659,6 +679,38 @@ class Handler(BaseHTTPRequestHandler):
             raise Refusal(400, str(exc)) from None
         return None
 
+    def _proxy_get(self, path: str, q: dict):
+        """0.20.0: status, sessions, report?session=S, requests?session=S&after=N&wait=W (W ≤ 25)."""
+        px = self.app.proxy
+        allowed = {"/api/proxy/status": set(), "/api/proxy/sessions": set(), "/api/proxy/report": {"session"},
+                   "/api/proxy/requests": {"session", "after", "wait"}}
+        if path not in allowed:
+            return self._error(404, f"not found: {path}")
+        if set(q) - allowed[path] or any(len(v) != 1 for v in q.values()):
+            raise Refusal(400, "unexpected or repeated query parameter")
+        if path == "/api/proxy/status":
+            return self._json(200, px.status())
+        if path == "/api/proxy/sessions":
+            return self._json(200, px.sessions())
+        sid = (q.get("session") or [None])[0]
+        if path == "/api/proxy/report":
+            return self._json(200, px.report(sid))
+        after = (q.get("after") or ["0"])[0]
+        wait = (q.get("wait") or ["0"])[0]
+        if not PROXY_AFTER.fullmatch(after):
+            raise Refusal(400, "after must be a whole number")
+        if not PROXY_WAIT.fullmatch(wait) or float(wait) > PROXY_MAX_WAIT:
+            raise Refusal(400, f"wait must be a number of seconds 0-{PROXY_MAX_WAIT}")
+        return self._json(200, px.requests(sid, int(after), float(wait)))
+
+    def _job_of(self, job_id):
+        """0.20.0 (review M4): a job of the run slot or of the proxy slot (the console streams both)."""
+        job = self.app.runner.get(job_id)
+        if job is not None:
+            return job, self.app.runner
+        job = self.app.proxy_runner.get(job_id)
+        return (job, self.app.proxy_runner) if job is not None else (None, None)
+
     def _job(self, job_id: str, q: dict):
         def num(name, default, hi=None, cast=int):
             vals = q.get(name)
@@ -673,7 +725,7 @@ class Handler(BaseHTTPRequestHandler):
             return v
         since = num("since", 0)
         wait = num("wait", 0, MAX_WAIT, float)
-        job = self.app.runner.get(job_id)
+        job, _ = self._job_of(job_id)
         if job is None:
             raise Refusal(404, "unknown job")
         return self._json(200, job.wait(since, wait) if wait > 0 else job.snapshot(since))
@@ -721,14 +773,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, getattr(self.app.chat, CHAT_ROUTES[path])(body))
             if path in PROMPT_ROUTES:
                 return self._json(200, getattr(self.app.prompts, PROMPT_ROUTES[path])(body))
+            if path in PROXY_ROUTES:
+                return self._json(200, getattr(self.app.proxy, PROXY_ROUTES[path])(body))
             if path.startswith("/api/jobs/") and path.endswith("/stop"):
                 job_id = path[len("/api/jobs/"):-len("/stop")]
-                job = self.app.runner.get(job_id)
+                job, owner = self._job_of(job_id)
                 if job is None:
                     raise Refusal(404, "unknown job")
                 running = not job.done
                 if running:
-                    threading.Thread(target=self.app.runner.stop, args=(job_id,), daemon=True).start()
+                    threading.Thread(target=owner.stop, args=(job_id,), daemon=True).start()
                 return self._json(200, {"stopping": running})
         except Refusal as r:
             return self._json(r.status, r.payload())
@@ -822,6 +876,7 @@ def run(lens, port: int, open_browser: bool, *, out=None, stopper: Stopper | Non
         app.flows.close()                   # 0.7.0 (review M3): the last owner of any targets file left
         app.chat.close()                    # 0.8.0: the open chat session and its file
         app.prompts.close()                 # 0.19.0: a set file whose import has not ended
+        app.proxy.close()                   # 0.20.0: the GUI-owned proxy stops with the GUI (SIGINT: sessions ended)
         if main:
             signal.set_wakeup_fd(old_fd if old_fd is not None else -1)
             signal.signal(signal.SIGINT, old_handler if old_handler is not None else signal.SIG_DFL)

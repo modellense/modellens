@@ -474,7 +474,7 @@ test("AT5: a missing overlay or a missing part never throws at DOMContentLoaded"
 test("AT6: the fixture gives S5's lines for both key_set values; a yes torch and a refused plugin read as planned", () => {
   const lines = S.bootLines(reply(true), 500).map(S.lineText);
   assert.deepStrictEqual(lines.slice(0, 2), ["[ ok ] mll-gui     0.9.0", "[ -- ] deps        numpy 2.5.5 · torch not installed"]);
-  assert.ok(lines[2].startsWith("[ ok ] plugins     4 loaded: cost 0.1.2 · cyclonedx 0.1.3 · stix 0.1"), lines[2]);
+  assert.ok(lines[2].startsWith("[ ok ] plugins     5 loaded: cost 0.1.2 · cyclonedx 0.1.3 · stix 0.1"), lines[2]);
   assert.ok(lines[2].length === 72 && lines[2].endsWith("…"), lines[2]);         // the list is cut at the line limit
   assert.strictEqual(lines[3], "[ -- ] key         set · never sent to this page");
   assert.strictEqual(lines.length, 4);
@@ -488,7 +488,7 @@ test("AT6: the fixture gives S5's lines for both key_set values; a yes torch and
   const withTorch = FIXTURE.replace("  no   torch", "  yes  torch          2.9.1");
   assert.strictEqual(S.bootLines(reply(true, withTorch), 1).map(S.lineText)[1], "[ ok ] deps        numpy 2.5.5 · torch 2.9.1");
   const oneRefused = FIXTURE.replace("  loaded   gui 0.8.0", "  refused  gui 0.8.0");
-  assert.strictEqual(S.bootLines(reply(true, oneRefused), 1).map(S.lineText)[2], "[ -- ] plugins     3 loaded · 1 refused");
+  assert.strictEqual(S.bootLines(reply(true, oneRefused), 1).map(S.lineText)[2], "[ -- ] plugins     4 loaded · 1 refused");
   const none = FIXTURE.split("\nPlugins:\n")[0] + "\nPlugins:\n  none (mll-modify: uv sync --extra modify)\n";
   assert.strictEqual(S.bootLines(reply(true, none), 1).map(S.lineText)[2], "[ -- ] plugins     0 loaded");
   const noDeps = "Plugins:\n  loaded   gui 0.9.0 mll-gui <checkout>/x.py\n";
@@ -542,9 +542,9 @@ test("AT6: parseDoctor reads the two sections and ignores notes, wrapped help an
   assert.deepStrictEqual(d.deps.numpy, { ok: true, version: "2.5.5" });
   assert.deepStrictEqual(d.deps.torch, { ok: false, version: "" });
   assert.deepStrictEqual(d.deps.worker_python, { ok: true, version: "" });
-  assert.strictEqual(d.plugins.length, 4);
+  assert.strictEqual(d.plugins.length, 5);   // + proxy
   assert.deepStrictEqual(d.plugins[0], { status: "loaded", name: "cost", version: "0.1.2" });
-  assert.deepStrictEqual(d.plugins.map((p) => p.name), ["cost", "cyclonedx", "stix", "gui"]);
+  assert.deepStrictEqual(d.plugins.map((p) => p.name), ["cost", "cyclonedx", "stix", "gui", "proxy"]);
   assert.deepStrictEqual(d.seen, { deps: true, plugins: true });
   assert.deepStrictEqual(S.parseDoctor(""), { deps: {}, plugins: [], seen: { deps: false, plugins: false } });
   assert.deepStrictEqual(S.parseDoctor("Plugins:\n  disabled by MODELLENS_PLUGINS=none\n"),

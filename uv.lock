@@ -19,6 +19,7 @@ members = [
     "mll-cost",
     "mll-cyclonedx",
     "mll-gui",
+    "mll-proxy",
     "mll-stix",
     "modellens",
 ]
@@ -917,6 +918,16 @@ dependencies = [
 requires-dist = [{ name = "modellens", editable = "." }]
 
 [[package]]
+name = "mll-proxy"
+source = { editable = "plugins/mll-proxy" }
+dependencies = [
+    { name = "modellens" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "modellens", editable = "." }]
+
+[[package]]
 name = "mll-stix"
 source = { editable = "plugins/mll-stix" }
 dependencies = [
@@ -959,6 +970,9 @@ dev = [
 gui = [
     { name = "mll-gui" },
 ]
+proxy = [
+    { name = "mll-proxy" },
+]
 stix = [
     { name = "mll-stix" },
 ]
@@ -983,6 +997,7 @@ requires-dist = [
     { name = "mll-cost", marker = "extra == 'cost'", editable = "plugins/mll-cost" },
     { name = "mll-cyclonedx", marker = "extra == 'cyclonedx'", editable = "plugins/mll-cyclonedx" },
     { name = "mll-gui", marker = "extra == 'gui'", editable = "plugins/mll-gui" },
+    { name = "mll-proxy", marker = "extra == 'proxy'", editable = "plugins/mll-proxy" },
     { name = "mll-stix", marker = "extra == 'stix'", editable = "plugins/mll-stix" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "prompt-toolkit", specifier = ">=3.0.36,<4" },
@@ -996,7 +1011,7 @@ requires-dist = [
     { name = "transformers", marker = "extra == 'train'", specifier = ">=4.44" },
     { name = "uvicorn", specifier = ">=0.29" },
 ]
-provides-extras = ["dev", "train", "cost", "gui", "cyclonedx", "stix"]
+provides-extras = ["dev", "train", "cost", "gui", "cyclonedx", "stix", "proxy"]
 
 [package.metadata.requires-dev]
 dev = [

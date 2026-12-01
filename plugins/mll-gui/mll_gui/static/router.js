@@ -56,6 +56,7 @@
     if (seg[0] === "endpoints" && seg.length === 1) return { view: "endpoints" };   // 0.15.0: host details
     if (seg[0] === "new" && seg.length === 1) return { view: "new" };        // 0.7.0: New analysis
     if (seg[0] === "prompts" && seg.length === 1) return { view: "prompts" }; // 0.19.0: Prompt sets
+    if (seg[0] === "proxy" && seg.length === 1) return { view: "proxy" };     // 0.20.0: the Proxy view (mll-proxy)
     if (seg[0] === "advanced") {
       const path = seg.slice(1);
       if (!path.every((p) => /^[a-z0-9][a-z0-9-]{0,40}$/.test(p))) return BAD;

@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Filip Palian
+"""mll-proxy tests: the plugin loaded through its entry point, strictly; a temporary mll home (never the real one); stub
+upstreams on 127.0.0.1 only (scripts/proxy_stub.py, loaded by file path)."""
+import os
+import tempfile
+
+import pytest
+
+os.environ["MODELLENS_HOME"] = tempfile.mkdtemp(prefix="mll-proxy-test-home-")
+
+
+@pytest.fixture(autouse=True)
+def _env(monkeypatch, tmp_path):
+    from modellens import plugins
+    monkeypatch.setenv("MODELLENS_HOME", str(tmp_path / "home"))
+    for k in ("MODELLENS_PLUGINS", "MODELLENS_API_KEY", "MODELLENS_KEY_ALIAS", "MODELLENS_DB"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("MODELLENS_PLUGINS_STRICT", "1")
+    plugins._STATE["key"] = None
+    yield
+    plugins._STATE["key"] = None
+
+
+# v0.33.1: the checkout guard (no test opens or changes a modellens.db in the checkout) and the `quiet`
+# marker, shared with the core suite; loaded by file path under its own name (never a package import of core tests)
+def _load_guard():
+    import importlib.util
+    import sys as _sys
+    from pathlib import Path as _Path
+    if "mll_checkout_guard" not in _sys.modules:
+        spec = importlib.util.spec_from_file_location(
+            "mll_checkout_guard", _Path(__file__).resolve().parents[3] / "tests" / "mll_checkout_guard.py")
+        mod = importlib.util.module_from_spec(spec)
+        _sys.modules["mll_checkout_guard"] = mod
+        spec.loader.exec_module(mod)
+    return _sys.modules["mll_checkout_guard"]
+
+
+_load_guard().load_into(globals())

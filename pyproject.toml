@@ -20,6 +20,7 @@ cost = ["mll-cost"]                             # cost estimates, --max-cost, us
 gui = ["mll-gui"]                               # local web page over the CLI, 127.0.0.1 only (v0.23.0)
 cyclonedx = ["mll-cyclonedx"]                   # CycloneDX 1.7 JSON BOM: mll show --format cyclonedx (v0.24.0)
 stix = ["mll-stix"]                             # STIX 2.1 JSON bundle: mll show --format stix (v0.25.0)
+proxy = ["mll-proxy"]                           # local proxy between an agent framework and its LLM API (core 0.45.0)
 
 # uv: `uv sync` installs the core + this dev group by default
 [dependency-groups]
@@ -47,6 +48,7 @@ mll-cost = { workspace = true }
 mll-gui = { workspace = true }
 mll-cyclonedx = { workspace = true }
 mll-stix = { workspace = true }
+mll-proxy = { workspace = true }
 
 [tool.uv]
 # Uncomment to pull CUDA builds of torch for the `train`/`quant` extras (pick your CUDA version):

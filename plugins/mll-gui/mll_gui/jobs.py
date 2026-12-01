@@ -161,7 +161,7 @@ def meaning(path: list, code: int | None, lines, stopped: bool = False) -> str:
 
 class Job:
     def __init__(self, args: list, path: list, kind: str, *, keys=(), max_buffer: int = MAX_BUFFER, doc: bool = False,
-                 before_done=None):
+                 before_done=None, on_line=None):
         self.id = secrets.token_urlsafe(9)
         self.args, self.path, self.kind = list(args), list(path), kind
         self.cmdline = argv_mod.cmdline(self.args)
@@ -190,6 +190,10 @@ class Job:
         self.result = None
         self.extra: dict = {}                   # what the flow adds when the job ends (token, refusal, …)
         self.before_done = before_done          # called with the job after the document is read, before `done`
+        # 0.20.0: called with (stream, cleaned text) for every line, under `cond`, before the
+        # waiters wake (the Proxy view learns the base URL and the sessions served from it); it never raises out
+        self.on_line = on_line
+        self.stdin = None                       # 0.20.0: the kept-open stdin pipe of a `stdin_pipe` runner's child
 
     def feed(self, stream: str, text: str) -> None:
         t = clean_line(text, self.keys)
@@ -197,6 +201,11 @@ class Job:
         with self.cond:
             self.lines.append({"n": self.next_seq, "s": stream, "t": t})
             self.next_seq += 1
+            if self.on_line is not None:
+                try:
+                    self.on_line(stream, t)
+                except Exception:  # noqa: BLE001 — a flow's bookkeeping never breaks the reader
+                    pass
             self.size += n
             while self.size > self.max_buffer and self.lines:      # trim whole lines, oldest first (M6)
                 old = self.lines.popleft()
@@ -304,7 +313,7 @@ def pump(pipe, job: Job, stream: str, max_line: int = MAX_LINE) -> None:
 class Runner:
     def __init__(self, *, env: dict | None = None, cwd: str | None = None, key: str | None = None,
                  prefix: list | None = None, delays: tuple = DELAYS, capture_timeout: float = CAPTURE_TIMEOUT,
-                 max_buffer: int = MAX_BUFFER, max_line: int = MAX_LINE):
+                 max_buffer: int = MAX_BUFFER, max_line: int = MAX_LINE, stdin_pipe: bool = False):
         base = dict(os.environ if env is None else env)
         base.update({"MODELLENS_NO_SHELL": "1", "MODELLENS_PROGRESS_LEVEL": "normal"})
         self.env = base
@@ -319,6 +328,9 @@ class Runner:
         self._lock = threading.Lock()
         self.doc_max = docfile.DOC_MAX
         self._docdir: str | None = None
+        # 0.20.0: the child's stdin is a pipe the GUI keeps open and never writes; when the GUI process
+        # ends, however it ends, the pipe closes and `mll proxy run --stop-on-stdin-eof` stops by itself
+        self.stdin_pipe = bool(stdin_pipe)
 
     @property
     def keys(self) -> list:
@@ -341,11 +353,13 @@ class Runner:
         with self._lock:
             return self.current is not None and not self.current.done
 
-    def start(self, args: list, path: list, kind: str = "run", *, doc: bool = False, before_done=None) -> Job:
+    def start(self, args: list, path: list, kind: str = "run", *, doc: bool = False, before_done=None,
+              on_line=None) -> Job:
         with self._lock:
             if self.current is not None and not self.current.done:
                 raise Busy("a job is running (stop it or wait for it)")
-            job = Job(args, path, kind, keys=self.keys, max_buffer=self.max_buffer, doc=doc, before_done=before_done)
+            job = Job(args, path, kind, keys=self.keys, max_buffer=self.max_buffer, doc=doc, before_done=before_done,
+                      on_line=on_line)
             self.current = job
             self.jobs[job.id] = job
             while len(self.jobs) > 32:                     # keep the newest jobs' output
@@ -365,7 +379,8 @@ class Runner:
         if job.doc:                             # 0.2.0 (M1): stdout to a private file, capped
             job.doc_path, fd = docfile.open_private(self.docdir())
         try:
-            proc = subprocess.Popen([*self.prefix, *job.args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            proc = subprocess.Popen([*self.prefix, *job.args],
+                                    stdin=subprocess.PIPE if self.stdin_pipe else subprocess.DEVNULL, stdout=subprocess.PIPE,
                                     stderr=subprocess.PIPE, env=self.env, cwd=self.cwd, shell=False,
                                     start_new_session=True)
         except OSError:
@@ -373,6 +388,7 @@ class Runner:
                 os.close(fd)
                 docfile.remove(job.doc_path)
             raise
+        job.stdin = proc.stdin                  # 0.20.0: None unless stdin_pipe; never written, closed at exit
         with job.cond:                          # F9: a Stop waiting for the group wakes up
             job.pgid = proc.pid
             pending = job.stop_pending
@@ -400,6 +416,11 @@ class Runner:
                 t.join()
             proc.stdout.close()
             proc.stderr.close()
+            if proc.stdin is not None:
+                try:
+                    proc.stdin.close()
+                except OSError:
+                    pass
             if job.doc:
                 if over["v"]:
                     docfile.remove(job.doc_path)

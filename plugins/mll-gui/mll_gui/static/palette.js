@@ -19,6 +19,7 @@
                  { id: "view-endpoints", label: "Endpoints", hash: "#/endpoints" },     // 0.15.0: host details
                  { id: "view-prompts", label: "Prompt sets", hash: "#/prompts" },       // 0.19.0: custom probe prompts
                  { id: "view-adv", label: "Advanced", hash: "#/advanced" }];
+  const PROXY_VIEW = { id: "view-proxy", label: "Proxy", hash: "#/proxy" };
   const ACTIONS = [{ id: "theme", label: "Toggle theme" }, { id: "console", label: "Toggle console" },
                    { id: "pane-catalogue", label: "Toggle catalogue pane" },
                    { id: "pane-advanced", label: "Toggle Advanced command tree pane" },
@@ -31,7 +32,9 @@
   // opts.confirmOpen: the theme action follows the `t` rule (not while a plan → confirm button is pending)
   function paletteItems(groups, opts) {
     const o = opts || {};
-    const items = VIEWS.map((v) => ({ kind: "view", id: v.id, label: v.label, hint: "view", hash: v.hash }));
+    // 0.20.0: the Proxy view only when mll-proxy's commands are in the tree (before Advanced)
+    const views = M.proxyView && M.proxyView.proxyLoaded(groups) ? [...VIEWS.slice(0, -1), PROXY_VIEW, VIEWS[VIEWS.length - 1]] : VIEWS;
+    const items = views.map((v) => ({ kind: "view", id: v.id, label: v.label, hint: "view", hash: v.hash }));
     for (const a of ACTIONS) {
       const off = a.id === "theme" && Boolean(o.confirmOpen);
       items.push({ kind: "action", id: a.id, label: a.label, hint: "action", disabled: off,

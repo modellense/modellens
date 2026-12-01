@@ -733,3 +733,8 @@ table.ev th { white-space: nowrap; }
 .wz-steps button.active { background: var(--sel); font-weight: 600; }
 .pr-row { margin: var(--s2) 0; }
 .pr-row textarea { width: 100%; }
+/* 0.20.0: the Proxy view (sessions left, report/live right; one column on narrow windows) */
+.proxy-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--s3); align-items: start; }
+@media (max-width: 1000px) { .proxy-grid { grid-template-columns: minmax(0, 1fr); } }
+.tabs button.active { font-weight: 600; border-bottom: 2px solid var(--accent); }
+#px-sessions tr.sel td { background: var(--hover); }

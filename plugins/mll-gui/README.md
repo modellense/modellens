@@ -116,6 +116,34 @@ under the pointer (or chosen with the arrow keys) shows its full name at a reada
 details tooltip below. Nothing moves: the view, pins, collapsed bubbles and selection stay as they were, and the label
 hides while you drag.
 
+## Proxy view (0.20.0, needs mll-proxy 0.1.4)
+
+`#/proxy` (nav item and palette entry "Proxy") appears only when mll-proxy is loaded; without it, or with mll-proxy older
+than 0.1.4, the view says why. It reads mll-proxy's store in process through mll-proxy's read accessor (never a new file):
+
+- **Sessions**: id, style, requests, started, ended (or "(open)"), upstream; a session the proxy started here serves is
+  marked "running here". **Report**: the `mll proxy report` numbers as tables (requests, tokens and cache-hit share,
+  timing, reply models with a "changed" note as evidence, tool calls, loop spans, cost or why it is not priced).
+  **Live**: that session's newest requests (at most 500 kept in the page; time, status, path, model → reply model,
+  tokens, ms, tool calls with ↻ for a repeat), with Pause and Refresh. Live updates arrive only for a proxy started here
+  (a long-poll that wakes on the proxy's own event line); for a proxy started in a terminal, press Refresh.
+- **Start**: upstream (a known endpoint name, an https URL, or a loopback http URL), style (required for a URL), port
+  (0 = a free one, never the GUI's own) and an optional session name. Preview shows the exact `mll proxy run …` command
+  and the warning; Start the proxy runs it in a slot of its own (one proxy at a time; it never blocks a probe or an
+  analysis). The page then shows the printed base URL and the line to give the agent (`OPENAI_BASE_URL=…/v1` or
+  `ANTHROPIC_BASE_URL=…`); the agent keeps its own key, mll never adds one. Its output is a console entry. **Stop** ends it
+  (its sessions get their end time); it also stops when the GUI stops, however the GUI ends (the proxy watches a pipe the
+  GUI holds open).
+- **Remove**: select sessions (or Remove all…), dry run, type the number of sessions, Remove. The removal names exactly
+  the sessions the dry run listed (a session made meanwhile stays); "include open sessions" adds `--force`, but a session
+  the proxy running here serves is always kept. In Advanced, `proxy run` and `proxy remove` point to this view.
+
+Nothing leaves the server but counts, times, names and paths: never a key alias, a chain hash or an argument hash; every
+stored string is scrubbed (a value that looks like a secret reads "(masked)"), its control characters made visible and cut.
+Single-user machine only (as for the GUI itself): while a proxy runs, any local process that can reach its port can send
+requests through it with its own key.
+
+
 ## Prompt sets and the guided probe (0.19.0, needs modellens 0.44.0)
 
 - **Prompt sets** (`#/prompts`, the **Prompts** nav item, palette "Prompt sets"): your own probe prompts for `mll probe

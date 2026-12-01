@@ -225,6 +225,7 @@
     $("nav-new").classList.toggle("active", which === "new");          // 0.7.0 (N1)
     if ($("nav-endpoints")) $("nav-endpoints").classList.toggle("active", which === "endpoints");   // 0.15.0
     if ($("nav-prompts")) $("nav-prompts").classList.toggle("active", which === "prompts");         // 0.19.0
+    if ($("nav-proxy")) $("nav-proxy").classList.toggle("active", which === "proxy");               // 0.20.0
   }
 
   // 0.7.0: the empty Workbench is the New analysis pane
@@ -316,6 +317,10 @@
     if (r.view === "endpoints") {               // 0.15.0: known endpoints with host details
       setNav("endpoints");
       return M.endpointsView.mount(work(), ctx);
+    }
+    if (r.view === "proxy") {                   // 0.20.0: mll-proxy's sessions, live requests, start/stop
+      setNav("proxy");
+      return M.proxyView.mount(work());
     }
     if (r.view === "prompts") {                 // 0.19.0: prompt sets (list, editor, remove)
       setNav("prompts");
@@ -467,6 +472,7 @@
     // 0.5.0 (A2): the logo's title names the core and mll-gui (an attribute; the in-process /api/tree, never doctor)
     const v = await M.advanced.loadTree();
     $("brand").setAttribute("title", M.advanced.versionTitle(v));
+    if ($("nav-proxy") && M.proxyView.proxyLoaded(M.advanced.tree())) $("nav-proxy").hidden = false;   // 0.20.0
     if (replayBtn) replayBtn.setAttribute("title", M.brandTitle(M.advanced.versionTitle(v)));
     const ms = await api("GET", "/api/modify/status");
     if (ms.status === 200) st.modify = ms.data;

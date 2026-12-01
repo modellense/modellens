@@ -1,0 +1,18 @@
+# Changelog (mll-proxy)
+
+## [Unreleased]
+
+## [0.1.4] - 2026-12-01
+- Read interface for the GUI's Proxy view.
+
+## [0.1.3] - 2026-12-01
+- Bug fixes.
+
+## [0.1.2] - 2026-12-01
+- Remove recorded sessions.
+
+## [0.1.1] - 2026-12-01
+- Bug fixes.
+
+## [0.1.0] - 2026-12-01
+- First release: a local proxy between an agent framework and its LLM API that measures what passes through.
