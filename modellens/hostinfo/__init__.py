@@ -738,26 +738,48 @@ def show_doc(target: Target, known: dict | None = None) -> dict:
             "measured": measured(target.host, region, known), "note": REGION_NOTE}
 
 
+def _known_endpoints() -> list:
+    """The known endpoints (shipped + the user's); a broken user endpoints.yaml falls back to the shipped entries."""
+    from .. import endpoints
+    try:
+        return endpoints.load()[0]
+    except Exception:  # noqa: BLE001 — a broken user file: the shipped entries only
+        return endpoints.load(user=False)[0]
+
+
+def _named(name, eps):
+    """The known endpoint with exactly this name (case kept), or None."""
+    return next((x for x in eps if x.name == name), None)
+
+
+def kind(name) -> str | None:
+    """0.44.2 (part 3): "local" or "remote" for a known endpoint name (the name match and fallback of
+    `details`), None for anything else; never raises, reads no store."""
+    try:
+        if not isinstance(name, str) or not name or "://" in name:
+            return None
+        e = _named(name, _known_endpoints())
+        return None if e is None else ("local" if e.local else "remote")
+    except Exception:  # noqa: BLE001 — a reader for the GUI: never an exception
+        return None
+
+
 def details(location) -> dict | None:
     """0.42.1 (review M1/M2): `show_doc` for a URL or a known endpoint name, never raising. A URL's
     host is taken leniently (`host_of`, as `mll show`'s host line: a query or user info still yields it); a broken user
     endpoints.yaml falls back to the shipped entries. None for a local path, a local endpoint, an unknown name, a host
     with no row, or any read error."""
-    from .. import endpoints
     try:
         if not isinstance(location, str) or not location.strip():
             return None
-        try:
-            eps, _ = endpoints.load()
-        except Exception:  # noqa: BLE001 — a broken user file: the shipped entries only
-            eps, _ = endpoints.load(user=False)
+        eps = _known_endpoints()
         if "://" in location:
             host = host_of(location)
             if not host:
                 return None
             e = endpoint_for(location, host, eps)
         else:
-            e = next((x for x in eps if x.name == location), None)
+            e = _named(location, eps)
             host = host_of(e.base_url) if e is not None else None
             if not host:
                 return None

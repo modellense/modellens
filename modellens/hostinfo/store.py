@@ -2,7 +2,7 @@
 # Copyright 2026 Filip Palian
 """`$MODELLENS_HOME/hostinfo.sqlite` (v0.42.0): host details of endpoints.
 
-A file of its own, created 0600 only by a write (never seeded), read `mode=ro` (+`immutable=1` without `-wal`, the
+A file of its own, created 0600 only by a write (never seeded), read plain `mode=ro` (0.44.2: no `immutable`, the
 refdata/free read rule), never created or given a sidecar by a read. Tables: `host_lookup` (one row per host: when it
 was resolved, the addresses kept with their class, the domain the RDAP domain lookup settled on), `ip_rdap` (one row
 per address asked), `domain_rdap` (one row per domain name asked), `bootstrap` (the parsed service table of each bootstrap file, keyed by

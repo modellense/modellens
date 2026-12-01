@@ -250,12 +250,18 @@ def _rows(group):
             yield name, cmd, row
 
 
-def guide_line(path: list[str], typed: list[str], cmd, param: str, selected: str | None, n_given: int) -> str:
+def guide_line(path: list[str], typed: list[str], cmd, param: str, selected: str | None, n_given: int, *,
+               kind: str | None = None) -> str:
     """v0.30.1: the one line a never-filled model positional gets instead of click's "Missing argument": the typed
     tokens, then each missing positional (the model as the selected ID, else MODEL_ID). v0.30.2:
-    `n_given` = positionals click parsed from the line, so an option value is never taken for one."""
+    `n_given` = positionals click parsed from the line, so an option value is never taken for one. v0.44.3 (H6,
+    review m6): the command and the typed tokens are shell-quoted (`shlex.join`; the tail stays bare), and the selected
+    ID fills only when its `kind` is one the row takes (else MODEL_ID)."""
+    import shlex
     args = [p for p in cmd.params if isinstance(p, click.Argument)]
     row = SUB_TABLE.get(tuple(path))
+    if selected and row is not None and row.kinds is not None and kind not in row.kinds:
+        selected = None
     tail = []
     for p in args[n_given:]:
         if p.name == param and p.metavar not in (None, "MODEL_ID"):
@@ -267,7 +273,7 @@ def guide_line(path: list[str], typed: list[str], cmd, param: str, selected: str
     what = " ".join(path)
     why = "never uses the selected model" if selected else "never fills MODEL_ID from `use`"
     return f"`{what}` {why} ({row.guide_why if row else 'it changes stored data'}); type: " \
-           f"{' '.join([*path, *typed, *tail])}"
+           f"{' '.join([shlex.join([*path, *typed]), *tail])}"
 
 
 def progress_commands(group) -> list[str]:
@@ -702,7 +708,9 @@ class Shell:
         args = [p for p in cmd.params if isinstance(p, click.Argument)]
         if row.guide and "--help" not in rest and any(p.name == row.guide and p.required and not given(p)
                                                       for p in args):
-            self._guide = guide_line(head, rest, cmd, row.guide, self.selected, sum(1 for p in args if given(p)))
+            sel = self.lens.store.get(self.selected) if self.selected else None
+            self._guide = guide_line(head, rest, cmd, row.guide, self.selected, sum(1 for p in args if given(p)),
+                                     kind=getattr(getattr(sel, "target", None), "kind", None))
         if row.model_param and self.selected:
             if sum(1 for p in args if given(p)) < sum(1 for p in args if p.required):
                 fill = [self.selected]

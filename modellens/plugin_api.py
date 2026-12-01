@@ -61,7 +61,8 @@ __all__ = ["PLUGIN_API", "deps", "forensics", "paths", "procs", "quantformat", "
            "watchlist_rules", "watchlist_items", "special_context",   # v0.40.0
            "media_sniff", "MEDIA_MAX_FILE", "MEDIA_MAX_ATTACH", "MEDIA_KINDS",   # v0.41.1
            "host_details", "host_stamp", "HOST_REGION_NOTE",   # v0.42.1
-           "prompt_set_names"]   # v0.44.0
+           "prompt_set_names",   # v0.44.0
+           "endpoint_kind"]      # v0.44.2
 
 # v0.41.1: the chat media limits (read-only copies of `media`'s; one source)
 from .media import KINDS as MEDIA_KINDS  # noqa: E402
@@ -117,7 +118,7 @@ def known_values() -> dict:
 
 def free_providers() -> list[str]:
     """v0.35.1 (C4, review M2): the distinct provider names of the stored free offers (`free ... --provider`), sorted;
-    read-only under free.store's rules (`mode=ro`, `immutable=1` without `-wal`); `[]` and nothing created when
+    read-only under free.store's rules (plain `mode=ro`; 0.44.2: no `immutable`); `[]` and nothing created when
     free.sqlite or its table does not exist."""
     import sqlite3
 
@@ -170,6 +171,14 @@ def host_details(location: str) -> dict | None:
     return hostinfo.details(location)
 
 
+def endpoint_kind(name: str) -> str | None:
+    """v0.44.2 (api 2 addition, read-only): "local" or "remote" for a known endpoint name (shipped + the user's
+    endpoints.yaml, exact name; a broken user file falls back to the shipped entries, as `host_details`), None for an
+    unknown name or anything else. Never raises; reads no store."""
+    from . import hostinfo
+    return hostinfo.kind(name)
+
+
 def host_stamp() -> tuple:
     """v0.42.1 (api 2 addition): a stamp of what `host_details` reads (hostinfo.sqlite, its -wal/-journal, the user's
     endpoints.yaml), like `watchlist_stamp()`: `os.stat` only, nothing opened or created."""
@@ -202,7 +211,8 @@ def watchlist_items(profile, rules: dict, runs: list | None = None) -> list[dict
 
 def special_context() -> dict:
     """v0.40.0 (api 2 addition, read-only): `{"nokey": set of request bases, "offers": {(request base, model id):
-    usable}, "digest": 12 hex}`. `nokey`: the known endpoints (endpoints.yaml, shipped + user) that take no key
+    usable}, "digest": 12 hex, "warnings": [str]}` (0.44.2: `warnings` = an unreadable Free store, so a caller does not
+    cache that read). `nokey`: the known endpoints (endpoints.yaml, shipped + user) that take no key
     (`auth: none`); `offers`: the current Free-store offers of redistributable sources by the offer endpoint's request
     base and the listed model id (free.sqlite read-only; no file = none, nothing created). Request bases come from
     `endpoint.request_base`, so a profile's `request_base(location, style)` compares directly."""
@@ -225,7 +235,7 @@ def special_context() -> dict:
     except Exception:  # noqa: BLE001 — a bad user endpoints file: no no-key bases
         pass
     offers: dict = {}
-    srcs, rows, _ = watchlist.free_offers()
+    srcs, rows, warnings = watchlist.free_offers()
     bases: dict = {}
     for o in rows:
         if o.get("status") != "current" or not (srcs.get(o.get("source")) or {}).get("redistributable"):
@@ -235,7 +245,7 @@ def special_context() -> dict:
         if b and o.get("model"):
             offers.setdefault((b, str(o["model"])), o.get("usable"))
     digest = hashlib.sha256(json.dumps([sorted(nokey), sorted(map(list, offers))]).encode()).hexdigest()[:12]
-    return {"nokey": nokey, "offers": offers, "digest": digest}
+    return {"nokey": nokey, "offers": offers, "digest": digest, "warnings": list(warnings)}
 
 
 def require_ext(lens, name: str):

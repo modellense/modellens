@@ -324,11 +324,18 @@ class App:
 
         def read():
             with self.lock:
+                kind = plugin_api.endpoint_kind(name)    # 0.19.2 (G2 part 3): a known name answers 200 with a reason
+                if kind is None:
+                    return None
+                if kind == "local":
+                    return {"available": False, "name": name, "reason": "local server"}
                 doc = plugin_api.host_details(name)
-            return None if doc is None else {"available": True, "name": name, "doc": doc}
+            if doc is None:
+                return {"available": False, "name": name, "reason": "not looked up"}
+            return {"available": True, "name": name, "doc": doc}
         reply = self._host_read(("endpoint", name), read)
         if reply is None:
-            raise NotInCatalogue("no host details for this name (unknown, local or not looked up)")
+            raise NotInCatalogue("no host details for this name (not a known endpoint name)")
         return reply
 
     def url_host(self, url) -> dict:
@@ -356,7 +363,8 @@ class App:
     def lists(self) -> dict:
         """0.2.4 (review M2): every pick-list in one read, in-process, no subprocess.
         A value that `scrub` (with the key in use) would change is dropped, never masked; non-strings, blanks, control
-        characters and values over MAX_LIST_VALUE are dropped too; order kept, duplicates removed."""
+        characters and values over MAX_LIST_VALUE are dropped too; order kept, duplicates removed. 0.19.2 (G5): `dropped`
+        lists the source names whose list lost a value to `scrub` (or the key in use); the value itself is never sent."""
         stored = self.reads.list_values()
         kv = known_values() if known_values is not None else {}
         raw = {"providers": stored["providers"], "suites": kv.get("suites", []),
@@ -366,17 +374,22 @@ class App:
                "free_sources": kv.get("free_sources", []), "free_providers": self.reads.free_providers(),
                "prompt_sets": self.reads.prompt_sets()}        # 0.19.0: plugin_api.prompt_set_names(), names only
         keys = list(self.keys)
-        out = {}
+        out, dropped = {}, []
         for name, vals in raw.items():
             seen, kept = set(), []
             for v in vals if isinstance(vals, (list, tuple)) else []:
                 if not isinstance(v, str) or not v.strip() or len(v) > MAX_LIST_VALUE or v in seen:
                     continue
-                if scrub(v, keys) != v or escape_control(v) != v or any(k and k in v for k in keys):
+                if scrub(v, keys) != v or any(k and k in v for k in keys):
+                    if name not in dropped:
+                        dropped.append(name)
+                    continue
+                if escape_control(v) != v:
                     continue
                 seen.add(v)
                 kept.append(v)
             out[name] = kept
+        out["dropped"] = dropped        # 0.19.2 (G5): the source names `scrub` shortened, never a value
         return out
 
     def packs(self) -> dict:

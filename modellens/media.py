@@ -39,6 +39,10 @@ AUDIO_TRANSPORT_MAX = 44 * 1024 * 1024                # what an audio-out reques
 REASON_MAX = 300
 # C8: a 4xx is "refused" only when its scrubbed error text names the media
 REFUSED_WORDS = ("image", "audio", "modalit", "image_url", "input_audio", "content type", "content-type")
+# v0.44.3 (H2): a 4xx that says the probe's own (tiny) media is too small or short is no refusal of the modality:
+# unknown, checked before REFUSED_WORDS, unless the text also says the media is not supported (review m5)
+SIZE_WORDS = ("too small", "too short", "at least", "minimum", "pixel", "dimension", "width", "height", "duration")
+UNSUPPORTED_WORDS = ("not support", "unsupported", "n't support", "not accept", "cannot process", "can't process")
 PROBE_TEXT = "Reply with MLL."                        # the pinned free-check text (tests/golden/free-check-v0.33.0.json)
 PROBE_MAX_TOKENS = 16
 
@@ -355,7 +359,10 @@ def outcome(name: str, status: int | None, data: Any, keys=()) -> dict:
         return {"status": "supported", "date": date}
     reason = _cut(f"HTTP {status}" + (f": {msg}" if msg else ""))
     blocked = ep.ChatResult(status, "", None, {}, data).blocked
-    if 400 <= status < 500 and not blocked and any(w in msg.lower() for w in REFUSED_WORDS):
+    low = msg.lower()
+    if any(w in low for w in SIZE_WORDS) and not any(w in low for w in UNSUPPORTED_WORDS):
+        return {"status": "unknown", "date": date, "reason": reason}
+    if 400 <= status < 500 and not blocked and any(w in low for w in REFUSED_WORDS):
         return {"status": "refused", "date": date, "reason": reason}
     return {"status": "unknown", "date": date, "reason": reason}
 

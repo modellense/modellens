@@ -268,9 +268,13 @@
     await M.api("POST", "/api/jobs/" + encodeURIComponent(id) + "/stop", {});
   }
 
-  function chrome() {
-    return M.$("console-head").getBoundingClientRect().height + M.$("console-handle").getBoundingClientRect().height;
+  // 0.19.2 (G4): the panel's height minus the body's, so the handle, the head and the panel's borders all count (the sum of
+  // head + handle missed the top border: a capped first open was 1 px over); 0 while hidden
+  function consoleChrome(panel, body) {
+    if (!panel || !body) return 0;
+    return Math.max(0, panel.getBoundingClientRect().height - body.getBoundingClientRect().height);
   }
+  function chrome() { return consoleChrome(M.$("console"), M.$("console-body")); }
   // 0.6.0 (M4): the sticky header's height, so a short window keeps 200 px of page under it
   function headerHeight() { const t = M.$("top"); return t ? t.getBoundingClientRect().height : 0; }
   // 0.7.1 (B8/B9, DOM-free; env = {root, storage, vh(), header(), chrome(), apply(bodyPx)}): the panel's height. It is
@@ -344,7 +348,7 @@
   }
 
   const out = { MAX_ENTRIES, MAX_ENTRY_LINES, DEFAULT_HEIGHT, CONSOLE_HEIGHT_KEY, BADGES, consoleState, resetConsole,
-                addEntry, selectEntry, appendLines, jobBadge, markStale, stopTarget, clampHeight, loadHeight, saveHeight,
+                addEntry, selectEntry, appendLines, jobBadge, markStale, stopTarget, clampHeight, loadHeight, saveHeight, consoleChrome,
                 bodyHeight, copyLabel, copyCommand, copyText, consoleSizer,
                 canCopy, renderJobLines, renderEntryRow, onConsoleChange, consoleEntry, showEntry, staleEntry,
                 toggleConsole, watchJob, stopJob, showPanel, consoleInit: init, drawerInit: init, closeDrawer: close,

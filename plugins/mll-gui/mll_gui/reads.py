@@ -303,13 +303,36 @@ def _base(location, style="openai") -> str | None:
         return None
 
 
+# 0.19.2 (G3): the last good special_context() and its stamp. Module-level, no lock: two readers racing both read and
+# the later one's result stays, which is the same value for the same stamp (a benign race).
+_SPECIAL_CACHE: dict = {}
+
+
+def _special_stamp():
+    try:
+        return (str(plugin_api.mll_home()), plugin_api.watchlist_stamp(), plugin_api.host_stamp())
+    except Exception:  # noqa: BLE001 — no stamp: no caching
+        return None
+
+
 def _special_context() -> dict:
     """What the per-request part of `_special` needs (0.12.0: through `plugin_api.special_context()`, read-only): the
-    request bases of known endpoints that take no key, and the current Free-store offers by (request base, model id)."""
+    request bases of known endpoints that take no key, and the current Free-store offers by (request base, model id).
+    0.19.2 (G3): cached by `(watchlist_stamp(), host_stamp())` (os.stat only: free.sqlite + -wal, the user's
+    endpoints.yaml); a changed stamp re-reads. A fallback (exception) or a read with warnings is never cached: a busy
+    read followed by a writer's rollback leaves the stamp as it was. The shipped endpoints.yaml changes only with an
+    upgrade (a restart)."""
+    stamp = _special_stamp()
+    hit = _SPECIAL_CACHE.get("entry")
+    if stamp is not None and hit is not None and hit[0] == stamp:
+        return hit[1]
     try:
-        return plugin_api.special_context()
+        ctx = plugin_api.special_context()
     except Exception:  # noqa: BLE001 — a broken source never fails the catalogue
         return {"nokey": set(), "offers": {}, "digest": ""}
+    if stamp is not None and not ctx.get("warnings"):
+        _SPECIAL_CACHE["entry"] = (stamp, ctx)
+    return ctx
 
 
 def _special(r, prof: dict, badges: list[str], sctx: dict) -> list[str]:

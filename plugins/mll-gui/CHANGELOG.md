@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.19.2] - 2026-12-01
+- Small improvements.
+
 ## [0.19.1] - 2026-11-30
 - Packaging update.
 

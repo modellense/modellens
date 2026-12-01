@@ -548,10 +548,16 @@ def check_media(p, modalities) -> list[str]:
     outranks it) decides: refused = ChatRefused naming the date, the reason and how to measure again; supported =
     allowed. Without one, a listing naming at least one modality on the same side and not this one refuses; anything
     else is allowed with one note. Returns the notes."""
+    import shlex
+
     from . import media
     from .detectors.endpoint import escape_control
+    from .refine import user_corrected
     measured, caps = media.stored(p), media.listing_caps(p)
-    where = escape_control(f"{p.target.location} --model {p.target.model_hint}")
+    # v0.44.3 (H3): the location shell-quoted, --model only with a hint, the profile's own ID
+    hint = p.target.model_hint
+    where = escape_control(shlex.quote(p.target.location) + (f" --model {shlex.quote(hint)}" if hint else ""))
+    by_user = media.FIELD in user_corrected(p)
     notes = []
     for mod in modalities:
         name = media.MODALITY_NAME[mod]
@@ -560,9 +566,11 @@ def check_media(p, modalities) -> list[str]:
         if m.get("status") == "refused":
             when = escape_control(str(m.get("date") or "undated"))[:40]
             why = escape_control(str(m.get("reason") or "no reason kept"))[:media.REASON_MAX]
+            if by_user:                      # H3: the user's own value: no measurement would change it
+                raise ChatRefused(f"{name}: refused (set by you; change it with `mll refine {p.id} --unset "
+                                  f"{media.FIELD}`); nothing sent")
             raise ChatRefused(f"{name}: refused by this endpoint (measured {when}: {why}); measure again with {again}, "
-                              "or correct it with `mll refine MODEL_ID --set deployment.media_support=...`; "
-                              "nothing sent")
+                              f"or correct it with `mll refine {p.id} --set {media.FIELD}=...`; nothing sent")
         if m.get("status") == "supported":
             continue
         side = mod.split(":")[0] + ":"

@@ -125,9 +125,10 @@ def test_1_keyless_then_keyed_at_intensity_0_keeps_keyless_findings(tmp_path):
     assert "deployment.recon" not in p1.fields
     srcs = {e.source for e in p1.evidence}
     assert {"endpoint:GET /models", "endpoint:response.model", "sigprobe:anthropic-models-listing"} <= srcs
-    # the exact field values (auth restored; service stays the keyed softmatch; vendor noisy-OR)
+    # the exact field values (auth restored; vendor noisy-OR). v0.44.3 (H7): the kept keyless match
+    # outranks the keyed softmatch (it was "Anthropic-style API", 0.3 before)
     assert field(p1, "deployment.auth") == ("required (x-api-key)", 0.8)
-    assert field(p1, "deployment.service") == ("Anthropic-style API", 0.3)
+    assert field(p1, "deployment.service") == ("Anthropic API", 0.9)
     assert field(p1, "identity.vendor") == ("Anthropic", 0.9)
     lz.close()
 
@@ -194,7 +195,7 @@ def test_m2_keyless_stage_without_a_reply_on_a_new_target_stores_as_0230(tmp_pat
     p, _ = keyed_probe(lens(tmp_path), api=anth_api(nokey=ConnectionError("reset")), intensity=1)
     q, _ = keyed_probe(lens(tmp_path, Lens0230, "old.sqlite"), api=anth_api(nokey=ConnectionError("reset")), intensity=1)
     assert comparable(p) == comparable(q)
-    assert field(p, "deployment.auth") == ("unknown", 0.5)
+    assert field(p, "deployment.auth") is None           # v0.44.3 (H8): no answer stores no auth (was "unknown", 0.5)
 
 
 # ================================================================ test 3

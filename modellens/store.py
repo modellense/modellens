@@ -117,6 +117,15 @@ def _job_alive(owner: str | None, heartbeat_at: str | None) -> bool:
     return age <= STALE_S
 
 
+class StaleProfile(Exception):
+    """v0.44.3 (H1, review M1): `save(p, expect_updated_at=)` found another `updated_at` stored (`gone`: no row at all;
+    never re-inserted). Nothing was written; `ModelLens.correct` maps it."""
+
+    def __init__(self, pid: str, *, gone: bool = False):
+        super().__init__(pid)
+        self.pid, self.gone = pid, gone
+
+
 class RemovalRefused(Exception):
     """v0.22.0: a profile kept by `Store.remove_profile`: live jobs (`jobs`, ids) or children (`children`, [{id,
     field}]). The service turns it into `Conflict`."""
@@ -277,9 +286,11 @@ class Store:
         with self._lock:
             self._conn.close()
 
-    def save(self, p: ModelProfile) -> ModelProfile:
+    def save(self, p: ModelProfile, *, expect_updated_at: str | None = None) -> ModelProfile:
         """v0.27.0: one BEGIN IMMEDIATE transaction: the profile row, its history row, and its
-        non-user provider links rebuilt from the saved profile (user links are never touched by a save)."""
+        non-user provider links rebuilt from the saved profile (user links are never touched by a save).
+        v0.44.3 (H1): with `expect_updated_at`, a compare-and-swap: the stored row's `updated_at` is re-read inside the
+        transaction; another value (or no row) rolls back and raises StaleProfile."""
         from .providers import links_for
         _scrubbed_in_place(p)
         data = p.model_dump_json()
@@ -288,6 +299,10 @@ class Store:
             conn = self._conn
             conn.execute("BEGIN IMMEDIATE")
             try:
+                if expect_updated_at is not None:
+                    r = conn.execute("SELECT updated_at FROM profiles WHERE id=?", (p.id,)).fetchone()
+                    if r is None or r["updated_at"] != expect_updated_at:
+                        raise StaleProfile(p.id, gone=r is None)
                 conn.execute(
                     "INSERT INTO profiles VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
                     "name=excluded.name, family=excluded.family, data=excluded.data, updated_at=excluded.updated_at",

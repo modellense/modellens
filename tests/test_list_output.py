@@ -88,9 +88,10 @@ def test_0131_7_empty_list_and_numbers(tmp_path):
                  [Evidence(field="deployment.tokenizer_deltas", value=[3, 4, 12, 7, 9, 11, 5, 2, 8], confidence=0.9,
                            source="measure:tokenizer")])
     out = _show(tmp_path, lens, p.id)
-    # merge drops empty lists outside security.* (an empty list is missing data), so the printer's "none" is only
-    # reached through value_lines (and security fields)
-    assert "categories_refused" not in out and cli.value_lines([]) == ["      none"]
+    # merge drops empty lists outside KEEP_EMPTY (an empty list is missing data); v0.44.3 (H10): an empty
+    # guardrails.categories_refused is a result, printed as none
+    head, items = _items_after(out, "categories_refused")
+    assert "(0)" in head and items == ["none"] and cli.value_lines([]) == ["      none"]
     head, items = _items_after(out, "tokenizer_deltas")
     assert "(9)" in head and items == ["3", "4", "12", "7", "9", "11", "5", "2", "8"]
 

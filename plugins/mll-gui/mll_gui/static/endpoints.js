@@ -261,7 +261,8 @@
     const q = target.name ? "name=" + encodeURIComponent(str(target.name)) : "url=" + encodeURIComponent(str(target.url));
     const g = await M.api("GET", "/api/endpoint-host?" + q);
     if (!box.isConnected || st.pane !== target) return;
-    // a 404 is "not looked up" (said once); other refusals keep their text
+    // a 200 carries the reason (0.19.2, G2: a known name answers 200 "not looked up" or "local server"); a 404 (a URL
+    // not looked up, an unknown name) reads as "not looked up" (said once); other refusals keep their text
     const reply = g.status === 200 ? g.data : { available: false, reason: "not looked up", error: g.status === 404 ? null : g.data && g.data.error };
     const local = target.local || reply.reason === "local server";
     M.clear(box).append(hostPane(M.el, title, reply, { onLookup: local ? null : () => lookup(target.name ? { name: target.name } : { url: target.url }),

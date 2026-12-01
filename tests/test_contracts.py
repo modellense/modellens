@@ -116,7 +116,8 @@ PLUGIN_API_V2_ADDED = ["SUPPORTED_APIS", "RequestPlan", "PlannedStage", "Request
                        # v0.41.1: the media sniffer and limits, read-only, PLUGIN_API stays 2
                        "media_sniff", "MEDIA_MAX_FILE", "MEDIA_MAX_ATTACH", "MEDIA_KINDS",
                        "host_details", "host_stamp", "HOST_REGION_NOTE",   # v0.42.1
-                       "prompt_set_names"]   # v0.44.0
+                       "prompt_set_names",   # v0.44.0
+                       "endpoint_kind"]   # v0.44.2
 
 
 def test_plugin_api_surface_is_stable():
@@ -149,7 +150,7 @@ SIGNATURES_V1 = {
     'Store.ensure_schema': ['self', 'ddl'],
     'Store.execute': ['self', 'sql', 'params'],
     'Store.get': ['self', 'pid'],
-    'Store.save': ['self', 'p'],
+    'Store.save': ['self', 'p', 'expect_updated_at'],     # v0.44.3 (H1): keyword-only, defaulted (additive)
     'Store.list': ['self', 'family'],
     'Store.create_job': ['self', 'profile_id', 'modifier', 'params', 'status', 'result'],
     'Store.get_job': ['self', 'jid', 'with_log'],

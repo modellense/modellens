@@ -265,6 +265,14 @@ class Conflict(Exception):
         self.pid, self.children, self.jobs = pid, list(children or []), list(jobs or [])
 
 
+CORRECTION_CONFLICT = "the profile changed while correcting it; try again"
+
+
+class CorrectionConflict(Exception):
+    """v0.44.3 (H1, review M1): `correct` lost its compare-and-swap twice; nothing of it was written (CLI exit 1, REST
+    409 with its own body). Not `Conflict` (the removal refusal) and not a ValueError (a usage error)."""
+
+
 FIELD_WORDS = {"lineage.parent": "lineage parent", "lineage.base_profile": "lineage base profile"}
 
 
@@ -973,7 +981,7 @@ class ModelLens:
         tgt = Target(kind="endpoint", location=prep.base_url, model_hint=exc.details.get("model"),
                      api_style=exc.details.get("api_style") or prep.style)
         ev = [e.model_copy(update={"note": f"{e.note}; {note}" if e.note else note}) for e in exc.evidence]
-        exc.profile_id = self._store_partial(tgt, ev).id
+        exc.profile_id = self._store_partial(tgt, ev, exc.details.get("keyless")).id
 
     def _store_not_served(self, prep: "ProbePrep", exc: ep.ModelNotServed):
         """v0.17.0: a known profile records it (M6) and NotServed is raised; otherwise the error itself."""
@@ -985,7 +993,7 @@ class ModelLens:
 
     def _store_keyless(self, prep: "ProbePrep", ev: list[Evidence], details: dict) -> tuple[ModelProfile, dict]:
         target = Target(kind="endpoint", location=prep.base_url, model_hint=prep.model, api_style=prep.style)
-        return self._store_partial(target, ev), details
+        return self._store_partial(target, ev, details.get("keyless")), details
 
     def probe(self, base_url: str, model: str | None = None, api_style: str | None = None,
               api_key: str | None = None, guardrails: bool = True, transport=None, *,
@@ -1192,18 +1200,23 @@ class ModelLens:
 
     PARTIAL_STAGES = ("keyless:", "listing:", "endpoint:GET /models", "catalogue:")    # v0.41.0 (M4): listing paths
 
-    def _store_partial(self, target: Target, evidence: list[Evidence]) -> ModelProfile:
+    def _store_partial(self, target: Target, evidence: list[Evidence], kdet: dict | None = None) -> ModelProfile:
         """Revision B1: a `--no-key` run or a keyed run stopped by 401/403 is partial. A new target is stored as it is.
         On an existing profile only the stages of PARTIAL_STAGES count: the keyless stage, the listing and its metadata;
         each one that ran replaces that stage's earlier evidence, everything else is kept (identity, sampling,
         service probes, guardrails; the matches on a rejected chat are not stored over a measured profile).
-        User corrections are never replaced; drift is not called."""
+        User corrections are never replaced; drift is not called.
+        v0.44.3: a keyless stage that ran (`kdet`, the run's `details["keyless"]`) without an answer keeps the earlier
+        `keyless:*` items (`keyless:auth` and the keyless signatures, as `_keyless_kept`); this run's own keyless items
+        are not stored over them (only its `keyless:recon` marker)."""
         existing = self.store.find_by_target(target.kind, target.location, target.model_hint)
         if existing is None:
             return self.store.save(build_profile(target, self._recon_scoped(evidence)))
         new = [e for e in evidence if e.source.startswith(self.PARTIAL_STAGES)]
+        if kdet is not None and not ep.keyless_answered(kdet.get("status")):
+            new = [e for e in new if not e.source.startswith("keyless:") or e.source == "keyless:recon"]
         srcs = {e.source for e in new}
-        ran = [x for x in ("keyless:", "listing:") if any(s.startswith(x) for s in srcs)]
+        ran = [x for x in ("keyless:", "listing:") if any(s.startswith(x) and s != "keyless:recon" for s in srcs)]
         if {"endpoint:GET /models", "keyless:GET /models"} & srcs and "listing:" not in ran:
             ran.append("listing:")                        # a listing was read: its earlier metadata is replaced
         from . import listing_paths as lp   # v0.41.0 (M4): each part replaces its own rows; catalogue ids as in store_probe
@@ -1230,9 +1243,8 @@ class ModelLens:
             return evidence, lambda e: False
         srcs = {e.source for e in evidence}
         listing_read = "endpoint:GET /models" in srcs or any(s.startswith("listing:") for s in srcs)
-        status = (kdet or {}).get("status")
         # a 429 or 5xx is no answer either (never learn a 429/5xx; a failed stage keeps its evidence)
-        answered = isinstance(status, int) and not 300 <= status < 400 and status != 429 and status < 500
+        answered = ep.keyless_answered((kdet or {}).get("status"))
         ran = kdet is not None and answered
         fresh_auth = ran and (kdet or {}).get("auth") != "public listing"
         if kdet is not None and not answered and any(
@@ -1316,22 +1328,33 @@ class ModelLens:
             raise ValueError(f"cannot correct {', '.join(bad)}: indicators and vendor traits come from stored evidence only")
         if both := sorted(set(corrections) & set(unset)):
             raise ValueError(f"both set and unset: {', '.join(both)}")
-        p = self.get(pid)
-        if missing := sorted(set(unset) - user_corrected(p)):
-            raise ValueError(f"no correction stored for {', '.join(missing)}")
+        from .store import StaleProfile
         report = {"corrected": sorted(corrections), "removed": sorted(unset)}
-        stored = self.get(pid)
-        if unset:
-            p = remove_user_corrections(p, unset)
-        if corrections:
-            p = add_user_corrections(p, corrections)
-        else:
-            rebuild(p)
-        p, _ = self._apply_reference(p)          # v0.31.0: a save carries the current reference evidence
-        if _same_state(p, stored):               # v0.40.0 (review m2): nothing changed, no save and no history row
-            return stored, report
-        self.store.save(p)
-        return p, report
+        for attempt in (1, 2):                   # v0.44.3 (H1): a compare-and-swap, redone once on a conflict
+            stored = self.get(pid)               # review M1: one read; `p` is a copy (rebuild stamps it in place)
+            expect = stored.updated_at
+            if missing := sorted(set(unset) - user_corrected(stored)):
+                raise ValueError(f"no correction stored for {', '.join(missing)}")
+            p = stored.model_copy(deep=True)
+            if unset:
+                p = remove_user_corrections(p, unset)
+            if corrections:
+                p = add_user_corrections(p, corrections)
+            else:
+                rebuild(p)
+            p, _ = self._apply_reference(p)      # v0.31.0: a save carries the current reference evidence
+            if _same_state(p, stored):           # v0.40.0 (review m2): nothing changed, no save and no history row
+                return stored, report
+            try:
+                self.store.save(p, expect_updated_at=expect)
+            except StaleProfile as exc:
+                if exc.gone:                     # removed meanwhile: never re-inserted
+                    raise NotFound(f"no profile {pid}") from None
+                if attempt == 2:
+                    raise CorrectionConflict(CORRECTION_CONFLICT) from None
+                continue
+            return p, report
+        raise AssertionError("unreachable")      # pragma: no cover
 
     # ---- plugin evidence (v0.16.0, plugin_api 2)
     def add_evidence(self, pid: str, evidence: list[Evidence], *, plugin: str, replace: bool = False) -> ModelProfile:
@@ -1391,13 +1414,13 @@ class ModelLens:
     def drift_many(self, pids: list[str], *, intensity: int | None = None, transport=None,
                    api_key: str | None = None, auth_header: str | None = None, route_pref: list[str] | None = None,
                    repeat: int = 1, jitter: float = 0.0, host_interval: float | None = None, progress=None,
-                   on_row=None, state: dict | None = None, strict: bool = False, parallel: int = 1):
+                   on_row=None, state: dict | None = None, strict: bool = False, parallel: int = 1, on_note=None):
         """v0.30.0: drift over several endpoint profiles and/or `repeat` runs each, guarded once as parts of one
         command (exact IDs; the CLI resolves prefixes). Returns one `drift.SweepRow` per profile."""
         return drift_mod.run_many(self, list(pids), intensity=intensity, transport=transport,
                                   api_key=api_key, auth_header=auth_header, route_pref=route_pref, repeat=repeat,
                                   jitter=jitter, host_interval=host_interval, progress=progress, on_row=on_row,
-                                  state=state, strict=strict, parallel=parallel)
+                                  state=state, strict=strict, parallel=parallel, on_note=on_note)
 
     def drift_prune(self, pid: str, keep: int, *, dry_run: bool = False) -> dict:
         """v0.30.0: keep the newest `keep` history rows plus every change row, its predecessor and each stage's

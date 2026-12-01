@@ -31,6 +31,16 @@ function listValues(st, source) {
   return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
 }
 
+// 0.19.2 (G5, review M2): a list field's widget. A strict list stays a select (only listed values); one whose list the
+// server shortened (`dropped`: a name `scrub` would change, never sent) stays a select even when empty, never free text
+// (typing the hidden name would put a secret-shaped value on a command line), and says so.
+const DROPPED_HINT = "a listed name looked like a secret: use the terminal";
+function listWidget(st, f) {
+  const dropped = Array.isArray((st.lists || {}).dropped) && st.lists.dropped.includes(f.source);
+  if (f.strict && (dropped || listValues(st, f.source).length)) return { kind: "select", hint: dropped ? DROPPED_HINT : "" };
+  return { kind: "text", hint: "" };
+}
+
 function fillSelect(sel, values, keep) {
   clear(sel).append(el("option", { value: "", text: "(default)" }));
   for (const v of values) sel.append(el("option", { value: v, text: v }));
@@ -364,10 +374,11 @@ function inputFor(f) {
   }
   if (f.widget === "list") {
     const vals = listValues(state, f.source);
-    if (f.strict && vals.length) {                          // only listed values are valid
+    const w = listWidget(state, f);
+    if (w.kind === "select") {                              // only listed values are valid
       const s = el("select", { id });
       fillSelect(s, vals, "");
-      return s;
+      return w.hint ? el("div", {}, s, el("div", { class: "hint", id: "drop-" + f.name, text: w.hint })) : s;
     }
     // free text is valid too (a new name, a path, KEY=VALUE): a combo box; a strict list that is empty falls back
     // to text so the field stays usable
@@ -859,7 +870,7 @@ function navSetAll(open) {
   renderNav();
 }
 
-M.advanced = { tree, navSetAll, navState, mount, showForm, loadLists, loadTree, planPanel, showError, credText, span, fieldLabel, listValues,
+M.advanced = { tree, navSetAll, navState, mount, showForm, loadLists, loadTree, planPanel, showError, credText, span, fieldLabel, listValues, listWidget,
                 keylessTable, removeTable, navTree, navKey, loadNavClosed, saveNavClosed, NAV_CLOSED_KEY, versionTitle,
                 versionRows, confirmState, planEntryNodes, errorNodes, keylessNodes, dryRunNodes, ackInputs,
                 typedCountInput, planBody, watchJob, collect, keylessThenPlan, keySet, sweepShown, SWEEP_ONLY, REMOVE_COLS, FS_O3 };

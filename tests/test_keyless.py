@@ -537,7 +537,8 @@ def test_t6_no_key_exit_codes(tmp_path, monkeypatch):
     assert r.exit_code == 1 and stored(tmp_path) is None
     api = RecordingAPI(nokey=(500, {}, {"_text": "<html>oops</html>"}))
     r = run(tmp_path, monkeypatch, api, ["probe", URL, "--no-key"], db="c.sqlite")
-    assert r.exit_code == 0 and stored(tmp_path, db="c.sqlite").get("deployment.auth") == "unknown"
+    assert r.exit_code == 0 and stored(tmp_path, db="c.sqlite").get("deployment.auth") is None    # v0.44.3 (H8)
+    assert "auth: not learned (no answer)" in r.output
 
 
 def test_t6_m7_an_unfollowed_redirect_is_an_error(tmp_path, monkeypatch):

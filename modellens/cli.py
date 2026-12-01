@@ -736,7 +736,8 @@ def _print_keyless(details: dict) -> None:
         return
     st = kd.get("status")
     line = (f"  keyless (no key sent, {kd.get('sent', 0)} request{'' if kd.get('sent') == 1 else 's'}): GET /models -> "
-            + (f"HTTP {st}" if st is not None else "no answer") + f"; auth: {escape_control(str(kd.get('auth')))}")
+            + (f"HTTP {st}" if st is not None else "no answer") + "; auth: "
+            + (escape_control(str(kd["auth"])) if kd.get("auth") is not None else "not learned (no answer)"))
     sigs = [*kd.get("matched", []), *[f"{x} (softmatch)" for x in kd.get("softmatched", [])]]
     if sigs:
         line += f"; signatures: {escape_control(', '.join(sigs))}"
@@ -879,16 +880,23 @@ def _probe(lens, base_url, model, style, no_key, auth_header, no_guardrails, gua
         if prompts:                                       # v0.44.0: one target only
             raise click.UsageError("--prompts cannot be used with --targets (it sends to one target)")
         ctx = click.get_current_context()
-        ctx.exit(_probe_targets(lens, base_url, targets, model, style, no_key, auth_header, level, intensity,
-                                contribute, contributor, parallel, host_interval, same_key, route_pref, verbose, quiet))
+        from .detectors.endpoint import ProbesFileError, shipped_file_text
+        from .service_probes import SignatureFileError
+        try:                                              # v0.44.3: --targets names the file too
+            code = _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, level, intensity,
+                                  contribute, contributor, parallel, host_interval, same_key, route_pref, verbose, quiet)
+        except (SignatureFileError, ProbesFileError) as exc:
+            raise click.ClickException(shipped_file_text(exc)) from None
+        ctx.exit(code)
     for opt, on in (("--parallel", parallel is not None), ("--host-interval", host_interval is not None),
                     ("--same-key-all-hosts", same_key)):
         if on:
             raise click.UsageError(f"{opt} goes with --targets FILE")
     prog = progress_for(verbose, quiet)
     _hostinfo_env_warning(intensity)
-    from .detectors.endpoint import escape_control
+    from .detectors.endpoint import ProbesFileError, escape_control, shipped_file_text
     from .prompt_sets import PromptSetError
+    from .service_probes import SignatureFileError
     from .routing import RoutePrefError
     from .service import NotServed
     try:
@@ -905,6 +913,8 @@ def _probe(lens, base_url, model, style, no_key, auth_header, no_guardrails, gua
         raise click.UsageError(error_text(PromptSetError(exc.problems[0]))) from None
     except (NoKeyError, AuthHeaderError, RoutePrefError, MediaUsage) as exc:    # usage errors; nothing sent
         raise click.UsageError(error_text(exc)) from None
+    except (SignatureFileError, ProbesFileError) as exc:   # v0.44.3: a malformed shipped file, not a usage error
+        raise click.ClickException(shipped_file_text(exc)) from None
     except AuthRejected as exc:         # v0.21.0: what the probe learned before the 401/403 is stored
         if exc.profile_id:              # v0.41.0 (M2): ChatNotFound's note says no chat API answered at this base
             click.echo(f"  {exc.stop_note}; what it learned before is stored as profile "
@@ -1290,7 +1300,8 @@ def _drift_sweep(lens, provider, intensity, as_json, auth_header, route_pref, re
             rows = lens.drift_many(pids, intensity=intensity, progress=prog,
                                    auth_header=auth_header, route_pref=list(route_pref) or None, repeat=repeat,
                                    jitter=wait, host_interval=host_interval, on_row=on_row, state=state,
-                                   parallel=parallel)
+                                   parallel=parallel,
+                                   on_note=None if as_json else (lambda text: click.echo(text, err=True)))
             for r in rows:
                 r.name = names.get(r.pid, r.name)
     except KeyboardInterrupt:
@@ -1797,7 +1808,20 @@ REFDATA_EPILOG = ("Reference data is evidence, not a verdict. `redistributable` 
                   "toward `drift --prune` and `drift --history --limit`).")
 
 
+def _store_unreadable(name: str, exc: Exception) -> click.ClickException:
+    """0.44.2 (G2, review M1): a local store that cannot be read (locked past the wait, damaged, or a crashed writer's
+    journal) is one `Error:` line, never a traceback."""
+    from .detectors.endpoint import escape_control
+    text = f"{name} cannot be read ({escape_control(str(exc) or type(exc).__name__)[:200]})"
+    if "readonly database" in str(exc):     # review m1: a hot journal left by an interrupted write
+        cmd = {"free.sqlite": "mll free update", "refdata.sqlite": "mll refdata update"}.get(name, "the next update")
+        text += f": an interrupted write left a journal; the next `{cmd}` repairs it"
+    return click.ClickException(text)
+
+
 def _refdata_errors(call):
+    import sqlite3
+
     from .detectors.endpoint import escape_control
     from .refdata.validate import CreatorsFileError
     from .service import NotFound, RefdataUsage
@@ -1807,6 +1831,8 @@ def _refdata_errors(call):
         raise click.UsageError(escape_control(str(exc))) from None
     except (ValueError, NotFound, CreatorsFileError) as exc:
         raise click.ClickException(escape_control(str(exc))) from None
+    except sqlite3.Error as exc:
+        raise _store_unreadable("refdata.sqlite", exc) from None
 
 
 @main.group("refdata", epilog=REFDATA_EPILOG)
@@ -1881,7 +1907,7 @@ def refdata_status(as_json):
     from .detectors.endpoint import escape_control as esc
     from .refdata import store as rs
     from .refdata import sources as rsrc
-    v = rs.read_view()
+    v = _refdata_errors(rs.read_view)
     keyed = {s.name: s for s in rsrc.all_sources() if s.credential}      # 0.31.1: key set | not set, never the value
     rows = []
     known = {**{n: dict(s) for n, s in v.sources.items()},
@@ -1971,7 +1997,7 @@ def refdata_show(lens, target, as_json):
     attribution line per source shown."""
     from .detectors.endpoint import escape_control as esc
     from .refdata import match as rm
-    v = lens._reference_view()
+    v = _refdata_errors(lens._reference_view)
     doc: dict = {"query": target}
     try:
         pid = resolve_model_id(lens, target)
@@ -2044,7 +2070,7 @@ def refdata_diff(as_json):
     """The last update's added, changed and removed reference models per source (with the changed prices' history)."""
     from .detectors.endpoint import escape_control as esc
     from .refdata import store as rs
-    rows = rs.last_updates()
+    rows = _refdata_errors(rs.last_updates)
     if as_json:
         click.echo(json.dumps({"updates": rows}, indent=2, default=str))
         return
@@ -2092,6 +2118,8 @@ FREE_EPILOG = ("Free per the listings: evidence, not a promise. Free tiers chang
 
 
 def _free_errors(call):
+    import sqlite3
+
     from .detectors.endpoint import escape_control
     from .free.tiers import TiersFileError
     from .free.views import FreeUsage
@@ -2102,6 +2130,8 @@ def _free_errors(call):
         raise click.UsageError(escape_control(str(exc))) from None
     except (ValueError, NotFound, TiersFileError) as exc:
         raise click.ClickException(escape_control(str(exc))) from None
+    except sqlite3.Error as exc:
+        raise _store_unreadable("free.sqlite", exc) from None
 
 
 # ---------------------------------------------------------------- v0.44.0: the user's own probe prompt sets
@@ -2363,7 +2393,7 @@ def free_status(as_json):
     `redistributable` (the source's declaration). Reads only."""
     from .detectors.endpoint import escape_control as esc
     from .free import views
-    doc = views.status_doc()
+    doc = _free_errors(views.status_doc)
     if as_json:
         click.echo(json.dumps(doc, indent=2))
         return
@@ -3066,11 +3096,14 @@ def refine(lens, pid, sets, unsets, as_json):
             corr[k.strip()] = json.loads(v)
         except json.JSONDecodeError:
             corr[k.strip()] = v
+    from .service import CorrectionConflict
     pid = resolve_model_id(lens, pid)
     try:
         p, report = lens.correct(pid, corr or None, [u.strip() for u in unsets] or None)
     except ValueError as exc:
         raise click.UsageError(str(exc)) from None
+    except CorrectionConflict as exc:        # v0.44.3 (H1): one line, exit 1
+        raise click.ClickException(str(exc)) from None
     if as_json:
         from .api import _profile_out          # lazily, like show --format json
         click.echo(json.dumps({**_profile_out(p), "correction": report}, indent=2, default=str))
@@ -3306,6 +3339,10 @@ def _chat_loop(sess, label: str) -> int:
             return 0
         else:
             click.echo(t.text, err=True)
+            if t.kind == "too_big" and queued:   # v0.44.3 (H4): nothing was sent, so the queue stays
+                sess.queue = queued + sess.queue
+                click.echo(f"the {len(queued)} queued file(s) are kept: /attach lists them, /reset drops them "
+                           "(and the conversation)", err=True)
 
 
 @main.command(epilog=MODEL_ID_HELP)

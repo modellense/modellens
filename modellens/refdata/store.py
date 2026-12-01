@@ -3,9 +3,9 @@
 """`MODELLENS_HOME/refdata.sqlite` (v0.31.0): mll's own reference data, apart from the catalogue.
 
 Created 0600 on the first `refdata update` or `refdata map`, seeded from the shipped snapshot so a first local write
-never loses what the snapshot gave. Reads open it `mode=ro` (+`immutable=1` without a `-wal` file) and never create it
-or a sidecar; without the file reads use the snapshot (`MODELLENS_REFDATA_SNAPSHOT`: a path, empty = none). One
-source's update runs in one transaction: a source that fails writes only its `last_try_at` and `last_note`.
+never loses what the snapshot gave. Reads open it plain `mode=ro` (0.44.2: no `immutable`; a read waits up to 5 s on a
+writer) and never create it or a sidecar; without the file reads use the snapshot (`MODELLENS_REFDATA_SNAPSHOT`: a path,
+empty = none). One source's update runs in one transaction: a source that fails writes only its `last_try_at` and `last_note`.
 
 Prices are history: a row is inserted only when its values differ from the newest row of that (source, ref_id,
 seller, valid_from); rows are never updated or deleted. `price_current` says which rows the latest update listed.
@@ -103,10 +103,15 @@ def _snapshot_view(path: Path | None) -> View:
     return v
 
 
+READ_TIMEOUT = 5.0     # 0.44.2 (G2): seconds a read waits on a writer's lock
+
+
 def connect_ro(path: Path) -> sqlite3.Connection:
-    wal = Path(str(path) + "-wal").exists()
-    uri = f"file:{path}?mode=ro" + ("" if wal else "&immutable=1")
-    return sqlite3.connect(uri, uri=True)
+    """0.44.2 (review M1): plain `mode=ro` (no `immutable`): refdata, free and hostinfo stores all use a
+    rollback journal, so a read takes the shared lock, waits up to READ_TIMEOUT for a writer (one that has spilled pages
+    included) and creates no sidecar. A crashed writer's hot journal fails the read (sqlite3.OperationalError), which
+    each caller handles as it handles a damaged file."""
+    return sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=READ_TIMEOUT)
 
 
 def read_view() -> View:

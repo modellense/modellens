@@ -230,8 +230,29 @@ def model_not_found(style: str, status: int, body: Any, model: str | None) -> bo
     return named and NOT_FOUND_PHRASES.search(msg) is not None
 
 
+class ProbesFileError(ValueError):
+    """v0.44.3 (H9): probes.yaml cannot be read or is not valid YAML; nothing was sent."""
+
+
 def load_probes() -> dict[str, Any]:
-    return yaml.safe_load(PROBES_PATH.read_text())
+    try:
+        doc = yaml.safe_load(PROBES_PATH.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+        raise ProbesFileError(f"{PROBES_PATH.name} is not valid YAML or cannot be read ({type(exc).__name__}); "
+                              "nothing was sent") from None
+    if not isinstance(doc, dict):
+        raise ProbesFileError(f"{PROBES_PATH.name} is not a mapping; nothing was sent")
+    return doc
+
+
+def shipped_file_text(exc: Exception) -> str:
+    """v0.44.3 (H9, review m2): the text of a malformed-file error (`SignatureFileError`, `ProbesFileError`) with each
+    shipped file's path cut to its basename (never the install path), escaped."""
+    from .. import service_probes as sp
+    text = str(exc)
+    for path in (sp.FILE, PROBES_PATH):
+        text = text.replace(str(path), path.name)
+    return escape_control(text)
 
 
 def _canon_entry(e: Any) -> str:
@@ -708,6 +729,8 @@ def auth_from_reply(status: int | None, headers: dict | None, body: Any, matched
         return "unknown", 0.5
     if status == 200 and isinstance(body, dict) and isinstance(body.get("data"), list) and not truncated(body):
         return "public listing", 0.9
+    if status == 200 and truncated(body) and raw_text(body).lstrip("\ufeff \t\r\n").startswith("{"):
+        return "public listing", 0.7          # v0.44.3 (H8): a JSON object over the read cap: a listing, unread
     # the field trial (2026-11-21): zai-anth answers its auth error with HTTP 200; a 200 without a listing body that a
     # nokey-* rule matched is an auth answer too
     if status in (401, 403) or (400 <= status < 500 and status != 404 and matched) or (status == 200 and matched):
@@ -2392,6 +2415,13 @@ def generation_stage(client: ChatClient) -> tuple[list[Evidence], dict]:
     return ev, {"status": "reported" if served else "not reported", "served_by": served, "others": others, "sent": 1}
 
 
+def keyless_answered(status: Any) -> bool:
+    """v0.44.3 (H8): the models_nokey request got an answer: a status that is not an unfollowed 3xx, a 429 or a 5xx (the
+    rule of `ModelLens._keyless_kept`; never learn a 429/5xx)."""
+    return isinstance(status, int) and not isinstance(status, bool) and not 300 <= status < 400 and status != 429 \
+        and status < 500
+
+
 def keyless_stage(client: ChatClient, spec: Any, probes: list, intensity: int, *,
                   no_key: bool = False) -> tuple[list[Evidence], dict]:
     """v0.21.0: send `probes` without credentials (models_nokey first) and read what the
@@ -2422,12 +2452,12 @@ def keyless_stage(client: ChatClient, spec: Any, probes: list, intensity: int, *
     res = sp.match_all(spec, replies, client.api_key, intensity, source=sp.KEYLESS_SOURCE, summary_field=None)
     ev = list(res.evidence)
     rule_hit = any(m.startswith("nokey-") for m in res.matched + res.softmatched)
-    if first is not None:
+    # v0.44.3 (H8): no reply, an unfollowed 3xx, a 429 or a 5xx is no answer: nothing is learned about auth (no
+    # `deployment.auth` item; the caller keeps the earlier keyless evidence), and the line says so
+    auth = None
+    if keyless_answered(first["status"] if first is not None else None):
         auth, conf = auth_from_reply(first["status"], first["headers"], first["_data"], matched=rule_hit)
-    else:
-        auth, conf = auth_from_reply(None, None, None)
-    ev.append(E("deployment.auth", auth, conf, AUTH_FIELD_SOURCE,
-                f"GET /models {KEYLESS_NOTE}: " + (f"HTTP {first['status']}" if first is not None else "no answer")))
+        ev.append(E("deployment.auth", auth, conf, AUTH_FIELD_SOURCE, f"GET /models {KEYLESS_NOTE}: HTTP {first['status']}"))
     details = {"sent": sum(len(v) for v in replies.values()), "errors": errors,
                "status": first["status"] if first is not None else None, "auth": auth,
                "matched": res.matched, "softmatched": res.softmatched}

@@ -2,6 +2,12 @@
 
 All notable changes to ModelLens (core) are listed here. Plugins keep their own changelogs under `plugins/`.
 
+## [0.44.3] - 2026-12-01
+- Bug fixes.
+
+## [0.44.2] - 2026-12-01
+- Bug fixes.
+
 ## [0.44.1] - 2026-11-30
 - Packaging update.
 

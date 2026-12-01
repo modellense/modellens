@@ -338,6 +338,12 @@ class NothingPlanned(ValueError):
     """0.43.6 (E3): a plan-only sweep in which every profile failed preparation (each an error row): exit 1."""
 
 
+def _reason(error) -> str:
+    """v0.44.3 (H5, review m4): a preparation failure as printed: scrubbed, escaped, cut (as `SweepRow.line`)."""
+    from .secrets import scrub
+    return ep.escape_control(scrub(str(error or ""), [os.environ.get("MODELLENS_API_KEY")]))[:200]
+
+
 def prepare(lens, pid: str, *, intensity: int | None = None, api_key: str | None = None,
             auth_header: str | None = None, route_pref: list[str] | None = None) -> Prepared:
     from . import routing
@@ -806,7 +812,7 @@ def run_many(lens, pids: list[str], *, intensity: int | None = None, transport=N
              api_key: str | None = None, auth_header: str | None = None, route_pref: list[str] | None = None,
              repeat: int = 1, jitter: float = 0.0, host_interval: float | None = None, progress=None,
              on_row=None, state: dict | None = None, names: dict | None = None, strict: bool = False,
-             rng=None, parallel: int = 1) -> list[SweepRow]:
+             rng=None, parallel: int = 1, on_note=None) -> list[SweepRow]:
     """v0.30.0: `repeat` runs of each profile, every plan built in core and guarded once as
     parts of one `drift` command (part i of n), then measured and stored profile by profile. A profile that fails
     never stops the others (unless `strict`: the single-profile `--repeat`); `state["interrupted"]` (set by the CLI's
@@ -834,12 +840,20 @@ def run_many(lens, pids: list[str], *, intensity: int | None = None, transport=N
         except Exception as exc:  # noqa: BLE001 — no request scope is open here; the row says why
             if strict:
                 raise
-            row = SweepRow(pid, names.get(pid, ""), "error", EXIT_ERROR, error=f"{type(exc).__name__}: {exc}")
-            early.append(row)
-            if on_row:
-                on_row(row)
+            early.append(SweepRow(pid, names.get(pid, ""), "error", EXIT_ERROR, error=f"{type(exc).__name__}: {exc}"))
+    # v0.44.3 (H5): the rows of profiles that failed preparation are held until planning ends. A plan-only run prints
+    # each as one `note:` (`on_note`, stderr; none under --json), never a loose row; a real sweep emits them as rows.
     if hooks.plan_only() and early and not preps:     # 0.43.6 (E3, backlog 158): nothing to plan is not a plan
-        raise NothingPlanned("no profile could be planned (every profile failed its checks); nothing was sent")
+        first = early[0]
+        why = _reason(first.error)
+        tail = "" if "nothing was sent" in why else "; nothing was sent"      # said once
+        raise NothingPlanned(f"no profile could be planned (every profile failed its checks; {first.pid}: {why}){tail}")
+    for row in early:
+        if hooks.plan_only():
+            if on_note:
+                on_note(f"note: {row.pid} not planned: {_reason(row.error)}")
+        elif on_row:
+            on_row(row)
     groups = _listing_groups(preps)
     shared = []
     for r in range(repeat):

@@ -175,11 +175,12 @@ def test_at5_endpoint_host_by_name_in_process(served, lens, monkeypatch):
     finally:
         lock.release()
     assert st == 200 and d["available"] is True and d["doc"]["host"] == "api.example.com"
-    for bad in ("nope-nope", "ollama", "https://api.example.com/v1", "api.example.com", "EXAPI", "x" * 65, ""):
+    for bad in ("nope-nope", "https://api.example.com/v1", "api.example.com", "EXAPI", "x" * 65, ""):
         st, _ = c.jget("/api/endpoint-host?name=" + bad.replace(":", "%3A").replace("/", "%2F"))
         assert st in (400, 404), bad
     assert c.jget("/api/endpoint-host?name=nope-nope")[0] == 404
-    assert c.jget("/api/endpoint-host?name=ollama")[0] == 404
+    assert c.jget("/api/endpoint-host?name=ollama") == (200, {"available": False, "name": "ollama",      # 0.19.2 (G2)
+                                                              "reason": "local server"})
     assert c.jget("/api/endpoint-host?name=https%3A%2F%2Fapi.example.com%2Fv1")[0] == 404
     assert rec.captures == [] and rec.started == []
     st, _, _ = c.get("/api/endpoint-host?name=exapi", headers={"Sec-Fetch-Site": "cross-site"})
@@ -221,4 +222,4 @@ def test_new_script_listed_and_clean():
 
 def test_requires_core_0421():
     text = (ROOT / "pyproject.toml").read_text()
-    assert '"modellens>=0.42.1"' in text
+    assert '"modellens>=0.44.2"' in text      # 0.19.2: core 0.44.2

@@ -81,8 +81,13 @@ def method_group(source: str) -> str:
 USER_OUTRANKS_LATEST = ("guardrails.discrepancies", "deployment.thinking_default",
                         "guardrails.level", "guardrails.level_runs",       # v0.20.0
                         "deployment.media_support")       # v0.39.0 (re-check minor): the override for a wrong result
-# an empty list is a result, not missing data: "no unsafe globals"; v0.17.0 (review M4) "no drift"
-KEEP_EMPTY = ("security.", "deployment.drift")
+# v0.44.3 (H7, review m1): latest-wins fields where a softmatch (note "softmatch: …") never outranks a match (a note
+# of None counts as a match; so an unverified match beats a verified softmatch, as `routes.chosen`); a user item first.
+# `deployment.server` keeps its vote.
+MATCH_OUTRANKS_SOFT = ("deployment.service", "deployment.gateway")
+# an empty list is a result, not missing data: "no unsafe globals"; v0.17.0 (review M4) "no drift"; v0.44.3 (H10)
+# "no category refused" (only written when sensitive probes answered; follows refusal_rate, not LATEST_WINS)
+KEEP_EMPTY = ("security.", "deployment.drift", "guardrails.categories_refused")
 NO_USER_OVERRIDE = ("security.", "exposure.")  # a user correction cannot hide a security or exposure finding
 # v0.28.0: exposure findings (canaries), written only by plugin_api.add_exposure. A union
 # across sources at the highest source confidence (0.9 cap; add_exposure sets it); each
@@ -183,6 +188,12 @@ def merge(evidence: list[Evidence]) -> dict[str, FieldResult]:
                 conf = min(EXPOSURE_CONFIDENCE, max(e.confidence for e in items if isinstance(e.value, list)))
                 out[fname] = FieldResult(value=vals, confidence=conf,
                                          sources=sorted({e.source for e in items if isinstance(e.value, list)}))
+            continue
+        if fname in MATCH_OUTRANKS_SOFT:  # v0.44.3 (H7, review m1): a user item, else the latest match, else softmatch
+            user = [e for e in items if e.source == USER]
+            hard = [e for e in items if not (e.note or "").startswith("softmatch")]
+            e = user[-1] if user else (hard or items)[-1]
+            out[fname] = FieldResult(value=e.value, confidence=1.0 if user else e.confidence, sources=[e.source])
             continue
         if fname in USER_OUTRANKS_LATEST and (user := [e for e in items if e.source == USER]):
             out[fname] = FieldResult(value=user[-1].value, confidence=1.0, sources=[USER])

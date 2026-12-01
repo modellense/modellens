@@ -5,7 +5,7 @@
 // job ends; nothing is read or sent when the view opens but the cached result. "Probe this" and "Check" open the
 // Advanced form prefilled (Plan → Confirm with a one-time token); "Update" opens `free update` the same way. Every
 // element through `h`/`el` and textContent. 0.10.0: mounted as the Free tab of the Special view
-// (#/special/free; #/free redirects there); nothing below this comment changed.
+// (#/special/free; #/free redirects there); nothing below this comment changed. 0.19.2: the poll always waits (G1).
 "use strict";
 (function (root) {
   const M = root.MLL = root.MLL || {};
@@ -103,7 +103,8 @@
     }
     let d;
     for (;;) {
-      const g = await M.api("GET", "/api/analysis/free-list?wait=" + (peek ? "0" : "25"));
+      // 0.19.2 (G1): always the long-poll, also when the view opens on a running list (a zero wait looped)
+      const g = await M.api("GET", "/api/analysis/free-list?wait=25");
       if (g.status !== 200) { msg.textContent = M.show(g.data.error); return; }
       d = g.data;
       if (d.state !== "running") break;

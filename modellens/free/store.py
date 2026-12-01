@@ -4,8 +4,8 @@
 
 Tables of their own (`free_source`, `free_offer`, `free_check`) in a file of their own: `free update` never opens or
 creates refdata.sqlite, so `refdata status/show` are unchanged by it (and refdata keeps reading the shipped snapshot
-until its own first write). The file is created 0600 only by a write (no seeding), read `mode=ro` (+`immutable=1`
-without `-wal`, `refdata.store.connect_ro`), never created or given a sidecar by a read.
+until its own first write). The file is created 0600 only by a write (no seeding), read plain `mode=ro`
+(0.44.2: no `immutable`, `refdata.store.connect_ro`), never created or given a sidecar by a read.
 
 A source's update runs in one transaction. A good read upserts its rows (first_seen kept, last_seen/last_checked set,
 `usable` kept on the same key); a current row the read did not list becomes `status: gone` (dated, `usable` cleared,

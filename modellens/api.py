@@ -43,7 +43,9 @@ class JSONResponse(_JSONResponse):
         return scrub_registered(body.decode("utf-8"), extras).encode("utf-8")
 from .hooks import Refused
 from .detectors.endpoint import HOST_PORT_PARTS, AuthHeaderError, GuardrailLevelError, url_credential_problem
-from .service import Conflict, ModelLens, NotFound, NotServed
+from .detectors import endpoint as ep_mod
+from .service_probes import SignatureFileError
+from .service import Conflict, CorrectionConflict, ModelLens, NotFound, NotServed
 
 
 class ScanReq(BaseModel):
@@ -201,6 +203,8 @@ def create_app(lens: ModelLens | None = None) -> Starlette:
             out = await run_in_threadpool(_call(
                 r.plan_only, lens.probe, r.base_url, r.model, r.api_style, r.api_key, r.guardrails, None,
                 guardrail_level=r.guardrail_level, auth_header=r.auth_header))
+        except (SignatureFileError, ep_mod.ProbesFileError) as exc:   # v0.44.3: a malformed shipped file; nothing sent
+            raise _Http(503, ep_mod.shipped_file_text(exc))
         except (GuardrailLevelError, AuthHeaderError) as exc:   # v0.20.0: a level outside 0-2; nothing was sent
             raise _Http(400, str(exc))
         except NotServed as exc:          # v0.17.0 (review F3): recorded on the profile; the id is gone
@@ -297,6 +301,8 @@ def create_app(lens: ModelLens | None = None) -> Starlette:
             p, report = await run_in_threadpool(lens.correct, req.path_params["model_id"], r.corrections, r.unset)
         except ValueError as exc:
             raise _Http(400, str(exc))
+        except CorrectionConflict as exc:     # v0.44.3 (H1): its own 409 body (not the removal wording)
+            raise _Http(409, str(exc))
         return JSONResponse({**_profile_out(p), "correction": report})
 
     async def inspect_model(req):
