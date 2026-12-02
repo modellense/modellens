@@ -1020,19 +1020,11 @@ class Shell:
             if self.selected and not everything:
                 p = self.lens.store.get(self.selected)
                 kind = getattr(getattr(p, "target", None), "kind", None) if p is not None else None
-            usable = lambda r: kind is None or r.kinds is None or kind in r.kinds  # noqa: E731
-            rows = [(n, c, r) for n, c, r in _rows(self.group) if usable(r)]
             head = f"selected model: {self.selected or '-'}"
             click.echo(head + (f"  (filtered for {kind})" if kind else ""))
-            by_name = {n: r for n, _, r in _rows(self.group)}
             lines = []
             for k in (*SESSION_KEYS, *SESSION_SETTINGS):
-                if k == "progress":          # v0.19.1: a setting; reaches every command with -v/-q
-                    users = [n for n in progress_commands(self.group) if n not in by_name or usable(by_name[n])]
-                elif k == "guardrail-level":  # v0.20.0: a setting; probe only
-                    users = ["probe"] if kind in (None, "endpoint") else []
-                else:
-                    users = [n for n, c, r in rows if r.options and _option(c, k)]
+                users = self._key_users(k, kind)
                 if kind and not users:
                     continue
                 v = self.options.get(k, "-")
@@ -1041,19 +1033,26 @@ class Shell:
                 click.echo(ln)
         return 0
 
+    def _key_users(self, key: str, kind: str | None = None) -> list[str]:
+        """The commands a session key or setting reaches; with `kind`, only commands usable on that model kind. The one
+        computation behind `show options` and `help set` (v0.45.2, backlog 75)."""
+        usable = lambda r: kind is None or r.kinds is None or kind in r.kinds  # noqa: E731
+        if key == "progress":                # v0.19.1: a setting; reaches every command with -v/-q
+            by_name = {n: r for n, _, r in _rows(self.group)}
+            return [n for n in progress_commands(self.group) if n not in by_name or usable(by_name[n])]
+        if key == "guardrail-level":         # v0.20.0: a setting; probe only
+            return ["probe"] if kind in (None, "endpoint") else []
+        return [n for n, c, r in _rows(self.group) if usable(r) and r.options and _option(c, key)]
+
     def _set_help(self) -> None:
         """`help set` (v0.30.3): one line per key with what it is for and the commands it reaches (all kinds)."""
-        rows = list(_rows(self.group))
         click.echo("\nSession options (added as --<key> to the commands that take it):")
         for k in SESSION_KEYS:
-            users = [n for n, c, r in rows if r.options and _option(c, k)]
+            users = self._key_users(k)
             click.echo(f"  {k:<15} {KEY_HELP[k]}; used by: {', '.join(users) or '- (no loaded command)'}")
         click.echo("\nSettings (session state; nothing is added to the command line):")
         for k, allowed in SESSION_SETTINGS.items():
-            if k == "progress":           # same readers as `show options` (of v0.30.3)
-                users = progress_commands(self.group)
-            else:
-                users = ["probe"]
+            users = self._key_users(k)
             click.echo(f"  {k:<15} {'|'.join(allowed)}: {KEY_HELP[k]}; used by: {', '.join(users)}")
 
     def _help(self, args: list[str]) -> int:

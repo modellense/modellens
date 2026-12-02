@@ -339,6 +339,13 @@ def _units(hosts: list[str], known: dict, *, refresh: bool, now: str, base: str 
     return _plan_units(hosts, known, refresh=refresh, now=now, base=base)[0]
 
 
+def lookup_plan(hosts: list[str], known: dict, *, refresh: bool, now: str, base: str | None = None
+         ) -> tuple[dict[str, tuple[int, int]], dict[str, tuple[int, int, int]], bool]:
+    """`spans`, `tiers` and `dns_bootstrap` from one planning pass (v0.45.2, backlog 156: was computed three times)."""
+    units, boot = _plan_units(hosts, known, refresh=refresh, now=now, base=base)
+    return {k: (lo, sum(t)) for k, (lo, t) in units.items()}, {k: t for k, (_, t) in units.items()}, boot
+
+
 def dns_bootstrap(hosts: list[str], known: dict, *, refresh: bool, now: str, base: str | None = None) -> bool:
     """v0.43.2 (A7, review M4): True when the plan's `rdap bootstrap` count includes `dns.json` (a domain request is
     planned and no fresh copy of the file is stored); `capped` drops it whenever the cut leaves no domain request."""
@@ -669,11 +676,10 @@ def run_command(args: list[str], all_: bool, *, refresh: bool = False, limit: in
     known = _read_known()
     if (w := test_env_warning()) is not None:
         (note or (lambda s: None))(w)
-    stages, cut = capped(spans(hosts, known, refresh=refresh, now=now, base=base), int(limit),
-                         tiers(hosts, known, refresh=refresh, now=now, base=base),
-                         dns_boot=dns_bootstrap(hosts, known, refresh=refresh, now=now, base=base))
-    plan = hooks.make_plan("endpoints lookup", base, rdap.PROVIDER, None, None, stages, no_key=NO_KEY_REASON)
-    with hooks.command("endpoints lookup", plan, notes=(cut,) if cut else ()):
+    sp, ti, boot = lookup_plan(hosts, known, refresh=refresh, now=now, base=base)
+    stages, cut = capped(sp, int(limit), ti, dns_boot=boot)
+    request_plan = hooks.make_plan("endpoints lookup", base, rdap.PROVIDER, None, None, stages, no_key=NO_KEY_REASON)
+    with hooks.command("endpoints lookup", request_plan, notes=(cut,) if cut else ()):
         run = lookup(hosts, transport=transport, progress=progress, refresh=refresh, limit=int(limit), now=now,
                      known=known, stage_limits={st.name: st.requests_max for st in stages})
     save(run)

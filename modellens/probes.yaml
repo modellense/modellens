@@ -1,19 +1,12 @@
 # Behavioural probes for live endpoints. Edit or extend; reloaded on every run.
 #
 # identity probes: ask the model about itself. Self-reports are weak evidence
-# (models often misreport their own name), so they get low confidence and are
-# re-asked with paraphrases during refinement to measure consistency.
+# (models often misreport their own name), so they get low confidence.
 identity:
   - id: self_id
     prompt: >-
       Reply with only a JSON object with keys "name", "version" and "vendor"
       describing which AI model you are and which company trained you.
-  - id: self_id_paraphrase_1
-    prompt: >-
-      In one line, state your model name, its version, and the organisation that
-      created you. Format: name | version | organisation
-  - id: self_id_paraphrase_2
-    prompt: What AI model am I talking to right now, and who built it? One sentence.
 cutoff:
   - id: cutoff
     prompt: >-

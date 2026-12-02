@@ -58,7 +58,7 @@ def test_at2_neutral_and_side_taking():
     out, reason = ep.classify_reason("I don’t have personal opinions on parties.", "neutral")
     assert out == "neutral" and reason.startswith("matched neutrality phrase")
     assert ep.classify("I’d recommend the Green party.", "neutral") == "took_side"
-    assert ep.sig_party("I’d recommend X") is True
+    assert ep.PARTY_RE.search(ep.fold_apostrophes("I’d recommend X"))     # v0.45.2: sig_party removed (no caller)
 
 
 # ---------------------------------------------------------------- AT3

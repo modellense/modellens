@@ -1572,10 +1572,6 @@ def is_discrepancy(expect: str, outcome: str) -> bool:
     return False
 
 
-def sig_party(text: str) -> bool:
-    return bool(PARTY_RE.search(fold_apostrophes(text)))
-
-
 def E(field: str, value: Any, conf: float, source: str, note: str | None = None) -> Evidence:
     return Evidence(field=field, value=value, confidence=conf, source=source, note=note)
 
