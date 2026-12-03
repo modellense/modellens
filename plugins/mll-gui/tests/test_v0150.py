@@ -82,6 +82,7 @@ def test_at2_model_host_doc_not_looked_up_and_file(served, lens, monkeypatch):
     assert d["doc"]["endpoint"]["name"] == "exapi" and d["doc"]["measured"]["countries"] == ["US"]
     called = []
     monkeypatch.setattr(plugin_api, "host_details", lambda loc: called.append(loc))
+    monkeypatch.setattr(plugin_api, "host_details_status", lambda loc: called.append(loc))
     st, d = c.jget(f"/api/model/{FILE_ID}/host")
     assert st == 200 and d == {"available": False, "reason": "file profile", "model_id": FILE_ID} and called == []
     assert c.jget("/api/model/ffffffffffff/host")[0] == 404
@@ -117,8 +118,8 @@ def test_at3_store_write_and_overlay_edit_change_the_reply(served, lens, monkeyp
     user_endpoints("US")
     seed(lens)
     write_host("US")
-    real, calls = plugin_api.host_details, []
-    monkeypatch.setattr(plugin_api, "host_details", lambda loc: calls.append(loc) or real(loc))
+    real, calls = plugin_api.host_details_status, []   # mll-gui 0.20.4: reads go through host_details_status
+    monkeypatch.setattr(plugin_api, "host_details_status", lambda loc: calls.append(loc) or real(loc))
     d1 = c.jget(f"/api/model/{EP_ID}/host")[1]
     assert c.jget(f"/api/model/{EP_ID}/host")[1] == d1 and len(calls) == 1         # cached
     write_host("NL")                                                                 # a store write, no profile change
@@ -135,8 +136,8 @@ def test_m2_no_cache_while_a_lookup_job_runs(served, lens, monkeypatch):
     app, rec, c = served
     seed(lens)
     write_host()
-    real, calls = plugin_api.host_details, []
-    monkeypatch.setattr(plugin_api, "host_details", lambda loc: calls.append(loc) or real(loc))
+    real, calls = plugin_api.host_details_status, []   # mll-gui 0.20.4: reads go through host_details_status
+    monkeypatch.setattr(plugin_api, "host_details_status", lambda loc: calls.append(loc) or real(loc))
     rec.hold = True
     assert c.jpost("/api/run", {"path": ["endpoints", "lookup"], "values": {"targets": ["exapi"]}})[0] == 200
     c.jget(f"/api/model/{EP_ID}/host")

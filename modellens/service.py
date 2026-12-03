@@ -1220,9 +1220,12 @@ class ModelLens:
         if {"endpoint:GET /models", "keyless:GET /models"} & srcs and "listing:" not in ran:
             ran.append("listing:")                        # a listing was read: its earlier metadata is replaced
         from . import listing_paths as lp   # v0.41.0 (M4): each part replaces its own rows; catalogue ids as in store_probe
+        listing_read = "endpoint:GET /models" in srcs or any(s.startswith("listing:") for s in srcs)
         kept = [e for e in existing.evidence
-                if e.source == "user" or (e.source.startswith(lp.SOURCE_PREFIX) and not lp.replaced(e, srcs))
-                or not (e.source in srcs or e.source.startswith(tuple(ran)) or e.source.startswith(lp.SOURCE_PREFIX))]
+                if not (listing_read and e.source == self.KEYLESS_LISTING)   # 0.46.1 (backlog 174): as _keyless_kept
+                and (e.source == "user" or (e.source.startswith(lp.SOURCE_PREFIX) and not lp.replaced(e, srcs))
+                     or not (e.source in srcs or e.source.startswith(tuple(ran))
+                             or e.source.startswith(lp.SOURCE_PREFIX)))]
         existing.evidence = self._recon_scoped(kept + new)
         return self.store.save(rebuild(existing))
 

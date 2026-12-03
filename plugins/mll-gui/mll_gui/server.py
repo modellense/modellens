@@ -144,6 +144,18 @@ def is_private_url(url) -> bool:
         return False
 
 
+UNREADABLE = "host details cannot be read right now (the store is busy or damaged); try again"   # 0.20.4 (backlog 172)
+
+
+def _host_doc(location):
+    """0.20.4 (backlog 172): (document or None, unreadable) through `plugin_api.host_details_status` (core 0.46.1);
+    with an older core, `host_details` alone (a read error then still reads as "not looked up")."""
+    fn = getattr(plugin_api, "host_details_status", None)
+    if fn is None:
+        return plugin_api.host_details(location), False
+    r = fn(location)
+    return r.get("doc"), bool(r.get("unreadable"))
+
 class PortInUse(OSError):
     """The port cannot be bound on 127.0.0.1 (one-line error, exit 1)."""
 
@@ -304,7 +316,7 @@ class App:
             if hit is not None and hit[0] == stamp:
                 return hit[1]
         reply = read()
-        if not self._lookup_running():
+        if not self._lookup_running() and not (isinstance(reply, dict) and reply.get("reason") == UNREADABLE):
             with self.host_lock:
                 if len(self.host_cache) >= HOST_CACHE_MAX:
                     self.host_cache.clear()
@@ -324,7 +336,9 @@ class App:
             if is_local_url(t.location):
                 return {"available": False, "reason": "local server", "model_id": model_id, "location": loc}
             with self.lock:
-                doc = plugin_api.host_details(t.location)
+                doc, unreadable = _host_doc(t.location)
+            if unreadable:
+                return {"available": False, "reason": UNREADABLE, "model_id": model_id, "location": loc}
             if doc is None:
                 return {"available": False, "reason": "not looked up", "model_id": model_id, "location": loc}
             return {"available": True, "model_id": model_id, "location": loc, "doc": doc}
@@ -346,7 +360,9 @@ class App:
                     return None
                 if kind == "local":
                     return {"available": False, "name": name, "reason": "local server"}
-                doc = plugin_api.host_details(name)
+                doc, unreadable = _host_doc(name)
+            if unreadable:
+                return {"available": False, "name": name, "reason": UNREADABLE}
             if doc is None:
                 return {"available": False, "name": name, "reason": "not looked up"}
             return {"available": True, "name": name, "doc": doc}
@@ -370,7 +386,9 @@ class App:
 
         def read():
             with self.lock:
-                doc = plugin_api.host_details(key)
+                doc, unreadable = _host_doc(key)
+            if unreadable:
+                return {"available": False, "reason": UNREADABLE, "url": loc}
             return None if doc is None else {"available": True, "url": loc, "doc": doc}
         reply = self._host_read(("url", key), read)
         if reply is None:

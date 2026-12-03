@@ -59,7 +59,7 @@ def test_181_sigkilled_gui_leaves_no_proxy_running(tmp_path, monkeypatch):
     session = "k-" + uuid.uuid4().hex[:10]
     gui = subprocess.Popen([*argv_mod.PREFIX, "gui", "--port", "0", "--no-splash"], cwd=tmp_path, env=env,
                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-    proxy_pid = None
+    proxy_pids: list[int] = []
     try:
         assert select.select([gui.stdout], [], [], 60)[0], "mll gui printed no start-up line"
         first = gui.stdout.readline()
@@ -72,12 +72,12 @@ def test_181_sigkilled_gui_leaves_no_proxy_running(tmp_path, monkeypatch):
         ps = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True, timeout=30).stdout
         pids = [int(ln.split()[0]) for ln in ps.splitlines()
                 if "proxy" in ln and f"--session={session}" in ln.replace(f"--session {session}", f"--session={session}")]
+        proxy_pids = pids                               # 0.20.4 (backlog 185): every match is cleaned up
         assert len(pids) == 1, ps
-        proxy_pid = pids[0]
         os.kill(gui.pid, signal.SIGKILL)
         gui.wait(30)
-        assert _wait_exit(proxy_pid, 40), "the GUI-owned proxy outlived its SIGKILLed GUI"
-        proxy_pid = None
+        assert _wait_exit(pids[0], 40), "the GUI-owned proxy outlived its SIGKILLed GUI"
+        proxy_pids = []
         monkeypatch.setenv("MODELLENS_HOME", str(home))
         from mll_proxy import read_api
         assert [(s["id"], s["ended_at"] is not None) for s in read_api.sessions()["sessions"]] == [(session, True)]
@@ -85,9 +85,9 @@ def test_181_sigkilled_gui_leaves_no_proxy_running(tmp_path, monkeypatch):
         if gui.poll() is None:
             gui.kill()
             gui.wait(30)
-        if proxy_pid is not None:
+        for pid in proxy_pids:
             try:
-                os.kill(proxy_pid, signal.SIGKILL)
+                os.kill(pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
         gui.stdout.close()

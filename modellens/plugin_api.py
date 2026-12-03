@@ -61,6 +61,7 @@ __all__ = ["PLUGIN_API", "deps", "forensics", "paths", "procs", "quantformat", "
            "watchlist_rules", "watchlist_items", "special_context",   # v0.40.0
            "media_sniff", "MEDIA_MAX_FILE", "MEDIA_MAX_ATTACH", "MEDIA_KINDS",   # v0.41.1
            "host_details", "host_stamp", "HOST_REGION_NOTE",   # v0.42.1
+           "host_details_status",                             # v0.46.1
            "prompt_set_names",   # v0.44.0
            "endpoint_kind",      # v0.44.2
            "passive_record", "usage_fields", "key_alias"]   # v0.45.0
@@ -170,6 +171,15 @@ def host_details(location: str) -> dict | None:
     host never looked up, or any read error (never raises). A URL's host is read as `mll show` reads it."""
     from . import hostinfo
     return hostinfo.details(location)
+
+
+def host_details_status(location: str) -> dict:
+    """0.46.1 (api 2 addition, read-only; backlog 172): {"doc": host_details's document or None, "unreadable": bool}.
+    `unreadable` is True only when the host-details store could not be read now (locked past its read timeout, a hot
+    journal, damage), so "not looked up" is never claimed for it. Never raises."""
+    from . import hostinfo
+    doc, unreadable = hostinfo.details_status(location)
+    return {"doc": doc, "unreadable": unreadable}
 
 
 def endpoint_kind(name: str) -> str | None:

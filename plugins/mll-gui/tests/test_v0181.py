@@ -56,8 +56,8 @@ def test_c3_two_spellings_one_read(served, monkeypatch):  # noqa: F811
     home()
     write_host()
     seen = []
-    real = server.plugin_api.host_details
-    monkeypatch.setattr(server.plugin_api, "host_details", lambda u: seen.append(u) or real(u))
+    real = server.plugin_api.host_details_status   # 0.20.4: the server reads through host_details_status
+    monkeypatch.setattr(server.plugin_api, "host_details_status", lambda u: seen.append(u) or real(u))
     for u in ("https://api.example.com/v1", "HTTPS://API.example.com:443/v1/"):
         st, d = c.jget("/api/endpoint-host?url=" + quote(u, safe=""))
         assert st == 200 and d["doc"]["host"] == "api.example.com"

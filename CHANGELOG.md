@@ -2,6 +2,9 @@
 
 All notable changes to ModelLens (core) are listed here. Plugins keep their own changelogs under `plugins/`.
 
+## [0.46.1] - 2026-12-03
+- Small fixes: listing notes, partial probe results, host details state.
+
 ## [0.46.0] - 2026-12-03
 - Listing paths: more catalogue paths, clearer answers (HTTP 405, server info, hosts that answer every path alike).
 

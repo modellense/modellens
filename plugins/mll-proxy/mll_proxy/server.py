@@ -258,6 +258,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _refuse(self, code: str, session: str | None = None) -> None:
         p = self._proxy()
+        arrived = getattr(self, "_arrived", None) or _now()   # 0.1.6 (backlog 183): the arrival time
         status = REFUSALS[code]
         cl = (self.headers.get("Content-Length") or "").strip() if self.headers else ""
         expect = self._expects_continue()          # m4: such a client sends no body before a 100: nothing to drain
@@ -278,13 +279,14 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             pass
         self.close_connection = True
-        p.record_refused(session or p.session, self.command, code)
+        p.record_refused(session or p.session, self.command, code, ts=arrived)
 
     def _expects_continue(self) -> bool:
         return bool(self.headers) and (self.headers.get("Expect") or "").strip().lower() == "100-continue" \
             and self.request_version != "HTTP/1.0"
 
     def _refused_method(self):
+        self._arrived = _now()
         self._refuse("method")
 
     do_PUT = do_DELETE = do_PATCH = do_HEAD = do_OPTIONS = do_CONNECT = do_TRACE = _refused_method
@@ -296,6 +298,7 @@ class Handler(BaseHTTPRequestHandler):
         self._handle()
 
     def _handle(self) -> None:
+        self._arrived = _now()                      # 0.1.6 (backlog 183)
         p = self._proxy()
         host = self.headers.get("Host")
         if host not in (f"127.0.0.1:{p.port}", f"localhost:{p.port}") or len(self.headers.get_all("Host") or []) != 1:
@@ -343,7 +346,7 @@ class Handler(BaseHTTPRequestHandler):
         t0 = time.perf_counter()
         alias_key, scrub_keys = keys_of(self.headers, self.path.partition("?")[2])
         row = {"session": session, "method": self.command, "path": raw_path, "stream": 0,
-               "ts": _now()}                              # 0.1.5 (backlog 180): the arrival time, never after the end
+               "ts": getattr(self, "_arrived", None) or _now()}   # 0.1.5 (backlog 180) / 0.1.6: the arrival time
         status, outcome, error, first = None, "ok", None, None
         tee, tee_over, ctype, cenc = bytearray(), False, None, None
         try:
@@ -568,8 +571,9 @@ class Proxy:
             _warn_once(f"mll proxy: the store could not be written ({type(exc).__name__})")
             return None
 
-    def record_refused(self, session: str, method: str | None, code: str) -> None:
+    def record_refused(self, session: str, method: str | None, code: str, ts: str | None = None) -> None:
         self.store_call(self.store.request, {"session": session, "method": (method or "")[:16] or None,
+                                             **({"ts": ts} if ts else {}),
                                              "outcome": "busy" if code == "busy" else "refused", "reason": code})
         self._done(session)
 

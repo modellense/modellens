@@ -116,6 +116,7 @@ PLUGIN_API_V2_ADDED = ["SUPPORTED_APIS", "RequestPlan", "PlannedStage", "Request
                        # v0.41.1: the media sniffer and limits, read-only, PLUGIN_API stays 2
                        "media_sniff", "MEDIA_MAX_FILE", "MEDIA_MAX_ATTACH", "MEDIA_KINDS",
                        "host_details", "host_stamp", "HOST_REGION_NOTE",   # v0.42.1
+                       "host_details_status",   # v0.46.1
                        "prompt_set_names",   # v0.44.0
                        "endpoint_kind",   # v0.44.2
                        "passive_record", "usage_fields", "key_alias"]   # v0.45.0

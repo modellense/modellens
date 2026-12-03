@@ -47,6 +47,8 @@ WARNING_TEXT = {
 }
 
 
+AUTH_NOT_LEARNED = "auth: not learned (no answer)"   # core cli._print_keyless (0.44.3)
+
 class Refusal(Exception):
     def __init__(self, status: int, error: str, **extra):
         super().__init__(error)
@@ -744,6 +746,8 @@ class Flows:
             r = self.reads.keyless_result(entry["base"], entry["model"], entry["since"])
             res = ({"ok": False, "error": "exit 0, but no profile was written by this check", **base} if r is None
                    else {"ok": True, **r, **base})
+            if r is not None:                    # 0.20.4 (backlog 175): the core's own line says whether auth was learned
+                res["auth_learned"] = not any(AUTH_NOT_LEARNED in ln.get("t", "") for ln in job.lines)
         entry["result"] = res
         return res
 

@@ -14,7 +14,7 @@ import sys
 
 import click
 
-__version__ = "0.1.5"
+__version__ = "0.1.6"
 PLUGIN_API = 2
 
 SESSION_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,39}")

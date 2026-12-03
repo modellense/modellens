@@ -596,6 +596,7 @@ def test_a11_plugin_api_gains_exactly_exporter_and_export_context():
                                                    "media_sniff", "MEDIA_MAX_FILE", "MEDIA_MAX_ATTACH",
                                                    "MEDIA_KINDS",   # + v0.41.1
                                                    "host_details", "host_stamp", "HOST_REGION_NOTE",   # + v0.42.1
+                                                   "host_details_status",   # + v0.46.1
                                                    "prompt_set_names",   # + v0.44.0
                                                    "endpoint_kind",   # + v0.44.2
                                                    "passive_record", "usage_fields", "key_alias"}   # + v0.45.0

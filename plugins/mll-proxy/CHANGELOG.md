@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-03
+- Small fix: refused request timestamps.
+
 ## [0.1.5] - 2026-12-03
 - Bug fixes.
 

@@ -51,6 +51,8 @@ LISTING_CLASSES = ("listing", "listing (first page)")
 MODELS_SOURCES = {"endpoint:GET /models", "keyless:GET /models"}
 SOURCE_PREFIX = "catalogue:"
 NO_CHAT_NOTE = "no chat API answered at this base"
+UNIFORM_AUTH_NOTE = ("every path answered alike (HTTP {st}): the host asks for a key before it routes any path, so "
+                     "these rows say nothing about the paths; a keyed probe (--intensity 2) can tell more")
 UNIFORM_NOTE = ("every path answered alike{st}: this host answers unknown paths the same way, so these rows say "
                 "nothing about the paths")
 
@@ -414,6 +416,8 @@ def uniform(rows: list[dict], digests: list[str | None]) -> bool:
 
 def uniform_text(rows: list[dict]) -> str:
     st = rows[0].get("status") if rows else None
+    if st in (401, 403):                        # 0.46.1 (backlog 184): an auth wall in front of every path
+        return UNIFORM_AUTH_NOTE.format(st=st)
     return UNIFORM_NOTE.format(st=f" (HTTP {st})" if isinstance(st, int) else "")
 
 

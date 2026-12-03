@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.20.4] - 2026-12-03
+- Small fixes: host details and keyless check wording.
+
 ## [0.20.3] - 2026-12-03
 - Bug fixes.
 

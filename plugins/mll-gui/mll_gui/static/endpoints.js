@@ -79,6 +79,9 @@
   }
 
   // the Overview block for a /api/model/<id>/host (or /api/endpoint-host) reply; null for a file profile.
+  // 0.20.4 (backlog 172): the server says the host-details store could not be read now (never "not looked up")
+  function unreadable(r) { return typeof r.reason === "string" && r.reason.indexOf("cannot be read right now") >= 0; }
+
   // opts.onLookup: the Look up button's handler (shown when the host was not looked up)
   function hostBlock(h, reply, opts) {
     const r = reply || {};
@@ -91,6 +94,7 @@
         h("p", { class: "muted small", text: "Measured region: the " + noteOf(r.doc) + ". Evidence, not a verdict." }));
     }
     if (r.reason === "local server") return h("div", { class: "panel host-details" }, head, h("p", { class: "muted", text: "local server: no host details" }));
+    if (unreadable(r)) return h("div", { class: "panel host-details" }, head, h("p", { class: "muted", text: M.show(r.reason, 200) }));
     return h("div", { class: "panel host-details" }, head,
       h("p", { class: "muted" }, "host not looked up ",
         opts && opts.onLookup ? h("button", { type: "button", class: "small-btn host-lookup", text: "Look up",
@@ -110,6 +114,7 @@
     }
     if (r.reason === "local server") return "local server";
     if (r.reason === "file profile") return "";
+    if (unreadable(r)) return "host details cannot be read right now";
     return "host not looked up";
   }
 
@@ -119,7 +124,7 @@
     const text = hostLine(r);
     if (r.available && r.doc) return [h("span", { text: M.show(text, 300) }), h("div", { class: "muted small", text: "(" + noteOf(r.doc) + ")" })];
     return [h("span", { class: "muted", text: text }),
-            r.reason !== "local server" && onLookup ? h("button", { type: "button", class: "tiny-btn host-lookup", text: "Look up", onclick: onLookup }) : null];
+            r.reason !== "local server" && !unreadable(r) && onLookup ? h("button", { type: "button", class: "tiny-btn host-lookup", text: "Look up", onclick: onLookup }) : null];
   }
 
   // ---------------------------------------------------------------- the Endpoints view's table (DOM-free)
@@ -230,7 +235,7 @@
         h("p", { class: "muted small", text: "Measured region: the " + noteOf(r.doc) + ". Evidence, not a verdict." }));
     }
     return h("div", { class: "panel host-details ep-pane" }, head,
-      h("p", { class: "muted", text: r.reason === "local server" ? "local server: no host details" : "host not looked up" }),
+      h("p", { class: "muted", text: r.reason === "local server" ? "local server: no host details" : unreadable(r) ? M.show(r.reason, 200) : "host not looked up" }),
       r.error ? h("p", { class: "bad small", text: M.show(r.error, 400) }) : null);
   }
 

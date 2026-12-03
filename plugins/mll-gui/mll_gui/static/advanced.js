@@ -654,7 +654,8 @@ function keylessResultEntry(started, res) {
 // 0.4.2 (G7): the keyless result and the removal dry run as the other tables: evTable with longCell values (DOM-free:
 // `h` is el in the page, a fake in the node tests)
 function keylessTable(h, res) {
-  const rows = [["profile", res.profile_id], ["location", res.location], ["deployment.auth", res.auth],
+  const authText = res.auth_learned === false ? (res.auth == null ? "not learned (no answer)" : res.auth + " (kept from an earlier check; this one got no answer)") : res.auth;   // 0.20.4 (backlog 175)
+  const rows = [["profile", res.profile_id], ["location", res.location], ["deployment.auth", authText],
                 ["listing public", res.listing_public ? "yes" : "no"],
                 ["model listed", res.model_listed === null || res.model_listed === undefined ? "(no model given)" : (res.model_listed ? "yes" : "no")],
                 ["keyless signatures", (res.signatures || []).join(", ") || "none"],

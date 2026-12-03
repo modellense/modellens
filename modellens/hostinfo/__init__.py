@@ -771,32 +771,42 @@ def kind(name) -> str | None:
 
 
 def details(location) -> dict | None:
-    """0.42.1 (review M1/M2): `show_doc` for a URL or a known endpoint name, never raising. A URL's
+    """The document of `details_status`, None for a read error too (see below)."""
+    return details_status(location)[0]
+
+
+def details_status(location) -> tuple[dict | None, bool]:
+    """0.46.1 (backlog 172): (document or None, unreadable). `unreadable` is True only when reading the store failed
+    (locked past READ_TIMEOUT, a hot journal, damage), so a caller can tell "not looked up" from "cannot read now".
+    0.42.1 (review M1/M2): `show_doc` for a URL or a known endpoint name, never raising. A URL's
     host is taken leniently (`host_of`, as `mll show`'s host line: a query or user info still yields it); a broken user
     endpoints.yaml falls back to the shipped entries. None for a local path, a local endpoint, an unknown name, a host
     with no row, or any read error."""
     try:
         if not isinstance(location, str) or not location.strip():
-            return None
+            return None, False
         eps = _known_endpoints()
         if "://" in location:
             host = host_of(location)
             if not host:
-                return None
+                return None, False
             e = endpoint_for(location, host, eps)
         else:
             e = _named(location, eps)
             host = host_of(e.base_url) if e is not None else None
             if not host:
-                return None
+                return None, False
         if e is not None and e.local:
-            return None
-        known = _read_known()
-        if view(host, known) is None:
-            return None
-        return show_doc(Target(location, host, e), known)
+            return None, False
     except Exception:  # noqa: BLE001 — a reader for the GUI: never an exception
-        return None
+        return None, False
+    try:
+        known = hstore.read()                 # raises on a locked or damaged store (_read_known would hide it)
+        if view(host, known) is None:
+            return None, False
+        return show_doc(Target(location, host, e), known), False
+    except Exception:  # noqa: BLE001 — the store could not be read now: never "not looked up"
+        return None, True
 
 
 def stamp() -> tuple:

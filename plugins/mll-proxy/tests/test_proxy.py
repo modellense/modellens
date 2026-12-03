@@ -1355,4 +1355,26 @@ def test_180_no_orphan_row_after_remove_and_ts_is_the_arrival_time():
 def test_180_forward_takes_ts_before_the_upstream_call():
     src = (Path(server.__file__)).read_text()
     fwd = src[src.index("    def _forward("):src.index("        try:\n            conn, resp = self._request(")]
-    assert '"ts": _now()' in fwd
+    assert '"ts": getattr(self, "_arrived", None) or _now()' in fwd
+
+
+def test_183_refused_rows_carry_the_arrival_time(monkeypatch):
+    """0.1.6 (backlog 183): a refused request's row is timed when it arrived, not when the row was written."""
+    src = Path(server.__file__).read_text()
+    assert "arrived = getattr(self, \"_arrived\", None) or _now()" in src
+    assert "p.record_refused(session or p.session, self.command, code, ts=arrived)" in src
+    st = store.Store()
+    try:
+        st.session("r183", "u", "openai", "loopback")
+        px = server.Proxy(server.upstream_for("http://127.0.0.1:9/v1", "openai"), st, "r183")
+        px.record_refused("r183", "GET", "bad_host", ts="2026-01-01T00:00:00.000+00:00")
+        px.record_refused("r183", "GET", "bad_host")
+        con = store.open_ro()
+        try:
+            ts = [r["ts"] for r in store.requests(con, "r183")]
+        finally:
+            con.close()
+        assert ts[0] == "2026-01-01T00:00:00.000+00:00" and ts[1] > ts[0]
+        px.server.server_close()
+    finally:
+        st.close()

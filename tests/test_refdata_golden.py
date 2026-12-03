@@ -23,7 +23,10 @@ def test_a6_refdata_commands_and_price_check_match_v0310():
     assert sorted(got) == sorted(want)
     upd = got["update-sonnet-conflict"]
     assert upd["exit"] == 1 and "stored models would go (fewer than half kept): source skipped" in upd["out"], upd
+    f1 = json.loads((gc.ROOT / "tests" / "golden" / "refdata-f1-v0.46.1.json").read_text(encoding="utf-8"))
+    assert sorted(f1) == sorted(F1_STEPS)
     for step in want:
-        if step in F1_STEPS:
+        if step in F1_STEPS:            # 0.46.1 (backlog 169): pinned to the recomputed baseline, never skipped
+            assert got[step] == f1[step], step
             continue
         assert got[step] == want[step], step

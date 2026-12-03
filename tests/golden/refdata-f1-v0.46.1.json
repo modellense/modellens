@@ -1,0 +1,169 @@
+{
+  "diff-after-conflict": {
+    "argv": [
+      "refdata",
+      "diff"
+    ],
+    "exit": 0,
+    "out": "creators (update 2026-11-26T12:00:00+00:00): +0 added, 0 changed, 0 removed\nmodels.dev (update 2026-11-26T12:00:00+00:00): +0 added, 0 changed, 0 removed\n"
+  },
+  "price-check-final": {
+    "<P1>": {
+      "deployment.price_ratio": {
+        "age_days": 0,
+        "input": 0.1,
+        "output": 0.1,
+        "ref_id": "openai/gpt-4o"
+      },
+      "deployment.reference_model": {
+        "candidates": [],
+        "method": "name-match",
+        "ref_id": "openai/gpt-4o"
+      },
+      "deployment.reference_price": {
+        "as_of": "2026-11-26",
+        "cache_read": 1.25,
+        "cache_write": null,
+        "creator": "openai",
+        "effective": null,
+        "input": 2.5,
+        "open_weights": false,
+        "output": 10.0,
+        "ref_id": "openai/gpt-4o",
+        "source": "creators",
+        "source_url": "https://developers.openai.com/api/docs/pricing",
+        "unit": "USD per 1M tokens"
+      },
+      "deployment.rogue_indicators": [
+        {
+          "confidence": 0.4,
+          "date": "2026-11-26T12:00:00+00:00",
+          "kind": "price_below_reference",
+          "source": "derived:price_ratio",
+          "text": "listed at 10% of openai's price for openai/gpt-4o (creators, 2026-11-26)"
+        }
+      ]
+    },
+    "<P2>": {
+      "deployment.price_ratio": {
+        "age_days": 0,
+        "input": 0.6,
+        "output": 0.6,
+        "ref_id": "openai/gpt-4o"
+      },
+      "deployment.reference_model": {
+        "candidates": [],
+        "method": "name-match",
+        "ref_id": "openai/gpt-4o"
+      },
+      "deployment.reference_price": {
+        "as_of": "2026-11-26",
+        "cache_read": 1.25,
+        "cache_write": null,
+        "creator": "openai",
+        "effective": null,
+        "input": 2.5,
+        "open_weights": false,
+        "output": 10.0,
+        "ref_id": "openai/gpt-4o",
+        "source": "creators",
+        "source_url": "https://developers.openai.com/api/docs/pricing",
+        "unit": "USD per 1M tokens"
+      },
+      "deployment.rogue_indicators": null
+    },
+    "<P3>": {
+      "deployment.price_ratio": {
+        "age_days": 0,
+        "ref_id": "openai/gpt-4o",
+        "skipped": "listing unit not stated"
+      },
+      "deployment.reference_model": {
+        "candidates": [],
+        "method": "name-match",
+        "ref_id": "openai/gpt-4o"
+      },
+      "deployment.reference_price": {
+        "as_of": "2026-11-26",
+        "cache_read": 1.25,
+        "cache_write": null,
+        "creator": "openai",
+        "effective": null,
+        "input": 2.5,
+        "open_weights": false,
+        "output": 10.0,
+        "ref_id": "openai/gpt-4o",
+        "source": "creators",
+        "source_url": "https://developers.openai.com/api/docs/pricing",
+        "unit": "USD per 1M tokens"
+      },
+      "deployment.rogue_indicators": null
+    },
+    "<P4>": {
+      "deployment.price_ratio": null,
+      "deployment.reference_model": {
+        "candidates": [],
+        "method": "name-match",
+        "ref_id": "anthropic/claude-haiku-4-5"
+      },
+      "deployment.reference_price": {
+        "as_of": "2026-11-26",
+        "cache_read": 0.1,
+        "cache_write": 1.25,
+        "creator": "anthropic",
+        "effective": null,
+        "input": 1.0,
+        "open_weights": false,
+        "output": 5.0,
+        "ref_id": "anthropic/claude-haiku-4-5",
+        "source": "creators",
+        "source_url": "https://platform.claude.com/docs/en/about-claude/pricing",
+        "unit": "USD per 1M tokens"
+      },
+      "deployment.rogue_indicators": null
+    },
+    "<P5>": {
+      "deployment.price_ratio": null,
+      "deployment.reference_model": null,
+      "deployment.reference_price": null,
+      "deployment.rogue_indicators": null
+    }
+  },
+  "show-sonnet-conflict": {
+    "argv": [
+      "refdata",
+      "show",
+      "claude-sonnet-4-5"
+    ],
+    "exit": 0,
+    "out": "anthropic/claude-sonnet-4-5 (name lookup)\n  facts [creators]: name Claude Sonnet 4.5\n  price [creators, creator]: input 3, output 15, cache read 0.3, cache write 3.75 USD per 1M tokens (since 2026-11-26)\nSource: ModelLens creators.yaml (each row cites the creator's pricing page) (Apache-2.0), read 2026-11-26\n"
+  },
+  "show-sonnet-conflict-json": {
+    "argv": [
+      "refdata",
+      "show",
+      "claude-sonnet-4-5",
+      "--json"
+    ],
+    "exit": 0,
+    "out": "{\n  \"query\": \"claude-sonnet-4-5\",\n  \"match\": {\n    \"ref_id\": \"anthropic/claude-sonnet-4-5\",\n    \"method\": \"name\",\n    \"candidates\": []\n  },\n  \"reference\": {\n    \"ref_id\": \"anthropic/claude-sonnet-4-5\",\n    \"facts\": [\n      {\n        \"source\": \"creators\",\n        \"name\": \"Claude Sonnet 4.5\",\n        \"family\": null,\n        \"release_date\": null,\n        \"knowledge_cutoff\": null,\n        \"open_weights\": null,\n        \"retrieved_at\": \"2026-11-26\"\n      }\n    ],\n    \"prices\": [\n      {\n        \"source\": \"creators\",\n        \"seller\": \"anthropic\",\n        \"input\": 3.0,\n        \"output\": 15.0,\n        \"cache_read\": 0.3,\n        \"cache_write\": 3.75,\n        \"effective\": null,\n        \"valid_from\": \"\",\n        \"valid_to\": null,\n        \"source_url\": \"https://platform.claude.com/docs/en/about-claude/pricing\",\n        \"retrieved_at\": \"2026-11-26\"\n      }\n    ],\n    \"conflicts\": []\n  },\n  \"attribution\": [\n    \"Source: ModelLens creators.yaml (each row cites the creator's pricing page) (Apache-2.0), read 2026-11-26\"\n  ]\n}\n"
+  },
+  "status-after-conflict": {
+    "argv": [
+      "refdata",
+      "status"
+    ],
+    "exit": 0,
+    "out": "refdata: <HOME>/refdata.sqlite\n  creators     Apache-2.0    redistributable (declared by the source); 21 models, 23 prices; last ok 2026-11-26T12:00:00+00:00, last try 2026-11-26T12:00:00+00:00\n  models.dev   MIT           redistributable (declared by the source); 12 models, 21 prices; last ok 2026-11-26T12:00:00+00:00, last try 2026-11-26T12:00:00+00:00\n    note: models.dev: 12 of 12 stored models would go (fewer than half kept): source skipped (move refdata.sqlite aside to start again)\n"
+  },
+  "update-sonnet-conflict": {
+    "argv": [
+      "refdata",
+      "update",
+      "--source",
+      "models.dev"
+    ],
+    "exit": 1,
+    "out": "refdata update: models.dev skipped: models.dev: 12 of 12 stored models would go (fewer than half kept): source skipped (move refdata.sqlite aside to start again) (its last good rows stay)\nrefdata update: 1 request sent; 0 profiles with changed reference evidence saved\n"
+  }
+}
