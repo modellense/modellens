@@ -106,7 +106,10 @@ Backends
   (plain), rdap-hostile (a kind-less person registrant first, control characters, key-shaped and 300-character strings,
   40 nameservers), rdap-redirect (ip 192.0.2.10 at rir-a: 301 to rir-b; 192.0.2.20: 302 outside the bootstrap; 192.0.2.30:
   a chain of 4 redirects), rdap-429 (rir-a answers 429), rdap-huge (an ip reply over 512 KiB), rdap-deep (an ip reply 600
-  brackets deep), rdap-http-base (the bootstrap names only a non-loopback http base). SYNTHETIC values only.
+  brackets deep), rdap-http-base (the bootstrap names only a non-loopback http base), rdap-contacts (v0.47.0: rir-a's
+  holder has a structured adr with city/region, role mailboxes (abuse group, noc org), a `group` entity with a personal
+  mailbox and an `individual` abuse mailbox (both dropped), `arin_originas0_originautnums`; the registrar a kind-less abuse
+  role). SYNTHETIC values only.
 - hf (needs torch and transformers): the PoC deployments over Qwen2.5-0.5B and -Instruct from a local HF_HOME,
   offline. The served id is what the deployment claims; the ground truth is in DEPLOYMENTS.
 """
@@ -338,7 +341,8 @@ def free_endpoints(model: str) -> tuple[int, dict]:
 
 # v0.42.0: RDAP bootstrap + RDAP replies, SYNTHETIC values only (documentation addresses,
 # example.* names, made-up registries). Not in STUB_MODES (route goldens enumerate those).
-RDAP_MODES = ("rdap-stub", "rdap-hostile", "rdap-redirect", "rdap-429", "rdap-huge", "rdap-deep", "rdap-http-base")
+RDAP_MODES = ("rdap-stub", "rdap-hostile", "rdap-redirect", "rdap-429", "rdap-huge", "rdap-deep", "rdap-http-base",
+              "rdap-contacts")
 RDAP_NETS = {"rir-a": (("192.0.2.0/25", "US"), ("198.51.100.0/24", "CN")),
              "rir-b": (("192.0.2.128/25", "DE"), ("203.0.113.0/24", "SG"), ("2001:db8::/32", "NL"))}
 RDAP_KEY_SHAPED = "sk-proj-" + "R" * 40
@@ -346,6 +350,23 @@ RDAP_PERSON = "Jane Q Person"            # never stored or printed (AT2)
 RDAP_EMAIL = "jane.person@example.org"
 RDAP_PHONE = "+1-555-0100"
 RDAP_STREET = "1 Example Street"
+RDAP_POSTCODE = "99999"
+# v0.47.0 (rdap-contacts): role mailboxes kept; the rest never stored or printed. SYNTHETIC values only.
+RDAP_ROLE_ABUSE = "abuse@rir-a.example"
+RDAP_ROLE_NOC = "noc-team@rir-a.example"
+RDAP_REG_ABUSE = "abuse@registrar.example"
+RDAP_GROUP_PERSONAL = "jane.q.person@rir-a.example"       # a `group` entity with a personal mailbox: dropped
+RDAP_PERSON_ABUSE = "abuse-desk@person.example"           # an `individual` with a role-shaped mailbox: dropped
+RDAP_CITY = ("Exampleton", "Example State")
+RDAP_ASNS = [64500, 64501]
+
+
+def _rdap_role(role: str, email: str, kind: str | None = "group") -> dict:
+    card = [["version", {}, "text", "4.0"], ["fn", {}, "text", "Example Role " + role],
+            ["email", {}, "text", email], ["tel", {"type": "voice"}, "uri", "tel:" + RDAP_PHONE]]
+    if kind:
+        card.insert(1, ["kind", {}, "text", kind])
+    return {"objectClassName": "entity", "handle": "R-" + role.upper(), "roles": [role], "vcardArray": ["vcard", card]}
 
 
 def _rdap_person(role: str, name: str = RDAP_PERSON, kind: str | None = "individual") -> dict:
@@ -373,6 +394,12 @@ def rdap_ip_object(rir: str, addr: str, mode: str) -> dict | None:
            "entities": [_rdap_person("abuse"), {**_rdap_person("technical"), "entities": [_rdap_person("administrative")]}]}
     name = f"EXAMPLE-NET-{rir[-1].upper()}"
     ents = [org, _rdap_person("technical")]
+    if mode == "rdap-contacts" and rir == "rir-a":       # v0.47.0: structured adr, role mailboxes, origin ASNs
+        org["vcardArray"][1][3] = ["adr", {"cc": cc}, "text", ["", "Suite 9", RDAP_STREET, RDAP_CITY[0], RDAP_CITY[1],
+                                                              RDAP_POSTCODE, "United States"]]
+        org["entities"] += [_rdap_role("abuse", RDAP_ROLE_ABUSE), _rdap_role("noc", RDAP_ROLE_NOC, "org"),
+                            _rdap_role("technical", RDAP_GROUP_PERSONAL),
+                            _rdap_role("abuse", RDAP_PERSON_ABUSE, "individual")]
     if mode == "rdap-hostile":
         org["vcardArray"][1][1] = ["fn", {}, "text", "Org \x1b[31mRed\x07 " + RDAP_KEY_SHAPED + " " + "o" * 300]
         ents = [_rdap_person("registrant", kind=None), _rdap_person("registrant"), org]
@@ -386,6 +413,8 @@ def rdap_ip_object(rir: str, addr: str, mode: str) -> dict | None:
            "remarks": [{"title": "contact", "description": [f"Write to {RDAP_EMAIL} or call {RDAP_PHONE}"]}],
            "notices": [{"title": "Terms", "description": [f"{RDAP_PERSON}, {RDAP_STREET}"]}],
            "port43": "whois.example.net", "rdapConformance": ["rdap_level_0", "cidr0"]}
+    if mode == "rdap-contacts" and rir == "rir-a":
+        doc["arin_originas0_originautnums"] = RDAP_ASNS
     return doc
 
 
@@ -400,6 +429,8 @@ def rdap_domain_object(name: str, mode: str) -> dict | None:
     reg = {"objectClassName": "entity", "handle": "9999", "roles": ["registrar"],
            "vcardArray": ["vcard", [["version", {}, "text", "4.0"], ["fn", {}, "text", registrars[name]]]],
            "entities": [_rdap_person("abuse")]}
+    if mode == "rdap-contacts":                        # v0.47.0: a kind-less registrar abuse role
+        reg["entities"].append(_rdap_role("abuse", RDAP_REG_ABUSE, None))
     ns = [{"objectClassName": "nameserver", "ldhName": f"NS{i}.EXAMPLE.NET"} for i in (1, 2)]
     if mode == "rdap-hostile":
         ns = [{"objectClassName": "nameserver", "ldhName": f"ns{i}.example.net"} for i in range(40)]

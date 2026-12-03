@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-03
+- Endpoints view: statistics, country flags, one search box, Look up new.
+
 ## [0.20.4] - 2026-12-03
 - Small fixes: host details and keyless check wording.
 

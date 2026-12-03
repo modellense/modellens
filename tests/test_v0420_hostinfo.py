@@ -161,7 +161,7 @@ def test_at1_plan_only_all_with_reuse(env, monkeypatch):
     now = hostinfo.now_iso()
     rows = {"bootstrap": [{"url": ORIGIN + "/rdap/" + f, "file": f, "fetched_at": now, "services": []}
                           for f in rdap.KINDS.values()],
-            "domain_rdap": [{"domain": c, "result": "ok", "looked_at": now} for h in hosts
+            "domain_rdap": [{"domain": c, "result": "ok", "looked_at": now, "reader": rdap.READER} for h in hosts
                             for c in hostinfo._domain_candidates(h)[:1]]}
     hstore.write(rows)
     before = store_bytes(env["home"])
@@ -332,7 +332,8 @@ def test_at3_pacing_per_registry_host(env):
 def test_at3_budget_stops_and_keeps_what_answered(env):
     net = Net()
     run = run_lookup(["chat.example.net", "a.example.co.uk"], net, limit=3)
-    assert run.sent == 3 and run.stopped and run.failed
+    # v0.47.0 (recorded exception): a cut is `run.cut`, not a failure (was run.failed)
+    assert run.sent == 3 and run.stopped and run.cut and not run.failed
     assert [h["status"] for h in run.hosts][-1] == "not looked up"
 
 
@@ -502,7 +503,7 @@ def test_at7_json_measured_added(env, monkeypatch):
     doc = json.loads(invoke(env["tmp"], "endpoints", "--json").stdout)
     eps, _ = endpoints.load()
     for e, row in zip(eps, doc):
-        assert set(row) == set(e.row()) | {"measured"} and {k: row[k] for k in e.row()} == e.row()
+        assert set(row) == set(e.row()) | {"measured", "listed_countries"} and {k: row[k] for k in e.row()} == e.row()
     m = {r["name"]: r["measured"] for r in doc}
     assert m["exapi"]["countries"] == ["NL", "US"] and m["exapi"]["compared"] == "differs"
     assert set(m["exapi"]) == {"countries", "looked_at", "compared", "note"}
@@ -571,7 +572,7 @@ def test_m1_cut_plan_equals_run_per_stage(env, monkeypatch):
     assert plan["rdap ip"][1] == 2 and plan["rdap domain"][1] == 0 and plan["rdap bootstrap"][1] == 2
     net = Net()
     r = invoke(env["tmp"], *args, "--json", net=net, monkeypatch=monkeypatch)
-    assert r.exit_code == 1, r.output
+    assert r.exit_code == 0, r.output             # v0.47.0 (recorded exception): a cut alone exits 0 (was 1)
     paths = net.rdap()
     sent = {"rdap bootstrap": sum(p.endswith(".json") for p in paths), "dns": len(env["resolved"]),
             "rdap ip": sum("/ip/" in p for p in paths), "rdap domain": sum("/domain/" in p for p in paths)}
@@ -672,7 +673,9 @@ def test_f1_country_from_the_holders_adr(adr, kw, want):
     r = rdap.read_ip(_arin_ip(adr, **kw), "https://rdap.example.net/registry/")
     assert (r["country"], r["country_source"]) == want
     blob = json.dumps(r)
-    assert not any(x in blob for x in (STREET, CITY, POSTCODE, "VA"))
+    # v0.47.0: the holder's city/region are read; never the street or postcode, and never
+    # any part of another entity's address
+    assert not any(x in blob for x in (STREET, POSTCODE) + (() if r["holder"] else (CITY, "VA")))
 
 
 def test_f1_arin_reply_end_to_end_keeps_only_the_country(env, monkeypatch):
@@ -695,12 +698,13 @@ def test_f1_arin_reply_end_to_end_keeps_only_the_country(env, monkeypatch):
     assert (a["country"], a["country_source"]) == ("US", "holder")
     assert (b["country"], b["country_source"]) == ("NL", "network")
     raw = store_bytes(env["home"])
-    assert not any(x.encode() in raw for x in (STREET, CITY, POSTCODE, *PERSON))
+    assert not any(x.encode() in raw for x in (STREET, POSTCODE, *PERSON))       # v0.47.0: the holder's CITY is kept
     t = invoke(env["tmp"], "endpoints", "show", "arin").stdout
     j = invoke(env["tmp"], "endpoints", "show", "arin", "--json").stdout
     lst = invoke(env["tmp"], "endpoints").stdout
     for out in (t, j, lst):
-        assert not any(x in out for x in (STREET, CITY, POSTCODE, *PERSON))
+        assert not any(x in out for x in (STREET, POSTCODE, *PERSON))
+    assert CITY in t and CITY not in lst            # v0.47.0: show prints the holder's city
     assert "US (" in t and "holder" in t and "same as the listed region" in t
     det = json.loads(j)["details"]
     assert det["countries"] == ["US"] and det["addresses"][0]["rdap"]["country_source"] == "holder"

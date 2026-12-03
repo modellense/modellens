@@ -10,8 +10,10 @@ MAX_HOPS hops, each counted. Readers never raise on hostile input; they keep onl
 CIDR, country, registration/last-changed dates and the holder (the `fn` of a `registrant` entity whose vCard `kind` is
 `org`; when the network has no `country`, as at ARIN, the country of that same entity's vCard `adr`: its `cc` parameter,
 else its country-name component or the last line of its `label` mapped through COUNTRY_NAMES, and nothing else of the
-address); domain: the registrar entity's `fn`, dates, nameserver names and status. Every string kept is scrubbed, escaped
-and cut to STR_MAX; lists to LIST_MAX.
+address); domain: the registrar entity's `fn`, dates, nameserver names and status. v0.47.0: role
+mailboxes of org/group entities (`read_contacts`), the holder's city/region from the structured `adr` (`read_city`) and
+origin AS numbers the reply carries (`read_asns`). Every string kept is scrubbed, escaped and cut to STR_MAX; lists to
+LIST_MAX.
 """
 from __future__ import annotations
 
@@ -55,6 +57,20 @@ COUNTRY_NAMES = {
     "india": "IN", "israel": "IL", "south korea": "KR", "korea, republic of": "KR", "taiwan": "TW", "brazil": "BR",
 }
 COUNTRY_SOURCES = ("network", "holder")
+# v0.47.0: what the widened allow-list reads. READER is stored on every ip/domain row; a
+# row of an older reader is not reused (its new fields were never read).
+READER = 2
+CONTACT_ROLES = ("abuse", "administrative", "technical", "noc")
+CONTACT_KINDS = ("org", "group")          # never `individual`; kind-less only for role `abuse` (review M4)
+# review M4: a mailbox is a role mailbox only when a word of its local part (split on . - _ +) is one of these
+ROLE_WORDS = frozenset({"abuse", "noc", "hostmaster", "security", "support", "admin", "ops", "network", "ipadmin", "dns",
+                        "tech", "help", "info", "contact", "cert", "csirt", "soc", "peering", "domains", "registry",
+                        "legal", "postmaster", "webmaster", "sysadmin", "netops", "ripe", "arin", "apnic", "lacnic",
+                        "afrinic", "ncc"})
+CONTACTS_MAX = 8
+EMAIL_MAX = 254
+CITY_MAX = 80
+ASN_MAX = 8
 
 
 class RdapError(RuntimeError):
@@ -385,9 +401,103 @@ def read_ip(obj: dict, base: str) -> dict:
         cc = _adr_country(holder_entity)
         source = "holder" if cc else None
     ev = _events(obj)
+    city, city_region = read_city(holder_entity)
     return {"cidr": _cidr(obj), "name": clean(obj.get("name")), "holder": holder,
             "country": cc, "country_source": source, "registry": registry_of(base),
-            "registered": ev.get("registration"), "last_changed": ev.get("last changed")}
+            "registered": ev.get("registration"), "last_changed": ev.get("last changed"),
+            "city": city, "city_region": city_region, "asns": read_asns(obj), "contacts": read_contacts(obj),
+            "reader": READER}
+
+
+def _email(v: Any) -> str | None:
+    """A role mailbox as written (lower-cased domain), or None: one `@`, a non-empty local part, a dot inside the domain,
+    no whitespace or control character, at most EMAIL_MAX characters; a value `scrub` changes is dropped (never masked).
+    Checked without a regex."""
+    if not isinstance(v, str):
+        return None
+    s = v.strip()
+    if s.lower().startswith("mailto:"):
+        s = s[7:]
+    if not s or len(s) > EMAIL_MAX or s.count("@") != 1 or any(c.isspace() or ord(c) < 0x20 or ord(c) == 0x7F
+                                                                for c in s):
+        return None
+    local, dom = s.split("@")
+    if not local or "." not in dom.strip(".") or dom.startswith(".") or dom.endswith(".") or ".." in dom:
+        return None
+    s = f"{local}@{dom.lower()}"
+    if scrub(s) != s:
+        return None
+    return ep.escape_control(s)
+
+
+def role_mailbox(email: str) -> bool:
+    """Review M4: a word of the local part is in ROLE_WORDS (`abuse@`, `noc-team@`, `ripe.abuse@`; never `jane.doe@`)."""
+    local = email.split("@", 1)[0].lower()
+    for sep in ".-_+":
+        local = local.replace(sep, " ")
+    return any(w in ROLE_WORDS for w in local.split())
+
+
+def read_contacts(obj: dict) -> list[dict] | None:
+    """v0.47.0 (review M4): role mailboxes: the `email` values of every entity (nested included) whose roles
+    meet TACT_ROLES, whose vCard `kind` is TACT_KINDS (kind-less: role `abuse` only) and whose local part has a
+    ROLE_WORDS word. [{role, email}] (one row per mailbox, its roles joined
+    sorted), at most TACTS_MAX; None when there is none. Never a name, phone, address, remark or notice."""
+    found: dict[str, set[str]] = {}
+    for e in _entities(obj):
+        roles = _roles(e) & set(CONTACT_ROLES)
+        if not roles:
+            continue
+        va = e.get("vcardArray")
+        if not (isinstance(va, list) and len(va) >= 2 and isinstance(va[1], list)):
+            continue
+        props = [p for p in va[1][:64] if isinstance(p, list) and len(p) >= 4]
+        kind = next((p[3] for p in props if p[0] == "kind" and isinstance(p[3], str)), None)
+        kind = kind.strip().lower() if isinstance(kind, str) else None
+        if not (kind in CONTACT_KINDS or (kind is None and "abuse" in roles)):
+            continue
+        for p in props:
+            if p[0] == "email" and (m := _email(p[3])) is not None and role_mailbox(m):
+                found.setdefault(m, set()).update(roles)
+    if not found:
+        return None
+    rows = [{"role": ",".join(sorted(r)), "email": m} for m, r in found.items()]
+    rows.sort(key=lambda x: (CONTACT_ROLES.index(x["role"].split(",")[0]), x["email"]))
+    return rows[:CONTACTS_MAX]
+
+
+def read_city(entity: dict | None) -> tuple[str | None, str | None]:
+    """v0.47.0: (city, region) of the address holder's vCard `adr`: structured components 3 (locality) and 4
+    (region) only. Never the street (0-2), the postcode (5), the country component or the `label` parameter."""
+    if not isinstance(entity, dict):
+        return None, None
+    va = entity.get("vcardArray")
+    if not (isinstance(va, list) and len(va) >= 2 and isinstance(va[1], list)):
+        return None, None
+    for prop in va[1][:64]:
+        if not (isinstance(prop, list) and len(prop) >= 4 and prop[0] == "adr" and isinstance(prop[3], list)):
+            continue
+        val = prop[3]
+
+        def comp(i):
+            x = val[i] if len(val) > i else None
+            if isinstance(x, list):
+                x = next((y for y in x[:4] if isinstance(y, str) and y.strip()), None)
+            return clean(x.strip(), CITY_MAX) if isinstance(x, str) and x.strip() else None
+        city, region = comp(3), comp(4)
+        if city or region:
+            return city, region
+    return None, None
+
+
+def read_asns(obj: dict) -> list[int] | None:
+    """v0.47.0: origin AS numbers only when the reply carries them: a top-level key whose lower-case name ends
+    with `originautnums` (ARIN `arin_originas0_originautnums`) holding integers 1-4294967295; sorted, at most ASN_MAX."""
+    out: set[int] = set()
+    for k, v in list(obj.items())[:256]:
+        if isinstance(k, str) and k.lower().endswith("originautnums") and isinstance(v, list):
+            out.update(x for x in v[:64] if isinstance(x, int) and not isinstance(x, bool) and 1 <= x <= 4294967295)
+    return sorted(out)[:ASN_MAX] or None
 
 
 def ldh(v: Any) -> str | None:
@@ -395,7 +505,8 @@ def ldh(v: Any) -> str | None:
 
 
 def read_domain(obj: dict) -> dict:
-    """The allow-listed fields of a `domain` object (registrar `fn` only; never registrant/admin/tech/abuse)."""
+    """The allow-listed fields of a `domain` object (registrar `fn`; v0.47.0: role mailboxes, `read_contacts`; never a
+    registrant/admin/tech person)."""
     registrar = None
     for e in _entities(obj):
         if "registrar" in _roles(e):
@@ -410,4 +521,4 @@ def read_domain(obj: dict) -> dict:
     ev = _events(obj)
     return {"ldh_name": clean(ldh(obj.get("ldhName")), 253), "registrar": registrar, "created": ev.get("registration"),
             "expires": ev.get("expiration"), "nameservers": [n for n in names if n] or None,
-            "status": [s for s in status if s] or None}
+            "status": [s for s in status if s] or None, "contacts": read_contacts(obj), "reader": READER}

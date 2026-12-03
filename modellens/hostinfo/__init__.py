@@ -48,6 +48,9 @@ STAGE = "host details"             # the probe's stage (hooks.KEYLESS_STAGES)
 STAGES = ("rdap bootstrap", "dns", "rdap ip", "rdap domain")
 REGION_NOTE = "registry country of the address holder, not where the servers are"
 DIFFERS = "differs from the listed region (evidence, not a verdict)"
+NOT_ASKED = "not asked"                 # v0.47.0: an address the plan's requests did not reach (never stored)
+DOMAIN_NOT_ASKED = "domain not asked (request limit)"
+CITY_NOTE = "registry city of the address holder, not where the servers are"
 DOC_NETS = tuple(ipaddress.ip_network(n) for n in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24",
                                                    "2001:db8::/32"))
 # the one table a listed region is compared through; `global`/`local` (and anything not here) never are
@@ -80,6 +83,12 @@ def _age_days(at: str | None, now: str) -> float | None:
     if a.tzinfo is None:
         a = a.replace(tzinfo=timezone.utc)
     return (b - a) / timedelta(days=1)
+
+
+def _current(row: dict | None) -> bool:
+    """v0.47.0: an ip/domain row read by the current reader (a row of an older reader is asked again)."""
+    r = (row or {}).get("reader")
+    return isinstance(r, int) and not isinstance(r, bool) and r >= rdap.READER
 
 
 def _fresh(at: str | None, now: str, days: float) -> bool:
@@ -362,7 +371,7 @@ def _plan_units(hosts: list[str], known: dict, *, refresh: bool, now: str, base:
     names = [h for h in hosts if not literal(h) and not local_name(h)]
     lits = [lit for h in hosts if (lit := literal(h)) and classify(lit) == "public"]
     dom_rows = {} if refresh else {d: r for d, r in known.get("domain_rdap", {}).items()
-                                   if _fresh(r.get("looked_at"), now, REUSE_DAYS)}
+                                   if _current(r) and _fresh(r.get("looked_at"), now, REUSE_DAYS)}
     planned: set[str] = set()
     firsts: set[str] = set()
     for h in names:
@@ -458,6 +467,45 @@ class Run:
     sent: int = 0
     failed: bool = False
     stopped: str | None = None
+    cut: bool = False                 # v0.47.0 (review M1): requests spent (never a failure on its own)
+
+    def left(self) -> list[str]:
+        """v0.47.0: hosts this run did not finish because its requests were spent."""
+        return [h["host"] for h in self.hosts if h.get("status") == "not looked up"
+                or any(a.get("result") == NOT_ASKED for a in h.get("addresses") or [])
+                or DOMAIN_NOT_ASKED in str(h.get("note") or "")]
+
+
+CONTINUE = "mll endpoints lookup --all --new"
+
+
+def finished(host: str, known: dict) -> bool:
+    """v0.47.0: the host has a lookup that needs nothing more: a host row (not `not looked up`, not `failed`),
+    every public address with a current ip row of result ok/no_service, and, when it has a public address and domain
+    candidates, a current domain row for one of them. Any age (a stale but finished host is not `--new`)."""
+    row = known.get("host_lookup", {}).get(host)
+    if not row or row.get("status") in ("not looked up", "failed"):
+        return False
+    pub = [a for a in row.get("addresses") or [] if isinstance(a, dict) and a.get("class") == "public"]
+    for a in pub:
+        r = known.get("ip_rdap", {}).get(a.get("address"))
+        if not r or r.get("result") not in ("ok", "no_service") or not _current(r):
+            return False
+    if pub and row.get("domain") is None:
+        cands = _domain_candidates(host)
+        if cands and not any(_current(known.get("domain_rdap", {}).get(c)) for c in cands):
+            return False
+    return True
+
+
+def order(hosts: list[str], known: dict) -> list[str]:
+    """v0.47.0: never looked up first, then unfinished, then the oldest lookup (stable within each)."""
+    def key(h):
+        row = known.get("host_lookup", {}).get(h)
+        if not row:
+            return (0, "")
+        return (1, "") if not finished(h, known) else (2, str(row.get("looked_at") or ""))
+    return sorted(hosts, key=key)
 
 
 class _Lookup:
@@ -500,7 +548,7 @@ class _Lookup:
         if addr in self.ips:
             return self.ips[addr]
         old = self.known.get("ip_rdap", {}).get(addr)
-        if old and not self.refresh and old.get("result") in ("ok", "no_service") \
+        if old and not self.refresh and old.get("result") in ("ok", "no_service") and _current(old) \
                 and _fresh(old.get("looked_at"), self.now, REUSE_DAYS):
             self.ips[addr] = {**old, "reused": True}
             return self.ips[addr]
@@ -521,6 +569,8 @@ class _Lookup:
             self.run.rows["ip_rdap"].append(row)
         except rdap.Budget:
             raise
+        except rdap.StageSpent as exc:      # v0.47.0: the plan's requests are spent: not asked, not a failure
+            row = {"address": addr, "result": NOT_ASKED, "note": str(exc), "looked_at": self.now}
         except rdap.RdapError as exc:
             self.run.failed = True
             row = {"address": addr, "result": "failed", "note": rdap.clean(str(exc)), "looked_at": self.now}
@@ -533,13 +583,15 @@ class _Lookup:
             row = self.doms.get(c)
             if row is None:
                 old = self.known.get("domain_rdap", {}).get(c)
-                if old and not self.refresh and _fresh(old.get("looked_at"), self.now, REUSE_DAYS):
+                if old and not self.refresh and _current(old) and _fresh(old.get("looked_at"), self.now, REUSE_DAYS):
                     row = {**old, "reused": True}
                 else:
                     try:
                         row = self._ask_domain(c)
                     except rdap.Budget:
                         raise
+                    except rdap.StageSpent:     # v0.47.0: not asked (the domain row is left as it was)
+                        return None, DOMAIN_NOT_ASKED
                     except rdap.RdapError as exc:
                         self.run.failed = True
                         return None, f"domain {c}: {rdap.clean(str(exc))}"
@@ -579,8 +631,7 @@ class _Lookup:
             try:
                 self.client.spend("dns")
             except rdap.StageSpent as exc:      # M1: the plan's DNS lookups are spent; later hosts are not looked up
-                self.run.failed = True
-                h.update(status="not looked up", note=str(exc))
+                h.update(status="not looked up", note=str(exc))   # v0.47.0: a cut, not a failure
                 return h
             try:
                 addrs = resolve(host)
@@ -602,6 +653,9 @@ class _Lookup:
                 if r.get("result") == "failed":
                     notes.append(f"{a}: {r.get('note')}")
             h["addresses"].append(item)
+        skipped = sum(1 for x in h["addresses"] if x.get("result") == NOT_ASKED)
+        if skipped:                             # v0.47.0
+            notes.append(f"{skipped} address{'es' if skipped > 1 else ''} not asked (request limit)")
         if any(x["class"] == "public" for x in h["addresses"]):
             h["domain"], dnote = self.domain(host)
             if dnote:
@@ -643,16 +697,17 @@ def lookup(hosts: list[str], *, transport=None, progress=None, refresh: bool = F
                 progress.stage(f"host details: {ep.escape_control(host)[:80]}")
             try:
                 run.hosts.append(lk.host(host))
-            except rdap.Budget:
-                run.failed = True
+            except rdap.Budget:                 # v0.47.0: a cut, not a failure
+                run.cut = True
                 run.stopped = f"--max-requests reached after {client.sent} requests"
                 run.hosts += [{"host": h, "status": "not looked up", "addresses": [], "domain": None,
                                "note": run.stopped} for h in todo[i:]]
                 break
     finally:
         run.sent = client.sent
-    if client.cut and run.stopped is None:
-        run.failed = True
+    if client.cut:
+        run.cut = True
+    if client.cut and run.stopped is None:   # v0.47.0: a cut, not a failure
         run.stopped = f"--max-requests: the plan's {', '.join(s for s in STAGES if s in client.cut)} requests were spent"
     return run
 
@@ -662,11 +717,14 @@ def save(run: Run) -> None:
 
 
 def run_command(args: list[str], all_: bool, *, refresh: bool = False, limit: int = MAX_REQUESTS, transport=None,
-                progress=None, now: str | None = None, note=None) -> Run:
+                progress=None, now: str | None = None, note=None, only_new: bool = False) -> Run:
     """`mll endpoints lookup`: arguments checked (HostinfoUsage), one plan (stages `rdap bootstrap`, `dns`, `rdap ip`,
-    `rdap domain`; credentials none), the lookup inside the command's scope, then the store."""
+    `rdap domain`; credentials none), the lookup inside the command's scope, then the store. v0.47.0:
+    `only_new` keeps the hosts not `finished`; `--all` orders them (`order`)."""
     if not 1 <= int(limit) <= MAX_REQUESTS_CAP:
         raise HostinfoUsage(f"--max-requests is 1-{MAX_REQUESTS_CAP}")
+    if only_new and refresh:
+        raise HostinfoUsage("--new and --refresh do not go together (--refresh asks again about every host)")
     targets, warnings = targets_for(list(args), all_)
     for w in warnings:
         (note or (lambda s: None))(f"warning: {ep.escape_control(w)}")
@@ -674,6 +732,11 @@ def run_command(args: list[str], all_: bool, *, refresh: bool = False, limit: in
     hosts = list(dict.fromkeys(t.host for t in targets))
     now = now or now_iso()
     known = _read_known()
+    if only_new:
+        hosts = [h for h in hosts if not finished(h, known)]
+        targets = [t for t in targets if t.host in set(hosts)]
+    if all_:
+        hosts = order(hosts, known)
     if (w := test_env_warning()) is not None:
         (note or (lambda s: None))(w)
     sp, ti, boot = lookup_plan(hosts, known, refresh=refresh, now=now, base=base)
@@ -830,21 +893,43 @@ def _public_ip(r: dict | None) -> dict | None:
     if not r or r.get("result") != "ok":
         return None
     return {k: r.get(k) for k in ("cidr", "name", "holder", "country", "country_source", "registry", "registered",
-                                  "last_changed", "looked_at")}
+                                  "last_changed", "looked_at", "city", "city_region", "asns", "contacts")}
 
 
 def _public_dom(r: dict | None) -> dict | None:
     if not r:
         return None
-    return {k: r.get(k) for k in ("domain", "registrar", "created", "expires", "nameservers", "status", "looked_at")}
+    return {k: r.get(k) for k in ("domain", "registrar", "created", "expires", "nameservers", "status", "looked_at",
+                                  "contacts")}
+
+
+REGION_ALIASES = {"us": "US", "usa": "US", "uk": "GB", "united states": "US", "great britain": "GB"}
+
+
+def region_codes(region) -> list[str]:
+    """v0.47.0: the ISO alpha-2 codes a listed region names: REGION_COUNTRIES first, else the text before a
+    ` (` qualifier through `rdap.COUNTRY_NAMES`, REGION_ALIASES or an alpha-2 code as written; `global`, `local` and
+    anything unknown → []. Never raises."""
+    if not isinstance(region, str) or not region.strip() or len(region) > 120 or region in NOT_COMPARED:
+        return []
+    if region in REGION_COUNTRIES:
+        return list(REGION_COUNTRIES[region])
+    base = " ".join(region.split(" (", 1)[0].casefold().split()).rstrip(".")
+    if base in REGION_ALIASES:
+        return [REGION_ALIASES[base]]
+    if base in rdap.COUNTRY_NAMES:
+        return [rdap.COUNTRY_NAMES[base]]
+    raw = region.split(" (", 1)[0].strip()
+    return [raw] if len(raw) == 2 and raw.isascii() and raw.isupper() and raw.isalpha() else []
 
 
 def compare(region: str | None, countries: list[str]) -> str | None:
-    """`same`, `differs` or None (not compared: no listed region, `global`/`local`, a region not in REGION_COUNTRIES, or
-    no measured country)."""
-    if not region or region in NOT_COMPARED or region not in REGION_COUNTRIES or not countries:
+    """`same`, `differs` or None (not compared: no listed region, `global`/`local`, a region `region_codes` does not
+    know (v0.47.0: was REGION_COUNTRIES only), or no measured country)."""
+    codes = region_codes(region)
+    if not codes or not countries:
         return None
-    return "same" if set(countries) <= set(REGION_COUNTRIES[region]) else "differs"
+    return "same" if set(countries) <= set(codes) else "differs"
 
 
 def measured(host: str | None, region: str | None, known: dict) -> dict | None:
@@ -870,3 +955,106 @@ def host_line(host: str | None) -> str | None:
     cc = ", ".join(v["countries"])
     who += f" ({cc}, registry country)" if cc else ""
     return f"  host: {addrs} · {who} · addresses the resolver gave on {esc(str(v['looked_at'] or '?'))[:10]}"
+
+
+# ---------------------------------------------------------------- v0.47.0 statistics (review M5)
+
+STATS_CAP = 50
+
+
+def _count(pairs) -> tuple[list[dict], bool]:
+    """[{value, endpoints}] most endpoints first (then value), at most STATS_CAP, and whether it was cut."""
+    acc: dict = {}
+    for value, name in pairs:
+        if value not in (None, ""):
+            acc.setdefault(value, set()).add(name)
+    rows = sorted(({"value": v, "endpoints": sorted(n)} for v, n in acc.items()),
+                  key=lambda r: (-len(r["endpoints"]), str(r["value"])))
+    return rows[:STATS_CAP], len(rows) > STATS_CAP
+
+
+def stats_doc(known: dict | None = None, eps: list | None = None) -> dict:
+    """`mll endpoints stats --json` (also `plugin_api.endpoint_stats_status`): per endpoint the facts the store holds,
+    counts by country/city/holder/ASN/registry/registrar, listed vs measured, shared infrastructure, role contacts.
+    No request, no write."""
+    known = _read_known() if known is None else known
+    eps = _known_endpoints() if eps is None else eps
+    per: dict[str, dict] = {}
+    pairs: dict[str, list] = {k: [] for k in ("country", "city", "holder", "asn", "registry", "registrar")}
+    shared: dict[str, list] = {k: [] for k in ("address", "network", "holder", "nameservers")}
+    contacts: list = []
+    regions = {"same": 0, "differs": 0, "not_compared": 0, "not_looked_up": 0, "local": 0}
+    for e in eps:
+        listed = region_codes(e.region)
+        if e.local:
+            per[e.name] = {"host": None, "local": True, "listed_countries": listed}
+            regions["local"] += 1
+            continue
+        host = host_of(e.base_url)
+        v = view(host, known) if host else None
+        if v is None:
+            per[e.name] = {"host": host, "local": False, "looked_at": None, "listed_countries": listed}
+            regions["not_looked_up"] += 1
+            continue
+        rd = [a["rdap"] for a in v["addresses"] if a.get("rdap")]
+        dom = v.get("domain") or {}
+        cities = sorted({", ".join(x for x in (r.get("city"), r.get("city_region")) if x) for r in rd
+                         if r.get("city") or r.get("city_region")})
+        cts = [c for r in rd for c in (r.get("contacts") or [])] + list(dom.get("contacts") or [])
+        uniq = list({(c.get("role"), c.get("email")): c for c in cts if isinstance(c, dict)}.values())
+        cmp_ = compare(e.region, v["countries"])
+        regions[cmp_ or "not_compared"] += 1
+        row = {"host": host, "local": False, "looked_at": v["looked_at"], "status": v.get("status"),
+               "addresses": [a["address"] for a in v["addresses"]], "countries": v["countries"],
+               "listed_countries": listed, "compared": cmp_, "cities": cities,
+               "holders": sorted({r["holder"] for r in rd if r.get("holder")}),
+               "networks": sorted({r["cidr"] for r in rd if r.get("cidr")}),
+               "asns": sorted({n for r in rd for n in (r.get("asns") or [])}),
+               "registries": sorted({r["registry"] for r in rd if r.get("registry")}),
+               "domain": dom.get("domain"), "registrar": dom.get("registrar"),
+               "nameservers": list(dom.get("nameservers") or []), "contacts": uniq}
+        per[e.name] = row
+        n = e.name
+        pairs["country"] += [(c, n) for c in row["countries"]]
+        pairs["city"] += [(c, n) for c in cities]
+        pairs["holder"] += [(h, n) for h in row["holders"]]
+        pairs["asn"] += [(a, n) for a in row["asns"]]
+        pairs["registry"] += [(r, n) for r in row["registries"]]
+        pairs["registrar"] += [(row["registrar"], n)]
+        shared["address"] += [(a, n) for a, c in ((x["address"], x["class"]) for x in v["addresses"]) if c == "public"]
+        shared["network"] += [(c, n) for c in row["networks"]]
+        shared["holder"] += [(h, n) for h in row["holders"]]
+        if row["nameservers"]:
+            shared["nameservers"].append((", ".join(sorted(row["nameservers"])), n))
+        contacts += [((c["role"], c["email"]), n) for c in uniq]
+    doc: dict = {"endpoints": per, "regions": regions, "note": REGION_NOTE, "city_note": CITY_NOTE, "truncated": {}}
+    for k, ps in pairs.items():
+        doc["by_" + k], cut = _count(ps)
+        if cut:
+            doc["truncated"]["by_" + k] = True
+    groups = []
+    for kind_, ps in shared.items():
+        rows, _ = _count(ps)
+        groups += [{"kind": kind_, "value": r["value"], "endpoints": r["endpoints"]} for r in rows if len(r["endpoints"]) > 1]
+    groups.sort(key=lambda g: (-len(g["endpoints"]), ("address", "network", "nameservers", "holder").index(g["kind"]),
+                               str(g["value"])))
+    doc["shared"] = groups[:STATS_CAP]
+    if len(groups) > STATS_CAP:
+        doc["truncated"]["shared"] = True
+    crow, cut = _count(contacts)
+    doc["contacts"] = [{"role": r["value"][0], "email": r["value"][1], "endpoints": r["endpoints"]} for r in crow]
+    if cut:
+        doc["truncated"]["contacts"] = True
+    return doc
+
+
+def stats_status() -> tuple[dict | None, bool]:
+    """(document, unreadable): the strict store read (review M5: an unreadable store is never an empty document)."""
+    try:
+        known = hstore.read()
+    except Exception:  # noqa: BLE001 — locked past READ_TIMEOUT, a hot journal, damage
+        return None, True
+    try:
+        return stats_doc(known), False
+    except Exception:  # noqa: BLE001 — a reader for the GUI: never an exception
+        return None, False

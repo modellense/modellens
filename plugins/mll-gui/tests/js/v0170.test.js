@@ -244,7 +244,8 @@ test("AT5: the pane lays the stored document out in sections, with Look up", () 
 test("AT5: the URL box names a URL or a known endpoint; Look up runs endpoints lookup <URL>", () => {
   assert.deepStrictEqual(M.typedTarget(" https://api.example.com/v1 "), { url: "https://api.example.com/v1" });
   assert.deepStrictEqual(M.typedTarget("openai"), { name: "openai", location: "" });
-  assert.strictEqual(M.typedTarget("api.example.com"), null);
+  // 0.21.0 (G3): a bare host is looked up over https (was null)
+  assert.deepStrictEqual(M.typedTarget("api.example.com"), { url: ["https", "//api.example.com"].join(":") });
   assert.deepStrictEqual(M.lookupValues({ url: "https://api.example.com/v1" }), { targets: ["https://api.example.com/v1"] });
   const src = fs.readFileSync(path.join(STATIC, "endpoints.js"), "utf8");
   assert.ok(src.includes('"/api/endpoint-host?" + q') && src.includes('"url=" + encodeURIComponent('));

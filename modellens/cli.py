@@ -9,6 +9,7 @@ import contextvars
 import json
 import os
 import re
+import shlex
 import sqlite3
 import sys
 
@@ -1521,7 +1522,8 @@ def endpoints_(ctx, as_json):
     meas = {e.name: (None if e.local else hostinfo.measured(hostinfo.host_of(e.base_url), e.region, known))
             for e in eps}
     if as_json:
-        click.echo(json.dumps([{**e.row(), "measured": meas[e.name]} for e in eps], indent=2))
+        click.echo(json.dumps([{**e.row(), "listed_countries": hostinfo.region_codes(e.region),   # v0.47.0 (H7)
+                                "measured": meas[e.name]} for e in eps], indent=2))
         return
     click.echo(f"{'NAME':<18} {'STYLE':<9} {'AUTH':<9} {'REGION':<18} BASE URL  MEASURED")
     for e in eps:               # fix round m1: MEASURED last, so every 0.41.1 line is an exact prefix
@@ -1550,14 +1552,17 @@ def _hostinfo_errors(call):
                                               "looked up in the last 7 days")
 @click.option("--max-requests", type=click.IntRange(1, 2000), default=200, show_default=True,
               help="DNS lookups and RDAP requests of this run, at most")
+@click.option("--new", "only_new", is_flag=True,
+              help="only hosts not looked up yet or left unfinished (a run cut by --max-requests); --all puts them first anyway")
 @click.option("--json", "as_json", is_flag=True, help="print the result as JSON")
 @progress_options
-def endpoints_lookup(targets, all_, refresh, max_requests, as_json, verbose, quiet):
+def endpoints_lookup(targets, all_, refresh, max_requests, only_new, as_json, verbose, quiet):
     """Look up the hosts of known endpoints (NAME) or URLs: DNS through the system resolver, then RDAP over HTTPS for
     each public address and for the domain, at the registry the IANA bootstrap names. Keyless: no key, no base path and
     no model is sent, and the endpoint itself is never contacted. Kept in $MODELLENS_HOME/hostinfo.sqlite; an address
     or domain looked up in the last 7 days is not asked again. Country = the registry country of the address holder,
-    not where the servers are.
+    not where the servers are. v0.47.0: a run cut by --max-requests exits 0 and names the command that continues it
+    (`--new`); with --all, hosts never looked up come first.
 
     MODELLENS_RDAP_BOOTSTRAP_URL and MODELLENS_RESOLVER_OVERRIDE are for tests and trials only."""
     from . import hostinfo
@@ -1567,13 +1572,18 @@ def endpoints_lookup(targets, all_, refresh, max_requests, as_json, verbose, qui
         with _reporting(prog, "endpoints lookup"):
             run = _hostinfo_errors(lambda: hostinfo.run_command(list(targets), all_, refresh=refresh,
                                                                 limit=max_requests, progress=prog,
-                                                                note=lambda t: click.echo(t, err=True)))
+                                                                note=lambda t: click.echo(t, err=True),
+                                                                only_new=only_new))
     except KeyboardInterrupt:
         click.echo("interrupted", err=True)
         raise SystemExit(130) from None
+    left = run.left()
+    cont = None
+    if left:                            # v0.47.0 (review M1): the command that continues a cut run
+        cont = hostinfo.CONTINUE if all_ else "mll endpoints lookup --new " + " ".join(shlex.quote(a) for a in targets)
     if as_json:
         click.echo(json.dumps({"hosts": run.hosts, "requests": run.sent, "stopped": run.stopped,
-                               "note": hostinfo.REGION_NOTE}, indent=2))
+                               "left": left, "continue": cont, "note": hostinfo.REGION_NOTE}, indent=2))
     else:
         known = hostinfo._read_known()
         for h in run.hosts:
@@ -1584,6 +1594,12 @@ def endpoints_lookup(targets, all_, refresh, max_requests, as_json, verbose, qui
             click.echo(f"{head}{esc(h['host'])} {h['status']}" + (f" ({cc})" if cc else "")
                        + (f": {esc(str(h['note']))}" if h.get("note") else ""))
         click.echo(f"endpoints lookup: {_n(run.sent, 'request')} (DNS lookups included); see `mll endpoints show NAME`")
+        if left:
+            done = len(run.hosts) - len(left)
+            click.echo(f"endpoints lookup: request limit reached: {done} of {_n(len(run.hosts), 'host')} finished; "
+                       f"`{esc(cont)}` continues")
+        elif only_new and not run.hosts:
+            click.echo("endpoints lookup: every host is looked up already (nothing new)")
     if run.failed:
         raise SystemExit(1)
 
@@ -1597,6 +1613,11 @@ def _show_rdap_ip(r: dict) -> str:
     if r.get("country"):
         src = "; from the holder's registration address" if r.get("country_source") == "holder" else ""
         parts.append(f"{r['country']} ({hostinfo.REGION_NOTE}{src})")
+    if r.get("city") or r.get("city_region"):            # v0.47.0
+        city = ", ".join(esc(str(x)) for x in (r.get("city"), r.get("city_region")) if x)
+        parts.append(f"{city} ({hostinfo.CITY_NOTE})")
+    if r.get("asns"):                                      # v0.47.0
+        parts.append("AS" + ", AS".join(str(n) for n in r["asns"]))
     if r.get("registry"):
         parts.append(f"registry {esc(r['registry'])}")
     for k, word in (("registered", "registered"), ("last_changed", "changed"), ("looked_at", "looked up")):
@@ -1627,7 +1648,8 @@ def endpoints_show(target, as_json):
         return
     if e is not None:
         click.echo(f"{esc(e.name)}: {esc(e.base_url)} ({e.origin})")
-        click.echo(f"  listed region: {esc(region) if region else '-'}")
+        codes = hostinfo.region_codes(region)               # v0.47.0
+        click.echo(f"  listed region: {esc(region) if region else '-'}" + (f" [{','.join(codes)}]" if codes else ""))
     click.echo(f"  host: {esc(t.host)}")
     if v is None:
         click.echo(f"  not looked up yet (`mll endpoints lookup {esc(target)}`)")
@@ -1652,11 +1674,63 @@ def endpoints_show(target, as_json):
         if d.get("looked_at"):
             bits.append(f"looked up {esc(str(d['looked_at']))[:10]}")
         click.echo(f"  domain {esc(d['domain'])}: {'; '.join(bits)}")
+    cts = [c for a in v["addresses"] if a.get("rdap") for c in (a["rdap"].get("contacts") or [])] \
+        + list((d or {}).get("contacts") or [])
+    seen = set()
+    for c in cts:                       # v0.47.0: role mailboxes only
+        if isinstance(c, dict) and (c.get("role"), c.get("email")) not in seen:
+            seen.add((c.get("role"), c.get("email")))
+            click.echo(f"  contact ({esc(str(c.get('role')))}): {esc(str(c.get('email')))}")
     click.echo(f"  measured region: {', '.join(v['countries']) or '-'} ({hostinfo.REGION_NOTE})")
     if region:
         word = {"same": "same as the listed region", "differs": hostinfo.DIFFERS}.get(
             cmp_, "not compared with the listed region")
         click.echo(f"  listed region {esc(region)}: {word}")
+
+
+@endpoints_.command("stats")
+@click.option("--json", "as_json", is_flag=True, help="print the statistics as JSON")
+def endpoints_stats(as_json):
+    """v0.47.0: statistics over what `endpoints lookup` kept for the known endpoints (no request): registry countries,
+    holder cities, holders (hosting providers), origin ASNs, registries, registrars, listed vs measured region,
+    infrastructure two or more endpoints share (addresses, networks, nameservers, holders) and role mailboxes."""
+    from . import hostinfo
+    from .detectors.endpoint import escape_control as esc
+    doc, unreadable = hostinfo.stats_status()
+    if unreadable:
+        raise click.ClickException("hostinfo.sqlite cannot be read right now (locked or damaged); try again")
+    if doc is None:
+        raise click.ClickException("the statistics could not be built")
+    if as_json:
+        click.echo(json.dumps(doc, indent=2))
+        return
+    r = doc["regions"]
+    total = len(doc["endpoints"])
+    click.echo(f"endpoints: {total}; looked up {total - r['not_looked_up'] - r['local']}, not looked up "
+               f"{r['not_looked_up']}, local {r['local']}")
+    click.echo(f"listed vs measured region: same {r['same']}, differs {r['differs']}, not compared {r['not_compared']}"
+               f" ({hostinfo.REGION_NOTE})")
+    for key, title in (("by_country", "registry countries"), ("by_city", "holder cities"), ("by_holder", "holders"),
+                       ("by_asn", "origin ASNs"), ("by_registry", "registries"), ("by_registrar", "registrars")):
+        rows = doc[key]
+        if not rows:
+            continue
+        click.echo(f"{title}:")
+        for x in rows[:10]:
+            val = f"AS{x['value']}" if key == "by_asn" else esc(str(x["value"]))
+            click.echo(f"  {val}: {len(x['endpoints'])} ({', '.join(esc(n) for n in x['endpoints'][:6])}"
+                       + (", …" if len(x["endpoints"]) > 6 else "") + ")")
+        if len(rows) > 10:
+            click.echo(f"  +{len(rows) - 10} more (--json lists them)")
+    if doc["shared"]:
+        click.echo("shared infrastructure (evidence, not a verdict):")
+        for g in doc["shared"][:20]:
+            click.echo(f"  {g['kind']} {esc(str(g['value']))}: {', '.join(esc(n) for n in g['endpoints'])}")
+    if doc["contacts"]:
+        click.echo("role mailboxes:")
+        for c in doc["contacts"][:20]:
+            click.echo(f"  {esc(c['email'])} ({esc(c['role'])}): {', '.join(esc(n) for n in c['endpoints'][:6])}")
+
 
 
 # ---------------------------------------------------------------- providers and routing (v0.27.0)

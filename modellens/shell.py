@@ -137,6 +137,8 @@ SUB_TABLE: dict[tuple, Row] = {
     ("endpoints", "lookup"): Row(None, "takes endpoint names or URLs (keyless DNS and RDAP requests)", options=False,
                                  kinds=None),
     ("endpoints", "show"): Row(None, "takes an endpoint name or URL (no request)", options=False, kinds=None),
+    ("endpoints", "stats"): Row(None, "no positional (statistics over the kept host details; no request)",   # v0.47.0
+                                options=False, kinds=None),
     ("prompts", "list"): _NONE,                   # v0.44.0: no request, no model positional
     ("prompts", "show"): _NONE,
     ("prompts", "new"): _NONE,

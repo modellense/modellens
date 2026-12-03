@@ -2,6 +2,9 @@
 
 All notable changes to ModelLens (core) are listed here. Plugins keep their own changelogs under `plugins/`.
 
+## [0.47.0] - 2026-12-03
+- Host details: endpoint statistics, role contacts, city and AS numbers; lookups continue past their request limit.
+
 ## [0.46.1] - 2026-12-03
 - Small fixes: listing notes, partial probe results, host details state.
 

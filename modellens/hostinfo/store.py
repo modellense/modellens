@@ -26,16 +26,19 @@ CREATE TABLE IF NOT EXISTS domain_rdap(domain TEXT PRIMARY KEY, ldh_name TEXT, r
     expires TEXT, nameservers TEXT, status TEXT, looked_at TEXT, result TEXT, note TEXT);
 CREATE TABLE IF NOT EXISTS bootstrap(url TEXT PRIMARY KEY, file TEXT, fetched_at TEXT, services TEXT);
 """
-JSON_COLS = {"host_lookup": ("addresses",), "domain_rdap": ("nameservers", "status"), "bootstrap": ("services",)}
+JSON_COLS = {"host_lookup": ("addresses",), "ip_rdap": ("asns", "contacts"),
+             "domain_rdap": ("nameservers", "status", "contacts"), "bootstrap": ("services",)}
 COLS = {
     "host_lookup": ("host", "looked_at", "addresses", "domain", "status", "note"),
     "ip_rdap": ("address", "cidr", "name", "holder", "country", "country_source", "registry", "registered",
-                "last_changed", "looked_at", "result", "note"),
+                "last_changed", "looked_at", "result", "note", "city", "city_region", "asns", "contacts", "reader"),
     "domain_rdap": ("domain", "ldh_name", "registrar", "created", "expires", "nameservers", "status", "looked_at",
-                    "result", "note"),
+                    "result", "note", "contacts", "reader"),
     "bootstrap": ("url", "file", "fetched_at", "services"),
 }
-ADDED = ("country_source",)    # ip_rdap columns added after 0.42.0's first build
+# columns added after 0.42.0's first build, per table (F1: country_source; v0.47.0: the widened allow-list)
+ADDED = {"ip_rdap": ("country_source", "city", "city_region", "asns", "contacts", "reader"),
+         "domain_rdap": ("contacts", "reader")}
 KEYS = {"host_lookup": "host", "ip_rdap": "address", "domain_rdap": "domain", "bootstrap": "url"}
 
 
@@ -57,10 +60,11 @@ def connect_rw() -> sqlite3.Connection:
     con = sqlite3.connect(path, isolation_level=None)
     con.row_factory = sqlite3.Row
     con.executescript(SCHEMA)
-    have = {r[1] for r in con.execute("PRAGMA table_info(ip_rdap)")}
-    for col in ADDED:                    # a file written before the column existed (F1: country_source)
-        if col not in have:
-            con.execute(f"ALTER TABLE ip_rdap ADD COLUMN {col} TEXT")
+    for table, cols in ADDED.items():    # a file written before the column existed (F1; v0.47.0 H3)
+        have = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}    # noqa: S608 — constant names
+        for col in cols:
+            if col not in have:
+                con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {'INTEGER' if col == 'reader' else 'TEXT'}")
     return con
 
 

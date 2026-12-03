@@ -57,7 +57,7 @@ test("hostFacts: every stored fact with its date; the region note and the compar
   assert.strictEqual(f.registrar, "Reg");
   assert.strictEqual(f["domain dates"], "created 2001-01-01, expires 2030-01-01, looked up 2026-11-29");
   assert.strictEqual(f.nameservers, "ns1.example.com");
-  assert.strictEqual(f["measured region"], "US (" + NOTE + ")");
+  assert.strictEqual(f["measured region"], "\u{1F1FA}\u{1F1F8} US (" + NOTE + ")");    // 0.21.0 (G4): the flag first
   assert.strictEqual(f["listed region"], "Singapore: differs from the listed region (evidence, not a verdict)");
   assert.match(f["looked up"], /^2026-11-29 \(addresses the resolver gave on that date\)$/);
   assert.deepStrictEqual(M.hostFacts(null), []);
@@ -125,7 +125,7 @@ test("Endpoints table: filter, sort, differs badge, not looked up, local rows wi
   assert.deepStrictEqual(acts("ollama"), []);
   assert.ok(texts(row("ollama")).includes("local server"));
   assert.deepStrictEqual(find(t, (n) => n.props["data-sort"]).map((b) => b.props["data-sort"]),
-                         ["name", "location", "style", "region", "measured", "looked"]);
+                         ["name", "location", "style", "region", "measured", "provider", "asn", "looked"]);   // + 0.21.0
 });
 
 test("static: endpoints.js through el()/textContent only, no timers; the view is wired", () => {

@@ -223,4 +223,4 @@ def test_new_script_listed_and_clean():
 
 def test_requires_core_0421():
     text = (ROOT / "pyproject.toml").read_text()
-    assert '"modellens>=0.44.2"' in text      # 0.19.2: core 0.44.2
+    assert '"modellens>=0.47.0"' in text      # 0.21.0: core 0.47.0 (--new)

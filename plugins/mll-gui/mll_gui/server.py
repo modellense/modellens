@@ -145,6 +145,8 @@ def is_private_url(url) -> bool:
 
 
 UNREADABLE = "host details cannot be read right now (the store is busy or damaged); try again"   # 0.20.4 (backlog 172)
+STATS_NEEDS = "endpoint statistics need modellens 0.47.0 or later"
+NOT_BUILT = "the statistics could not be built"           # 0.21.0: never cached
 
 
 def _host_doc(location):
@@ -300,6 +302,7 @@ class App:
                                "base_url": clean_location(e.get("base_url")), "style": e.get("api_style"),
                                "auth": e.get("auth"), "region": e.get("region"), "origin": e.get("origin"),
                                "measured": e.get("measured") if isinstance(e.get("measured"), dict) else None,
+                               "listed_countries": [c for c in e.get("listed_countries") or [] if isinstance(c, str)],  # 0.21.0
                                "local": bool(e.get("local"))}
                               for e in eps], "error": err}
 
@@ -316,7 +319,7 @@ class App:
             if hit is not None and hit[0] == stamp:
                 return hit[1]
         reply = read()
-        if not self._lookup_running() and not (isinstance(reply, dict) and reply.get("reason") == UNREADABLE):
+        if not self._lookup_running() and not (isinstance(reply, dict) and reply.get("reason") in (UNREADABLE, NOT_BUILT)):
             with self.host_lock:
                 if len(self.host_cache) >= HOST_CACHE_MAX:
                     self.host_cache.clear()
@@ -370,6 +373,24 @@ class App:
         if reply is None:
             raise NotInCatalogue("no host details for this name (not a known endpoint name)")
         return reply
+
+    def endpoint_stats(self) -> dict:
+        """0.21.0 (review M5): `mll endpoints stats --json`'s document through
+        `plugin_api.endpoint_stats_status` (core 0.47.0), under `reads.lock`, cached by `host_stamp` (never while a
+        lookup runs, never an unreadable answer). An older core: `available: false` with the reason."""
+        fn = getattr(plugin_api, "endpoint_stats_status", None)
+        if fn is None:
+            return {"available": False, "reason": STATS_NEEDS}
+
+        def read():
+            with self.lock:
+                r = fn()
+            if r.get("unreadable"):
+                return {"available": False, "reason": UNREADABLE}
+            if not isinstance(r.get("doc"), dict):
+                return {"available": False, "reason": NOT_BUILT}
+            return {"available": True, "doc": r["doc"]}
+        return self._host_read(("stats",), read)
 
     def url_host(self, url) -> dict:
         """0.17.0 (review M4): a URL typed in the Endpoints view's box. Refused without echoing it: over URL_MAX
@@ -653,6 +674,10 @@ class Handler(BaseHTTPRequestHandler):
                 return app.wb.catalogue()
             if path == "/api/endpoint-host":                 # 0.15.0 (review M1): in-process, never a capture
                 return app.endpoint_host(one(q, "name"), one(q, "url"))
+            if path == "/api/endpoint-stats":                # 0.21.0: in-process, never a capture
+                if q:
+                    raise Refusal(400, "no parameters")
+                return app.endpoint_stats()
             if path == "/api/modify/status":
                 return app.modify_status()
             if path == "/api/resolve":
