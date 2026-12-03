@@ -27,12 +27,15 @@ ID_RE = re.compile(r"^[a-z0-9_]{1,40}$")
 PATH_RE = re.compile(r"^/[A-Za-z0-9/_.-]{1,79}$")
 BASES = ("root", "any")
 ENTRY_KEYS = {"id", "path", "base"}
-MAX_PATHS = 16                    # shipped + overlay
+MAX_PATHS = 24                    # shipped + overlay (v0.46.0: 16 -> 24; 14 shipped)
 OVERLAY_FILE = "listing_paths.yaml"
 OVERLAY_MAX_BYTES = 64 * 1024
-ID_KEYS = ("id", "modelId", "model_id", "model", "name", "inferenceProfileId", "slug")
+ID_KEYS = ("id", "modelId", "model_id", "model", "name", "inferenceProfileId", "slug", "model_name")   # v0.46.0: model_name
 NOT_LIST_KEYS = ("error", "errors", "messages", "detail")         # never a listing
-NEXT_KEYS = ("nextToken", "next", "next_page")                    # a paged reply (page 1 only is read)
+NEXT_KEYS = ("nextToken", "next", "next_page", "nextPageToken")   # a paged reply (page 1 only is read)
+INFO_KEYS = ("model_id", "model_alias")                           # v0.46.0 (L5): one served model, not a listing
+UNIFORM_MIN = 3                                                   # v0.46.0 (L3)
+UNIFORM_EXEMPT = (404, 410)                                       # an identical "not found" is the honest answer
 AUTH_WORDS = ("unauthori", "forbidden", "credential", "signature", "api key", "api-key", "missing authentication")
 ID_SHARE = 0.9
 ID_MAX = 200
@@ -42,12 +45,14 @@ CONFIDENCE = 0.9
 MODELS_CONFIDENCE = 0.6
 STAGE_NOKEY = "listing paths (no key)"
 STAGE_KEY = "listing paths"
-CLASSES = ("listing", "listing (first page)", "listing (empty)", "auth required", "not found", "redirect",
-           "rate limited", "error", "other")
+CLASSES = ("listing", "listing (first page)", "listing (empty)", "server info", "auth required", "not found",
+           "method not allowed", "redirect", "rate limited", "error", "other")
 LISTING_CLASSES = ("listing", "listing (first page)")
 MODELS_SOURCES = {"endpoint:GET /models", "keyless:GET /models"}
 SOURCE_PREFIX = "catalogue:"
 NO_CHAT_NOTE = "no chat API answered at this base"
+UNIFORM_NOTE = ("every path answered alike{st}: this host answers unknown paths the same way, so these rows say "
+                "nothing about the paths")
 
 
 class ListingPathError(ValueError):
@@ -78,6 +83,7 @@ class Result:
     list_key: str | None = None
     id_key: str | None = None
     ids: list[str] = field(default_factory=list)
+    model: str | None = None                    # v0.46.0 (L5): `server info` only
 
 
 # ---------------------------------------------------------------- validation (G1, M1, m3, m4)
@@ -288,7 +294,9 @@ def _classify(status: int | None, headers: dict | None, data: Any, key: str | No
         return Result("rate limited", status)
     if status in (401, 403):
         return Result("auth required", status)
-    if status in (404, 405, 410):
+    if status == 405:                                       # v0.46.0 (L1): the path may exist; GET is refused
+        return Result("method not allowed", status)
+    if status in (404, 410):
         return Result("not found", status)
     if 400 <= status < 500:
         text = scrub(canonical_text(data)[:TEXT_SCAN], [key]).lower()
@@ -298,10 +306,15 @@ def _classify(status: int | None, headers: dict | None, data: Any, key: str | No
         return Result("error", status)
     if not 200 <= status < 300:
         return Result("other", status)
-    if truncated(data) or (isinstance(data, dict) and "_text" in data):
+    if truncated(data):
         return Result("error", status)
+    if isinstance(data, dict) and "_text" in data:       # v0.46.0 (L2): a page that is not JSON is not a fault
+        return Result("other", status)
     items, list_key = _items(data)
     if items is None:
+        if isinstance(data, dict) and (mk := next((k for k in INFO_KEYS if isinstance(data.get(k), str)), None)):
+            if (model := _clean_id(data[mk], [key])) is not None:
+                return Result("server info", status, id_key=mk, model=model)
         return Result("other", status)
     list_key = _clean_key(list_key, [key])
     if not items:
@@ -343,6 +356,7 @@ def run_part(client: Any, planned: list[Planned], keyed: bool) -> PartRun:
     `client.path_replies` only. A 429 ends the part (the rest is not sent, noted). A transport error is class `error`."""
     from . import hooks
     run = PartRun("key" if keyed else "none")
+    digests: list[str | None] = []
     for i, pl in enumerate(planned):
         run.sent += 1
         try:
@@ -352,6 +366,7 @@ def run_part(client: Any, planned: list[Planned], keyed: bool) -> PartRun:
         except Exception:  # noqa: BLE001 — one failed GET never ends the part
             status, headers, data = None, {}, None
         res = classify(status, headers, data, client.api_key)
+        digests.append(_digest(data))
         row: dict[str, Any] = {"path": pl.sent, "auth": run.auth, "status": status, "class": res.cls}
         if res.count is not None:
             row["count"] = res.count
@@ -359,6 +374,8 @@ def run_part(client: Any, planned: list[Planned], keyed: bool) -> PartRun:
             row["list_key"] = res.list_key
         if res.id_key is not None:
             row["id_key"] = res.id_key
+        if res.model is not None:
+            row["model"] = res.model
         run.rows.append(row)
         run.results.append((pl, res))
         if res.cls == "rate limited":
@@ -366,7 +383,38 @@ def run_part(client: Any, planned: list[Planned], keyed: bool) -> PartRun:
             if left:
                 run.notes.append(f"stopped at HTTP 429 on GET {pl.sent}; {left} path(s) not sent")
             break
+    if len(run.rows) == len(planned) and uniform(run.rows, digests):   # a part cut short is not
+        for row in run.rows:
+            row["uniform"] = True
+        run.notes.append(uniform_text(run.rows))
     return run
+
+
+def _digest(data: Any) -> str | None:
+    """v0.46.0 (L3): SHA-256 of a reply's canonical text, compared within one part only and never stored."""
+    import hashlib
+    from .detectors.endpoint import canonical_text
+    try:
+        return hashlib.sha256(canonical_text(data).encode("utf-8", "surrogatepass")).hexdigest()
+    except Exception:  # noqa: BLE001 — no digest = never uniform
+        return None
+
+
+def uniform(rows: list[dict], digests: list[str | None]) -> bool:
+    """v0.46.0 (L3): >= UNIFORM_MIN replies, one status (not 404/410, an honest \"not found\"), one body, no listing."""
+    if len(rows) < UNIFORM_MIN or len(digests) != len(rows) or None in digests or len(set(digests)) != 1:
+        return False
+    statuses = {r.get("status") for r in rows}
+    st = next(iter(statuses)) if len(statuses) == 1 else None
+    if not isinstance(st, int) or st in UNIFORM_EXEMPT:      # a transport error (no status) is never uniform
+        return False
+    return not any(r.get("class") in LISTING_CLASSES + ("listing (empty)", "server info", "error", "rate limited")
+                   for r in rows)                          # failures and 429s are never "alike"
+
+
+def uniform_text(rows: list[dict]) -> str:
+    st = rows[0].get("status") if rows else None
+    return UNIFORM_NOTE.format(st=f" (HTTP {st})" if isinstance(st, int) else "")
 
 
 def _model_listed(run: PartRun, model: str | None) -> str | None:
@@ -447,6 +495,8 @@ def line(row: dict) -> str:
         text += f", {n} item{'' if n == 1 else 's'}" + (f" under {where}" if where else "")
     elif cls == "listing (empty)" and row.get("list_key"):
         text += f" under {row['list_key']}"
+    elif cls == "server info" and isinstance(row.get("model"), str):
+        text += f", serves {row['model']}"
     elif st is not None:
         text += f" (HTTP {st})"
     return esc(text)

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.20.3] - 2026-12-03
+- Bug fixes.
+
 ## [0.20.2] - 2026-12-02
 - Proxy view: select all sessions at once; sessions listed newest first.
 

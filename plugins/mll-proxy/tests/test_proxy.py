@@ -1325,3 +1325,34 @@ def test_014_wr_m5_stopper_request_after_close_writes_nothing():
     st.request()                                   # a late EventWriter failure at exit: no write to a closed fd
     st.close()
     assert st.flag and st.closed
+
+
+def test_180_no_orphan_row_after_remove_and_ts_is_the_arrival_time():
+    """0.1.5 (backlog 180): a request written after `proxy remove` deleted its session leaves no row; `ts` is kept."""
+    st = store.Store()
+    try:
+        st.session("gone", "u", "openai", "loopback")
+        st.session("kept", "u", "openai", "loopback")
+        assert st.request({"session": "kept", "method": "POST", "outcome": "ok", "ts": "2026-01-01T00:00:00.000+00:00"},
+                          [{"name": "t", "args": "{}"}]) is not None
+        con = store.open_rw()
+        try:
+            assert store.remove(con, ["gone"], force=True) == ["gone"]
+        finally:
+            con.close()
+        assert st.request({"session": "gone", "method": "POST", "outcome": "ok"}, [{"name": "t", "args": "{}"}]) is None
+        con = store.open_ro()
+        try:
+            assert con.execute("SELECT COUNT(*) FROM proxy_request WHERE session='gone'").fetchone()[0] == 0
+            assert con.execute("SELECT COUNT(*) FROM proxy_tool_call WHERE session='gone'").fetchone()[0] == 0
+            assert [r["ts"] for r in store.requests(con, "kept")] == ["2026-01-01T00:00:00.000+00:00"]
+        finally:
+            con.close()
+    finally:
+        st.close()
+
+
+def test_180_forward_takes_ts_before_the_upstream_call():
+    src = (Path(server.__file__)).read_text()
+    fwd = src[src.index("    def _forward("):src.index("        try:\n            conn, resp = self._request(")]
+    assert '"ts": _now()' in fwd

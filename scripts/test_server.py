@@ -95,6 +95,9 @@ Backends
   with control characters, a key-shaped string and a 300-character id, /api/v1/models a 302 to --redirect-to, /v1/models
   a non-JSON 200, /openai/models `{"errors":[…]}`; the rest 404). SYNTHETIC ids only.
   `--overhead-jitter N` adds a random -N..N to every count (per request, seeded).
+  v0.46.0: paths-uniform (every GET but /models 405 with one body, /models 401: a host that answers every path alike),
+  paths-info (/info -> {"model_id":…} (TGI-style), /model/info -> {"data":[{"model_name":…}]} (LiteLLM-style),
+  /v1beta/models -> {"models":[{"name":…}],"nextPageToken":…}; the rest 404). SYNTHETIC ids only.
   v0.42.0 (host details; RDAP_MODES, not in STUB_MODES; point mll at it with MODELLENS_RDAP_BOOTSTRAP_URL=
   http://127.0.0.1:<port>/rdap/ and a MODELLENS_RESOLVER_OVERRIDE naming documentation addresses): /rdap/ipv4.json,
   ipv6.json, dns.json (RFC 9224 bootstrap files naming this stub's /rdap/rir-a/, /rdap/rir-b/ and /rdap/reg/), RFC 9083
@@ -186,7 +189,9 @@ CUT_MODES = ("cut-reply",)
 SERVED_PROVIDER = "StubServedBy"
 # v0.41.0: listing paths on a root base; replies by shape only, SYNTHETIC ids. Not in STUB_MODES (route
 # goldens enumerate those).
-LISTING_PATH_MODES = ("paths-dict", "paths-tags", "paths-hostile")
+PATHS_INFO_MODEL = "stub-tgi-model"
+PATHS_LITELLM_MODELS = ["stub-llm-a", "stub-llm-b"]
+LISTING_PATH_MODES = ("paths-dict", "paths-tags", "paths-hostile", "paths-uniform", "paths-info")
 PATHS_DICT_MODELS = ("acme.text-alpha-v1:0", "acme.text-beta-v1:0", "acme.embed-gamma-v1:0")
 PATHS_DICT_PROFILES = ("us.acme.text-alpha-v1:0", "eu.acme.text-alpha-v1:0")
 PATHS_TAGS_MODELS = ("llama3:8b", "qwen2.5:0.5b")
@@ -494,6 +499,18 @@ def paths_reply(mode: str, method: str, path: str, keyed: bool, redirect_to: str
             return 200, b"<html>not json</html>", {}
         if path == "/openai/models":
             return 200, _json.dumps({"errors": [{"name": "bad request"}]}).encode(), {}
+        return nf
+    if mode == "paths-uniform":
+        if path == "/models":
+            return 401, _json.dumps({"error": "unauthorized"}).encode(), {}
+        return 405, _json.dumps({"detail": "Method Not Allowed"}).encode(), {}
+    if mode == "paths-info":
+        if path == "/info":
+            return 200, _json.dumps({"model_id": PATHS_INFO_MODEL, "max_input_tokens": 4096}).encode(), {}
+        if path == "/model/info":
+            return 200, _json.dumps({"data": [{"model_name": m, "model_info": {}} for m in PATHS_LITELLM_MODELS]}).encode(), {}
+        if path == "/v1beta/models":
+            return 200, _json.dumps({"models": [{"name": "models/stub-gem-1"}], "nextPageToken": "p2"}).encode(), {}
         return nf
     return nf
 

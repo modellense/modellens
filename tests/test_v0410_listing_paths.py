@@ -22,7 +22,9 @@ ROOT = Path(__file__).resolve().parents[1]
 KEY = "sk-paths-0123456789abcdefghij"
 BASE = "http://testserver"
 SHIPPED = ["/foundation-models", "/inference-profiles", "/api/tags", "/api/v1/models", "/v1/models", "/openai/models",
-           "/public/v1/models"]
+           "/public/v1/models",
+           # v0.46.0 (L4): six more root paths
+           "/openai/v1/models", "/v1beta/models", "/api/v0/models", "/model/info", "/info", "/props"]
 N = len(SHIPPED)
 
 
@@ -121,8 +123,8 @@ def test_at1_duplicates_refuse_and_the_shipped_file_validates():
     with pytest.raises(sp.SignatureFileError):
         sp.validate(_doc([{"id": "a", "path": "/x"}, {"id": "b", "path": "/x"}]))
     spec = sp.load()
-    assert [p.path for p in spec.listing_paths] == SHIPPED and N == 7      # /public/v1/models pinned
-    assert spec.listing_paths[-1] == lp.ListingPath("public_v1_models", "/public/v1/models", "root")
+    assert [p.path for p in spec.listing_paths] == SHIPPED and N == 13     # 46.0 (L4): 7 -> 13
+    assert spec.listing_paths[6] == lp.ListingPath("public_v1_models", "/public/v1/models", "root")
     assert {p.base for p in spec.listing_paths} == {"root"}
 
 
@@ -156,10 +158,10 @@ def test_at1_overlay_adds_skips_and_warns(tmp_path, monkeypatch):
         _overlay(home, bad)
         paths, warns = lp.load()
         assert [p.path for p in paths] == SHIPPED and len(warns) == 1 and "overlay ignored" in warns[0]
-    _overlay(home, "listing_paths:\n" + "".join(f"  - {{id: p{i}, path: /p{i}}}\n" for i in range(11)))
+    _overlay(home, "listing_paths:\n" + "".join(f"  - {{id: p{i}, path: /p{i}}}\n" for i in range(12)))
     paths, warns = lp.load()
-    assert len(paths) == lp.MAX_PATHS and paths[-1].path == "/p8"
-    assert len(warns) == 1 and "2 listing path(s) past the limit of 16 dropped" in warns[0]
+    assert len(paths) == lp.MAX_PATHS and paths[-1].path == "/p10"      # v0.46.0: 13 shipped + 11 of 12
+    assert len(warns) == 1 and "1 listing path(s) past the limit of 24 dropped" in warns[0]
 
 
 def test_at1_overlay_read_once_per_command(tmp_path, monkeypatch):
@@ -196,7 +198,7 @@ def test_at2_no_key_sends_n_and_no_credential(lens):
     assert len(st.path_calls()) == N and not any(_keyed(x["headers"]) for x in st.log)
     assert KEY not in json.dumps(st.log)
     assert d["listing_paths"] == {"none": N} and d["calls"] == N + 1
-    assert [r["class"] for r in p.get("deployment.listing_paths")] == ["auth required"] * 2 + ["not found"] * 5
+    assert [r["class"] for r in p.get("deployment.listing_paths")] == ["auth required"] * 2 + ["not found"] * (N - 2)
 
 
 def test_at2_no_key_without_a_key_set_is_keyed_false(lens):
@@ -310,11 +312,11 @@ def _items(key, n=3):
     (400, {}, {"error": {"message": "max_tokens too large"}}, "other"),
     (400, {"www-authenticate": "Bearer"}, {}, "auth required"),
     (422, {}, {"error": "invalid signature"}, "auth required"),
-    (404, {}, {}, "not found"), (405, {}, {}, "not found"), (410, {}, {}, "not found"),
+    (404, {}, {}, "not found"), (405, {}, {}, "method not allowed"), (410, {}, {}, "not found"),   # v0.46.0 (L1)
     (302, {"location": "http://x/"}, {}, "redirect"), (307, {}, {}, "redirect"),
     (429, {}, {"error": "tokens per minute"}, "rate limited"),
     (500, {}, {}, "error"), (503, {}, {"data": _items("id")}, "error"),
-    (200, {}, {"_text": "<html>"}, "error"), (200, {}, {"_text": "x", "_truncated": True}, "error"),
+    (200, {}, {"_text": "<html>"}, "other"), (200, {}, {"_text": "x", "_truncated": True}, "error"),   # v0.46.0 (L2)
     (None, {}, None, "error"), (204, {}, {}, "other"), (101, {}, {}, "other")])
 def test_at3_classes(status, headers, body, cls):
     r = lp.classify(status, headers, body, KEY)
@@ -334,7 +336,7 @@ def test_at3_listing_details_and_cleaning():
 def test_at3_time_boxed_hostile_bodies():
     t0 = time.perf_counter()
     deep = ep.parse_body(b"[" * 600 + b"]" * 600, False)
-    assert lp.classify(200, {}, deep, KEY).cls == "error"
+    assert lp.classify(200, {}, deep, KEY).cls == "other"     # v0.46.0 (L2): text, not JSON
     big = b'{"data":[' + b'{"id":"m"},' * 800_000 + b'{"id":"z"}]}'
     assert len(big) > 8 * 1024 * 1024
     raw, cut = ep.read_capped([big])
@@ -434,8 +436,8 @@ def test_at5_hostile(lens, tmp_path, monkeypatch):
     assert not any("stolen" in x["url"] for x in st.log)
     p = lens.get(ei.value.profile_id)
     cls = {(r["path"], r["auth"]): r["class"] for r in p.get("deployment.listing_paths")}
-    assert cls[("/foundation-models", "key")] == "error" and cls[("/inference-profiles", "key")] == "error"
-    assert cls[("/api/v1/models", "key")] == "redirect" and cls[("/v1/models", "key")] == "error"
+    assert cls[("/foundation-models", "key")] == "error" and cls[("/inference-profiles", "key")] == "other"   # v0.46.0 (L2)
+    assert cls[("/api/v1/models", "key")] == "redirect" and cls[("/v1/models", "key")] == "other"   # v0.46.0 (L2)
     assert cls[("/openai/models", "key")] == "other" and cls[("/api/tags", "key")] == "listing"
     ids = p.get("deployment.available_models")
     ts = _server()
@@ -462,7 +464,7 @@ def test_at5_429_ends_the_part(lens):
     rows = p.get("deployment.listing_paths")
     assert [r["class"] for r in rows] == ["not found", "rate limited"] and d["listing_paths"] == {"none": 2}
     ev = next(e for e in p.evidence if e.source == "catalogue:paths:none")
-    assert "stopped at HTTP 429 on GET /inference-profiles; 5 path(s) not sent" in ev.note
+    assert f"stopped at HTTP 429 on GET /inference-profiles; {N - 2} path(s) not sent" in ev.note
 
 
 def test_at5_bundles_never_carry_listing_paths(lens, tmp_path):
@@ -489,7 +491,7 @@ def test_at6_intensity_0_and_no_key_carry(lens):
     assert _rows(p) == before
     p, _ = lens.probe(BASE, "m", "openai", no_key=True, transport=Stub("paths-dict"))      # keyless rows replaced
     rows = _rows(p)
-    assert rows[:N] == before[:N] and [r[2] for r in rows[N:]] == ["auth required"] * 2 + ["not found"] * 5
+    assert rows[:N] == before[:N] and [r[2] for r in rows[N:]] == ["auth required"] * 2 + ["not found"] * (N - 2)
     p, _ = _probe(lens, RootAPI(served="m"), model="m", intensity=1, api_key=KEY)          # keyed rows still kept
     assert _rows(p)[:N] == before[:N]
 

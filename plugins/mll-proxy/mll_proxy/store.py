@@ -109,13 +109,18 @@ class Store:
         with self.lock, self.con:
             self.con.execute("UPDATE proxy_session SET key_alias=? WHERE id=? AND key_alias IS NULL", (alias, sid))
 
-    def request(self, row: dict, calls: list[dict] = ()) -> int:
-        """One request row and its tool calls (name, args text hashed here, never stored)."""
+    def request(self, row: dict, calls: list[dict] = ()) -> int | None:
+        """One request row and its tool calls (name, args text hashed here, never stored). 0.1.5 (backlog 180): written
+        only while its session row exists, so a `proxy remove` that ran meanwhile leaves no orphan row (None then)."""
         vals = {"ts": now(), **row}
         with self.lock, self.con:
             cur = self.con.execute(
-                f"INSERT INTO proxy_request ({', '.join(REQUEST_COLUMNS)}) VALUES ({', '.join('?' * len(REQUEST_COLUMNS))})",
-                [vals.get(c) for c in REQUEST_COLUMNS])
+                f"INSERT INTO proxy_request ({', '.join(REQUEST_COLUMNS)}) SELECT {', '.join('?' * len(REQUEST_COLUMNS))} "
+                "WHERE EXISTS (SELECT 1 FROM proxy_session WHERE id=?)",
+                [vals.get(c) for c in REQUEST_COLUMNS] + [row["session"]])
+            if cur.rowcount != 1:
+                self.seen.pop(row["session"], None)
+                return None
             rid = cur.lastrowid
             seen = self._seen(row["session"])
             for c in calls:

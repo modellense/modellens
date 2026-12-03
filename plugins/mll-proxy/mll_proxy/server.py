@@ -30,6 +30,7 @@ from urllib.parse import parse_qsl, urlsplit
 from modellens.plugin_api import endpoint, key_alias, passive_record, scrub
 
 from . import parse
+from .store import now as _now
 
 MAX_CONNECTIONS = 32
 MAX_BODY = 32 * 1024 * 1024
@@ -341,7 +342,8 @@ class Handler(BaseHTTPRequestHandler):
         p = self._proxy()
         t0 = time.perf_counter()
         alias_key, scrub_keys = keys_of(self.headers, self.path.partition("?")[2])
-        row = {"session": session, "method": self.command, "path": raw_path, "stream": 0}
+        row = {"session": session, "method": self.command, "path": raw_path, "stream": 0,
+               "ts": _now()}                              # 0.1.5 (backlog 180): the arrival time, never after the end
         status, outcome, error, first = None, "ok", None, None
         tee, tee_over, ctype, cenc = bytearray(), False, None, None
         try:

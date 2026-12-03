@@ -133,7 +133,14 @@ class ProxyFlows:
         keys = self._keys()
         if scrub(v, keys) != v or any(k and k in v for k in keys):
             return MASKED
-        return endpoint.escape_control(v)[:cap]
+        out, n = [], 0                   # 0.20.3 (backlog 182): whole escapes only, never `\x1` of `\x1b`
+        for ch in v:
+            e = endpoint.escape_control(ch)
+            if n + len(e) > cap:
+                break
+            out.append(e)
+            n += len(e)
+        return "".join(out)
 
     def _counts(self, d, cap: int) -> dict:
         """Review m2: a count table whose keys are store strings; keys cleaned like values (masked ones merged)."""

@@ -410,7 +410,7 @@ matches:
 # (`https://bedrock.<region>.amazonaws.com`, `http://host:11434`); `base: any` = any base. A path starting with the base's
 # own last segment is skipped. Paths: start with /, at most 80 of A-Z a-z 0-9 / _ . -, no . or .. or empty segment, never
 # under /models. Replies are classified by shape (modellens/listing_paths.py), never by vendor. A user overlay
-# `$MODELLENS_HOME/listing_paths.yaml` (`listing_paths:` with the same entries) adds paths (16 in all).
+# `$MODELLENS_HOME/listing_paths.yaml` (`listing_paths:` with the same entries) adds paths (24 in all).
 listing_paths:
   - {id: foundation_models, path: /foundation-models, base: root}
   - {id: inference_profiles, path: /inference-profiles, base: root}
@@ -419,3 +419,10 @@ listing_paths:
   - {id: v1_models, path: /v1/models, base: root}
   - {id: openai_models, path: /openai/models, base: root}
   - {id: public_v1_models, path: /public/v1/models, base: root}    # v0.41.0: a documented keyless catalogue
+  # v0.46.0 (L4): catalogue and server-info paths of common gateways and local servers (shape-classified, never by vendor)
+  - {id: openai_v1_models, path: /openai/v1/models, base: root}
+  - {id: v1beta_models, path: /v1beta/models, base: root}
+  - {id: api_v0_models, path: /api/v0/models, base: root}
+  - {id: model_info, path: /model/info, base: root}
+  - {id: info, path: /info, base: root}
+  - {id: props, path: /props, base: root}

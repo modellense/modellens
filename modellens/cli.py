@@ -764,8 +764,12 @@ def _print_listing_paths(p) -> None:
     if not rows:
         return
     click.echo(LISTING_PATHS_HEADER)
-    for r in rows:
+    for i, r in enumerate(rows):
         click.echo(f"    {listing_paths.line(r)}")
+        nxt = rows[i + 1] if i + 1 < len(rows) else None   # v0.46.0 (L3): one note after each uniform part
+        if r.get("uniform") is True and (nxt is None or nxt.get("auth") != r.get("auth") or nxt.get("uniform") is not True):
+            part = [x for x in rows if x.get("auth") == r.get("auth")]
+            click.echo(f"    ({listing_paths.uniform_text(part)})")
 
 
 ROUTE_HEADER = "  route (outermost first; a lower bound):"

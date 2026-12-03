@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-03
+- Bug fixes.
+
 ## [0.1.4] - 2026-12-01
 - Read interface for the GUI's Proxy view.
 
