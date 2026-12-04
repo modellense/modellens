@@ -48,7 +48,8 @@ def test_175_kept_auth_is_marked_not_learned(kserved):
     rec.job_lines = [("out", "  keyless (no key sent, 1 request): GET /models -> HTTP 401; auth: required (bearer)")]
     doc, res = run_check(kserved, URL, style="openai")
     assert res["result"]["auth_learned"] is True
-    assert flows.AUTH_NOT_LEARNED == "auth: not learned (no answer)"
+    from modellens import plugin_api   # 0.21.1 (backlog 187): the GUI's string is the core's
+    assert flows.AUTH_NOT_LEARNED == plugin_api.KEYLESS_AUTH_NOT_LEARNED == "auth: not learned (no answer)"
 
 
 def test_175_and_172_static_text():

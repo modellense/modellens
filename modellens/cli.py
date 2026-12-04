@@ -735,10 +735,12 @@ def _print_keyless(details: dict) -> None:
     kd = details.get("keyless")
     if not kd:
         return
+    from .plugin_api import KEYLESS_AUTH_NOT_LEARNED
     st = kd.get("status")
     line = (f"  keyless (no key sent, {kd.get('sent', 0)} request{'' if kd.get('sent') == 1 else 's'}): GET /models -> "
-            + (f"HTTP {st}" if st is not None else "no answer") + "; auth: "
-            + (escape_control(str(kd["auth"])) if kd.get("auth") is not None else "not learned (no answer)"))
+            + (f"HTTP {st}" if st is not None else "no answer") + "; "
+            + ("auth: " + escape_control(str(kd["auth"])) if kd.get("auth") is not None
+               else KEYLESS_AUTH_NOT_LEARNED))   # v0.47.1 (backlog 187): one string with mll-gui
     sigs = [*kd.get("matched", []), *[f"{x} (softmatch)" for x in kd.get("softmatched", [])]]
     if sigs:
         line += f"; signatures: {escape_control(', '.join(sigs))}"

@@ -140,7 +140,7 @@
 
   // the Overview block for a /api/model/<id>/host (or /api/endpoint-host) reply; null for a file profile.
   // 0.20.4 (backlog 172): the server says the host-details store could not be read now (never "not looked up")
-  function unreadable(r) { return typeof r.reason === "string" && r.reason.indexOf("cannot be read right now") >= 0; }
+  function unreadable(r) { return r.unreadable === true; }   // 0.21.1 (backlog 189): the server's flag, not its wording
 
   // opts.onLookup: the Look up button's handler (shown when the host was not looked up)
   function hostBlock(h, reply, opts) {

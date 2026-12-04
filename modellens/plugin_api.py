@@ -63,6 +63,7 @@ __all__ = ["PLUGIN_API", "deps", "forensics", "paths", "procs", "quantformat", "
            "host_details", "host_stamp", "HOST_REGION_NOTE",   # v0.42.1
            "host_details_status",                             # v0.46.1
            "endpoint_stats_status",                           # v0.47.0
+           "KEYLESS_AUTH_NOT_LEARNED",                        # v0.47.1
            "prompt_set_names",   # v0.44.0
            "endpoint_kind",      # v0.44.2
            "passive_record", "usage_fields", "key_alias"]   # v0.45.0
@@ -164,6 +165,10 @@ def watchlist_stamp() -> tuple:
 
 # v0.42.1: host details for the GUI, read-only (hostinfo.sqlite never created)
 from .hostinfo import REGION_NOTE as HOST_REGION_NOTE  # noqa: E402
+
+# v0.47.1 (backlog 187): the text `mll probe` prints in its keyless line when that stage learned no auth (read-only;
+# mll-gui finds the state by it, so the core and the GUI share one string)
+from .detectors.endpoint import KEYLESS_AUTH_NOT_LEARNED  # noqa: E402
 
 
 def host_details(location: str) -> dict | None:

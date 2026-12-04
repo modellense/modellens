@@ -1265,3 +1265,39 @@ def test_a3_the_export_of_an_unmapped_core_field_is_presence_only(lens):
     f = fields(snap(json.loads(text)))
     assert f["identity.fake_new_field"]["kind"] == "unmapped" and "value_json" not in f["identity.fake_new_field"]
     assert f["newns.fake"]["kind"] == "plugin" and "value_json" not in f["newns.fake"]
+
+
+# ---------------------------------------------------------------- core 0.47.1 (backlog 190): host details never exported
+HOST_SENTINELS = ("abuse@rir-sentinel.example", "noc@registrar-sentinel.example", "Sentinelton", "Sentinel Region",
+                  "Sentinel Holder Org", "Sentinel Registrar", "64599", "198.51.100.77")
+
+
+def _seed_host_details(host):
+    """A full host-details store for `host` (role mailboxes, city, ASN, holder, registrar): hostinfo never feeds a
+    profile, so none of it may reach an export."""
+    from modellens.hostinfo import store as hstore
+    hstore.write({
+        "host_lookup": [{"host": host, "looked_at": "2026-12-01T00:00:00+00:00", "domain": "example.com", "status": "ok",
+                         "addresses": [{"address": "198.51.100.77", "class": "public"}], "note": None}],
+        "ip_rdap": [{"address": "198.51.100.77", "cidr": "198.51.100.0/24", "name": "SENTINEL-NET",
+                     "holder": "Sentinel Holder Org", "country": "NZ", "country_source": "network",
+                     "registry": "https://rdap.example/", "looked_at": "2026-12-01T00:00:00+00:00", "result": "ok",
+                     "city": "Sentinelton", "city_region": "Sentinel Region", "asns": [64599], "reader": 2,
+                     "contacts": [{"role": "abuse", "email": "abuse@rir-sentinel.example"}]}],
+        "domain_rdap": [{"domain": "example.com", "ldh_name": "example.com", "registrar": "Sentinel Registrar",
+                         "looked_at": "2026-12-01T00:00:00+00:00", "result": "ok", "reader": 2,
+                         "contacts": [{"role": "abuse", "email": "noc@registrar-sentinel.example"}]}]})
+    from modellens import hostinfo
+    doc = hostinfo.view(host)
+    assert doc and "Sentinelton" in json.dumps(doc)          # the store really holds them
+
+
+def test_backlog190_no_host_details_in_any_export(lens):
+    for pid in cat.CASES.values():
+        p = lens.get(pid)
+        if p.target.kind == "endpoint":
+            host = (p.target.location.split("://", 1)[-1].split("/", 1)[0].rsplit(":", 1)[0]).strip("[]")
+            _seed_host_details(host)
+    for pid in cat.CASES.values():
+        out = export(lens, pid)
+        assert not any(s in out for s in HOST_SENTINELS), pid

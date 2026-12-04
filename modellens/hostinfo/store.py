@@ -75,6 +75,14 @@ def _decode(table: str, r: sqlite3.Row) -> dict:
             d[k] = json.loads(d[k]) if d.get(k) else None
         except ValueError:
             d[k] = None
+    if table in ("ip_rdap", "domain_rdap"):      # v0.47.1 (backlog 191/192): rows a 0.47.0 reader stored, read by today's rules
+        from . import rdap
+        if isinstance(d.get("contacts"), list):
+            d["contacts"] = [c for c in d["contacts"] if isinstance(c, dict) and isinstance(c.get("email"), str)
+                             and rdap.role_mailbox(c["email"])] or None
+        for k in ("city", "city_region"):
+            if isinstance(d.get(k), str) and not rdap.place_name(d[k]):
+                d[k] = None
     return d
 
 

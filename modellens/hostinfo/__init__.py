@@ -774,7 +774,10 @@ def probe_lookup(hosts: list[str], *, transport=None, progress=None) -> dict:
         return {"status": "failed", "hosts": hosts, "requests": None,
                 "note": rdap.clean(f"{type(exc).__name__}: {exc}") or type(exc).__name__}
     bad = [h for h in run.hosts if h.get("status") in ("failed", "partial", "not looked up")]
-    return {"status": "failed" if bad else "ok", "hosts": hosts, "requests": run.sent,
+    # v0.47.1 (backlog 193): a host left only because the stage's requests were spent ("not asked") is `cut`, not
+    # `failed`; any real failure in the run (`run.failed`) still makes it `failed`
+    status = "failed" if run.failed else "cut" if bad else "ok"
+    return {"status": status, "hosts": hosts, "requests": run.sent,
             "note": "; ".join(f"{h['host']}: {h.get('note')}" for h in bad)[:500] or None}
 
 

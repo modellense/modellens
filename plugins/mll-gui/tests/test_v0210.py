@@ -44,7 +44,7 @@ def test_g2_unreadable_not_cached_and_older_core(served, monkeypatch):
         raise sqlite3.OperationalError("database is locked")
     monkeypatch.setattr(hstore, "read", locked)
     st, d = c.jget("/api/endpoint-stats")
-    assert st == 200 and d == {"available": False, "reason": server.UNREADABLE}
+    assert st == 200 and d == {"available": False, "reason": server.UNREADABLE, "unreadable": True}   # 0.21.1 (backlog 189)
     monkeypatch.setattr(hstore, "read", real)
     st, d = c.jget("/api/endpoint-stats")
     assert d["available"] is True

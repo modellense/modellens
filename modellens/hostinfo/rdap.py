@@ -67,6 +67,14 @@ ROLE_WORDS = frozenset({"abuse", "noc", "hostmaster", "security", "support", "ad
                         "tech", "help", "info", "contact", "cert", "csirt", "soc", "peering", "domains", "registry",
                         "legal", "postmaster", "webmaster", "sysadmin", "netops", "ripe", "arin", "apnic", "lacnic",
                         "afrinic", "ncc"})
+# v0.47.1 (backlog 191): words that may stand beside a role word without making the mailbox personal (`noc-team@`,
+# `abuse-reports@`); every word of the local part must be a role word, one of these, or digits (`noc-2@`)
+ROLE_FILLERS = frozenset({"team", "desk", "dept", "department", "center", "centre", "group", "mail", "mailbox",
+                          "report", "reports", "request", "requests", "service", "services", "list", "dl", "ip",
+                          "operations", "domain"})
+# v0.47.1 (backlog 192): a city or region holding one of these words, a digit or a line break is street text, not kept
+STREET_WORDS = frozenset({"street", "avenue", "ave", "suite", "floor", "building", "bldg", "boulevard", "blvd",
+                          "strasse", "straße", "highway", "hwy"})   # never a word some place names hold
 CONTACTS_MAX = 8
 EMAIL_MAX = 254
 CITY_MAX = 80
@@ -431,11 +439,15 @@ def _email(v: Any) -> str | None:
 
 
 def role_mailbox(email: str) -> bool:
-    """Review M4: a word of the local part is in ROLE_WORDS (`abuse@`, `noc-team@`, `ripe.abuse@`; never `jane.doe@`)."""
+    """Review M4: a word of the local part is in ROLE_WORDS (`abuse@`, `noc-team@`, `ripe.abuse@`; never `jane.doe@`).
+    v0.47.1 (backlog 191): and every other word is a ROLE_WORDS word, a ROLE_FILLERS word or digits, so a role word
+    beside a name (`admin.jane@`, `jane-support@`) is not a role mailbox."""
     local = email.split("@", 1)[0].lower()
     for sep in ".-_+":
         local = local.replace(sep, " ")
-    return any(w in ROLE_WORDS for w in local.split())
+    words = local.split()
+    return (any(w in ROLE_WORDS for w in words)
+            and all(w in ROLE_WORDS or w in ROLE_FILLERS or w.isdigit() for w in words))
 
 
 def read_contacts(obj: dict) -> list[dict] | None:
@@ -483,11 +495,21 @@ def read_city(entity: dict | None) -> tuple[str | None, str | None]:
             x = val[i] if len(val) > i else None
             if isinstance(x, list):
                 x = next((y for y in x[:4] if isinstance(y, str) and y.strip()), None)
-            return clean(x.strip(), CITY_MAX) if isinstance(x, str) and x.strip() else None
+            return clean(x.strip(), CITY_MAX) if isinstance(x, str) and x.strip() and place_name(x) else None
         city, region = comp(3), comp(4)
         if city or region:
             return city, region
     return None, None
+
+
+def place_name(text: str) -> bool:
+    """v0.47.1 (backlog 192): a locality/region component that looks like a place name: no digit, no line break or
+    other control character, no STREET_WORDS word (words split on anything but letters), at most 6 words. Street text
+    a registry put there is dropped whole (never cut down to a part)."""
+    if any(c.isdigit() or ord(c) < 32 or 0x7f <= ord(c) < 0xa0 for c in text):
+        return False
+    words = "".join(c.lower() if c.isalpha() else " " for c in text).split()
+    return bool(words) and len(words) <= 6 and not any(w in STREET_WORDS for w in words)
 
 
 def read_asns(obj: dict) -> list[int] | None:

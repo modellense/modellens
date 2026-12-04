@@ -319,7 +319,7 @@ class App:
             if hit is not None and hit[0] == stamp:
                 return hit[1]
         reply = read()
-        if not self._lookup_running() and not (isinstance(reply, dict) and reply.get("reason") in (UNREADABLE, NOT_BUILT)):
+        if not self._lookup_running() and not (isinstance(reply, dict) and (reply.get("unreadable") or reply.get("reason") == NOT_BUILT)):
             with self.host_lock:
                 if len(self.host_cache) >= HOST_CACHE_MAX:
                     self.host_cache.clear()
@@ -341,7 +341,7 @@ class App:
             with self.lock:
                 doc, unreadable = _host_doc(t.location)
             if unreadable:
-                return {"available": False, "reason": UNREADABLE, "model_id": model_id, "location": loc}
+                return {"available": False, "reason": UNREADABLE, "unreadable": True, "model_id": model_id, "location": loc}
             if doc is None:
                 return {"available": False, "reason": "not looked up", "model_id": model_id, "location": loc}
             return {"available": True, "model_id": model_id, "location": loc, "doc": doc}
@@ -365,7 +365,7 @@ class App:
                     return {"available": False, "name": name, "reason": "local server"}
                 doc, unreadable = _host_doc(name)
             if unreadable:
-                return {"available": False, "name": name, "reason": UNREADABLE}
+                return {"available": False, "name": name, "reason": UNREADABLE, "unreadable": True}
             if doc is None:
                 return {"available": False, "name": name, "reason": "not looked up"}
             return {"available": True, "name": name, "doc": doc}
@@ -386,7 +386,7 @@ class App:
             with self.lock:
                 r = fn()
             if r.get("unreadable"):
-                return {"available": False, "reason": UNREADABLE}
+                return {"available": False, "reason": UNREADABLE, "unreadable": True}
             if not isinstance(r.get("doc"), dict):
                 return {"available": False, "reason": NOT_BUILT}
             return {"available": True, "doc": r["doc"]}
@@ -409,7 +409,7 @@ class App:
             with self.lock:
                 doc, unreadable = _host_doc(key)
             if unreadable:
-                return {"available": False, "reason": UNREADABLE, "url": loc}
+                return {"available": False, "reason": UNREADABLE, "unreadable": True, "url": loc}
             return None if doc is None else {"available": True, "url": loc, "doc": doc}
         reply = self._host_read(("url", key), read)
         if reply is None:

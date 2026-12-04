@@ -388,6 +388,9 @@ AUTH_SOURCE = "endpoint:auth_header"
 # profile stores `deployment.auth_header_used = "none"`, so every later run of that profile withholds it too. Never a
 # value a user can type (`--auth-header` and REST take x-api-key or bearer only).
 NO_AUTH = "none"
+# v0.47.1 (backlog 187): what `cli._print_keyless` prints when the keyless stage learned no auth; mll-gui finds the
+# state by this text through `plugin_api.KEYLESS_AUTH_NOT_LEARNED` (one string for both)
+KEYLESS_AUTH_NOT_LEARNED = "auth: not learned (no answer)"
 NO_AUTH_REASON = "auth: none endpoint"
 
 

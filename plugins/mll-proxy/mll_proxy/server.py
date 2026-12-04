@@ -197,6 +197,7 @@ class Server(ThreadingHTTPServer):
             if not busy:
                 self.open += 1
         if busy:                                       # M3: a cap on open client connections
+            arrived = _now()                           # 0.1.7 (backlog 188): the row's time is the arrival, as 0.1.6's
             # 0.1.1 (backlog 177): the 503 is written on its own thread (at most BUSY_MAX at once), so a client that
             # connects and sends nothing never holds up the accept loop; past BUSY_MAX the socket is closed at once
             with self.open_lock:
@@ -205,20 +206,20 @@ class Server(ThreadingHTTPServer):
                     self.busy += 1
             if spare:
                 try:
-                    threading.Thread(target=self._busy_reply, args=(request,), name="mll-proxy-busy",
+                    threading.Thread(target=self._busy_reply, args=(request, arrived), name="mll-proxy-busy",
                                      daemon=True).start()
                 except RuntimeError:                   # no thread, no leaked slot
                     with self.open_lock:
                         self.busy -= 1
                     self.shutdown_request(request)
-                    self.proxy.record_refused(self.proxy.session, None, "busy")
+                    self.proxy.record_refused(self.proxy.session, None, "busy", ts=arrived)
             else:
                 self.shutdown_request(request)
-                self.proxy.record_refused(self.proxy.session, None, "busy")
+                self.proxy.record_refused(self.proxy.session, None, "busy", ts=arrived)
             return
         super().process_request(request, client_address)
 
-    def _busy_reply(self, request) -> None:
+    def _busy_reply(self, request, arrived: str | None = None) -> None:
         try:
             request.settimeout(BUSY_DRAIN_TIMEOUT)
             try:
@@ -235,7 +236,7 @@ class Server(ThreadingHTTPServer):
             with self.open_lock:
                 self.busy -= 1
             self.shutdown_request(request)
-            self.proxy.record_refused(self.proxy.session, None, "busy")
+            self.proxy.record_refused(self.proxy.session, None, "busy", ts=arrived)
 
     def process_request_thread(self, request, client_address):
         try:

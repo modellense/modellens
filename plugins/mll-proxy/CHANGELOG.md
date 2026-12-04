@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-05
+- Small fix: busy reply timestamps.
+
 ## [0.1.6] - 2026-12-03
 - Small fix: refused request timestamps.
 

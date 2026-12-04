@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import click
 
-__version__ = "0.21.0"
+__version__ = "0.21.1"
 PLUGIN_API = 2
 
 O3_WARNING = ("single-user machine only: while it runs, any local process that can reach 127.0.0.1:{port} can use this "

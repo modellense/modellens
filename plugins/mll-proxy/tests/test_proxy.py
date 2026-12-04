@@ -858,6 +858,28 @@ def test_177_past_busy_max_closed_at_once_and_recorded(make, monkeypatch):
             s.close()
 
 
+def test_188_busy_rows_carry_the_arrival_time(make, monkeypatch):
+    """0.1.7 (backlog 188): an over-cap 503's row is timed when the connection arrived (the accept loop), not when the
+    busy thread wrote it; both the threaded reply and the closed-at-once path."""
+    stamp = "2026-01-01T00:00:00.000+00:00"
+    monkeypatch.setattr(server, "_now", lambda: stamp)
+    for busy_max in (server.BUSY_MAX, 0):
+        monkeypatch.setattr(server, "BUSY_MAX", busy_max)
+        stub, px, st = make()
+        held = [socket.create_connection(("127.0.0.1", px.port), timeout=10) for _ in range(server.MAX_CONNECTIONS)]
+        try:
+            try:
+                raw(px.port, b"GET /v1/models HTTP/1.1\r\n\r\n")
+            except ConnectionResetError:
+                pass
+            assert px.wait_done(1)
+            got = [(r["outcome"], r["ts"]) for r in rows()]
+            assert got and all(x == ("busy", stamp) for x in got), got
+        finally:
+            for s in held:
+                s.close()
+
+
 def test_177_header_sessions_end_with_the_run_and_reopen_on_reuse():
     plugins.active()
     stub = stubmod.Stub("agent-openai")

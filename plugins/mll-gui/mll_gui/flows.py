@@ -15,6 +15,7 @@ import time
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
+import modellens.plugin_api as plugin_api
 from modellens.plugin_api import mll_home
 
 from . import argv, docfile, introspect, paths, shellparse
@@ -47,7 +48,9 @@ WARNING_TEXT = {
 }
 
 
-AUTH_NOT_LEARNED = "auth: not learned (no answer)"   # core cli._print_keyless (0.44.3)
+# core cli._print_keyless (0.44.3); 0.21.1 (backlog 187): the core's own string when it exports one (core 0.47.1)
+AUTH_NOT_LEARNED = getattr(plugin_api, "KEYLESS_AUTH_NOT_LEARNED", "auth: not learned (no answer)")
+
 
 class Refusal(Exception):
     def __init__(self, status: int, error: str, **extra):
