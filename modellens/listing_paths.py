@@ -205,14 +205,16 @@ def overlay_status() -> tuple[Path, int | None] | None:
 
 # ---------------------------------------------------------------- which paths apply (M1)
 
-def applicable(paths, base_url: str, style: str) -> list[Planned]:
+def applicable(paths, base_url: str, style: str, keep_own: bool = False) -> list[Planned]:
     """The listing paths sent to this base, in order: relative to the request base (no query, no user info), `root`
     entries only when the request base has no path, an entry starting with the base's own last segment skipped, and
-    the URL checked under the base as requests would send it (anything else is never sent and never counted)."""
+    the URL checked under the base as requests would send it (anything else is never sent and never counted).
+    `keep_own` (v0.48.1, backlog 196): under --no-key no models stage runs, so a family's own listing path stays."""
     from . import families
     from .detectors.endpoint import prepared_under_base, request_base
     fam = families.get(style)
-    own = fam.listing_path if fam is not None else None      # v0.48.0 (review m9): the family's models stage sends it
+    # v0.48.0 (review m9): the family's models stage sends it (not under --no-key: v0.48.1)
+    own = fam.listing_path if fam is not None and not keep_own else None
     try:
         u = urlsplit(request_base(base_url, style))
         netloc = u.netloc.rpartition("@")[2]
@@ -240,7 +242,7 @@ def parts(paths, base_url: str, style: str, intensity: int, keyed: bool, no_key:
           ) -> tuple[list[Planned], list[Planned]]:
     """(keyless part, keyed part): keyless at intensity >= 1 or always under --no-key; keyed at intensity >= 2 with a
     key (never under --no-key)."""
-    planned = applicable(paths, base_url, style)
+    planned = applicable(paths, base_url, style, keep_own=no_key)
     nokey = planned if (no_key or intensity >= 1) else []
     key = planned if (not no_key and keyed and intensity >= 2) else []
     return nokey, key

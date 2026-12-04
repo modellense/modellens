@@ -2,6 +2,9 @@
 
 All notable changes to ModelLens (core) are listed here. Plugins keep their own changelogs under `plugins/`.
 
+## [0.48.1] - 2026-12-05
+- Small fixes for the new API styles: no-key probes, credential notes, Gemini model choice, local-server base URLs.
+
 ## [0.48.0] - 2026-12-05
 - Five more API styles: OpenAI Responses, Gemini, Ollama, TGI and llama.cpp; small host-details fixes.
 

@@ -626,6 +626,13 @@ function planPanel(d, h) {
   return h("div", { class: "panel" }, kids);
 }
 
+// 0.21.3 (core 0.48.1, backlog 196): the keyless check learns auth only from the OpenAI/Anthropic keyless GET /models;
+// the other styles have none (core D8), so their plan goes straight on (no empty profile, no refused check)
+const KEYLESS_STYLES = ["openai", "anthropic"];
+function keylessStyle(style) {
+  return style === null || style === undefined || style === "" || KEYLESS_STYLES.includes(style);
+}
+
 // 0.17.0 (review M1): one Plan click = the keyless check when it is needed (/api/keyless, its job awaited with
 // the long-poll, its result) and then /api/plan with that check's token. DOM-free: deps {api, watchJob,
 // keylessResult(started, result)}; body(check) builds the plan body; `reuse` = this form's earlier check (Plan again)
@@ -703,7 +710,7 @@ async function doPlan(c, acks, reuse) {
   let r;
   if (c.label === "probe") {
     await keySet();
-    const need = values.no_key !== true && state.keySet !== false;
+    const need = values.no_key !== true && state.keySet !== false && keylessStyle(values.style);   // 0.21.3
     if (need && !(reuse && state.check)) setStatus("keyless check (no credentials): see the console");
     const res = await keylessThenPlan(values, need, (check) => planBody(c, values, ticked, need, check),
                                       { api, watchJob, keylessResult: keylessResultEntry }, reuse ? state.check : null);
@@ -874,6 +881,7 @@ function navSetAll(open) {
 M.advanced = { tree, navSetAll, navState, mount, showForm, loadLists, loadTree, planPanel, showError, credText, span, fieldLabel, listValues, listWidget,
                 keylessTable, removeTable, navTree, navKey, loadNavClosed, saveNavClosed, NAV_CLOSED_KEY, versionTitle,
                 versionRows, confirmState, planEntryNodes, errorNodes, keylessNodes, dryRunNodes, ackInputs,
-                typedCountInput, planBody, watchJob, collect, keylessThenPlan, keySet, sweepShown, SWEEP_ONLY, REMOVE_COLS, FS_O3 };
+                typedCountInput, planBody, watchJob, collect, keylessThenPlan, keySet, sweepShown, SWEEP_ONLY, REMOVE_COLS, FS_O3,
+                keylessStyle };                                                                           // 0.21.3
 if (typeof module !== "undefined") module.exports = M.advanced;
 })(typeof window !== "undefined" ? window : globalThis);

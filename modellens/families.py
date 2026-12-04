@@ -133,6 +133,7 @@ class Family:
     openai_listing = False     # the listing is OpenAI's `GET /models` (`data[].id`), read by the core's own code
     max_pages = 1              # listing pages at most (R1h: Gemini's page cap)
     show_note: str | None = None
+    model_in_path = False      # v0.48.1 (backlog 199): the model id goes in the chat path (never a placeholder)
 
     # ---- requests
     def chat_path(self, model: str | None) -> str:
@@ -289,6 +290,7 @@ class Gemini(Family):
     exact_count = True
     header = "x-goog-api-key"
     shared_listing = True
+    model_in_path = True
     max_pages = 1 + MAX_LISTED // GEMINI_PAGE
     switch_words = ("thinking",)
     show_note = ("gemini style: probes ask for temperature 0 (Gemini 3 recommends 1.0 and may loop at 0; a known "

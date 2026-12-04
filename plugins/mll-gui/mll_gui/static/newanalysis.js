@@ -65,8 +65,8 @@
 
   // ---------------------------------------------------------------- 0.17.0: the automatic keyless check (DOM-free)
   // the check runs before a keyed endpoint plan: not with --no-key, not when no key is set (keySet false; unknown =
-  // run it, the server decides), never for a list
-  function needsCheck(f, keySet) { return !f.no_key && keySet !== false; }
+  // run it, the server decides), never for a list; 0.21.3: only for the styles with a keyless check (advanced.keylessStyle)
+  function needsCheck(f, keySet) { return !f.no_key && keySet !== false && M.advanced.keylessStyle(f.style); }
 
   function targetHost(base) {
     const s = String(base || "").trim();
@@ -80,6 +80,8 @@
   function planHint(f, keySet) {
     if (f.no_key) return "Plan sends nothing: it shows what the probe would send (no credential, so no keyless check).";
     if (keySet === false) return "Plan sends nothing: no key is set, so there is no keyless check (nothing keyed to warn about).";
+    if (!M.advanced.keylessStyle(f.style)) return "Plan sends nothing: " + M.show(f.style, 40) + " style has no keyless check " +
+      "(it learns nothing without a key), so Plan only shows what the probe would send.";        // 0.21.3
     const host = targetHost(f.base_url);
     return "Plan first sends one GET /models without a key to " + (host ? M.show(host, 200) : "<host>") +
       " (the keyless check) and stores its answer; then it plans.";

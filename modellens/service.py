@@ -850,8 +850,14 @@ class ModelLens:
                         say(f"note: endpoint {known.name} expects no key; none is sent (to use your own key, probe "
                             f"its URL: mll probe {ep.escape_control(base_url)[:120]} …)")
                 elif known.auth == "none" and not no_key and os.environ.get("MODELLENS_API_KEY"):
-                    say(f"note: endpoint {known.name} expects no key; the key is sent with the style's default header "
-                        "(use --no-key to send none)")
+                    kfam = families.get(api_style)
+                    if kfam is not None and kfam.header == ep.NO_AUTH:      # v0.48.1 (backlog 198): ollama/tgi/llamacpp
+                        say(f"note: endpoint {known.name} expects no key; " + (
+                            "the key is sent as a bearer token (--auth-header bearer)" if auth_header == "bearer" else
+                            f"none is sent ({kfam.name} style sends a key only with --auth-header bearer)"))
+                    else:
+                        say(f"note: endpoint {known.name} expects no key; the key is sent with the style's default "
+                            "header (use --no-key to send none)")
         if api_style is not None and api_style not in ep.STYLES:       # v0.48.0 (D1): REST takes any string
             raise ep.FamilyRefused(f"unknown API style {ep.escape_control(str(api_style))[:40]!r} (one of "
                                    f"{', '.join(ep.STYLES)}); nothing was sent")
@@ -891,6 +897,8 @@ class ModelLens:
             style = ep.style_for(base_url, api_style)
             n = len(sp.keyless_probes(sp.load(), intensity, style, model, no_key=True))
             n_lp = len(lp.parts(lpaths, base_url, style, intensity, keyed=False, no_key=True)[0])
+            if not n and not n_lp:          # v0.48.1 (backlog 196): never a profile stored after 0 requests
+                raise ep.NoKeyError(ep.NOKEY_NOTHING_TEXT.format(style=style))
             stages = [hooks.stage("keyless", n, n)] + ([hooks.stage(lp.STAGE_NOKEY, n_lp, n_lp)] if n_lp else [])
             host = self._host_stage(stages, base_url, intensity)
             return ProbePrep(**common, style=style, no_key=True, stages=stages,
@@ -931,8 +939,10 @@ class ModelLens:
         n_kl = len(sp.keyless_probes(spec, intensity, style))
         n_dp = len(sp.data_policy_probes(spec, intensity, style))
         keyed = bool(api_key or os.environ.get("MODELLENS_API_KEY")) and not withhold
-        if fam is not None and ep.effective_auth_header(style, auth_header, known) == ep.NO_AUTH:
-            keyed = False                               # v0.48.0 (R3): ollama/tgi/llamacpp send no key by default
+        # v0.48.0 (R3): ollama/tgi/llamacpp send no key by default; v0.48.1: from the typed header only,
+        # as the probe's client and its plan's credential line (a probe never reuses a stored header)
+        if fam is not None and ep.effective_auth_header(style, auth_header, None) == ep.NO_AUTH:
+            keyed = False
         lp_n = tuple(len(x) for x in lp.parts(lpaths, base_url, style, intensity, keyed))
         stages = ep.probe_stages(guardrails, style, sp.count(intensity, style), level,
                                  keyless=n_kl, data_policy=n_dp, generation=pref is not None,

@@ -1188,7 +1188,7 @@ def drift(ctx, pid, intensity, show_history, limit, as_json, auth_header, route_
     if auth_header is not None:               # v0.43.2 (A1): never silently ignored on an `auth: none` profile
         prof = lens.store.get(pid)
         if prof is not None and dm.auth_none(prof):
-            raise click.UsageError(dm.AUTH_NONE_REFUSAL)
+            raise click.UsageError(dm.auth_none_refusal(prof))
     prog = progress_for(verbose, quiet)
     try:
         if repeat == 1:

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.21.3] - 2026-12-05
+- The automatic keyless check runs only for OpenAI- and Anthropic-style targets.
+
 ## [0.21.2] - 2026-12-05
 - Chat options follow the model's API style.
 

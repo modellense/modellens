@@ -405,6 +405,32 @@ class NoKeyError(ValueError):
     """v0.21.0: an option that needs a chat request was given with `--no-key` (nothing was sent)."""
 
 
+# v0.48.1 (backlog 196): `--no-key` where no keyless request applies (a family has no keyless probe; the listing paths
+# need a base without a path): refused before any plan, so no profile is stored after 0 requests
+NOKEY_NOTHING_TEXT = ("--no-key: nothing to send without a key to {style} style at this base (it has no keyless probe, "
+                      "and the listing paths apply only to a base without a path); nothing was sent")
+
+
+class NoModel(RuntimeError):
+    """v0.48.1 (backlog 199): a style that puts the model id in its request path (gemini) has none to put there."""
+
+
+NO_MODEL_TEXT = ("--style {style}: no model id for its request path (give --model; a listed id is taken only when the "
+                 "style can name it); nothing was sent to its chat path")
+# v0.48.1: a failed listing says so, so a rejected key is not hidden behind "give --model"
+NO_MODEL_LISTING_TEXT = ("--style {style}: no model id for its request path (the listing answered HTTP {status}{why}; "
+                         "give --model); nothing was sent to its chat path")
+
+
+def no_model_text(style: str, client: Any = None) -> str:
+    """The NoModel text: with the listing's status when the listing failed (401/403: most likely the key)."""
+    status = getattr(client, "models_http", None)
+    if getattr(client, "models_status", None) == "failed" and isinstance(status, int) and status >= 400:
+        why = ": the key may be rejected" if status in (401, 403) else ""
+        return NO_MODEL_LISTING_TEXT.format(style=style, status=status, why=why)
+    return NO_MODEL_TEXT.format(style=style)
+
+
 class AuthHeaderError(ValueError):
     """v0.21.0: an `--auth-header` value the API style cannot take."""
 
@@ -630,7 +656,15 @@ def request_base(base_url: str, style: str) -> str:
     if style == "anthropic" and not base.endswith("/v1"):
         base += "/v1"
     if (fam := families.get(style)) is not None and fam.root:      # v0.48.0 (F3): the server root
-        base = families.root_base(base) or base
+        # v0.48.1 (backlog 197): "" for a bare `/v1` or `/api` is the root too; only the path is cut,
+        # never the host: `http://v1` stays `http://v1` (cutting the whole string sent its requests to host `api`)
+        try:
+            path = urlsplit(base).path
+        except ValueError:          # refused before any client or plan (url_credential_problem)
+            path = ""
+        root = families.root_base(path)
+        if root is not None and base.endswith(path):
+            base = base[:len(base) - len(path)] + root
     return base
 
 
@@ -677,12 +711,16 @@ def credential_origin(base_url: str, style: str, api_key: str | None, *, auth_he
     never part of it."""
     if no_key:      # v0.31.0: a string names why no credential is sent (reference data); True is --no-key
         return {"sent": False, "reason": no_key if isinstance(no_key, str) else "--no-key"}
-    if auth_header == NO_AUTH or stored_auth_header(profile) == NO_AUTH:
+    if (fam := families.get(style)) is not None:
+        # v0.48.1 (backlog 198): the family's own rule decides, the stored `none` every ollama/tgi/llamacpp profile
+        # keeps included, and an explicit --auth-header bearer over it is what the client sends (client_for)
+        if effective_auth_header(style, auth_header, profile) == NO_AUTH:
+            if fam.header == NO_AUTH and auth_header != NO_AUTH:
+                return {"sent": False, "reason": NO_KEY_STYLE_REASON.format(style=fam.name)}    # v0.48.0 (R3)
+            return {"sent": False, "reason": NO_AUTH_REASON}
+    elif auth_header == NO_AUTH or stored_auth_header(profile) == NO_AUTH:
         # v0.43.2 (A4, plan re-check minor): the stored `auth: none` reason wins over "no key set"
         return {"sent": False, "reason": NO_AUTH_REASON}
-    if (fam := families.get(style)) is not None and fam.header == NO_AUTH and \
-            effective_auth_header(style, auth_header, profile) == NO_AUTH:
-        return {"sent": False, "reason": NO_KEY_STYLE_REASON.format(style=fam.name)}    # v0.48.0 (R3)
     if not api_key:
         return {"sent": False, "reason": "no key set"}
     header = effective_auth_header(style, auth_header, profile) or default_auth_header(style)
@@ -1263,11 +1301,13 @@ class ChatClient:
         """v0.48.0 (F2): a family's own listing: Gemini's pages (`pageToken`, at most `max_pages`), Ollama's /api/tags,
         the one id of TGI's /info or llama.cpp's /props (D7, path-reduced: R2). Ids are scrubbed, escaped and cut."""
         self.models_status = None
+        self.models_http = None             # v0.48.1: the last listing reply's status (`no_model_text`)
         out: list[str] = []
         token = None
         for _ in range(fam.max_pages):
             try:
                 status, _, body = self._http("GET", fam.listing_request(token), None)
+                self.models_http = status if isinstance(status, int) else None
             except SharedListingFailed:
                 if not out:
                     self.models_status = "failed"
@@ -1512,12 +1552,19 @@ class ChatClient:
             r = self._retry_thinking(path, body)
         return r
 
+    def _family_path(self, fam: Any) -> str:
+        """v0.48.1 (backlog 199): the family's chat path; a style that names the model in its path (gemini) never
+        sends a placeholder for a missing one."""
+        if fam.model_in_path and not self.model:
+            raise NoModel(NO_MODEL_TEXT.format(style=fam.name))
+        return fam.chat_path(self.model)
+
     def _family_chat(self, fam: Any, msgs: list[dict], system: str | None, max_tokens: int, temp: float | None,
                      want_text: bool) -> ChatResult:
         """v0.48.0 (F1, D6): one request of a family; a want-text request of a thinking family that comes back with no
         text at its token limit is retried with the switch off, then with THINKING_HEADROOM more (as Anthropic's)."""
         body = fam.body(self.model, system, msgs, max_tokens, temp)
-        path = fam.chat_path(self.model)
+        path = self._family_path(fam)
         thinking = want_text and fam.thinks
         if thinking:
             body = fam.with_thinking(body, self.thinking_mode, THINKING_HEADROOM)
@@ -1741,8 +1788,23 @@ def listing_only(client: ChatClient) -> list[Evidence]:
             ev.append(E("deployment.available_models_capped", client.models_capped, 0.9, "endpoint:GET /models",
                         f"sanity cap of {MAX_MODELS} model ids"))
         if not client.model:
-            client.model = models[0]
+            client.model = first_model(models, client.api_style)
     return ev
+
+
+def first_model(models: list[str], style: str | None) -> str | None:
+    """v0.48.1 (backlog 199): the first listed id the style can put in its requests (a family's `check_model`); a
+    refused id is skipped, never raised mid-run. OpenAI and Anthropic style take the first, as before."""
+    fam = families.get(style)
+    for m in models:
+        if fam is None:
+            return m
+        try:
+            if fam.check_model(m) is not None:
+                return m
+        except families.FamilyRefused:
+            continue
+    return None
 
 
 # v0.43.2 (A5, review M2): `deployment.served_by` from the sampling check's own reply when the `/generation` lookup reports
@@ -1772,6 +1834,8 @@ def probe_metadata(client: ChatClient, before_check: Callable[[], None] | None =
     """The models listing, then (v0.41.0) `between` (the keyed listing-path stage; its evidence joins
     what an AuthRejected carries), then the sampling check."""
     ev = listing_only(client)
+    if (fam := families.get(client.api_style)) is not None and fam.model_in_path and not client.model:
+        raise NoModel(no_model_text(fam.name, client))      # v0.48.1 (backlog 199): before any chat request
     if between is not None:
         ev += between()
     probes = load_probes()

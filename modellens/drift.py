@@ -389,6 +389,18 @@ def auth_none(profile: ModelProfile) -> bool:
 
 AUTH_NONE_REFUSAL = ("this profile sends no key (auth: none, stored by a NAME probe): drop --auth-header, or probe its "
                      "URL to use a key")
+# v0.48.1 (backlog 198): every ollama/tgi/llamacpp profile probed without --auth-header bearer stores `none` too
+AUTH_NONE_STYLE_REFUSAL = ("this profile sends no key ({style} style stores none unless it was probed with --auth-header "
+                           "bearer): drop --auth-header, or probe its URL again with --auth-header bearer to use a key")
+
+
+def auth_none_refusal(profile: ModelProfile) -> str:
+    """The usage error for `--auth-header` on a profile that stores `auth: none`, naming why it stores it."""
+    from . import families
+    fam = families.get(profile.target.api_style)
+    if fam is not None and fam.header == ep.NO_AUTH:
+        return AUTH_NONE_STYLE_REFUSAL.format(style=fam.name)
+    return AUTH_NONE_REFUSAL
 
 
 def no_key_remote(key: str | None, location: str) -> bool:

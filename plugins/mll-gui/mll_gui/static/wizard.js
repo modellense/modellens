@@ -27,7 +27,7 @@
     { id: "review", title: "Review", text: "Every choice in words. Nothing has been sent.",
       why: "Read where the key goes and what is measured before you plan." },
     { id: "plan", title: "Plan",
-      text: "Plan runs the keyless check (when a key is set and used), then shows the plan in the console; Confirm and run sends it.",
+      text: "Plan runs the keyless check (when a key is set and used, OpenAI and Anthropic style only), then shows the plan in the console; Confirm and run sends it.",
       why: "Nothing is sent until you confirm the plan in the console." },
   ];
   const INTENSITY = [
