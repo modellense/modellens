@@ -30,7 +30,7 @@ HEX_RE = re.compile(r"^[0-9a-f]{4,12}$")
 KEYS = {"name", "base_url", "api_style", "auth", "region", "docs", "local", "kind"}
 KINDS = ("storefront", "router")        # v0.27.0: what a provider link from this entry says (default storefront)
 REQUIRED = ("name", "base_url", "api_style", "auth")     # v0.41.0: `docs` optional, checked when present
-STYLES = ("openai", "anthropic")
+from .families import STYLES  # noqa: E402  (v0.48.0: the one table)
 AUTHS = ("bearer", "x-api-key", "none")
 LOCAL_HOSTS = ("127.0.0.1", "localhost")
 REGION_CHARS = 40

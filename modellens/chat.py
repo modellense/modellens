@@ -639,6 +639,9 @@ def prepare(lens, pid: str, *, system: str | None = None, max_tokens: int = MAX_
         return ChatSession(p.id, engine, system=system, max_input=max_input, max_requests=max_requests, log=log,
                            history=history)
     style = p.target.api_style or "openai"
+    from . import families
+    if families.is_family(style) and (modalities or out_dir is not None):     # v0.48.0 (D2): text only
+        raise ChatUsage(str(families.refuse(style, "media (--attach, --attach-kinds, --audio-out, --out-dir)")))
     if style == "anthropic" and set(modalities) & {"input:audio", media.AUDIO_OUT}:
         raise ChatRefused("Anthropic style takes images only: audio input and --audio-out are OpenAI style; "
                           "nothing sent")
@@ -647,7 +650,7 @@ def prepare(lens, pid: str, *, system: str | None = None, max_tokens: int = MAX_
     notes = check_media(p, modalities)
     resolved = routing.resolve(req, p, style) if req is not None else None
     key = None if no_key else (os.environ.get("MODELLENS_API_KEY") or None)
-    headroom = ep.THINKING_HEADROOM if style == "anthropic" else 0
+    headroom = ep.THINKING_HEADROOM if style in families.THINKING_STYLES else 0      # v0.48.0 (R1g)
     stages = [hooks.stage(STAGE, 1, max_requests, [placeholder(max_input)], max_tokens + headroom,
                           media=modalities)]
     plan = hooks.make_plan(STAGE, p.target.location, style, p.target.model_hint, key, stages,

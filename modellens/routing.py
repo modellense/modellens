@@ -148,6 +148,9 @@ def stored(profile: Any) -> dict | None:
     """`deployment.route_pref_used` of a stored profile, re-checked: {"provider": {...}, "preset": ...} or None."""
     if profile is None:
         return None
+    from . import families
+    if families.is_family(getattr(getattr(profile, "target", None), "api_style", None)):
+        return None                                 # v0.48.0 (R1): never reused by another API family
     v = profile.get(FIELD)
     if not isinstance(v, dict) or valid_provider(v.get("provider")) is None:
         return None
@@ -188,6 +191,9 @@ def resolve(req: Request | None, profile: Any, style: str) -> dict | str | None:
     if style == "anthropic":
         raise RoutePrefError("--route-pref is for OpenAI-style routers (the `provider` request object); an "
                              "Anthropic-style endpoint does not take it")
+    if style != "openai":                       # v0.48.0 (D8, R1): no other API family takes it either
+        raise RoutePrefError(f"--route-pref is not available for --style {style} (OpenAI-style routers only); "
+                             "nothing was sent")
     if req.clear:
         return "none"
     keys = dict(req.keys)

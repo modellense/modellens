@@ -333,7 +333,7 @@ def make_plan(command: str, base_url: str, provider: str, model: str | None, api
         if creds is None:       # 0.31.1: a keyed reference source passes its own origin (endpoint.source_origin)
             creds = credential_origin(base_url, provider, api_key, auth_header=auth_header, profile=profile,
                                       no_key=no_key)
-        if route_pref is None and provider != "anthropic":
+        if route_pref is None and provider == "openai":       # v0.48.0 (R1): never another family's
             from .routing import stored
             sp_ = stored(profile)
             route_pref = sp_["provider"] if sp_ else None

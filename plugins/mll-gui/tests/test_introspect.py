@@ -70,7 +70,9 @@ def test_flow_owned_and_plan_json_not_fields(forms):
 def test_widgets(forms):
     probe = fields(form(forms, "probe"))
     assert probe["base_url"]["widget"] == "endpoint"
-    assert probe["style"]["widget"] == "select" and probe["style"]["choices"] == ["openai", "anthropic"]
+    assert probe["style"]["widget"] == "select" and probe["style"]["choices"] == ["openai", "anthropic", "responses",
+                                                                                       "gemini", "ollama", "tgi",
+                                                                                       "llamacpp"]   # 0.21.2
     assert probe["intensity"]["widget"] == "number" and probe["intensity"]["min"] == 0 and probe["intensity"]["max"] == 9
     assert fields(form(forms, "refine"))["sets"]["widget"] == "repeat"
     assert fields(form(forms, "show"))["pid"]["widget"] == "model"

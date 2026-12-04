@@ -65,7 +65,8 @@ class Target(BaseModel):
     kind: Literal["file", "endpoint"]
     location: str  # path, or base URL
     model_hint: str | None = None  # model id passed to an endpoint
-    api_style: Literal["openai", "anthropic"] | None = None
+    # v0.48.0: = families.STYLES (a test pins them equal)
+    api_style: Literal["openai", "anthropic", "responses", "gemini", "ollama", "tgi", "llamacpp"] | None = None
 
 
 class FieldResult(BaseModel):

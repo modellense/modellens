@@ -19,8 +19,14 @@
   const MEDIA_MAX_ATTACH = 4;
   const ACCEPT = { image: "image/png,image/jpeg,image/webp,image/gif", audio: "audio/wav,audio/x-wav,audio/mpeg,audio/flac,audio/ogg,.wav,.mp3,.flac,.ogg" };
   const st = { model: null, token: null, entry: null, session: null, remaining: null, total: null, turns: [], busy: false,
-               note: "", values: null, plan: null, planned: null, kinds: [], pending: [], fileMsg: "", budget: null };
+               note: "", values: null, plan: null, planned: null, kinds: [], pending: [], fileMsg: "", budget: null, media: true };
   const convs = new Map();                    // model_id → {turns, values}: this page session only
+  const MEDIA_STYLES = ["openai", "anthropic"];  // 0.21.2 (core 0.48.0 D8, review m11): the styles that take files
+
+  // 0.21.2: files and spoken replies only for OpenAI/Anthropic-style endpoints (no style stored = OpenAI style)
+  function mediaStyle(style) {
+    return style === null || style === undefined || style === "" || MEDIA_STYLES.includes(style);
+  }
 
   function resetState() {
     st.model = null; st.token = null; st.entry = null; st.session = null; st.remaining = null; st.total = null; st.turns = [];
@@ -224,8 +230,8 @@
     return { system: $("chat-system").value, max_tokens: $("chat-max-tokens").value,
              temperature: $("chat-temp-default").checked ? "" : $("chat-temperature").value,
              max_requests: $("chat-max-requests").value,
-             attach_kinds: ["image", "audio"].filter((k) => $("chat-kind-" + k).checked),
-             audio_out: $("chat-audio-out").checked, voice: $("chat-voice").value, max_input_bytes: $("chat-max-input").value };
+             attach_kinds: st.media ? ["image", "audio"].filter((k) => $("chat-kind-" + k).checked) : [],
+             audio_out: st.media && $("chat-audio-out").checked, voice: $("chat-voice").value, max_input_bytes: $("chat-max-input").value };
   }
 
   function staleToken() {
@@ -400,6 +406,7 @@
 
   function render(h, m) {
     const closed = railClosed();
+    const media = st.media = mediaStyle(m.api_style);
     const input = h("textarea", { id: "chat-input", rows: "1", "aria-label": "message",
       onkeydown: (ev) => {
         if (ev.key === "Enter" && ev.shiftKey && !ev.isComposing) { ev.preventDefault(); doSend(); }
@@ -456,11 +463,12 @@
           h("div", { class: "temp-row" }, range, num)),
         field(h, "chat-max-requests", "Max requests (whole session)", h("input", { id: "chat-max-requests", type: "number", min: "1", max: "1000", placeholder: "50" }),
               "The plan shows the worst case for the session."),
-        h("div", { class: "field", role: "group", "aria-labelledby": "chat-files-label" },        // 0.18.1 (C7): named group
+        media ? null : h("p", { id: "chat-nomedia", class: "muted small", text: "Files and spoken replies: OpenAI- and Anthropic-style endpoints only." }),
+        h("div", { class: "field", role: "group", "aria-labelledby": "chat-files-label", hidden: !media },        // 0.18.1 (C7): named group
           h("span", { class: "label", id: "chat-files-label", text: "Files" }),
           h("label", { class: "small inline" }, h("input", { id: "chat-kind-image", type: "checkbox" }), " images"),
           h("label", { class: "small inline" }, h("input", { id: "chat-kind-audio", type: "checkbox" }), " audio")),
-        h("div", { class: "field", role: "group", "aria-label": "Spoken replies" },
+        h("div", { class: "field", role: "group", "aria-label": "Spoken replies", hidden: !media },
           h("label", { class: "small inline" }, h("input", { id: "chat-audio-out", type: "checkbox" }), " Spoken replies (audio out)"),
           h("input", { id: "chat-voice", type: "text", placeholder: "voice (default alloy)", "aria-label": "voice", maxlength: "32" })),
         field(h, "chat-max-input", "Max input bytes per message", h("input", { id: "chat-max-input", type: "number", min: "1024", max: "8388608", placeholder: "65536 (8388608 with files)" }),
@@ -499,7 +507,8 @@
   }
 
   const out = { settingsFrom, sessionText, pillOf, transcriptNodes, turnResult, resetState, state: st,
-                chipNodes, audioNodes, mediaLine, fileTooBig, acceptOf, base64Of, budgetText, sizeText };   // 0.14.0
+                chipNodes, audioNodes, mediaLine, fileTooBig, acceptOf, base64Of, budgetText, sizeText,   // 0.14.0
+                mediaStyle };                                                                             // 0.21.2
   Object.assign(M, { chatTab: out });
   M.tabLoaders = Object.assign(M.tabLoaders || {}, { chat: load });
   if (typeof module !== "undefined") module.exports = out;

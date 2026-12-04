@@ -12,6 +12,7 @@ from typing import Any
 
 
 from . import drift as drift_mod
+from . import families
 from . import hooks
 from .detectors import endpoint as ep
 from .detectors import files
@@ -390,7 +391,8 @@ class ModelLens:
     def _upsert(self, target: Target, evidence, keep=None, scope=None) -> ModelProfile:
         """`keep(e)`: further earlier evidence to keep (v0.19.0: plugin evidence a probe did not replace). `scope`
         (v0.23.1): applied to the kept + new list of an existing profile (`probe` passes `_recon_scoped`)."""
-        existing = self.store.find_by_target(target.kind, target.location, target.model_hint)
+        existing = self.store.find_by_target(target.kind, target.location, target.model_hint,
+                                             api_style=target.api_style)
         if existing:  # a rescan replaces automated evidence but keeps user corrections
             if existing.target.location != target.location:   # 0.43.5 (R1, review m2): the stored spelling stays
                 target = target.model_copy(update={"location": existing.target.location})
@@ -850,11 +852,22 @@ class ModelLens:
                 elif known.auth == "none" and not no_key and os.environ.get("MODELLENS_API_KEY"):
                     say(f"note: endpoint {known.name} expects no key; the key is sent with the style's default header "
                         "(use --no-key to send none)")
+        if api_style is not None and api_style not in ep.STYLES:       # v0.48.0 (D1): REST takes any string
+            raise ep.FamilyRefused(f"unknown API style {ep.escape_control(str(api_style))[:40]!r} (one of "
+                                   f"{', '.join(ep.STYLES)}); nothing was sent")
+        fam = families.get(api_style)
+        if fam is not None:                 # v0.48.0 (D8): refused before any note, plan or request
+            for what, on in (("--route-pref", bool(route_pref)), ("--media", bool(media))):
+                if on:
+                    raise families.refuse(fam.name, what)
+            model = fam.check_model(fam.canonical_model(model))      # D5, m4: before the store is asked about it
         if (cut := ep.chat_url_base(base_url, api_style)) is not None:     # v0.43.0: before the rest
             say(f"note: {ep.CHAT_URL_NOTE.format(base=ep.escape_control(cut)[:200])}")
             base_url = cut
+        if fam is not None and intensity >= 1 and not no_key:
+            say(f"note: {fam.name} style: no {families.SKIPPED} (OpenAI and Anthropic style only)")
         if names:
-            if not route_pref and not no_key and (api_style or "openai") != "anthropic" \
+            if not route_pref and not no_key and (api_style or "openai") == "openai" \
                     and "anthropic.com" not in base_url:
                 stored_pref = routing.stored(self.store.find_by_target("endpoint", base_url, model))
                 if stored_pref:              # say so before any request when a choice is reused
@@ -881,7 +894,7 @@ class ModelLens:
             stages = [hooks.stage("keyless", n, n)] + ([hooks.stage(lp.STAGE_NOKEY, n_lp, n_lp)] if n_lp else [])
             host = self._host_stage(stages, base_url, intensity)
             return ProbePrep(**common, style=style, no_key=True, stages=stages,
-                             listed_price=self._listed_price(base_url, model), plan_text=ep.keyless_plan_text(n, n_lp),
+                             listed_price=self._listed_price(base_url, model, style), plan_text=ep.keyless_plan_text(n, n_lp),
                              host=host)
         # v0.20.0: 0 none, 1 today's probes, 2 adds the rephrasings; None = 1, or 0 with guardrails=False
         level = ep.resolve_guardrail_level(guardrails, guardrail_level)
@@ -896,7 +909,7 @@ class ModelLens:
             from .media import MediaUsage
             raise MediaUsage("Anthropic style measures image-in only (--media audio-in/audio-out are OpenAI style)")
         # v0.27.0: presets expand against the stored profile of this target, refused before any request
-        known = self.store.find_by_target("endpoint", base_url, model)
+        known = self.store.find_by_target("endpoint", base_url, model, api_style=style)     # v0.48.0 (R1)
         if req is not None and req.preset == routing.PIN:    # v0.33.0: a first probe pins against the free rows
             from .free.link import PinContext, pin_context
             ctx = pin_context(known, base_url, model)
@@ -905,7 +918,7 @@ class ModelLens:
                 resolved = ctx.to_slug(resolved)
         else:
             resolved = routing.resolve(req, known, style)
-        if resolved is None and style != "anthropic":   # a re-probe reuses the stored choice
+        if resolved is None and style == "openai":      # a re-probe reuses the stored choice (R1)
             resolved = routing.stored(known)
         pref = resolved if isinstance(resolved, dict) else None
         custom = None
@@ -918,13 +931,15 @@ class ModelLens:
         n_kl = len(sp.keyless_probes(spec, intensity, style))
         n_dp = len(sp.data_policy_probes(spec, intensity, style))
         keyed = bool(api_key or os.environ.get("MODELLENS_API_KEY")) and not withhold
+        if fam is not None and ep.effective_auth_header(style, auth_header, known) == ep.NO_AUTH:
+            keyed = False                               # v0.48.0 (R3): ollama/tgi/llamacpp send no key by default
         lp_n = tuple(len(x) for x in lp.parts(lpaths, base_url, style, intensity, keyed))
         stages = ep.probe_stages(guardrails, style, sp.count(intensity, style), level,
                                  keyless=n_kl, data_policy=n_dp, generation=pref is not None,
                                  media=tuple(media), paths_nokey=lp_n[0], paths_key=lp_n[1], custom=custom)
         host = self._host_stage(stages, base_url, intensity)
         return ProbePrep(**common, style=style, no_key=False, stages=stages, host=host,
-                         listed_price=self._listed_price(base_url, model),
+                         listed_price=self._listed_price(base_url, model, style),
                          plan_text=ep.plan_line("probe", ep.probe_expected(spec, style, guardrails,
                                                                            intensity, level, pref is not None,
                                                                            tuple(media), lp_n,
@@ -985,7 +1000,7 @@ class ModelLens:
 
     def _store_not_served(self, prep: "ProbePrep", exc: ep.ModelNotServed):
         """v0.17.0: a known profile records it (M6) and NotServed is raised; otherwise the error itself."""
-        existing = self.store.find_by_target("endpoint", prep.base_url, exc.model)
+        existing = self.store.find_by_target("endpoint", prep.base_url, exc.model, api_style=prep.style)   # v0.48.0
         if existing is None:
             raise exc
         st = drift_mod.record_not_served(self, existing, exc, drift_mod._now(), "drift:probe")
@@ -1045,7 +1060,7 @@ class ModelLens:
         if spd.get("summary"):                          # v0.17.0: only with a stored summary
             ev.append(Evidence(field="deployment.sigprobe_intensity", value=intensity, confidence=0.9,
                                source="drift:probe"))
-        existing = self.store.find_by_target("endpoint", base_url, details["model"])
+        existing = self.store.find_by_target("endpoint", base_url, details["model"], api_style=details["api_style"])
         dev = drift_mod.on_probe(self, existing, ev, details["model"], key, intensity,
                                  spd.get("summary"))
         if dev:                                         # v0.17.0: a re-probe warns when cheap signals changed
@@ -1191,10 +1206,10 @@ class ModelLens:
         return ev, (lambda e: keep_old and e.field == routing.POLICY_FIELD and e.source == "listing:openrouter")
 
     # ---- v0.21.0: keyless reconnaissance and partial runs
-    def _listed_price(self, base_url: str, model: str | None) -> dict | None:
+    def _listed_price(self, base_url: str, model: str | None, style: str | None = None) -> dict | None:
         """mll-cost 0.1.1 (2): the stored profile's `deployment.listed_price` with the profile's date, for
         `RequestPlan.listed_price`; never fetched."""
-        p = self.store.find_by_target("endpoint", base_url, model)
+        p = self.store.find_by_target("endpoint", base_url, model, api_style=style)   # v0.48.0
         lp = p.get("deployment.listed_price") if p is not None else None
         return {**lp, "as_of": str(p.updated_at)[:10]} if isinstance(lp, dict) else None
 
@@ -1209,7 +1224,8 @@ class ModelLens:
         v0.44.3: a keyless stage that ran (`kdet`, the run's `details["keyless"]`) without an answer keeps the earlier
         `keyless:*` items (`keyless:auth` and the keyless signatures, as `_keyless_kept`); this run's own keyless items
         are not stored over them (only its `keyless:recon` marker)."""
-        existing = self.store.find_by_target(target.kind, target.location, target.model_hint)
+        existing = self.store.find_by_target(target.kind, target.location, target.model_hint,
+                                             api_style=target.api_style)
         if existing is None:
             return self.store.save(build_profile(target, self._recon_scoped(evidence)))
         new = [e for e in evidence if e.source.startswith(self.PARTIAL_STAGES)]

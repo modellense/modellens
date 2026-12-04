@@ -362,7 +362,7 @@ def prepare(lens, pid: str, *, intensity: int | None = None, api_key: str | None
     old_pref = routing.stored(profile)
     eff = routing.effective(resolved, profile)
     pref_changed = resolved is not None and (eff or {}).get("provider") != (old_pref or {}).get("provider")
-    gen = eff is not None and style != "anthropic"
+    gen = eff is not None and style == "openai"          # v0.48.0 (R1): the generation lookup is OpenRouter's
     plan_pref = {} if resolved == "none" else resolved["provider"] if isinstance(resolved, dict) else None
     key = api_key or os.environ.get("MODELLENS_API_KEY")
     prev_int = profile.get("deployment.sigprobe_intensity")
@@ -775,9 +775,13 @@ interrupt = parallel_mod.interrupt
 
 def _listing_groups(preps: list[Prepared]) -> list[str]:
     """v0.34.0 (C2): each part's listing group (exact base URL + keyed headers, as its client will send them)."""
+    from . import families
     out = []
     for p in preps:
         t = p.profile.target
+        if (fam := families.get(p.style)) is not None and not fam.shared_listing:
+            out.append(f"unshared:{len(out)}")        # v0.48.0 (review m8): its listing is not under /models
+            continue
         c = ep.client_for(t.location, t.model_hint, p.style, p.key, lambda *a, **k: None, auth_header=p.auth_header,
                           profile=p.profile, route_pref=p.resolved)
         out.append(ep.listing_group(c))

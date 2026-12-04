@@ -209,7 +209,10 @@ def applicable(paths, base_url: str, style: str) -> list[Planned]:
     """The listing paths sent to this base, in order: relative to the request base (no query, no user info), `root`
     entries only when the request base has no path, an entry starting with the base's own last segment skipped, and
     the URL checked under the base as requests would send it (anything else is never sent and never counted)."""
+    from . import families
     from .detectors.endpoint import prepared_under_base, request_base
+    fam = families.get(style)
+    own = fam.listing_path if fam is not None else None      # v0.48.0 (review m9): the family's models stage sends it
     try:
         u = urlsplit(request_base(base_url, style))
         netloc = u.netloc.rpartition("@")[2]
@@ -223,6 +226,8 @@ def applicable(paths, base_url: str, style: str) -> list[Planned]:
         if p.base == "root" and segs:
             continue
         if segs and p.path.strip("/").split("/")[0] == segs[-1]:
+            continue
+        if own is not None and p.path == own:
             continue
         url = urlunsplit((u.scheme, netloc, base_path + p.path, "", ""))
         if not prepared_under_base(base, url):

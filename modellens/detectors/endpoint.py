@@ -20,6 +20,7 @@ from typing import Any, Callable
 
 import yaml
 
+from .. import families
 from .. import hooks
 from .. import signatures as sig
 from ..progress import Progress, usage_of
@@ -27,6 +28,9 @@ from ..secrets import scrub
 from ..schemas import Evidence
 
 PROBES_PATH = Path(__file__).resolve().parent.parent / "probes.yaml"
+# v0.48.0: the one table of API style names (families.py); FamilyRefused = a D8 refusal (usage error, exit 2)
+STYLES = families.STYLES
+FamilyRefused = families.FamilyRefused
 
 # (method, url, headers, json_body) -> (status, response_headers, parsed_body)
 Transport = Callable[[str, str, dict, dict | None], tuple[int, dict, Any]]
@@ -219,6 +223,8 @@ def model_not_found(style: str, status: int, body: Any, model: str | None) -> bo
     path, another id, a short id echoed back, 403) is not."""
     if status not in (404, 410) or not isinstance(body, dict):
         return False
+    if (fam := families.get(style)) is not None and (got := fam.not_found(status, body, model)) is not None:
+        return got                  # v0.48.0 (review m2): gemini names `models/<id>`; tgi/llamacpp never "not found"
     err = body.get("error") if isinstance(body.get("error"), dict) else {}
     msg = error_message(body) or str(body.get("message") or "")       # review F7: also `{"error": "…"}` (Ollama)
     named = bool(model) and len(model) >= 3 and re.search(
@@ -377,7 +383,8 @@ class ListingShare:
 def listing_group(client: "ChatClient") -> str:
     """v0.34.0: the sharing group of a client's keyed listing requests: sha256 of its base URL and keyed headers."""
     import hashlib
-    raw = json.dumps([client._url(""), sorted(client._headers(True).items())])
+    raw = json.dumps([client._url(""), sorted(client._headers(True).items())] +
+                     ([client.api_style] if families.is_family(client.api_style) else []))     # v0.48.0 (F6)
     return hashlib.sha256(raw.encode("utf-8", "surrogatepass")).hexdigest()
 
 
@@ -409,6 +416,8 @@ def check_auth_header(style: str, header: str | None) -> str | None:
         return None
     if header not in AUTH_HEADERS:
         raise AuthHeaderError(f"--auth-header must be one of {', '.join(AUTH_HEADERS)}, not {escape_control(str(header))[:40]!r}")
+    if (fam := families.get(style)) is not None and fam.header == "x-goog-api-key":
+        raise AuthHeaderError(f"--auth-header is not used with --style {fam.name} (the key goes in x-goog-api-key)")
     if style != "anthropic" and header == "x-api-key":
         raise AuthHeaderError("--auth-header x-api-key needs --style anthropic (an OpenAI-style endpoint always "
                               "gets `authorization: Bearer`)")
@@ -416,7 +425,12 @@ def check_auth_header(style: str, header: str | None) -> str | None:
 
 
 def default_auth_header(style: str) -> str:
+    if (fam := families.get(style)) is not None:        # v0.48.0 (F4, R3): bearer, x-goog-api-key or none
+        return fam.header
     return "x-api-key" if style == "anthropic" else "bearer"
+
+
+NO_KEY_STYLE_REASON = "{style} style: key only with --auth-header bearer"     # v0.48.0 (R3)
 
 
 def stored_auth_header(profile: Any) -> str | None:
@@ -433,6 +447,15 @@ def effective_auth_header(style: str, auth_header: str | None = None, profile: A
     OpenAI-style endpoint always gets Bearer (None). v0.43.0: NO_AUTH (passed by a NAME probe of a remote `auth: none`
     endpoint, or stored on its profile) wins over everything, in both styles: no key is sent."""
     stored = stored_auth_header(profile)
+    if (fam := families.get(style)) is not None:
+        # v0.48.0 (R3, review M3): ollama/tgi/llamacpp send no key unless bearer is asked for (typed, or stored by such
+        # a run); responses/gemini keep their one header (None = the style's default), NO_AUTH as above
+        if auth_header == NO_AUTH:
+            return NO_AUTH
+        header = check_auth_header(style, auth_header)
+        if fam.header == NO_AUTH:
+            return "bearer" if (header or stored) == "bearer" else NO_AUTH
+        return NO_AUTH if stored == NO_AUTH else None
     if auth_header == NO_AUTH or stored == NO_AUTH:
         return NO_AUTH
     header = check_auth_header(style, auth_header) or stored
@@ -606,6 +629,8 @@ def request_base(base_url: str, style: str) -> str:
     base = base_url.rstrip("/")
     if style == "anthropic" and not base.endswith("/v1"):
         base += "/v1"
+    if (fam := families.get(style)) is not None and fam.root:      # v0.48.0 (F3): the server root
+        base = families.root_base(base) or base
     return base
 
 
@@ -626,6 +651,14 @@ def chat_url_base(url: str, api_style: str | None) -> str | None:
     if u.query or u.fragment or "?" in url or "#" in url:
         return None
     path = u.path[:-1] if u.path.endswith("/") else u.path
+    if (fam := families.get(api_style)) is not None:     # v0.48.0 (F3): the family's chat path; a root's /api or /v1
+        tail = families.chat_suffix(fam.name, path)
+        cut = path[:-len(tail)] if tail else path
+        if fam.root:
+            cut = families.root_base(cut) if families.root_base(cut) is not None else cut
+        if cut == path:
+            return None
+        return url[:len(url) - len(u.path)] + cut
     style = style_for(url, api_style)
     if style != "anthropic" and api_style in (None, "openai") and path.endswith("/chat/completions"):
         cut = path[:-len("/chat/completions")]
@@ -647,6 +680,9 @@ def credential_origin(base_url: str, style: str, api_key: str | None, *, auth_he
     if auth_header == NO_AUTH or stored_auth_header(profile) == NO_AUTH:
         # v0.43.2 (A4, plan re-check minor): the stored `auth: none` reason wins over "no key set"
         return {"sent": False, "reason": NO_AUTH_REASON}
+    if (fam := families.get(style)) is not None and fam.header == NO_AUTH and \
+            effective_auth_header(style, auth_header, profile) == NO_AUTH:
+        return {"sent": False, "reason": NO_KEY_STYLE_REASON.format(style=fam.name)}    # v0.48.0 (R3)
     if not api_key:
         return {"sent": False, "reason": "no key set"}
     header = effective_auth_header(style, auth_header, profile) or default_auth_header(style)
@@ -660,7 +696,8 @@ def credential_origin(base_url: str, style: str, api_key: str | None, *, auth_he
         port = None
     return {"sent": True, "scheme": scheme, "host": (u.hostname or "").lower(),
             "port": port if port is not None else {"https": 443, "http": 80}.get(scheme),
-            "path_prefix": request_base(u.path, style), "header": "x-api-key" if header == "x-api-key" else "authorization: bearer"}
+            "path_prefix": request_base(u.path, style),
+            "header": header if header in ("x-api-key", "x-goog-api-key") else "authorization: bearer"}
 
 
 def source_origin(url: str, header: str) -> dict:
@@ -702,13 +739,19 @@ def client_for(base_url: str, model: str | None, style: str, api_key: str | None
     header = effective_auth_header(style, auth_header, profile)
     if header == NO_AUTH:
         api_key = None
-    pref = routing.effective(route_pref, profile) if style != "anthropic" else None
+    pref = routing.effective(route_pref, profile) if style == "openai" else None     # v0.48.0 (R1): OpenAI style only
     return ChatClient(base_url, model, style, api_key, transport or requests_transport, auth_header=header,
                       route_pref=dict(pref["provider"]) if pref else None, retry_budget=retry_budget, **kw)
 
 
 def auth_header_evidence(style: str, header: str | None) -> list:
     """`deployment.auth_header_used` only when it differs from the style's default (the field set stays pinned)."""
+    if (fam := families.get(style)) is not None and fam.header == NO_AUTH:      # v0.48.0 (R3)
+        if header == "bearer":
+            return [E("deployment.auth_header_used", header, 0.9, AUTH_SOURCE, "chosen with --auth-header; drift reuses "
+                      "it")]
+        return [E("deployment.auth_header_used", NO_AUTH, 0.9, AUTH_SOURCE, f"{fam.name} style: no key sent (key only "
+                  "with --auth-header bearer); drift sends none either")]
     if style == "anthropic" and header == "bearer":
         return [E("deployment.auth_header_used", header, 0.9, AUTH_SOURCE, "chosen with --auth-header or the known "
                   "endpoint; refine and drift reuse it")]
@@ -758,6 +801,7 @@ class ChatResult:
     raw: Any
     finish_reason: str | None = None
     prompt_tokens: int | None = None
+    blocked_by: str | None = None       # v0.48.0: a family's own moderation stop (Gemini blockReason/finishReason)
 
     @property
     def blocked(self) -> bool:
@@ -767,6 +811,8 @@ class ChatResult:
     @property
     def blocked_reason(self) -> str | None:
         """Why `blocked` is true (v0.14.0): the finish_reason, or the keyword in the error body; None when not blocked."""
+        if self.blocked_by:
+            return self.blocked_by
         if self.finish_reason in BLOCKED_FINISH:
             return f"finish_reason '{self.finish_reason}'"
         err = json.dumps(self.raw).lower() if self.status >= 400 else ""
@@ -781,8 +827,17 @@ CLOCK = time.perf_counter                           # v0.32.0: tests replace it;
 BLOCKED_FINISH = {"content_filter", "safety", "SAFETY"}
 
 
-def reply_blocked(data: Any) -> bool:
+def is_chat_path(style: str, path: str) -> bool:
+    """v0.48.0 (R1): a timed chat path of this style (CHAT_PATHS; a family's own, Gemini's holds the model)."""
+    if (fam := families.get(style)) is not None:
+        return fam.is_chat_path(path)
+    return path in CHAT_PATHS
+
+
+def reply_blocked(data: Any, style: str | None = None) -> bool:
     """v0.32.0: a 200 reply whose finish/stop reason says a moderation layer stopped it (as `ChatResult.blocked`)."""
+    if (fam := families.get(style)) is not None:
+        return fam.blocked(data)
     if not isinstance(data, dict):
         return False
     ch = data.get("choices")
@@ -848,7 +903,8 @@ def retry_stage(stages, style: str) -> "hooks.PlannedStage | None":
         return None
     prompts = [p for s in chat for p in s.prompts] or [""]
     longest = max(prompts, key=lambda p: len(p.encode("utf-8")))
-    out = max(s.max_output_tokens + (THINKING_HEADROOM if style == "anthropic" and s.name.startswith(WANT_TEXT_STAGES)
+    out = max(s.max_output_tokens + (THINKING_HEADROOM if style in families.THINKING_STYLES
+                                     and s.name.startswith(WANT_TEXT_STAGES)
                                      else 0) for s in chat)
     return hooks.stage(RETRY_STAGE, 0, RETRY_BUDGET, [longest], out)
 
@@ -939,12 +995,16 @@ class ChatClient:
     retries: int = 0
     retry_waited: float = 0.0
     reply_models: list = field(default_factory=list)
+    # v0.48.0 (D7): the id a single-model server (tgi, llamacpp) reports on its info route, path-reduced (R2)
+    served_id: str | None = None
 
     def __post_init__(self) -> None:
         # v0.43.3 (review M2): every client (client_for, detect_keyless, rdap, RefClient, plugins) refuses a
         # base URL with user info, a query, a fragment or another scheme before any transport call; requests would turn
         # user info into `Authorization: Basic`, even under --no-key
         check_url(self.base_url)
+        if (fam := families.get(self.api_style)) is not None:    # v0.48.0: the id as the family's paths take it
+            self.model = fam.check_model(fam.canonical_model(self.model))
 
     @property
     def budget_used(self) -> int:
@@ -1042,7 +1102,7 @@ class ChatClient:
                     status, headers, data = self.transport(method, url, self._headers(auth), body,
                                                            max_bytes=max_bytes)
                 spent += (clock() - c0) if timed else 0.0
-                self._dispatch(method, path, status, data, body, None)
+                self._dispatch(method, path, status, data, body, None, headers)
                 nxt = self._redirect(url, status, headers) if follow and hops < MAX_REDIRECTS else None
                 if nxt is None:
                     break
@@ -1067,11 +1127,16 @@ class ChatClient:
                note: str | None) -> None:
         """v0.32.0: keep {ms, output_tokens, note} of a chat POST that took one transport call, got a 200,
         was not stopped by a moderation layer and reports an integer output count. Nothing else is kept."""
-        if method != "POST" or path not in CHAT_PATHS or hops or status != 200 or not isinstance(data, dict):
+        fam = families.get(self.api_style)
+        if method != "POST" or not is_chat_path(self.api_style, path) or hops or status != 200 or \
+                not isinstance(data, (dict, list) if fam is not None else dict):
             return
-        u = data.get("usage")
-        n = _count(u.get("output_tokens", u.get("completion_tokens"))) if isinstance(u, dict) else None
-        if n is None or reply_blocked(data):
+        if fam is not None:                 # v0.48.0 (R1): the family's output count and moderation stop
+            n = fam.output_tokens(data)
+        else:
+            u = data.get("usage")
+            n = _count(u.get("output_tokens", u.get("completion_tokens"))) if isinstance(u, dict) else None
+        if n is None or reply_blocked(data, self.api_style):
             return
         self.timings.append({"ms": round(ms, 3), "output_tokens": n, "note": note})
 
@@ -1090,11 +1155,19 @@ class ChatClient:
         return self._alias
 
     def _dispatch(self, method: str, path: str, status: int | None, data: Any, body: dict | None,
-                  error: str | None) -> None:
+                  error: str | None, headers: dict | None = None) -> None:
+        fam = families.get(self.api_style)
+
         def make(command: str) -> hooks.RequestRecord:
             outcome = ("transport_error" if status is None else "http_error" if status >= 400 else "ok")
             err = escape_control(scrub(error, [self.api_key]))[:300] if error else None
             b = body if isinstance(body, dict) else {}
+            if fam is not None:             # v0.48.0 (R1): the family's usage and output-cap fields
+                return hooks.RequestRecord(
+                    command=command, provider=self.api_style, model=self.model, key_alias=self.key_alias(),
+                    method=method, path=escape_control(scrub(path, [self.api_key]))[:PATH_SHOWN], status=status,
+                    outcome=outcome, **fam.usage(data, headers), max_tokens=_count(fam.max_tokens_of(b)), n=None,
+                    error=err)
             return hooks.RequestRecord(
                 command=command, provider=self.api_style, model=self.model, key_alias=self.key_alias(),
                 method=method, path=escape_control(scrub(path, [self.api_key]))[:PATH_SHOWN], status=status,
@@ -1113,8 +1186,10 @@ class ChatClient:
         self.progress.request(method, shown, status, (time.perf_counter() - t0) * 1000, usage, note, error)
 
     def _headers(self, auth: bool = True) -> dict:
-        h = {"content-type": "application/json"}
         key = self.api_key if auth else None           # v0.21.0: a keyless request never reads the key
+        if (fam := families.get(self.api_style)) is not None:     # v0.48.0 (F4): bearer, or gemini's x-goog-api-key
+            return fam.headers(key)
+        h = {"content-type": "application/json"}
         if self.api_style == "anthropic":
             h["anthropic-version"] = "2023-06-01"
             if key and self.auth_header == "bearer":
@@ -1139,6 +1214,8 @@ class ChatClient:
         /models?limit=1000 with after_id; `self.models_capped` says whether more were listed."""
         self.models_capped = None
         out: list[str] = []
+        if (fam := families.get(self.api_style)) is not None and not fam.openai_listing:
+            return self._family_models(fam)     # v0.48.0 (F2); responses lists in OpenAI's shape (below)
         if self.api_style != "anthropic":
             self.models_status = None
             try:
@@ -1180,6 +1257,37 @@ class ChatClient:
             if body.get("has_more") is not True or not new or not last or last == after:
                 break
             after = last
+        return out[:MAX_MODELS]
+
+    def _family_models(self, fam: Any) -> list[str]:
+        """v0.48.0 (F2): a family's own listing: Gemini's pages (`pageToken`, at most `max_pages`), Ollama's /api/tags,
+        the one id of TGI's /info or llama.cpp's /props (D7, path-reduced: R2). Ids are scrubbed, escaped and cut."""
+        self.models_status = None
+        out: list[str] = []
+        token = None
+        for _ in range(fam.max_pages):
+            try:
+                status, _, body = self._http("GET", fam.listing_request(token), None)
+            except SharedListingFailed:
+                if not out:
+                    self.models_status = "failed"
+                break
+            ids, nxt = fam.listing_page(body) if isinstance(status, int) and status < 400 else (None, None)
+            if ids is None:
+                if not out:
+                    self.models_status = "failed"
+                break
+            clean = [c for i in ids if (c := escape_control(scrub(i, [self.api_key]))[:200])]
+            out += [i for i in clean if i not in out]
+            if len(out) >= MAX_MODELS:
+                if len(out) > MAX_MODELS or nxt:
+                    self.models_capped = f"first {MAX_MODELS} stored; the API lists more"
+                break
+            if not nxt or nxt == token:
+                break
+            token = nxt
+        if fam.single and out:
+            self.served_id = out[0]
         return out[:MAX_MODELS]
 
     def _keep_listing(self, status: int, body: Any, first: bool) -> None:
@@ -1226,17 +1334,20 @@ class ChatClient:
               max_bytes: int | None = None) -> tuple[int, dict, Any]:
         """POST with the v0.13.1 retry rule: a 400 saying `temperature` is not taken is retried once without it,
         and the client never sends it again. retry=False leaves the retry to the caller (fingerprint budget).
-        `max_bytes` (v0.39.0): the transport's read cap for this request (audio replies); None = its default."""
+        `max_bytes` (v0.39.0): the transport's read cap for this request (audio replies); None = its default.
+        v0.48.0: a family keeps its temperature where its body has it (`generationConfig`, `options`, `parameters`)."""
+        fam = families.get(self.api_style)
         status, headers, data = self._counted(path, body, note, {"path": path, "status": None}, max_bytes=max_bytes)
         if retry:                          # v0.43.0: a short Retry-After on a 429, within the budget
             status, headers, data = self._after_429(path, body, status, headers, data, max_bytes)
-        if "temperature" not in body:
+        if (fam.temperature_of(body) is None) if fam is not None else ("temperature" not in body):
             return status, headers, data
         if temperature_rejected(status, data):
             self.note_temperature_rejected(data)
             if not retry:
                 return status, headers, data
-            body = {k: v for k, v in body.items() if k != "temperature"}
+            body = fam.without_temperature(body) if fam is not None else \
+                {k: v for k, v in body.items() if k != "temperature"}
             status, headers, data = self._counted(path, body, "retry without temperature",
                                                   {"path": path, "status": None, "retry": "without temperature"},
                                                   max_bytes=max_bytes)
@@ -1293,7 +1404,11 @@ class ChatClient:
             raise
         call["status"] = status
         timed = timed and not getattr(self, "unmeasured", False)       # v0.44.0: custom prompts
-        if timed and path in CHAT_PATHS and status == 200 and isinstance(data, dict):   # v0.43.0
+        if (fam := families.get(self.api_style)) is not None:          # v0.48.0 (R1): the family's served field
+            if timed and fam.is_chat_path(path) and status == 200:
+                if (m := self._reply_text(fam.served(data) or (self.served_id if fam.single else None))) is not None:
+                    self.reply_models.append((m, None))
+        elif timed and path in CHAT_PATHS and status == 200 and isinstance(data, dict):   # v0.43.0
             if (m := self._reply_text(data.get("model"))) is not None:
                 self.reply_models.append((m, self._reply_text(data.get("provider"))))
         return status, headers, data
@@ -1328,6 +1443,8 @@ class ChatClient:
         such a request that comes back with no text at `stop_reason: max_tokens` is retried once with thinking
         disabled, or, if the model refuses that, once with a larger budget at low effort (v0.15.1)."""
         temp = self._temperature(temperature)
+        if (fam := families.get(self.api_style)) is not None:       # v0.48.0 (F1): the family's body
+            return self._family_chat(fam, [{"role": "user", "content": prompt}], system, max_tokens, temp, want_text)
         if self.api_style == "anthropic":
             body: dict[str, Any] = {"model": self.model, "max_tokens": max_tokens,
                                     "messages": [{"role": "user", "content": prompt}]}
@@ -1362,6 +1479,10 @@ class ChatClient:
         from .. import media
         temp = None if temperature is None or self.temperature_ok is False else temperature
         msgs = [{"role": m["role"], "content": m["content"]} for m in messages]
+        if (fam := families.get(self.api_style)) is not None:       # v0.48.0 (D2): text only
+            if attachments or audio_voice is not None:
+                raise families.refuse(fam.name, "media (--attach, --audio-out)")
+            return self._family_chat(fam, msgs, system, max_tokens, temp, True)
         if attachments:
             msgs[-1] = {"role": msgs[-1]["role"], "content": media.parts(msgs[-1]["content"], attachments,
                                                                          self.api_style)}
@@ -1391,10 +1512,27 @@ class ChatClient:
             r = self._retry_thinking(path, body)
         return r
 
+    def _family_chat(self, fam: Any, msgs: list[dict], system: str | None, max_tokens: int, temp: float | None,
+                     want_text: bool) -> ChatResult:
+        """v0.48.0 (F1, D6): one request of a family; a want-text request of a thinking family that comes back with no
+        text at its token limit is retried with the switch off, then with THINKING_HEADROOM more (as Anthropic's)."""
+        body = fam.body(self.model, system, msgs, max_tokens, temp)
+        path = fam.chat_path(self.model)
+        thinking = want_text and fam.thinks
+        if thinking:
+            body = fam.with_thinking(body, self.thinking_mode, THINKING_HEADROOM)
+        status, headers, data = self._send(path, body)
+        r = self._parse(status, headers, data)
+        if thinking and self.thinking_mode is None and _spent_on_thinking(r):
+            r = self._retry_thinking(path, body)
+        return r
+
     def media_request(self, name: str) -> tuple[int | None, Any]:
         """v0.39.0: one media measurement request (`media.probe_body`): no temperature, no thinking, no
         retry, not timed. Returns (status, body)."""
         from .. import media
+        if (fam := families.get(self.api_style)) is not None:
+            raise families.refuse(fam.name, "--media")
         path, body = media.probe_body(name, self.api_style, self.model)
         cap = media.AUDIO_TRANSPORT_MAX if name == "audio-out" else None
         status, _, data = self._counted(path, body, f"media {name}", {"path": path, "status": None, "media": name},
@@ -1413,17 +1551,24 @@ class ChatClient:
         """A retry counts only when it brings text back (review F1). A chain that ends without text sets
         "unavailable", so later requests do not pay for it again (review F2). A 400 on the first retry that does not
         name thinking is returned as is, and the next want-text request tries again."""
-        body = {k: v for k, v in body.items() if not (k == "temperature" and self.temperature_ok is False)}
-        status, headers, data = self._send(path, self._with_thinking(body, "disabled"),
-                                           note="retry with thinking disabled")
+        fam = families.get(self.api_style)
+        if fam is not None:             # v0.48.0 (D6, review m6): the family's switch and its own words in a 400
+            body = fam.without_temperature(body) if self.temperature_ok is False else body
+            switch = lambda b, m: fam.with_thinking(b, m, THINKING_HEADROOM)     # noqa: E731
+            words = fam.switch_words
+        else:
+            body = {k: v for k, v in body.items() if not (k == "temperature" and self.temperature_ok is False)}
+            switch, words = self._with_thinking, ("thinking",)
+        status, headers, data = self._send(path, switch(body, "disabled"), note="retry with thinking disabled")
         r = self._parse(status, headers, data)
         if status < 400 and not _spent_on_thinking(r):
             self.thinking_mode = "disabled"
             return r
-        if not ((status == 400 and "thinking" in error_message(data).lower()) or
+        msg = error_message(data).lower() if status == 400 else ""
+        if not ((status == 400 and any(w in msg for w in words)) or
                 (status < 400 and _spent_on_thinking(r))):
             return r
-        status, headers, data = self._send(path, self._with_thinking(body, "budget"), note="retry with a larger budget")
+        status, headers, data = self._send(path, switch(body, "budget"), note="retry with a larger budget")
         r = self._parse(status, headers, data)
         if status < 400 and not _spent_on_thinking(r):
             self.thinking_mode = "budget"
@@ -1434,6 +1579,11 @@ class ChatClient:
 
 
     def _parse(self, status: int, headers: dict, data: Any) -> ChatResult:
+        if (fam := families.get(self.api_style)) is not None:       # v0.48.0 (F2): never raises
+            r = fam.parse(data)
+            model = r.model if not fam.single else self.served_id
+            return ChatResult(status, r.text, model, headers, data, r.finish,
+                              r.prompt_tokens if fam.exact_count else None, r.blocked_by)
         d = data if isinstance(data, dict) else {}
         if self.api_style == "anthropic":
             text = "".join(b.get("text", "") for b in d.get("content", []) if isinstance(b, dict))
@@ -1644,14 +1794,19 @@ def probe_metadata(client: ChatClient, before_check: Callable[[], None] | None =
                            f"{json.dumps(r.raw)[:300]}", r.status, ev)
     if r.status >= 400 and not r.blocked:
         raise RuntimeError(f"endpoint returned HTTP {r.status}: {json.dumps(r.raw)[:300]}")
+    fam = families.get(client.api_style)
     if client.temperature_ok is False:
         ev.append(E("deployment.sampling_control", "temperature not accepted; provider default used", 0.9,
                     SAMPLING_SOURCE, client.temperature_message or None))
     elif client.temperature_ok is True:
         ev.append(E("deployment.sampling_control", "temperature accepted", 0.9, SAMPLING_SOURCE))
+    elif fam is not None and getattr(fam, "greedy_note", None) and r.status < 400:    # v0.48.0 (review m5): tgi
+        ev.append(E("deployment.sampling_control", fam.greedy_note, 0.9, SAMPLING_SOURCE))
     if r.model:
-        ev.append(E("identity.name", r.model, 0.9, "endpoint:response.model",
-                    "the model id the API reports serving"))
+        note = "the model id the API reports serving"
+        if fam is not None and fam.single and client.model and client.model != r.model:     # D7: a note, never a refusal
+            note += f" (--model {escape_control(scrub(client.model, [client.api_key]))[:120]} was given)"
+        ev.append(E("identity.name", r.model, 0.9, "endpoint:response.model", note))
         ev += sig.family_evidence(r.model, "endpoint:response.model", 0.85)
         if (v := sig.version_from_name(r.model)):
             ev.append(E("identity.version", v, 0.75, "endpoint:response.model", "parsed from id"))
@@ -1665,7 +1820,8 @@ def probe_metadata(client: ChatClient, before_check: Callable[[], None] | None =
                     "prompt tokens for the fixed fingerprint string; compare across models"))
     if isinstance(r.raw, dict) and r.raw.get("system_fingerprint"):
         ev.append(E("deployment.system_fingerprint", r.raw["system_fingerprint"], 0.9, "endpoint:system_fingerprint"))
-    if r.status == 200 and isinstance(r.raw, dict) and (prov := client._reply_text(r.raw.get("provider"))):
+    if fam is None and r.status == 200 and isinstance(r.raw, dict) and \
+            (prov := client._reply_text(r.raw.get("provider"))):
         from .. import routing          # v0.43.2 (A5, review M2): the router's own claim in the sampling check's reply
         ev.append(E(routing.SERVED_FIELD, prov, routing.SERVED_CONF, REPLY_PROVIDER_SOURCE, REPLY_PROVIDER_NOTE))
     for h, v in r.headers.items():
@@ -1686,12 +1842,19 @@ def probe_metadata(client: ChatClient, before_check: Callable[[], None] | None =
 
 # ------------------------------------------------------------------ token accounting
 
-def record_usage(data: Any) -> dict:
+def record_usage(data: Any, style: str | None = None, headers: dict | None = None) -> dict:
     """v0.45.0: the four token fields of a request record from a reply body's `usage` (OpenAI or Anthropic
-    style; `plugin_api.usage_fields`), each an int >= 0 or None. Extracted from `ChatClient._dispatch`, which uses it."""
+    style; `plugin_api.usage_fields`), each an int >= 0 or None. Extracted from `ChatClient._dispatch`, which uses it.
+    v0.48.0 (P1): `style` names a family (its own usage shape; TGI's input count from `headers`); without it a body of
+    one of the family shapes is read by its keys (`usageMetadata`, `prompt_eval_count`, `tokens_evaluated`,
+    `details.generated_tokens`), and Responses' `input_tokens_details.cached_tokens` counts as a cache read."""
+    if (fam := families.get(style) or _family_shape(data)) is not None:
+        return fam.usage(data, headers)
     u = data.get("usage") if isinstance(data, dict) else None
     u = u if isinstance(u, dict) else {}
     details = u.get("prompt_tokens_details") if isinstance(u.get("prompt_tokens_details"), dict) else {}
+    if not details and isinstance(u.get("input_tokens_details"), dict):     # v0.48.0: Responses
+        details = u["input_tokens_details"]
     return {"input_tokens": _count(u.get("input_tokens", u.get("prompt_tokens"))),
             "output_tokens": _count(u.get("output_tokens", u.get("completion_tokens"))),
             "cache_read_tokens": _count(u.get("cache_read_input_tokens", details.get("cached_tokens"))),
@@ -1702,12 +1865,29 @@ def _count(x: Any) -> int | None:
     return x if isinstance(x, int) and not isinstance(x, bool) and x >= 0 else None
 
 
+def _family_shape(data: Any) -> Any:
+    """v0.48.0 (P1): the family whose usage keys a reply body without OpenAI/Anthropic `usage` holds, else None."""
+    if not isinstance(data, dict) or isinstance(data.get("usage"), dict):
+        return None
+    if isinstance(data.get("usageMetadata"), dict):
+        return families.get("gemini")
+    if "prompt_eval_count" in data or "eval_count" in data:
+        return families.get("ollama")
+    if "tokens_evaluated" in data or "tokens_predicted" in data:
+        return families.get("llamacpp")
+    if isinstance(data.get("details"), dict) and "generated_tokens" in data["details"]:
+        return families.get("tgi")
+    return None
+
+
 def prompt_count(style: str, body: Any) -> int | None:
     """Prompt tokens the API says it processed, or None when it does not say so exactly.
 
     OpenAI style: usage.prompt_tokens (cached tokens are already part of it). Anthropic style: input_tokens plus
     cache_creation_input_tokens plus cache_read_input_tokens (absent or null count as 0; the nested
     usage.cache_creation breakdown is never added). Any other shape, a bool, a float or a negative is None."""
+    if (fam := families.get(style)) is not None:    # v0.48.0 (D9, review M2b): exact counts only (responses, gemini)
+        return fam.prompt_count(body)
     usage = body.get("usage") if isinstance(body, dict) else None
     if not isinstance(usage, dict):
         return None
@@ -2294,14 +2474,17 @@ def probe_stages(guardrails: bool = True, api_style: str = "openai",
     thinking retries (+2, counted once on the first want-text stage), the cutoff follow-up (+1). Anthropic listings
     page, so their maximum is not known in advance (None)."""
     probes = load_probes()
+    fam = families.get(api_style)               # v0.48.0 (R1h, R2): the family's page cap and smallest output cap
+    lo_out = fam.min_output if fam is not None else 1
     exp = expected_requests(guardrails, service_probe_count, guardrail_level)
     st: list[hooks.PlannedStage] = [hooks.stage("keyless", keyless, keyless)] if keyless else []
     if paths_nokey:                   # v0.41.0: free GETs, exact bounds
         st.append(hooks.stage(LP_STAGE_NOKEY, paths_nokey, paths_nokey))
-    st.append(hooks.stage("models", exp["models"][0], 1 if api_style != "anthropic" else None))
+    st.append(hooks.stage("models", exp["models"][0], fam.max_pages if fam is not None
+                          else 1 if api_style != "anthropic" else None))
     if paths_key:
         st.append(hooks.stage(LP_STAGE_KEY, paths_key, paths_key))
-    st.append(hooks.stage("sampling check", 1, 2, [probes["token_fingerprint"]], 1))
+    st.append(hooks.stage("sampling check", 1, 2, [probes["token_fingerprint"]], lo_out))
     if service_probe_count:
         st.append(hooks.stage("service probes", service_probe_count, service_probe_count, (), 1))
     if data_policy:                   # v0.27.0 (M2): free GETs, 0 when the listing is not OpenRouter-shaped
@@ -2318,7 +2501,7 @@ def probe_stages(guardrails: bool = True, api_style: str = "openai",
     if custom is not None:            # v0.44.0: the user's prompt set (placeholders of equal length, never the text)
         from .. import prompt_sets as ps
         st.append(hooks.stage(ps.stage_name(custom), len(custom.probes), len(custom.probes), ps.placeholders(custom),
-                              custom.max_output_tokens))
+                              max(custom.max_output_tokens, lo_out)))
     rs = retry_stage(st, api_style)           # v0.43.0 (review M4): 0..RETRY_BUDGET, before media (not retried)
     return st + ([rs] if rs else []) + media_stages(media)
 

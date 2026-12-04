@@ -58,8 +58,9 @@ COUNTRY_NAMES = {
 }
 COUNTRY_SOURCES = ("network", "holder")
 # v0.47.0: what the widened allow-list reads. READER is stored on every ip/domain row; a
-# row of an older reader is not reused (its new fields were never read).
-READER = 2
+# row of an older reader is not reused (its new fields were never read). v0.48.0 (backlog 194): 3, so rows stored by
+# 0.47.0 (before 0.47.1's stricter mailbox and place-name rules) are asked again and rewritten on the next lookup.
+READER = 3
 CONTACT_ROLES = ("abuse", "administrative", "technical", "noc")
 CONTACT_KINDS = ("org", "group")          # never `individual`; kind-less only for role `abuse` (review M4)
 # review M4: a mailbox is a role mailbox only when a word of its local part (split on . - _ +) is one of these

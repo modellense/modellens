@@ -535,7 +535,7 @@ class _Lookup:
                 svcs = rdap.parse_bootstrap(rdap.body_object(status, data), kind, self.loopback_ok)
                 self.run.rows["bootstrap"].append({"url": url, "file": f, "fetched_at": self.now,
                                                    "services": [[e, list(b)] for e, b in svcs]})
-        except rdap.Budget:
+        except (rdap.Budget, rdap.StageSpent):      # v0.48.0 (backlog 195, review m13): a cut stage, never cached
             raise
         except rdap.RdapError as exc:
             err = rdap.RdapError(f"bootstrap {f}: {exc}")

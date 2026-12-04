@@ -395,13 +395,15 @@ class Store:
             else:
                 self._conn.execute("UPDATE providers SET name=? WHERE id=?", (new, a["id"]))
 
-    def find_by_target(self, kind: str, location: str, model_hint: str | None = None) -> ModelProfile | None:
+    def find_by_target(self, kind: str, location: str, model_hint: str | None = None, *,
+                       api_style: str | None = None) -> ModelProfile | None:
         """The stored profile of this target: the same kind and model hint, the newest `updated_at` first (v0.43.3).
         0.43.5 (R1, review M1): an endpoint matches its exact location or any spelling with the same
         `endpoint.location_key` (default port, one trailing `/`, scheme/host case), the union ordered as one list.
         0.43.6 (E2): the key scan reads only rows whose stored location contains the key's host (`LIKE`, ASCII case
         folded by SQLite; an IDNA host also in its Unicode form), and candidates are read one at a time, newest first,
-        until the hint matches (no `IN (…)` list)."""
+        until the hint matches (no `IN (…)` list). v0.48.0 (review M1a): with `api_style`, a profile of another style
+        is skipped when either style is one of the new API families (openai/anthropic profiles match as before)."""
         cand = {r["id"]: r["updated_at"] or "" for r in self._conn.execute(
             "SELECT id, updated_at FROM profiles WHERE kind=? AND location=?", (kind, location))}
         if kind == "endpoint":
@@ -422,7 +424,7 @@ class Store:
             if r is None:
                 continue
             p = _profile(r["data"])
-            if p.target.model_hint == model_hint:
+            if p.target.model_hint == model_hint and _same_style(p, api_style):
                 return p
         return None
 
@@ -736,3 +738,18 @@ class Store:
     def list_jobs(self, profile_id: str | None = None) -> list[dict]:
         q = "SELECT id FROM jobs" + (" WHERE profile_id=?" if profile_id else "") + " ORDER BY created_at DESC"
         return [self.get_job(r["id"]) for r in self._conn.execute(q, (profile_id,) if profile_id else ())]
+
+
+def _same_style(p: ModelProfile, style: str | None) -> bool:
+    """v0.48.0 (review M1a): a stored endpoint profile is the target's only when the styles agree, if either is one of
+    the new API families (openai/anthropic profiles keep the 0.47 rule: the style is not compared)."""
+    if p.target.kind != "endpoint":
+        return True
+    from . import families
+    from .detectors.endpoint import style_for
+    mine = p.target.api_style or style_for(str(p.target.location), None)
+    if style is None:            # a caller that names no style never gets a family profile
+        return not families.is_family(mine)
+    if not (families.is_family(mine) or families.is_family(style)):
+        return True
+    return mine == style

@@ -746,7 +746,8 @@ class Flows:
                                           f"exit {job.returncode} ({job.snapshot(0)['meaning']}); see its output"),
                    **base}
         else:
-            r = self.reads.keyless_result(entry["base"], entry["model"], entry["since"])
+            r = self.reads.keyless_result(entry["base"], entry["model"], entry["since"],
+                                          style=entry.get("provider"))   # 0.21.2: the plan's style (core 0.48.0 M1)
             res = ({"ok": False, "error": "exit 0, but no profile was written by this check", **base} if r is None
                    else {"ok": True, **r, **base})
             if r is not None:                    # 0.20.4 (backlog 175): the core's own line says whether auth was learned

@@ -425,7 +425,7 @@ def select(spec: Spec, intensity: int, api_style: str, replies: list[dict], keyl
     """Probes to send at this intensity: rarity <= intensity, `when` met; by rarity, a probe whose hint header is in an
     earlier reply first. v0.21.0: `auth: none` probes only when the caller asks for the keyless stage
     (`keyless=True`), and then first; `drift` never asks."""
-    if intensity <= 0:
+    if intensity <= 0 or _family(api_style):      # v0.48.0 (D8): no service or route probe on a new API family
         return []
     seen = {k for r in replies for k in r.get("headers", {})}
     out = [p for p in spec.probes if not p.reuse and p.rarity <= intensity and "listing_shape" not in p.when
@@ -434,11 +434,18 @@ def select(spec: Spec, intensity: int, api_style: str, replies: list[dict], keyl
     return sorted(out, key=lambda p: (p.auth != "none", not hinted(p), p.rarity))
 
 
+def _family(api_style: str) -> bool:
+    from . import families
+    return families.is_family(api_style)
+
+
 def keyless_probes(spec: Spec, intensity: int, api_style: str, model: str | None = None,
                    no_key: bool = False) -> list[Probe]:
     """v0.21.0: what the keyless stage sends. A keyed probe: the `auth: none` probes with rarity <=
     intensity (none at 0). `--no-key`: the `auth: none` probes always, plus the free GET probes selected at this
     intensity (a `{model}` path only with a model); never a POST."""
+    if _family(api_style):                         # v0.48.0 (D8): no keyless signature stage either
+        return []
     nokey = [p for p in spec.probes if p.auth == "none" and p.when.get("api_style", api_style) == api_style]
     if not no_key:
         return [p for p in nokey if 0 < p.rarity <= intensity]

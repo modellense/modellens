@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.1.9] - 2026-12-05
+- Prices and estimates for the new API styles.
+
 ## [0.1.8] - 2026-12-01
 - A read interface for pricing usage; ledger rows keep the host class reported by other plugins.
 

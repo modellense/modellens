@@ -24,7 +24,21 @@ MAX_BYTES = 64 * 1024
 PRICE_KEYS = ("input_per_mtok", "output_per_mtok", "cache_read_per_mtok", "cache_write_per_mtok")
 ENTRY_KEYS = {"provider", "model", "host_class", *PRICE_KEYS, "note"}
 HOST_CLASSES = ("loopback", "private", "public", "api.anthropic.com", "api.openai.com")
-PROVIDERS = ("openai", "anthropic")
+CORE_PROVIDERS = ("openai", "anthropic")
+
+
+def providers() -> tuple[str, ...]:
+    """0.1.9: the core's `--style` names (`known_values()["api_styles"]`, core 0.48.0), else the two of older cores.
+    Read when a table is validated (never at import: the plugin loader may still be running)."""
+    try:
+        from modellens.plugin_api import known_values
+        styles = known_values().get("api_styles")
+    except Exception:          # an older core, or a broken table elsewhere: the two styles every core has
+        return CORE_PROVIDERS
+    if isinstance(styles, list) and styles and all(isinstance(x, str) for x in styles):
+        return tuple(styles)
+    return CORE_PROVIDERS
+
 
 TEMPLATE = """# mll-cost price table (template). Fill in prices you copied from your provider, with the date and source.
 # mll never fetches prices and ships none: until you add an entry, estimates say "no price on file" and
@@ -37,6 +51,7 @@ prices: []
 # Examples of the shape only (no real prices):
 #  - {provider: anthropic, model: claude-haiku-4-5-20251001, input_per_mtok: <USD>, output_per_mtok: <USD>}
 #  - {provider: openai, model: "gpt-4o-*", input_per_mtok: <USD>, output_per_mtok: <USD>, cache_read_per_mtok: <USD>}
+#  - provider is the probe's --style: openai, anthropic, responses, gemini, ollama, tgi or llamacpp
 # A local server is unpriced like any other (a localhost gateway may forward to a paid API). To count it as free:
 #  - {host_class: loopback, input_per_mtok: 0, output_per_mtok: 0}
 """
@@ -116,7 +131,7 @@ def validate(doc: Any) -> Table:
     rows = doc.get("prices") or []
     if not isinstance(rows, list):
         raise TableError("prices must be a list")
-    entries, seen = [], set()
+    entries, seen, provs = [], set(), providers()
     for i, r in enumerate(rows):
         where = f"prices[{i}]"
         if not isinstance(r, dict) or set(r) - ENTRY_KEYS:
@@ -126,8 +141,8 @@ def validate(doc: Any) -> Table:
             raise TableError(f"{where}: give either model (with provider) or host_class")
         if hc is not None and hc not in HOST_CLASSES:
             raise TableError(f"{where}: host_class must be one of {', '.join(HOST_CLASSES)}")
-        if model is not None and (not isinstance(model, str) or not model or prov not in PROVIDERS):
-            raise TableError(f"{where}: model must be text and provider one of {', '.join(PROVIDERS)}")
+        if model is not None and (not isinstance(model, str) or not model or prov not in provs):
+            raise TableError(f"{where}: model must be text and provider one of {', '.join(provs)}")
         if "input_per_mtok" not in r or "output_per_mtok" not in r:
             raise TableError(f"{where}: input_per_mtok and output_per_mtok are required")
         prices = {k: _price(r[k], f"{where}.{k}") for k in PRICE_KEYS if k in r}
@@ -173,10 +188,12 @@ def lookup(table: Table, provider: str, model: str | None, host_class: str | Non
 
 def cost(prices: dict, provider: str, inp: int, out: int, cache_read: int = 0, cache_write: int = 0) -> float:
     """USD for one request as the API reported it. OpenAI `prompt_tokens` include cached ones; Anthropic's
-    `input_tokens` exclude them (review m2)."""
+    `input_tokens` exclude them (review m2). 0.1.9: every style but Anthropic reports cached tokens inside its input
+    count (Responses `input_tokens`, Gemini `promptTokenCount`; ollama/TGI/llama.cpp report none), so only Anthropic
+    adds them on top."""
     pin, pout = prices["input_per_mtok"], prices["output_per_mtok"]
     pcr, pcw = prices.get("cache_read_per_mtok", pin), prices.get("cache_write_per_mtok", pin)
-    if provider == "openai":
+    if provider != "anthropic":
         uncached = max(0, inp - cache_read)
         return (uncached * pin + cache_read * pcr + out * pout) / 1e6
     return (inp * pin + cache_read * pcr + cache_write * pcw + out * pout) / 1e6

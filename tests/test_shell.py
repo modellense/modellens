@@ -546,7 +546,8 @@ def test_0220_12_removed_selection_cleared(env):
 
 def test_AT10_choice_values(env, monkeypatch):
     s, out, err = new_shell(env)
-    assert set(_completions(s, "probe http://h --style ")) == {"openai", "anthropic"}
+    from modellens.families import STYLES          # v0.48.0: seven styles (was openai, anthropic)
+    assert set(_completions(s, "probe http://h --style ")) == set(STYLES)
 
 
 @pytest.mark.quiet
@@ -869,7 +870,8 @@ def test_R3_paths_with_spaces_are_quoted_and_open_quotes_complete(env, tmp_path)
     got = _completions(s, f"scan {tmp_path}/my")
     assert got and got[0].startswith("'") and "my models" in got[0]
     assert _completions(s, f"scan '{tmp_path}/my")
-    assert set(_completions(s, "probe http://h --style=")) == {"--style=openai", "--style=anthropic"}
+    from modellens.families import STYLES          # v0.48.0: seven styles
+    assert set(_completions(s, "probe http://h --style=")) == {f"--style={x}" for x in STYLES}
 
 
 @pytest.mark.parametrize("backend", ["input", "prompt_toolkit"])

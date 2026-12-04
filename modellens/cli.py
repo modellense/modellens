@@ -16,6 +16,7 @@ import sys
 import click
 
 from . import __version__
+from .families import STYLES
 from .service import ModelLens
 
 
@@ -693,17 +694,20 @@ def route_pref_option(f):
 
 
 def route_pref_errors(call):
-    """A RoutePrefError (a value or preset mll cannot send; nothing was sent) is a usage error, exit 2."""
+    """A RoutePrefError (a value or preset mll cannot send; nothing was sent) is a usage error, exit 2. v0.48.0: so is
+    a FamilyRefused (an option a new API family does not take)."""
     from .detectors.endpoint import escape_control
+    from .families import FamilyRefused
     from .routing import RoutePrefError
     try:
         return call()
-    except RoutePrefError as exc:
+    except (RoutePrefError, FamilyRefused) as exc:
         raise click.UsageError(escape_control(str(exc))) from None
 
 
 AUTH_HEADER_HELP = ("Anthropic style: send the key as `x-api-key` (the default) or as `authorization: Bearer`; an "
-                    "OpenAI-style endpoint always gets Bearer. Default: the known endpoint's own")
+                    "OpenAI-style endpoint always gets Bearer; ollama, tgi and llamacpp get no key unless bearer is "
+                    "given. Default: the known endpoint's own")
 
 
 def _print_routing(p, details: dict) -> None:
@@ -783,7 +787,7 @@ ROUTE_NO_ANSWER = "  route: no route probe got an answer (429, 5xx or no reply);
 @main.command()
 @click.argument("base_url", metavar="URL|NAME", required=False)
 @click.option("--model", help="model id to request")
-@click.option("--style", type=click.Choice(["openai", "anthropic"]))
+@click.option("--style", type=click.Choice(list(STYLES)))
 @click.option("--no-key", "no_key", is_flag=True,
               help="send no credentials at all (even with $MODELLENS_API_KEY set): only GET /models (and, with "
                    "--intensity, the free GET probes); learns whether the listing is public, which auth the endpoint "
@@ -871,6 +875,7 @@ def one_line_errors(label: str, call):
 def _probe(lens, base_url, model, style, no_key, auth_header, no_guardrails, guardrail_level, intensity, contribute,
            contributor, targets, parallel, host_interval, same_key, media_names, route_pref, verbose, quiet, prompts=None):
     from .detectors.endpoint import AuthHeaderError, AuthRejected, NoKeyError
+    from .families import FamilyRefused
     from .media import MediaUsage, parse_probe
     level, from_setting = probe_guardrail_level(guardrail_level, no_guardrails)     # usage errors before anything else
     try:
@@ -918,7 +923,7 @@ def _probe(lens, base_url, model, style, no_key, auth_header, no_guardrails, gua
         for line in exc.problems[1:]:
             click.echo(f"Error: {escape_control(line)}", err=True)
         raise click.UsageError(error_text(PromptSetError(exc.problems[0]))) from None
-    except (NoKeyError, AuthHeaderError, RoutePrefError, MediaUsage) as exc:    # usage errors; nothing sent
+    except (NoKeyError, AuthHeaderError, RoutePrefError, MediaUsage, FamilyRefused) as exc:   # usage errors; nothing sent
         raise click.UsageError(error_text(exc)) from None
     except (SignatureFileError, ProbesFileError) as exc:   # v0.44.3: a malformed shipped file, not a usage error
         raise click.ClickException(shipped_file_text(exc)) from None
@@ -3075,6 +3080,10 @@ def _show_text(lens, p, evidence: bool) -> None:
         click.echo(tl)
     if (fl := _free_line(p)) is not None:       # v0.33.0: nothing for a profile without a free link
         click.echo(fl)
+    if p.target.kind == "endpoint":             # v0.48.0 (D3, D9, m7): nothing for openai/anthropic profiles
+        from . import families
+        for line in families.show_notes(p.target.api_style):
+            click.echo(f"  note: {line}")
     if p.target.kind == "endpoint":             # v0.42.0 (m5): only when hostinfo.sqlite has a row for the host
         from . import hostinfo
         if (hl := hostinfo.host_line(hostinfo.host_of(p.target.location))) is not None:

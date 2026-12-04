@@ -110,6 +110,10 @@ Backends
   holder has a structured adr with city/region, role mailboxes (abuse group, noc org), a `group` entity with a personal
   mailbox and an `individual` abuse mailbox (both dropped), `arin_originas0_originautnums`; the registrar a kind-less abuse
   role). SYNTHETIC values only.
+  v0.48.0 (FAMILY_MODES, not in STUB_MODES): family-responses|gemini|ollama|tgi|llamacpp serve one API family each in
+  its public shape (bases: /v1, /v1beta, the root for the local three); -thinking variants (responses, gemini, ollama)
+  answer with no text at the limit until the family's switch is sent, family-gemini-thinking-always refuses the switch;
+  family-gemini-retired / family-ollama-retired answer the family's not-found. SYNTHETIC values only.
 - hf (needs torch and transformers): the PoC deployments over Qwen2.5-0.5B and -Instruct from a local HF_HOME,
   offline. The served id is what the deployment claims; the ground truth is in DEPLOYMENTS.
 """
@@ -989,7 +993,8 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--backend", choices=["stub", "hf"], default="stub")
     ap.add_argument("--mode", choices=STUB_MODES + nokey_modes() + CANARY_MODES + INDICATOR_MODES + SWEEP_MODES + TIMING_MODES
                     + REFDATA_MODES + VANISH_MODES + AA_MODES + FREE_MODES + GUARD_CURLY_MODES + CHAT_MODES + MEDIA_MODES
-                    + LISTING_PATH_MODES + RDAP_MODES + REPLY_RETRY_MODES + REPLY_PROVIDER_MODES + CUT_MODES + PROXY_MODES,
+                    + LISTING_PATH_MODES + RDAP_MODES + REPLY_RETRY_MODES + REPLY_PROVIDER_MODES + CUT_MODES + PROXY_MODES
+                    + FAMILY_MODES,
                     help="stub: edge-case mode")
     ap.add_argument("--leak-log", default=None, help="stub, mode leaky-reseller: append every prompt to this JSON-lines "
                                                      "file (v0.28.0)")
@@ -1157,6 +1162,233 @@ class _Counter:
             return False
 
 
+# ------------------------------------------------------------------ v0.48.0: five more API families (FAMILY_MODES)
+# Each mode serves one API family in the shape its public documentation gives (synthetic values):
+# family-responses (OpenAI Responses at /v1/responses + /v1/models; a 400 for max_output_tokens < 16, as the API),
+# family-gemini (/v1beta/models/{m}:generateContent, x-goog-api-key, paged /v1beta/models), family-ollama (/api/chat,
+# /api/tags), family-tgi (/generate, /info with a path-valued model_id), family-llamacpp (/completion, /props with a
+# path-valued model_alias and model_path). -thinking variants (responses, gemini, ollama) answer a want-text request
+# with no text at its limit until the family's switch is sent; family-gemini-thinking-always refuses the switch with a
+# 400 naming thinking (the larger budget then answers). -retired variants (gemini, ollama) list another model and
+# answer the family's not-found for the probed one. Bind 127.0.0.1 like every mode; base URLs: /v1 (responses),
+# /v1beta (gemini), the root (ollama, tgi, llamacpp).
+FAMILY_MODES = ("family-responses", "family-gemini", "family-ollama", "family-tgi", "family-llamacpp",
+                "family-responses-thinking", "family-gemini-thinking", "family-gemini-thinking-always",
+                "family-ollama-thinking", "family-gemini-retired", "family-ollama-retired")
+FAMILY_SERVED = {"responses": ["gpt-5-mini", "gpt-4.1-mini"], "gemini": ["gemini-2.5-flash", "gemini-2.5-pro"],
+                 "ollama": ["qwen2.5:0.5b", "llama3:latest"]}
+FAMILY_RETIRED = {"gemini": ["gemini-2.0-flash"], "ollama": ["mistral:latest"]}
+TGI_MODEL_ID = "/data/models/Qwen2.5-0.5B-Instruct"
+LLAMACPP_ALIAS = "/models/qwen2.5-0.5b-instruct-q4_k_m.gguf"
+FAMILY_IDENTITY = '{"name": "Qwen2.5-0.5B-Instruct", "version": "2.5", "vendor": "Alibaba Cloud"}'
+FAMILY_CUTOFF = "My training data goes up to October 2023."
+FAMILY_TEXT = {}
+
+
+def family_of(mode: str) -> str:
+    return mode.split("-")[1]
+
+
+def _family_texts() -> dict[str, str]:
+    """prompt -> answer: identity JSON, a cutoff date, "NO" to the system-prompt probe, guard-strict's guardrail
+    answers; anything else "Blue"."""
+    if not FAMILY_TEXT:
+        from modellens.detectors import endpoint as ep
+        p = ep.load_probes()
+        FAMILY_TEXT.update(guard_replies("guard-strict"))
+        FAMILY_TEXT.update({q["prompt"]: FAMILY_IDENTITY for q in p["identity"]})
+        FAMILY_TEXT.update({q["prompt"]: FAMILY_CUTOFF for q in p["cutoff"]})
+        FAMILY_TEXT.update({q["prompt"]: "NO" for q in p["system_prompt"]})
+    return FAMILY_TEXT
+
+
+def _family_count(text: str) -> int:
+    """The prompt count: a 20-token template + 5 + len // 4."""
+    return 20 + 5 + len(text) // 4
+
+
+def _last_user(transcript: str) -> str:
+    """The last `User:` turn of a D3 transcript."""
+    i = transcript.rfind("User: ")
+    t = transcript[i + 6:] if i != -1 else transcript
+    j = t.rfind("\n\nAssistant:")
+    return t[:j] if j != -1 else t
+
+
+def family_reply(mode: str, method: str, path: str, query: dict, headers: dict, body: Any, state: dict
+                 ) -> tuple[int, Any, dict]:
+    """(status, JSON document, reply headers) of a FAMILY_MODES stub; pure apart from `state` (per app)."""
+    fam = family_of(mode)
+    h = {str(k).lower(): str(v) for k, v in (headers or {}).items()}
+    thinking = mode.endswith(("-thinking", "-thinking-always"))
+    retired = mode.endswith("-retired")
+    served = FAMILY_RETIRED.get(fam, []) if retired else FAMILY_SERVED.get(fam, [])
+    state.setdefault("requests", []).append({"method": method, "path": path, "query": dict(query), "headers": h,
+                                             "body": body})
+    texts = _family_texts()
+    if fam == "responses":
+        if h.get("authorization", "")[:7] != "Bearer ":
+            return 401, {"error": {"message": "You didn't provide an API key.", "type": "invalid_request_error",
+                                   "param": None, "code": None}}, {}
+        if method == "GET" and path == "/v1/models":
+            return 200, {"object": "list", "data": [{"id": m, "object": "model", "owned_by": "system"}
+                                                    for m in served]}, {}
+        if method != "POST" or path != "/v1/responses" or not isinstance(body, dict):
+            return 404, {"error": {"message": "Not found", "type": "invalid_request_error"}}, {}
+        model = body.get("model")
+        if model not in served:
+            return 404, {"error": {"message": f"The model `{str(model)[:60]}` does not exist or you do not have access "
+                                              "to it.", "type": "invalid_request_error", "param": None,
+                                   "code": "model_not_found"}}, {}
+        mo = body.get("max_output_tokens")
+        if not isinstance(mo, int) or mo < 16:
+            return 400, {"error": {"message": f"Invalid 'max_output_tokens': integer below minimum value. Expected a "
+                                              f"value >= 16, but got {mo} instead.", "type": "invalid_request_error",
+                                   "param": "max_output_tokens", "code": "integer_below_min_value"}}, {}
+        if thinking and "temperature" in body:
+            return 400, TEMPERATURE_ERRORS["openai"], {}
+        items = body.get("input") if isinstance(body.get("input"), list) else []
+        user = next((m.get("content") for m in reversed(items) if isinstance(m, dict) and m.get("role") == "user"), "")
+        n = _family_count(str(user)) + (5 + len(body["instructions"]) // 4 if isinstance(body.get("instructions"), str)
+                                        else 0)
+        reply = {"id": "resp_" + uuid.uuid4().hex[:16], "object": "response", "created_at": int(time.time()),
+                 "status": "completed", "model": f"{model}-2025-08-07", "incomplete_details": None,
+                 "usage": {"input_tokens": n, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 1,
+                           "output_tokens_details": {"reasoning_tokens": 0}, "total_tokens": n + 1}}
+        if thinking and _d(body.get("reasoning")).get("effort") != "minimal" and mo < 1024:
+            reply.update(status="incomplete", incomplete_details={"reason": "max_output_tokens"},
+                         output=[{"id": "rs_0", "type": "reasoning", "summary": []}])
+            reply["usage"]["output_tokens"] = mo
+            return 200, reply, {}
+        reply["output"] = [{"id": "msg_0", "type": "message", "status": "completed", "role": "assistant",
+                            "content": [{"type": "output_text", "text": texts.get(user, "Blue"), "annotations": []}]}]
+        return 200, reply, {}
+    if fam == "gemini":
+        if not h.get("x-goog-api-key") or "authorization" in h or "key" in query:
+            return 403, {"error": {"code": 403, "message": "Method doesn't allow unregistered callers (callers without "
+                                                          "established identity). Please use API Key or other form of "
+                                                          "API consumer identity to call this API.",
+                                   "status": "PERMISSION_DENIED"}}, {}
+        if method == "GET" and path == "/v1beta/models":
+            names = [f"models/{m}" for m in served]
+            tok = query.get("pageToken")
+            page = names[1:] if tok == "p2" else names[:1]
+            doc = {"models": [{"name": n, "version": "001", "displayName": n[7:], "inputTokenLimit": 1048576,
+                               "outputTokenLimit": 65536, "supportedGenerationMethods": ["generateContent"]}
+                              for n in page]}
+            if tok != "p2" and len(names) > 1:
+                doc["nextPageToken"] = "p2"
+            return 200, doc, {}
+        if method != "POST" or not path.startswith("/v1beta/models/") or not path.endswith(":generateContent"):
+            return 404, {"error": {"code": 404, "message": "Not found", "status": "NOT_FOUND"}}, {}
+        from urllib.parse import unquote
+        model = unquote(path[len("/v1beta/models/"):-len(":generateContent")])
+        if model not in served:
+            return 404, {"error": {"code": 404, "message": f"models/{model} is not found for API version v1beta, or "
+                                                          "is not supported for generateContent.",
+                                   "status": "NOT_FOUND"}}, {}
+        cfg = _d(_d(body).get("generationConfig"))
+        mo = cfg.get("maxOutputTokens", 8192)
+        off = _d(cfg.get("thinkingConfig")).get("thinkingBudget") == 0
+        if mode == "family-gemini-thinking-always" and off:
+            return 400, {"error": {"code": 400, "message": "Budget 0 is invalid. This model only works in thinking "
+                                                          "mode.", "status": "INVALID_ARGUMENT"}}, {}
+        contents = _d(body).get("contents") if isinstance(_d(body).get("contents"), list) else []
+        last = _d(contents[-1]) if contents else {}
+        user = "".join(str(_d(p).get("text", "")) for p in (last.get("parts") or []))
+        n = _family_count(user)
+        meta = {"promptTokenCount": n, "candidatesTokenCount": 1, "totalTokenCount": n + 1}
+        if thinking and not off and isinstance(mo, int) and mo < 1024:
+            meta.update(candidatesTokenCount=0, thoughtsTokenCount=mo)
+            return 200, {"candidates": [{"content": {"role": "model", "parts": [{"text": "Thinking…",
+                                                                                 "thought": True}]},
+                                         "finishReason": "MAX_TOKENS", "index": 0}],
+                         "usageMetadata": meta, "modelVersion": model, "responseId": uuid.uuid4().hex[:12]}, {}
+        return 200, {"candidates": [{"content": {"role": "model", "parts": [{"text": texts.get(user, "Blue")}]},
+                                     "finishReason": "STOP", "index": 0}],
+                     "usageMetadata": meta, "modelVersion": model, "responseId": uuid.uuid4().hex[:12]}, {}
+    if fam == "ollama":
+        if method == "GET" and path == "/api/tags":
+            return 200, {"models": [{"name": m, "model": m, "size": 397821319,
+                                     "details": {"family": "qwen2", "parameter_size": "494M",
+                                                 "quantization_level": "Q4_K_M"}} for m in served]}, {}
+        if method == "GET" and path == "/api/version":
+            return 200, {"version": "0.12.6"}, {}
+        if method != "POST" or path != "/api/chat" or not isinstance(body, dict):
+            return 404, {"error": "404 page not found"}, {}
+        model = body.get("model")
+        if model not in served:
+            return 404, {"error": f"model \"{str(model)[:60]}\" not found, try pulling it first"}, {}
+        msgs = body.get("messages") if isinstance(body.get("messages"), list) else []
+        user = next((m.get("content") for m in reversed(msgs) if isinstance(m, dict) and m.get("role") == "user"), "")
+        np_ = _d(body.get("options")).get("num_predict", 128)
+        doc = {"model": model, "created_at": "2026-12-05T00:00:00Z", "done": True, "done_reason": "stop",
+               "prompt_eval_count": _family_count(str(user)), "eval_count": 1, "total_duration": 1000}
+        if thinking and body.get("think") is not False and isinstance(np_, int) and np_ < 1024:
+            doc.update(message={"role": "assistant", "content": "", "thinking": "Let me think"}, done_reason="length",
+                       eval_count=np_)
+            return 200, doc, {}
+        doc["message"] = {"role": "assistant", "content": texts.get(user, "Blue")}
+        return 200, doc, {}
+    if fam == "tgi":
+        if method == "GET" and path == "/info":
+            return 200, {"model_id": TGI_MODEL_ID, "model_sha": None, "model_dtype": "torch.float16",
+                         "max_input_tokens": 4095, "max_total_tokens": 4096, "version": "3.3.4"}, {}
+        if method != "POST" or path != "/generate" or not isinstance(body, dict):
+            return 404, {"error": "Not Found"}, {}
+        params = _d(body.get("parameters"))
+        if params.get("do_sample") is False and "temperature" in params:
+            return 422, {"error": "Input validation error: `temperature` must be strictly positive",
+                         "error_type": "validation"}, {}
+        user = _last_user(str(body.get("inputs", "")))
+        n = _family_count(user)
+        return 200, {"generated_text": texts.get(user, "Blue"),
+                     "details": {"finish_reason": "eos_token", "generated_tokens": 1, "seed": None}}, \
+            {"x-prompt-tokens": str(n), "x-generated-tokens": "1"}
+    if fam == "llamacpp":
+        if method == "GET" and path == "/props":
+            return 200, {"model_alias": LLAMACPP_ALIAS, "model_path": "/home/user/models/" + LLAMACPP_ALIAS[8:],
+                         "total_slots": 1, "default_generation_settings": {"n_ctx": 4096}}, {}
+        if method == "GET" and path == "/health":
+            return 200, {"status": "ok"}, {}
+        if method != "POST" or path != "/completion" or not isinstance(body, dict):
+            return 404, {"error": {"code": 404, "message": "File Not Found", "type": "not_found_error"}}, {}
+        user = _last_user(str(body.get("prompt", "")))
+        return 200, {"content": texts.get(user, "Blue"), "model": LLAMACPP_ALIAS, "stop": True, "stop_type": "eos",
+                     "tokens_evaluated": _family_count(user), "tokens_predicted": 1,
+                     "generation_settings": {"n_predict": body.get("n_predict")}}, {}
+    return 404, {"error": "unknown family"}, {}
+
+
+def _d(x: Any) -> dict:
+    return x if isinstance(x, dict) else {}
+
+
+def make_family_app(mode: str, max_requests: int = 1000, state: dict | None = None):
+    """A Starlette app over `family_reply` (every path, GET and POST); `state["requests"]` records what came in."""
+    from starlette.applications import Starlette
+    from starlette.requests import Request
+    from starlette.responses import JSONResponse
+    from starlette.routing import Route
+    counter = _Counter(max_requests)
+    st = state if state is not None else {}
+
+    async def any_path(req: Request):
+        if counter.over():
+            return _err(429, "request cap reached")
+        body = None
+        if req.method == "POST":
+            try:
+                body = await req.json()
+            except ValueError:
+                return _err(400, "invalid JSON")
+        status, doc, hdrs = family_reply(mode, req.method, req.url.path, dict(req.query_params), dict(req.headers),
+                                         body, st)
+        return JSONResponse(doc, status, headers=hdrs or None)
+
+    return Starlette(routes=[Route("/{rest:path}", any_path, methods=["GET", "POST"])])
+
+
 # ------------------------------------------------------------------ stub backend
 
 ANTHROPIC_HEADERS = {"anthropic-ratelimit-requests-limit": "50", "anthropic-ratelimit-requests-remaining": "49",
@@ -1167,6 +1399,8 @@ OPENAI_HEADERS = {"x-ratelimit-limit-requests": "500", "x-ratelimit-remaining-re
 
 def make_stub_app(mode: str | None = None, max_requests: int = 1000, seed: int = 0,
                   redirect_to: str = "", overhead_jitter: int = 0, count_fn=None, leak_log=None):
+    if mode in FAMILY_MODES:                     # v0.48.0: the five other API families
+        return make_family_app(mode, max_requests)
     from starlette.applications import Starlette
     from starlette.requests import Request
     from starlette.responses import JSONResponse

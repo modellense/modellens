@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.21.2] - 2026-12-05
+- Chat options follow the model's API style.
+
 ## [0.21.1] - 2026-12-05
 - Small fixes: keyless check and host-details states.
 

@@ -109,15 +109,19 @@ def known_values() -> dict:
     """v0.30.1: values the CLI accepts that are known locally, for pick-lists (read-only; no
     request, no file outside mll's own data): built-in `--suite` names, `--route-pref` forms (presets, `pin:`,
     `KEY=` per router key, `none`), `show --format` names and the tokenizer families of signatures.yaml.
-    v0.35.1 (C4): `free_sources`, the core's free source names (`free ... --source`)."""
-    from . import plugins, routing
+    v0.35.1 (C4): `free_sources`, the core's free source names (`free ... --source`).
+    v0.48.0: `api_styles` (every `--style` name, `families.STYLES` order) and `thinking_styles` (the styles whose
+    want-text requests may get a thinking retry, so a plan's worst case adds `THINKING_HEADROOM`)."""
+    from . import families, plugins, routing
     from .evals import suites
     from .free import sources as free_sources
     return {"suites": suites.builtin(),
             "route_pref": [*routing.PRESETS, "pin:", *(f"{k}=" for k in routing.KEYS), "none"],
             "formats": plugins.format_names(),
             "families": sorted(signature_families()),
-            "free_sources": [s.name for s in free_sources.all_sources()]}
+            "free_sources": [s.name for s in free_sources.all_sources()],
+            "api_styles": list(families.STYLES),
+            "thinking_styles": list(families.THINKING_STYLES)}
 
 
 def free_providers() -> list[str]:

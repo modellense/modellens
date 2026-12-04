@@ -674,7 +674,8 @@ def test_command_tree_shape():
     assert probe["sends_requests"] is True and cmds[("list",)]["sends_requests"] is False
     params = {p["name"]: p for p in probe["params"]}
     assert params["no_key"]["kind"] == "flag" and params["no_key"]["secret"] is False       # M5
-    assert params["style"]["kind"] == "choice" and params["style"]["choices"] == ["openai", "anthropic"]
+    assert params["style"]["kind"] == "choice" and params["style"]["choices"] == ["openai", "anthropic", "responses", "gemini",
+                                                                                  "ollama", "tgi", "llamacpp"]  # 0.48.0
     assert params["intensity"]["kind"] == "int"
     assert params["plan_json"]["plan_json"] is True and params["plan_only"]["kind"] == "flag"
     # v0.35.0: optional (`--targets FILE` instead); mll-gui keeps it required in its form

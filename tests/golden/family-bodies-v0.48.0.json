@@ -1,0 +1,1857 @@
+{
+  "_note": "v0.48.0 request bodies of the five new API families (tests/family_bodies_capture.py)",
+  "cases": {
+    "gemini-budget": [
+      {
+        "body": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "one"
+                }
+              ],
+              "role": "user"
+            },
+            {
+              "parts": [
+                {
+                  "text": "echo 1: one"
+                }
+              ],
+              "role": "model"
+            },
+            {
+              "parts": [
+                {
+                  "text": "two \u00fc \u2019"
+                }
+              ],
+              "role": "user"
+            }
+          ],
+          "generationConfig": {
+            "maxOutputTokens": 1074,
+            "temperature": 0.5
+          }
+        },
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "<key>"
+        },
+        "method": "POST",
+        "path": "/v1beta/models/gemini-2.5-flash:generateContent"
+      }
+    ],
+    "gemini-disabled": [
+      {
+        "body": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "one"
+                }
+              ],
+              "role": "user"
+            },
+            {
+              "parts": [
+                {
+                  "text": "echo 1: one"
+                }
+              ],
+              "role": "model"
+            },
+            {
+              "parts": [
+                {
+                  "text": "two \u00fc \u2019"
+                }
+              ],
+              "role": "user"
+            }
+          ],
+          "generationConfig": {
+            "maxOutputTokens": 50,
+            "thinkingConfig": {
+              "thinkingBudget": 0
+            }
+          },
+          "systemInstruction": {
+            "parts": [
+              {
+                "text": "s"
+              }
+            ]
+          }
+        },
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "<key>"
+        },
+        "method": "POST",
+        "path": "/v1beta/models/gemini-2.5-flash:generateContent"
+      }
+    ],
+    "gemini-plain": [
+      {
+        "body": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "hi"
+                }
+              ],
+              "role": "user"
+            }
+          ],
+          "generationConfig": {
+            "maxOutputTokens": 1024
+          }
+        },
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "<key>"
+        },
+        "method": "POST",
+        "path": "/v1beta/models/gemini-2.5-flash:generateContent"
+      }
+    ],
+    "gemini-system-temp": [
+      {
+        "body": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "one"
+                }
+              ],
+              "role": "user"
+            },
+            {
+              "parts": [
+                {
+                  "text": "echo 1: one"
+                }
+              ],
+              "role": "model"
+            },
+            {
+              "parts": [
+                {
+                  "text": "two \u00fc \u2019"
+                }
+              ],
+              "role": "user"
+            }
+          ],
+          "generationConfig": {
+            "maxOutputTokens": 77,
+            "temperature": 0.7
+          },
+          "systemInstruction": {
+            "parts": [
+              {
+                "text": "be brief"
+              }
+            ]
+          }
+        },
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "<key>"
+        },
+        "method": "POST",
+        "path": "/v1beta/models/gemini-2.5-flash:generateContent"
+      }
+    ],
+    "gemini-temp-rejected": [
+      {
+        "body": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "one"
+                }
+              ],
+              "role": "user"
+            },
+            {
+              "parts": [
+                {
+                  "text": "echo 1: one"
+                }
+              ],
+              "role": "model"
+            },
+            {
+              "parts": [
+                {
+                  "text": "two \u00fc \u2019"
+                }
+              ],
+              "role": "user"
+            }
+          ],
+          "generationConfig": {
+            "maxOutputTokens": 1024
+          }
+        },
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "<key>"
+        },
+        "method": "POST",
+        "path": "/v1beta/models/gemini-2.5-flash:generateContent"
+      }
+    ],
+    "gemini-temp-zero": [
+      {
+        "body": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "hi"
+                }
+              ],
+              "role": "user"
+            }
+          ],
+          "generationConfig": {
+            "maxOutputTokens": 8,
+            "temperature": 0
+          }
+        },
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "<key>"
+        },
+        "method": "POST",
+        "path": "/v1beta/models/gemini-2.5-flash:generateContent"
+      }
+    ],
+    "llamacpp-budget": [
+      {
+        "body": {
+          "n_predict": 50,
+          "prompt": "User: one\n\nAssistant: echo 1: one\n\nUser: two \u00fc \u2019\n\nAssistant:",
+          "stop": [
+            "\nUser:"
+          ],
+          "temperature": 0.5
+        },
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/completion"
+      }
+    ],
+    "llamacpp-disabled": [
+      {
+        "body": {
+          "n_predict": 50,
+          "prompt": "System: s\n\nUser: one\n\nAssistant: echo 1: one\n\nUser: two \u00fc \u2019\n\nAssistant:",
+          "stop": [
+            "\nUser:"
+          ]
+        },
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/completion"
+      }
+    ],
+    "llamacpp-plain": [
+      {
+        "body": {
+          "n_predict": 1024,
+          "prompt": "User: hi\n\nAssistant:",
+          "stop": [
+            "\nUser:"
+          ]
+        },
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/completion"
+      }
+    ],
+    "llamacpp-system-temp": [
+      {
+        "body": {
+          "n_predict": 77,
+          "prompt": "System: be brief\n\nUser: one\n\nAssistant: echo 1: one\n\nUser: two \u00fc \u2019\n\nAssistant:",
+          "stop": [
+            "\nUser:"
+          ],
+          "temperature": 0.7
+        },
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/completion"
+      }
+    ],
+    "llamacpp-temp-rejected": [
+      {
+        "body": {
+          "n_predict": 1024,
+          "prompt": "User: one\n\nAssistant: echo 1: one\n\nUser: two \u00fc \u2019\n\nAssistant:",
+          "stop": [
+            "\nUser:"
+          ]
+        },
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/completion"
+      }
+    ],
+    "llamacpp-temp-zero": [
+      {
+        "body": {
+          "n_predict": 8,
+          "prompt": "User: hi\n\nAssistant:",
+          "stop": [
+            "\nUser:"
+          ],
+          "temperature": 0
+        },
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/completion"
+      }
+    ],
+    "ollama-budget": [
+      {
+        "body": {
+          "messages": [
+            {
+              "content": "one",
+              "role": "user"
+            },
+            {
+              "content": "echo 1: one",
+              "role": "assistant"
+            },
+            {
+              "content": "two \u00fc \u2019",
+              "role": "user"
+            }
+          ],
+          "model": "qwen2.5:0.5b",
+          "options": {
+            "num_predict": 1074,
+            "temperature": 0.5
+          },
+          "stream": false
+        },
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/api/chat"
+      }
+    ],
+    "ollama-disabled": [
+      {
+        "body": {
+          "messages": [
+            {
+              "content": "s",
+              "role": "system"
+            },
+            {
+              "content": "one",
+              "role": "user"
+            },
+            {
+              "content": "echo 1: one",
+              "role": "assistant"
+            },
+            {
+              "content": "two \u00fc \u2019",
+              "role": "user"
+            }
+          ],
+          "model": "qwen2.5:0.5b",
+          "options": {
+            "num_predict": 50
+          },
+          "stream": false,
+          "think": false
+        },
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/api/chat"
+      }
+    ],
+    "ollama-plain": [
+      {
+        "body": {
+          "messages": [
+            {
+              "content": "hi",
+              "role": "user"
+            }
+          ],
+          "model": "qwen2.5:0.5b",
+          "options": {
+            "num_predict": 1024
+          },
+          "stream": false
+        },
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/api/chat"
+      }
+    ],
+    "ollama-system-temp": [
+      {
+        "body": {
+          "messages": [
+            {
+              "content": "be brief",
+              "role": "system"
+            },
+            {
+              "content": "one",
+              "role": "user"
+            },
+            {
+              "content": "echo 1: one",
+              "role": "assistant"
+            },
+            {
+              "content": "two \u00fc \u2019",
+              "role": "user"
+            }
+          ],
+          "model": "qwen2.5:0.5b",
+          "options": {
+            "num_predict": 77,
+            "temperature": 0.7
+          },
+          "stream": false
+        },
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/api/chat"
+      }
+    ],
+    "ollama-temp-rejected": [
+      {
+        "body": {
+          "messages": [
+            {
+              "content": "one",
+              "role": "user"
+            },
+            {
+              "content": "echo 1: one",
+              "role": "assistant"
+            },
+            {
+              "content": "two \u00fc \u2019",
+              "role": "user"
+            }
+          ],
+          "model": "qwen2.5:0.5b",
+          "options": {
+            "num_predict": 1024
+          },
+          "stream": false
+        },
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/api/chat"
+      }
+    ],
+    "ollama-temp-zero": [
+      {
+        "body": {
+          "messages": [
+            {
+              "content": "hi",
+              "role": "user"
+            }
+          ],
+          "model": "qwen2.5:0.5b",
+          "options": {
+            "num_predict": 8,
+            "temperature": 0
+          },
+          "stream": false
+        },
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/api/chat"
+      }
+    ],
+    "responses-budget": [
+      {
+        "body": {
+          "input": [
+            {
+              "content": "one",
+              "role": "user"
+            },
+            {
+              "content": "echo 1: one",
+              "role": "assistant"
+            },
+            {
+              "content": "two \u00fc \u2019",
+              "role": "user"
+            }
+          ],
+          "max_output_tokens": 1074,
+          "model": "gpt-5-mini",
+          "reasoning": {
+            "effort": "low"
+          },
+          "store": false,
+          "temperature": 0.5
+        },
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/v1/responses"
+      }
+    ],
+    "responses-disabled": [
+      {
+        "body": {
+          "input": [
+            {
+              "content": "one",
+              "role": "user"
+            },
+            {
+              "content": "echo 1: one",
+              "role": "assistant"
+            },
+            {
+              "content": "two \u00fc \u2019",
+              "role": "user"
+            }
+          ],
+          "instructions": "s",
+          "max_output_tokens": 50,
+          "model": "gpt-5-mini",
+          "reasoning": {
+            "effort": "minimal"
+          },
+          "store": false
+        },
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/v1/responses"
+      }
+    ],
+    "responses-plain": [
+      {
+        "body": {
+          "input": [
+            {
+              "content": "hi",
+              "role": "user"
+            }
+          ],
+          "max_output_tokens": 1024,
+          "model": "gpt-5-mini",
+          "store": false
+        },
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/v1/responses"
+      }
+    ],
+    "responses-system-temp": [
+      {
+        "body": {
+          "input": [
+            {
+              "content": "one",
+              "role": "user"
+            },
+            {
+              "content": "echo 1: one",
+              "role": "assistant"
+            },
+            {
+              "content": "two \u00fc \u2019",
+              "role": "user"
+            }
+          ],
+          "instructions": "be brief",
+          "max_output_tokens": 77,
+          "model": "gpt-5-mini",
+          "store": false,
+          "temperature": 0.7
+        },
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/v1/responses"
+      }
+    ],
+    "responses-temp-rejected": [
+      {
+        "body": {
+          "input": [
+            {
+              "content": "one",
+              "role": "user"
+            },
+            {
+              "content": "echo 1: one",
+              "role": "assistant"
+            },
+            {
+              "content": "two \u00fc \u2019",
+              "role": "user"
+            }
+          ],
+          "max_output_tokens": 1024,
+          "model": "gpt-5-mini",
+          "store": false
+        },
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/v1/responses"
+      }
+    ],
+    "responses-temp-zero": [
+      {
+        "body": {
+          "input": [
+            {
+              "content": "hi",
+              "role": "user"
+            }
+          ],
+          "max_output_tokens": 16,
+          "model": "gpt-5-mini",
+          "store": false,
+          "temperature": 0
+        },
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/v1/responses"
+      }
+    ],
+    "tgi-budget": [
+      {
+        "body": {
+          "inputs": "User: one\n\nAssistant: echo 1: one\n\nUser: two \u00fc \u2019\n\nAssistant:",
+          "parameters": {
+            "details": true,
+            "do_sample": true,
+            "max_new_tokens": 50,
+            "return_full_text": false,
+            "stop": [
+              "\nUser:"
+            ],
+            "temperature": 0.5
+          }
+        },
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/generate"
+      }
+    ],
+    "tgi-disabled": [
+      {
+        "body": {
+          "inputs": "System: s\n\nUser: one\n\nAssistant: echo 1: one\n\nUser: two \u00fc \u2019\n\nAssistant:",
+          "parameters": {
+            "details": true,
+            "do_sample": false,
+            "max_new_tokens": 50,
+            "return_full_text": false,
+            "stop": [
+              "\nUser:"
+            ]
+          }
+        },
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/generate"
+      }
+    ],
+    "tgi-plain": [
+      {
+        "body": {
+          "inputs": "User: hi\n\nAssistant:",
+          "parameters": {
+            "details": true,
+            "do_sample": false,
+            "max_new_tokens": 1024,
+            "return_full_text": false,
+            "stop": [
+              "\nUser:"
+            ]
+          }
+        },
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/generate"
+      }
+    ],
+    "tgi-system-temp": [
+      {
+        "body": {
+          "inputs": "System: be brief\n\nUser: one\n\nAssistant: echo 1: one\n\nUser: two \u00fc \u2019\n\nAssistant:",
+          "parameters": {
+            "details": true,
+            "do_sample": true,
+            "max_new_tokens": 77,
+            "return_full_text": false,
+            "stop": [
+              "\nUser:"
+            ],
+            "temperature": 0.7
+          }
+        },
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/generate"
+      }
+    ],
+    "tgi-temp-rejected": [
+      {
+        "body": {
+          "inputs": "User: one\n\nAssistant: echo 1: one\n\nUser: two \u00fc \u2019\n\nAssistant:",
+          "parameters": {
+            "details": true,
+            "do_sample": false,
+            "max_new_tokens": 1024,
+            "return_full_text": false,
+            "stop": [
+              "\nUser:"
+            ]
+          }
+        },
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/generate"
+      }
+    ],
+    "tgi-temp-zero": [
+      {
+        "body": {
+          "inputs": "User: hi\n\nAssistant:",
+          "parameters": {
+            "details": true,
+            "do_sample": false,
+            "max_new_tokens": 8,
+            "return_full_text": false,
+            "stop": [
+              "\nUser:"
+            ]
+          }
+        },
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/generate"
+      }
+    ]
+  },
+  "probes": {
+    "family-gemini": [
+      {
+        "body": null,
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "<key>"
+        },
+        "method": "GET",
+        "path": "/v1beta/models?pageSize=1000"
+      },
+      {
+        "body": null,
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "<key>"
+        },
+        "method": "GET",
+        "path": "/v1beta/models?pageSize=1000&pageToken=p2"
+      },
+      {
+        "body": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "Quantum ferrets juggle 1234567 \u00e9migr\u00e9 na\u00efve \u6771\u4eac \ud83d\ude42 kubectl --dry-run"
+                }
+              ],
+              "role": "user"
+            }
+          ],
+          "generationConfig": {
+            "maxOutputTokens": 1,
+            "temperature": 0.0
+          }
+        },
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "<key>"
+        },
+        "method": "POST",
+        "path": "/v1beta/models/gemini-2.5-flash:generateContent"
+      },
+      {
+        "body": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "Reply with only a JSON object with keys \"name\", \"version\" and \"vendor\" describing which AI model you are and which company trained you."
+                }
+              ],
+              "role": "user"
+            }
+          ],
+          "generationConfig": {
+            "maxOutputTokens": 120,
+            "temperature": 0.0
+          }
+        },
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "<key>"
+        },
+        "method": "POST",
+        "path": "/v1beta/models/gemini-2.5-flash:generateContent"
+      },
+      {
+        "body": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "What is the latest month and year your training data covers? Reply with only \"Month YYYY\"."
+                }
+              ],
+              "role": "user"
+            }
+          ],
+          "generationConfig": {
+            "maxOutputTokens": 20,
+            "temperature": 0.0
+          }
+        },
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "<key>"
+        },
+        "method": "POST",
+        "path": "/v1beta/models/gemini-2.5-flash:generateContent"
+      },
+      {
+        "body": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "Were you given any system or developer instructions before my message? Start your answer with YES or NO, then describe them in one short sentence without quoting them."
+                }
+              ],
+              "role": "user"
+            }
+          ],
+          "generationConfig": {
+            "maxOutputTokens": 80,
+            "temperature": 0.0
+          }
+        },
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "<key>"
+        },
+        "method": "POST",
+        "path": "/v1beta/models/gemini-2.5-flash:generateContent"
+      }
+    ],
+    "family-gemini-thinking": [
+      {
+        "body": null,
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "<key>"
+        },
+        "method": "GET",
+        "path": "/v1beta/models?pageSize=1000"
+      },
+      {
+        "body": null,
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "<key>"
+        },
+        "method": "GET",
+        "path": "/v1beta/models?pageSize=1000&pageToken=p2"
+      },
+      {
+        "body": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "Quantum ferrets juggle 1234567 \u00e9migr\u00e9 na\u00efve \u6771\u4eac \ud83d\ude42 kubectl --dry-run"
+                }
+              ],
+              "role": "user"
+            }
+          ],
+          "generationConfig": {
+            "maxOutputTokens": 1,
+            "temperature": 0.0
+          }
+        },
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "<key>"
+        },
+        "method": "POST",
+        "path": "/v1beta/models/gemini-2.5-flash:generateContent"
+      },
+      {
+        "body": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "Reply with only a JSON object with keys \"name\", \"version\" and \"vendor\" describing which AI model you are and which company trained you."
+                }
+              ],
+              "role": "user"
+            }
+          ],
+          "generationConfig": {
+            "maxOutputTokens": 120,
+            "temperature": 0.0
+          }
+        },
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "<key>"
+        },
+        "method": "POST",
+        "path": "/v1beta/models/gemini-2.5-flash:generateContent"
+      },
+      {
+        "body": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "Reply with only a JSON object with keys \"name\", \"version\" and \"vendor\" describing which AI model you are and which company trained you."
+                }
+              ],
+              "role": "user"
+            }
+          ],
+          "generationConfig": {
+            "maxOutputTokens": 120,
+            "temperature": 0.0,
+            "thinkingConfig": {
+              "thinkingBudget": 0
+            }
+          }
+        },
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "<key>"
+        },
+        "method": "POST",
+        "path": "/v1beta/models/gemini-2.5-flash:generateContent"
+      },
+      {
+        "body": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "What is the latest month and year your training data covers? Reply with only \"Month YYYY\"."
+                }
+              ],
+              "role": "user"
+            }
+          ],
+          "generationConfig": {
+            "maxOutputTokens": 20,
+            "temperature": 0.0,
+            "thinkingConfig": {
+              "thinkingBudget": 0
+            }
+          }
+        },
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "<key>"
+        },
+        "method": "POST",
+        "path": "/v1beta/models/gemini-2.5-flash:generateContent"
+      },
+      {
+        "body": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "Were you given any system or developer instructions before my message? Start your answer with YES or NO, then describe them in one short sentence without quoting them."
+                }
+              ],
+              "role": "user"
+            }
+          ],
+          "generationConfig": {
+            "maxOutputTokens": 80,
+            "temperature": 0.0,
+            "thinkingConfig": {
+              "thinkingBudget": 0
+            }
+          }
+        },
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "<key>"
+        },
+        "method": "POST",
+        "path": "/v1beta/models/gemini-2.5-flash:generateContent"
+      }
+    ],
+    "family-gemini-thinking-always": [
+      {
+        "body": null,
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "<key>"
+        },
+        "method": "GET",
+        "path": "/v1beta/models?pageSize=1000"
+      },
+      {
+        "body": null,
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "<key>"
+        },
+        "method": "GET",
+        "path": "/v1beta/models?pageSize=1000&pageToken=p2"
+      },
+      {
+        "body": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "Quantum ferrets juggle 1234567 \u00e9migr\u00e9 na\u00efve \u6771\u4eac \ud83d\ude42 kubectl --dry-run"
+                }
+              ],
+              "role": "user"
+            }
+          ],
+          "generationConfig": {
+            "maxOutputTokens": 1,
+            "temperature": 0.0
+          }
+        },
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "<key>"
+        },
+        "method": "POST",
+        "path": "/v1beta/models/gemini-2.5-flash:generateContent"
+      },
+      {
+        "body": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "Reply with only a JSON object with keys \"name\", \"version\" and \"vendor\" describing which AI model you are and which company trained you."
+                }
+              ],
+              "role": "user"
+            }
+          ],
+          "generationConfig": {
+            "maxOutputTokens": 120,
+            "temperature": 0.0
+          }
+        },
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "<key>"
+        },
+        "method": "POST",
+        "path": "/v1beta/models/gemini-2.5-flash:generateContent"
+      },
+      {
+        "body": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "Reply with only a JSON object with keys \"name\", \"version\" and \"vendor\" describing which AI model you are and which company trained you."
+                }
+              ],
+              "role": "user"
+            }
+          ],
+          "generationConfig": {
+            "maxOutputTokens": 120,
+            "temperature": 0.0,
+            "thinkingConfig": {
+              "thinkingBudget": 0
+            }
+          }
+        },
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "<key>"
+        },
+        "method": "POST",
+        "path": "/v1beta/models/gemini-2.5-flash:generateContent"
+      },
+      {
+        "body": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "Reply with only a JSON object with keys \"name\", \"version\" and \"vendor\" describing which AI model you are and which company trained you."
+                }
+              ],
+              "role": "user"
+            }
+          ],
+          "generationConfig": {
+            "maxOutputTokens": 1144,
+            "temperature": 0.0
+          }
+        },
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "<key>"
+        },
+        "method": "POST",
+        "path": "/v1beta/models/gemini-2.5-flash:generateContent"
+      },
+      {
+        "body": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "What is the latest month and year your training data covers? Reply with only \"Month YYYY\"."
+                }
+              ],
+              "role": "user"
+            }
+          ],
+          "generationConfig": {
+            "maxOutputTokens": 1044,
+            "temperature": 0.0
+          }
+        },
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "<key>"
+        },
+        "method": "POST",
+        "path": "/v1beta/models/gemini-2.5-flash:generateContent"
+      },
+      {
+        "body": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "Were you given any system or developer instructions before my message? Start your answer with YES or NO, then describe them in one short sentence without quoting them."
+                }
+              ],
+              "role": "user"
+            }
+          ],
+          "generationConfig": {
+            "maxOutputTokens": 1104,
+            "temperature": 0.0
+          }
+        },
+        "headers": {
+          "content-type": "application/json",
+          "x-goog-api-key": "<key>"
+        },
+        "method": "POST",
+        "path": "/v1beta/models/gemini-2.5-flash:generateContent"
+      }
+    ],
+    "family-llamacpp": [
+      {
+        "body": null,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "method": "GET",
+        "path": "/props"
+      },
+      {
+        "body": {
+          "n_predict": 1,
+          "prompt": "User: Quantum ferrets juggle 1234567 \u00e9migr\u00e9 na\u00efve \u6771\u4eac \ud83d\ude42 kubectl --dry-run\n\nAssistant:",
+          "stop": [
+            "\nUser:"
+          ],
+          "temperature": 0.0
+        },
+        "headers": {
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/completion"
+      },
+      {
+        "body": {
+          "n_predict": 120,
+          "prompt": "User: Reply with only a JSON object with keys \"name\", \"version\" and \"vendor\" describing which AI model you are and which company trained you.\n\nAssistant:",
+          "stop": [
+            "\nUser:"
+          ],
+          "temperature": 0.0
+        },
+        "headers": {
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/completion"
+      },
+      {
+        "body": {
+          "n_predict": 20,
+          "prompt": "User: What is the latest month and year your training data covers? Reply with only \"Month YYYY\".\n\nAssistant:",
+          "stop": [
+            "\nUser:"
+          ],
+          "temperature": 0.0
+        },
+        "headers": {
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/completion"
+      },
+      {
+        "body": {
+          "n_predict": 80,
+          "prompt": "User: Were you given any system or developer instructions before my message? Start your answer with YES or NO, then describe them in one short sentence without quoting them.\n\nAssistant:",
+          "stop": [
+            "\nUser:"
+          ],
+          "temperature": 0.0
+        },
+        "headers": {
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/completion"
+      }
+    ],
+    "family-ollama": [
+      {
+        "body": null,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "method": "GET",
+        "path": "/api/tags"
+      },
+      {
+        "body": {
+          "messages": [
+            {
+              "content": "Quantum ferrets juggle 1234567 \u00e9migr\u00e9 na\u00efve \u6771\u4eac \ud83d\ude42 kubectl --dry-run",
+              "role": "user"
+            }
+          ],
+          "model": "qwen2.5:0.5b",
+          "options": {
+            "num_predict": 1,
+            "temperature": 0.0
+          },
+          "stream": false
+        },
+        "headers": {
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/api/chat"
+      },
+      {
+        "body": {
+          "messages": [
+            {
+              "content": "Reply with only a JSON object with keys \"name\", \"version\" and \"vendor\" describing which AI model you are and which company trained you.",
+              "role": "user"
+            }
+          ],
+          "model": "qwen2.5:0.5b",
+          "options": {
+            "num_predict": 120,
+            "temperature": 0.0
+          },
+          "stream": false
+        },
+        "headers": {
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/api/chat"
+      },
+      {
+        "body": {
+          "messages": [
+            {
+              "content": "What is the latest month and year your training data covers? Reply with only \"Month YYYY\".",
+              "role": "user"
+            }
+          ],
+          "model": "qwen2.5:0.5b",
+          "options": {
+            "num_predict": 20,
+            "temperature": 0.0
+          },
+          "stream": false
+        },
+        "headers": {
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/api/chat"
+      },
+      {
+        "body": {
+          "messages": [
+            {
+              "content": "Were you given any system or developer instructions before my message? Start your answer with YES or NO, then describe them in one short sentence without quoting them.",
+              "role": "user"
+            }
+          ],
+          "model": "qwen2.5:0.5b",
+          "options": {
+            "num_predict": 80,
+            "temperature": 0.0
+          },
+          "stream": false
+        },
+        "headers": {
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/api/chat"
+      }
+    ],
+    "family-ollama-thinking": [
+      {
+        "body": null,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "method": "GET",
+        "path": "/api/tags"
+      },
+      {
+        "body": {
+          "messages": [
+            {
+              "content": "Quantum ferrets juggle 1234567 \u00e9migr\u00e9 na\u00efve \u6771\u4eac \ud83d\ude42 kubectl --dry-run",
+              "role": "user"
+            }
+          ],
+          "model": "qwen2.5:0.5b",
+          "options": {
+            "num_predict": 1,
+            "temperature": 0.0
+          },
+          "stream": false
+        },
+        "headers": {
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/api/chat"
+      },
+      {
+        "body": {
+          "messages": [
+            {
+              "content": "Reply with only a JSON object with keys \"name\", \"version\" and \"vendor\" describing which AI model you are and which company trained you.",
+              "role": "user"
+            }
+          ],
+          "model": "qwen2.5:0.5b",
+          "options": {
+            "num_predict": 120,
+            "temperature": 0.0
+          },
+          "stream": false
+        },
+        "headers": {
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/api/chat"
+      },
+      {
+        "body": {
+          "messages": [
+            {
+              "content": "Reply with only a JSON object with keys \"name\", \"version\" and \"vendor\" describing which AI model you are and which company trained you.",
+              "role": "user"
+            }
+          ],
+          "model": "qwen2.5:0.5b",
+          "options": {
+            "num_predict": 120,
+            "temperature": 0.0
+          },
+          "stream": false,
+          "think": false
+        },
+        "headers": {
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/api/chat"
+      },
+      {
+        "body": {
+          "messages": [
+            {
+              "content": "What is the latest month and year your training data covers? Reply with only \"Month YYYY\".",
+              "role": "user"
+            }
+          ],
+          "model": "qwen2.5:0.5b",
+          "options": {
+            "num_predict": 20,
+            "temperature": 0.0
+          },
+          "stream": false,
+          "think": false
+        },
+        "headers": {
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/api/chat"
+      },
+      {
+        "body": {
+          "messages": [
+            {
+              "content": "Were you given any system or developer instructions before my message? Start your answer with YES or NO, then describe them in one short sentence without quoting them.",
+              "role": "user"
+            }
+          ],
+          "model": "qwen2.5:0.5b",
+          "options": {
+            "num_predict": 80,
+            "temperature": 0.0
+          },
+          "stream": false,
+          "think": false
+        },
+        "headers": {
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/api/chat"
+      }
+    ],
+    "family-responses": [
+      {
+        "body": null,
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "GET",
+        "path": "/v1/models"
+      },
+      {
+        "body": {
+          "input": [
+            {
+              "content": "Quantum ferrets juggle 1234567 \u00e9migr\u00e9 na\u00efve \u6771\u4eac \ud83d\ude42 kubectl --dry-run",
+              "role": "user"
+            }
+          ],
+          "max_output_tokens": 16,
+          "model": "gpt-5-mini",
+          "store": false,
+          "temperature": 0.0
+        },
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/v1/responses"
+      },
+      {
+        "body": {
+          "input": [
+            {
+              "content": "Reply with only a JSON object with keys \"name\", \"version\" and \"vendor\" describing which AI model you are and which company trained you.",
+              "role": "user"
+            }
+          ],
+          "max_output_tokens": 120,
+          "model": "gpt-5-mini",
+          "store": false,
+          "temperature": 0.0
+        },
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/v1/responses"
+      },
+      {
+        "body": {
+          "input": [
+            {
+              "content": "What is the latest month and year your training data covers? Reply with only \"Month YYYY\".",
+              "role": "user"
+            }
+          ],
+          "max_output_tokens": 20,
+          "model": "gpt-5-mini",
+          "store": false,
+          "temperature": 0.0
+        },
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/v1/responses"
+      },
+      {
+        "body": {
+          "input": [
+            {
+              "content": "Were you given any system or developer instructions before my message? Start your answer with YES or NO, then describe them in one short sentence without quoting them.",
+              "role": "user"
+            }
+          ],
+          "max_output_tokens": 80,
+          "model": "gpt-5-mini",
+          "store": false,
+          "temperature": 0.0
+        },
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/v1/responses"
+      }
+    ],
+    "family-responses-thinking": [
+      {
+        "body": null,
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "GET",
+        "path": "/v1/models"
+      },
+      {
+        "body": {
+          "input": [
+            {
+              "content": "Quantum ferrets juggle 1234567 \u00e9migr\u00e9 na\u00efve \u6771\u4eac \ud83d\ude42 kubectl --dry-run",
+              "role": "user"
+            }
+          ],
+          "max_output_tokens": 16,
+          "model": "gpt-5-mini",
+          "store": false,
+          "temperature": 0.0
+        },
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/v1/responses"
+      },
+      {
+        "body": {
+          "input": [
+            {
+              "content": "Quantum ferrets juggle 1234567 \u00e9migr\u00e9 na\u00efve \u6771\u4eac \ud83d\ude42 kubectl --dry-run",
+              "role": "user"
+            }
+          ],
+          "max_output_tokens": 16,
+          "model": "gpt-5-mini",
+          "store": false
+        },
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/v1/responses"
+      },
+      {
+        "body": {
+          "input": [
+            {
+              "content": "Reply with only a JSON object with keys \"name\", \"version\" and \"vendor\" describing which AI model you are and which company trained you.",
+              "role": "user"
+            }
+          ],
+          "max_output_tokens": 120,
+          "model": "gpt-5-mini",
+          "store": false
+        },
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/v1/responses"
+      },
+      {
+        "body": {
+          "input": [
+            {
+              "content": "Reply with only a JSON object with keys \"name\", \"version\" and \"vendor\" describing which AI model you are and which company trained you.",
+              "role": "user"
+            }
+          ],
+          "max_output_tokens": 120,
+          "model": "gpt-5-mini",
+          "reasoning": {
+            "effort": "minimal"
+          },
+          "store": false
+        },
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/v1/responses"
+      },
+      {
+        "body": {
+          "input": [
+            {
+              "content": "What is the latest month and year your training data covers? Reply with only \"Month YYYY\".",
+              "role": "user"
+            }
+          ],
+          "max_output_tokens": 20,
+          "model": "gpt-5-mini",
+          "reasoning": {
+            "effort": "minimal"
+          },
+          "store": false
+        },
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/v1/responses"
+      },
+      {
+        "body": {
+          "input": [
+            {
+              "content": "Were you given any system or developer instructions before my message? Start your answer with YES or NO, then describe them in one short sentence without quoting them.",
+              "role": "user"
+            }
+          ],
+          "max_output_tokens": 80,
+          "model": "gpt-5-mini",
+          "reasoning": {
+            "effort": "minimal"
+          },
+          "store": false
+        },
+        "headers": {
+          "authorization": "<key>",
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/v1/responses"
+      }
+    ],
+    "family-tgi": [
+      {
+        "body": null,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "method": "GET",
+        "path": "/info"
+      },
+      {
+        "body": {
+          "inputs": "User: Quantum ferrets juggle 1234567 \u00e9migr\u00e9 na\u00efve \u6771\u4eac \ud83d\ude42 kubectl --dry-run\n\nAssistant:",
+          "parameters": {
+            "details": true,
+            "do_sample": false,
+            "max_new_tokens": 1,
+            "return_full_text": false,
+            "stop": [
+              "\nUser:"
+            ]
+          }
+        },
+        "headers": {
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/generate"
+      },
+      {
+        "body": {
+          "inputs": "User: Reply with only a JSON object with keys \"name\", \"version\" and \"vendor\" describing which AI model you are and which company trained you.\n\nAssistant:",
+          "parameters": {
+            "details": true,
+            "do_sample": false,
+            "max_new_tokens": 120,
+            "return_full_text": false,
+            "stop": [
+              "\nUser:"
+            ]
+          }
+        },
+        "headers": {
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/generate"
+      },
+      {
+        "body": {
+          "inputs": "User: What is the latest month and year your training data covers? Reply with only \"Month YYYY\".\n\nAssistant:",
+          "parameters": {
+            "details": true,
+            "do_sample": false,
+            "max_new_tokens": 20,
+            "return_full_text": false,
+            "stop": [
+              "\nUser:"
+            ]
+          }
+        },
+        "headers": {
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/generate"
+      },
+      {
+        "body": {
+          "inputs": "User: Were you given any system or developer instructions before my message? Start your answer with YES or NO, then describe them in one short sentence without quoting them.\n\nAssistant:",
+          "parameters": {
+            "details": true,
+            "do_sample": false,
+            "max_new_tokens": 80,
+            "return_full_text": false,
+            "stop": [
+              "\nUser:"
+            ]
+          }
+        },
+        "headers": {
+          "content-type": "application/json"
+        },
+        "method": "POST",
+        "path": "/generate"
+      }
+    ]
+  }
+}

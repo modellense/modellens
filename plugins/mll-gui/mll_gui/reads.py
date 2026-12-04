@@ -199,11 +199,11 @@ class Reads:
             p = self.store.get(pid)
         return None if p is None else p.get("deployment.auth")
 
-    def keyless_result(self, base_url: str, model, since: str) -> dict | None:
+    def keyless_result(self, base_url: str, model, since: str, style: str | None = None) -> dict | None:
         """Revision m9: the profile a keyless check wrote, only when its newest history row is not older than the
         check's start (`since`, ISO UTC); None otherwise."""
         with self.lock:
-            p = self.store.find_by_target("endpoint", base_url, model or None)
+            p = self.store.find_by_target("endpoint", base_url, model or None, api_style=style)
             if p is None:
                 return None
             rows = self.store.history_profiles(p.id, limit=1)

@@ -3,7 +3,8 @@
 """Token and cost bounds from a core RequestPlan.
 
 Per request: input high = UTF-8 bytes of the prompt + TEMPLATE_ALLOWANCE, input low = ceil(characters / 6); output high
-= max_output_tokens (+ the core's THINKING_HEADROOM for want-text requests in Anthropic style), output low = 1.
+= max_output_tokens (+ the core's THINKING_HEADROOM for want-text requests in a thinking style: Anthropic; 0.1.9 also
+responses, gemini, ollama), output low = 1.
 Per stage: low = requests_min × low per request; high = requests_max × high input + max(requests_min × n, requests_max)
 × high output. The core's stage maxima already count the temperature and thinking retries (fix: not added
 twice). A stage with an unknown maximum is a GET listing (0 tokens).
@@ -23,6 +24,17 @@ WANT_TEXT = ("identity", "cutoff", "system prompt", "guardrails", "suite", "iden
              "custom prompts")                 # 0.1.6: core 0.44.0's prompt sets
 
 
+def thinking_styles() -> tuple[str, ...]:
+    """0.1.9: the styles whose want-text requests may get a thinking retry (core 0.48.0 `known_values()
+    ["thinking_styles"]`: anthropic, responses, gemini, ollama), else Anthropic alone (older cores)."""
+    try:
+        from modellens.plugin_api import known_values
+        v = known_values().get("thinking_styles")
+    except Exception:
+        return ("anthropic",)
+    return tuple(v) if isinstance(v, list) and all(isinstance(x, str) for x in v) else ("anthropic",)
+
+
 def _want_text(name: str) -> bool:
     return name.startswith(WANT_TEXT)
 
@@ -40,7 +52,7 @@ class Estimate:
 
 def bounds(plan) -> Estimate:
     e = Estimate()
-    headroom = getattr(endpoint, "THINKING_HEADROOM", 0) if plan.provider == "anthropic" else 0
+    headroom = getattr(endpoint, "THINKING_HEADROOM", 0) if plan.provider in thinking_styles() else 0
     for s in plan.stages:
         e.requests_lo += s.requests_min
         if s.requests_max is None:
