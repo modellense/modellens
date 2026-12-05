@@ -30,6 +30,7 @@ A short tour (3 min 42 s, with sound) of the command line, the interactive shell
 - [Plugins](#plugins)
 - [Safety and responsible use](#safety-and-responsible-use)
 - [Limits](#limits)
+- [Related work](#related-work)
 - [Which features do you use?](#which-features-do-you-use)
 - [Contributing](#contributing)
 - [Licence](#licence)
@@ -153,6 +154,25 @@ Writing your own: a plugin is a Python package with a `modellens.plugins` entry 
 - A model's own self-report can be wrong or set by a system prompt; mll records it as a claim, never a measurement.
 - Service-probe signatures marked unverified are capped at low confidence.
 - Free tiers, prices and listings change daily; every list says when it was read.
+
+## Related work
+
+Other projects answer some of the same questions. mll does not use, call or ship their code or data. Each description
+comes from the project's own README or paper (checked 2026-12-06); mll has not tested them.
+
+- Which model is behind an API: [LLMmap](https://github.com/pasquini-dario/LLMmap) ([paper](https://arxiv.org/abs/2407.15847),
+  USENIX Security 2025; a few chosen queries matched to learned per-model templates; MIT),
+  [LLM-Fingerprinter](https://github.com/litemars/LLM-Fingerprinter) (up to 31 prompts and a classifier ensemble, family
+  first, then version; MIT) and "Invisible Traces" ([paper](https://arxiv.org/abs/2501.18712), static and dynamic signals
+  combined for GenAI applications).
+- Which server software answers: [Julius](https://github.com/praetorian-inc/julius) (nmap-style service detection for AI
+  servers; Apache-2.0) and [AIMap](https://github.com/BishopFox/aimap) (finds and probes exposed AI endpoints). mll's
+  service probes do this for one endpoint.
+- Request logging: [Helicone](https://github.com/Helicone/helicone) and [Langfuse](https://github.com/langfuse/langfuse)
+  are full observability platforms; mll-proxy keeps only hashes and counts, never prompts or replies.
+- Not to be confused with [luisrui/ModelLens](https://github.com/luisrui/ModelLens)
+  ([demo](https://huggingface.co/spaces/luisrui/ModelLens), [paper](https://arxiv.org/abs/2605.07075), MIT): an unrelated
+  model-selection project that recommends a pretrained model for a new dataset from public leaderboards.
 
 ## Which features do you use?
 
