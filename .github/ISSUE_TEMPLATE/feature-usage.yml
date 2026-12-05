@@ -1,0 +1,44 @@
+name: Which features do you use?
+description: Tell us which mll features you use and what is missing (mll collects no telemetry).
+title: "Feature usage: "
+labels: ["feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking a minute. Please do not include keys, URLs of private endpoints or anything personal.
+  - type: checkboxes
+    id: features
+    attributes:
+      label: Which features do you use?
+      description: Tick all that apply.
+      options:
+        - label: "`probe` / `show`: identify the model behind an API"
+        - label: "`drift` and sweeps: re-check endpoints for changes"
+        - label: "Keyless checks (`--no-key`) and host details (`endpoints lookup`)"
+        - label: "The GUI (`mll gui`)"
+        - label: "The agent proxy (`mll proxy`)"
+        - label: "Free models and the watchlist (`free`, `watchlist`, `triage`)"
+        - label: "Local model files (`scan`, `inspect`, `diff`)"
+        - label: "`evaluate` / `check-data`"
+        - label: "`chat`"
+        - label: "Reference data and prices (`refdata`, mll-cost)"
+        - label: "Exports (CycloneDX, STIX)"
+        - label: "The REST API (`serve`) or the shell"
+  - type: dropdown
+    id: use
+    attributes:
+      label: How do you use mll?
+      options:
+        - Personal / curiosity
+        - Security research or auditing
+        - In an organisation
+        - Other
+    validations:
+      required: false
+  - type: textarea
+    id: missing
+    attributes:
+      label: What is missing or annoying?
+    validations:
+      required: false

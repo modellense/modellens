@@ -30,6 +30,7 @@ A short tour (3 min 42 s, with sound) of the command line, the interactive shell
 - [Plugins](#plugins)
 - [Safety and responsible use](#safety-and-responsible-use)
 - [Limits](#limits)
+- [Which features do you use?](#which-features-do-you-use)
 - [Contributing](#contributing)
 - [Licence](#licence)
 
@@ -152,6 +153,11 @@ Writing your own: a plugin is a Python package with a `modellens.plugins` entry 
 - A model's own self-report can be wrong or set by a system prompt; mll records it as a claim, never a measurement.
 - Service-probe signatures marked unverified are capped at low confidence.
 - Free tiers, prices and listings change daily; every list says when it was read.
+
+## Which features do you use?
+
+mll collects no telemetry, so we only know what you tell us. If you use it, please take a minute to tick the features
+you use and say what is missing in a [feature usage issue](../../issues/new?template=feature-usage.yml).
 
 ## Contributing
 
