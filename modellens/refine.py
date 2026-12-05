@@ -43,7 +43,8 @@ LATEST_WINS = ("forensics.", "eval.", "behavior.", "security.", "analysis.",
                "deployment.free_offer",        # v0.33.0: the free link, replaced whole on every apply
                "deployment.media_support",     # v0.39.0: one merged item per media run, not a vote
                "deployment.listing_paths",     # v0.41.0: per auth part, the latest run that sent it
-               "deployment.reply_models")      # v0.43.0: what the latest probe's replies reported
+               "deployment.reply_models",      # v0.43.0: what the latest probe's replies reported
+               "deployment.external_scan")     # v0.49.0: the latest imported scan record
 # v0.12.0: sources that are the same method asked again are correlated, not independent witnesses. Within a value,
 # evidence of one method group combines by max; different groups still combine by noisy-OR.
 METHOD_GROUPS = (("endpoint:response.model", "claim"), ("endpoint:header:", "claim"),
@@ -65,7 +66,11 @@ CORE_SOURCE_PREFIXES = frozenset({
     "trait",                     # v0.29.0: first-party response-header traits (service_probes trait_of)
     "refdata",                   # v0.31.0: reference data (refdata:user, refdata:name-match)
     "free",                      # v0.33.0: the free link (free:<source>)
-    "catalogue"})                # v0.41.0: listing paths (catalogue:paths:none|key, catalogue:<path>)
+    "catalogue",                 # v0.41.0: listing paths (catalogue:paths:none|key, catalogue:<path>)
+    "aimap"})                    # v0.49.0: imported AIMap scan data (aimap:scan)
+# v0.49.0: imported third-party evidence. A field with any other item drops these before the vote: they never
+# outvote (or noisy-OR with) mll's own evidence, a user correction included; they decide a field only when alone.
+EXTERNAL_PREFIXES = ("aimap:",)
 
 
 def method_group(source: str) -> str:
@@ -120,7 +125,8 @@ LISTING_PATHS = "deployment.listing_paths"
 LISTING_PATHS_KEY = "catalogue:paths:key"
 LISTING_PATHS_NONE = "catalogue:paths:none"
 REPLY_MODELS = "deployment.reply_models"     # v0.43.0: measured by a probe; refine --set/--unset exit 2
-MEASURED_ONLY = (LISTING_PATHS, REPLY_MODELS)
+EXTERNAL_SCAN = "deployment.external_scan"   # v0.49.0: imported only (`mll import aimap`); no user correction
+MEASURED_ONLY = (LISTING_PATHS, REPLY_MODELS, EXTERNAL_SCAN)
 MEASURED_ONLY_PREFIXES = ("custom.",)       # v0.44.0: answers to the user's prompt sets
 REPLY_IDS_NAMED = 5                          # model ids named in the routing indicator's text
 INDICATOR_KINDS = ("passthrough", "listing_contradiction", "price_below_reference", "routing", "exposure")
@@ -152,6 +158,10 @@ def merge(evidence: list[Evidence]) -> dict[str, FieldResult]:
                                  or e.field in MEASURED_ONLY or e.field.startswith(MEASURED_ONLY_PREFIXES)):
             continue
         by_field.setdefault(e.field, []).append(e)
+    for fname, items in by_field.items():    # v0.49.0: imported evidence only where nothing else speaks
+        own = [e for e in items if not e.source.startswith(EXTERNAL_PREFIXES)]
+        if own and len(own) < len(items):
+            by_field[fname] = own
 
     out: dict[str, FieldResult] = {}
     for fname, items in by_field.items():

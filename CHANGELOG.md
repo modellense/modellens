@@ -2,6 +2,9 @@
 
 All notable changes to ModelLens (core) are listed here. Plugins keep their own changelogs under `plugins/`.
 
+## [0.49.0] - 2026-12-06
+- `mll import aimap`: AIMap scan exports become endpoint profiles (local, no request).
+
 ## [0.48.2] - 2026-12-05
 - Hong Kong and Macao count as China when comparing listed and measured regions.
 

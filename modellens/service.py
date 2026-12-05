@@ -23,7 +23,8 @@ from .store import Store
 
 SECRET_KEYS = ("api_key", "token", "password", "secret")
 # evidence that a rescan of the same files cannot reproduce, so it is kept
-KEEP_ON_RESCAN = ("user", "forensics:", "eval:", "gate:", "modellens:")
+KEEP_ON_RESCAN = ("user", "forensics:", "eval:", "gate:", "modellens:",
+                  "aimap:")      # v0.49.0: imported scan data stays until the next import replaces it
 CUSTOM_PREFIX = "probe:custom:"                      # v0.44.0: prompt_sets.SOURCE_PREFIX
 MAX_EXPOSURE, EXPOSURE_CHARS = 200, 300            # v0.28.0: exposure findings per source, characters per finding
 _CAMPAIGN_CHARS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789-")
@@ -775,6 +776,90 @@ class ModelLens:
                 con.close()
         return {"model": model, "results": [{k: r[k] for k in ("source", "provider", "endpoint", "usable")}
                                              for r in results], "requests": sent}
+
+    # ---- v0.49.0: imported scan data (plan)
+    @staticmethod
+    def _aimap_evidence(rec, model: str | None) -> list[Evidence]:
+        from . import aimap
+        scan = dict(rec.scan, model=({"name": model, **rec.meta.get(model, {})} if model else None))
+        ev = []
+        if rec.models:
+            ev.append(Evidence(field="deployment.available_models", value=list(rec.models),
+                               confidence=aimap.CONFIDENCE, source=aimap.SOURCE))
+        if rec.scan.get("framework"):
+            ev.append(Evidence(field="deployment.server", value=rec.scan["framework"], confidence=aimap.CONFIDENCE,
+                               source=aimap.SOURCE))
+        ev.append(Evidence(field="deployment.external_scan", value=scan, confidence=aimap.CONFIDENCE,
+                           source=aimap.SOURCE, note="imported from AIMap: evidence, not a verdict"))
+        return ev
+
+    def import_aimap(self, loaded, *, dry_run: bool = False, max_profiles: int = 10_000) -> dict:
+        """C1: one profile per (endpoint, model) of the LLM records in `loaded` (`aimap.load`). An existing profile
+        (`Store.find_by_target`) gets its `aimap:` items replaced; equal items = unchanged (no save); a record older
+        than the stored one is skipped (E4). Runs in a local-only scope: nothing is sent. `dry_run` writes nothing."""
+        from . import aimap
+        from .refine import EXTERNAL_PREFIXES
+        from .store import StaleProfile
+        skipped = dict(loaded.skipped)
+
+        def skip(reason: str) -> None:
+            skipped[reason] = skipped.get(reason, 0) + 1
+
+        def newer(a: str | None, b: str | None) -> bool:     # review m3: a missing date is older than any
+            return a is not None and (b is None or a > b)
+
+        chosen: dict[tuple, tuple] = {}
+        for rec in loaded.records:
+            for model in rec.models or [None]:
+                key = (ep.location_key(rec.location), model, rec.api_style)
+                if key in chosen:
+                    skip("duplicate")
+                    if newer(chosen[key][0].last_seen, rec.last_seen):
+                        continue
+                chosen[key] = (rec, model)
+        counts = {"new": 0, "updated": 0, "unchanged": 0}
+        rows: list[dict] = []
+        from .providers import endpoints_once
+        with hooks.local_only("import"), endpoints_once():     # endpoints.yaml read once
+            for rec, model in chosen.values():
+                target = Target(kind="endpoint", location=rec.location, model_hint=model, api_style=rec.api_style)
+                ev = self._aimap_evidence(rec, model)
+                existing = self.store.find_by_target("endpoint", rec.location, model, api_style=rec.api_style)
+                status, p = "new", None
+                if existing is not None:
+                    old = [e for e in existing.evidence if e.source.startswith(EXTERNAL_PREFIXES)]
+                    stored = next((e.value for e in reversed(old) if e.field == "deployment.external_scan"
+                                   and isinstance(e.value, dict)), None)
+                    if stored is not None and stored.get("last_seen") and newer(stored["last_seen"], rec.last_seen):
+                        skip("older than stored")
+                        continue
+                    if [e.model_dump() for e in old] == [e.model_dump() for e in ev]:
+                        counts["unchanged"] += 1
+                        rows.append({"status": "unchanged", "id": existing.id, "location": existing.target.location,
+                                     "model": model})
+                        continue
+                    status = "updated"
+                if counts["new"] + counts["updated"] >= max_profiles:
+                    skip("over --max")
+                    continue
+                if not dry_run:
+                    if existing is None:
+                        p = self.store.save(build_profile(target, ev))
+                    else:
+                        was = existing.updated_at
+                        existing.evidence = [e for e in existing.evidence
+                                             if not e.source.startswith(EXTERNAL_PREFIXES)] + ev
+                        try:
+                            p = self.store.save(rebuild(existing), expect_updated_at=was)
+                        except StaleProfile:
+                            skip("changed meanwhile")
+                            continue
+                counts[status] += 1
+                rows.append({"status": status, "id": (p.id if p else (existing.id if existing else None)),
+                             "location": (existing.target.location if existing else rec.location), "model": model})
+        return {"aimap_import_version": 1, "tool": aimap.TOOL, "dry_run": dry_run, "files": loaded.files,
+                "records": loaded.documents, "counts": counts, "skipped": dict(sorted(skipped.items())),
+                "profiles": rows}
 
     # ---- detection
     def scan(self, path: str) -> list[ModelProfile]:

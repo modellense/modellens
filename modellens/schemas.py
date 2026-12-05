@@ -41,6 +41,7 @@ PROFILE_FIELDS = (
     "deployment.reference_model", "deployment.reference_price", "deployment.price_ratio",              # v0.31.0
     "deployment.free_offer",                                                                        # v0.33.0
     "deployment.reply_models",                        # v0.43.0: what each chat reply of a probe reported
+    "deployment.external_scan",                       # v0.49.0: the latest imported scan record (mll import aimap)
     "identity.card_tags",                             # v0.37.0: a model card's `tags` list (strings only; watchlist)
     "lineage.parent", "lineage.modifier", "lineage.job", "lineage.base_profile",
     "lineage.status", "lineage.warning",

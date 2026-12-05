@@ -79,6 +79,8 @@ CORE_TABLE: dict[str, Row] = {
     "refdata": Row(None, "subcommands update/status/show/diff/map/unmap take their own arguments", options=False,
                    kinds=None),
     # v0.33.0: free models; show/check take the provider's model id, never the selected profile
+    "import": Row(None, "`import aimap FILE...` takes its own files (local; changes stored data)", options=False,
+                  kinds=None),                                                                      # v0.49.0
     "prompts": Row(None, "subcommands list/show/new/import/check/remove take their own arguments", options=False,
                    kinds=None),
     "free": Row(None, "subcommands update/list/show/status/check take their own arguments", options=False, kinds=None),
@@ -139,6 +141,8 @@ SUB_TABLE: dict[tuple, Row] = {
     ("endpoints", "show"): Row(None, "takes an endpoint name or URL (no request)", options=False, kinds=None),
     ("endpoints", "stats"): Row(None, "no positional (statistics over the kept host details; no request)",   # v0.47.0
                                 options=False, kinds=None),
+    ("import", "aimap"): Row(None, "takes its own files; never filled from `use`", options=False, kinds=None,
+                             paths=("files",)),                                                     # v0.49.0
     ("prompts", "list"): _NONE,                   # v0.44.0: no request, no model positional
     ("prompts", "show"): _NONE,
     ("prompts", "new"): _NONE,

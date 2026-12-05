@@ -1023,6 +1023,17 @@ def _run_parallel(lens, preps, groups, shares, done_with, name_of, *, transport,
         prog=prog, aborts=ABORTS)
 
 
+# v0.49.0: a profile holding only these sources was imported, never measured by mll (a sweep skips it)
+IMPORTED_ONLY_SOURCES = ("aimap:", "user", "derived:", "refdata:", "free:")
+
+
+def imported_only(p) -> bool:
+    """True when every evidence item of `p` is imported (`aimap:`) or bookkeeping on top of it, and at least one is
+    imported: mll never measured this endpoint, so a sweep must not send to it."""
+    return any(e.source.startswith("aimap:") for e in p.evidence) and \
+        all(e.source.startswith(IMPORTED_ONLY_SOURCES) for e in p.evidence)
+
+
 def sweep_targets(lens, provider: str | None = None) -> list[str]:
     """Every endpoint profile (or every one linked to `provider` via provider_links), sorted by ID."""
     if provider is None:

@@ -16,6 +16,9 @@ nothing is merged automatically. Every read joins `profiles`, so links a 0.26.x 
 """
 from __future__ import annotations
 
+import contextlib
+import contextvars
+
 from functools import lru_cache
 from typing import Any
 
@@ -40,13 +43,39 @@ def ok_name(name: Any) -> str | None:
     return s
 
 
-def _known_endpoint(location: str | None) -> tuple[str, str] | None:
+# v0.49.0: within `endpoints_once` the known endpoints are read once (a bulk import saves thousands of
+# profiles; each save re-read and re-validated endpoints.yaml, ~0.2 s). Outside it every save reads them as before.
+_ENDPOINTS_ONCE: contextvars.ContextVar[dict | None] = contextvars.ContextVar("mll_endpoints_once", default=None)
+
+
+@contextlib.contextmanager
+def endpoints_once():
+    tok = _ENDPOINTS_ONCE.set({})
+    try:
+        yield
+    finally:
+        _ENDPOINTS_ONCE.reset(tok)
+
+
+def _endpoints():
     from . import endpoints
+    memo = _ENDPOINTS_ONCE.get()
+    if memo is not None and "eps" in memo:
+        return memo["eps"]
+    try:
+        eps = endpoints.load()[0]
+    except Exception:  # noqa: BLE001 — a broken user file never breaks a save (the endpoints source is skipped)
+        eps = None
+    if memo is not None:
+        memo["eps"] = eps
+    return eps
+
+
+def _known_endpoint(location: str | None) -> tuple[str, str] | None:
     if not location:
         return None
-    try:
-        eps, _ = endpoints.load()
-    except Exception:  # noqa: BLE001 — a broken user file never breaks a save (the endpoints source is skipped)
+    eps = _endpoints()
+    if eps is None:
         return None
     loc = location.rstrip("/")
     hit = next((e for e in eps if e.base_url.rstrip("/") == loc), None)

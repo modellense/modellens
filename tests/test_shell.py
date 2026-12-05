@@ -445,7 +445,7 @@ def test_AT9_no_tty_no_args_is_080_help_plus_shell(tmp_path):
     listed = [ln.split()[0] for ln in r.stderr.split("Core:")[1].strip().splitlines()]
     assert sorted(listed) == sorted(V080_HELP_COMMANDS + ["shell", "drift", "endpoints",
                                                           "remove", "provider", "route", "triage", "refdata", "watchlist",
-                                                          "free", "chat", "prompts"])   # 0.44.0 prompts
+                                                          "free", "chat", "prompts", "import"])   # 0.44.0 prompts, 0.49.0 import
     # 0.12.0 fp, 0.17.0 drift, 0.21.0 endpoints, 0.22.0 remove, 0.27.0 provider and route, 0.30.0 triage, 0.31.0 refdata, 0.36.0 chat
     assert not list(tmp_path.iterdir())
 

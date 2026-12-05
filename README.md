@@ -97,6 +97,7 @@ characters is enough on the command line.
 | Command | What it does |
 |---|---|
 | `scan PATH` | Find and identify model files and folders |
+| `import aimap FILE…` | Turn [AIMap](https://github.com/BishopFox/aimap) scan exports into endpoint profiles (local: no request; evidence, never identity) |
 | `probe URL\|NAME` | Identify a model behind a chat API (OpenAI or Anthropic style); `--targets FILE` for many |
 | `list`, `show` | The catalogue and one profile (`show --format json`, and `cyclonedx`/`stix` with the exporter plugins) |
 | `refine` | Correct a stored field; your value outranks measurements |

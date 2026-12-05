@@ -1282,6 +1282,11 @@ def _drift_sweep(lens, provider, intensity, as_json, auth_header, route_pref, re
     from . import hooks
     from .detectors.endpoint import escape_control
     pids = _sweep_pids(lens, provider)
+    imported = [p for p in pids if (pr := lens.store.get(p)) is not None and dm.imported_only(pr)]
+    if imported:                              # v0.49.0: never planned or sent to by a sweep
+        pids = [p for p in pids if p not in set(imported)]
+        click.echo(f"note: {_n(len(imported), 'imported profile')} not measured: skipped (probe one first), e.g. "
+                   f"{imported[0]}", err=True)
     if pids and os.environ.get("MODELLENS_API_KEY") and not same_key:
         origins = sweep_key_hosts(lens, pids, auth_header)
         if len(origins) > 1:
@@ -1296,7 +1301,8 @@ def _drift_sweep(lens, provider, intensity, as_json, auth_header, route_pref, re
             click.echo(f"note: --auth-header not applied to {len(skipped)} profile{'' if len(skipped) == 1 else 's'} "
                        f"that send no key (auth: none), e.g. {skipped[0]}", err=True)
     if not pids:
-        click.echo("drift sweep: no endpoint profiles" + (f" linked to {provider}" if provider else ""), err=as_json)
+        click.echo("drift sweep: no " + ("measured " if imported else "") + "endpoint profiles"    # 0.49.0 review n3
+                   + (f" linked to {provider}" if provider else ""), err=as_json)
         if as_json:
             click.echo(json.dumps({"profiles": 0, "code": 0, "stopped": None, "rows": []}, indent=2))
         return 0
@@ -2234,6 +2240,51 @@ def _prompt_errors(fn):
         for line in exc.problems:                         # key names come from the file: escaped
             click.echo(f"Error: {escape_control(line)}", err=True)
         raise SystemExit(2) from None
+
+
+IMPORT_EPILOG = ("Local: reads your files and sends no request. Imported data is third-party evidence (source "
+                 "aimap:scan, confidence 0.4): it never outranks mll's own measurements or your corrections, never "
+                 "names a model (identity fields) and is never a verdict. Not imported: system prompts, tool "
+                 "descriptions, geolocation, headers, banners, raw scan data.")
+
+
+@main.group("import", epilog=IMPORT_EPILOG)
+def import_group():
+    """Import scan data from other tools into profiles (local, no request): aimap."""
+
+
+@import_group.command("aimap", epilog=IMPORT_EPILOG)
+@click.argument("files", nargs=-1, required=True, type=click.Path(dir_okay=False), metavar="FILE...")
+@click.option("--dry-run", is_flag=True, help="show what would be imported; write nothing")
+@click.option("--max", "max_profiles", type=click.IntRange(1, 100_000), default=10_000, show_default=True,
+              help="profiles written (new or updated) at most; the rest are counted as over --max")
+@click.option("--json", "as_json", is_flag=True, help="one JSON document")
+@click.pass_obj
+def import_aimap(lens, files, dry_run, max_profiles, as_json):
+    """AIMap endpoint exports (GET /api/endpoints pages, one endpoint document, mongoexport JSON Lines or --jsonArray)
+    → one endpoint profile per (endpoint, model) of the LLM servers (ollama, openai_compat, huggingface,
+    textgen_webui, or any record naming a model). Every file is checked before anything is written; re-importing
+    the same data changes nothing; an older scan never replaces a newer one."""
+    from . import aimap
+    from .detectors.endpoint import escape_control as esc
+    try:
+        loaded = aimap.load(list(files))
+    except aimap.AimapError as exc:
+        click.echo(f"Error: {esc(exc.name)[:300]}: {exc.reason} (nothing imported)", err=True)
+        raise SystemExit(1) from None
+    doc = lens.import_aimap(loaded, dry_run=dry_run, max_profiles=max_profiles)
+    if as_json:
+        click.echo(json.dumps(doc, indent=2, ensure_ascii=False))
+        return
+    c, sk = doc["counts"], doc["skipped"]
+    made = sum(c.values())
+    head = "aimap (dry run, nothing written)" if dry_run else "aimap"
+    click.echo(f"{head}: {_n(len(doc['files']), 'file')}, {_n(doc['records'], 'record')}: {_n(made, 'profile')} "
+               f"({c['new']} new, {c['updated']} updated, {c['unchanged']} unchanged)"
+               + (f"; skipped: {', '.join(f'{n} {r}' for r, n in sk.items())}" if sk else ""))
+    for r in doc["profiles"]:
+        click.echo(f"  {r['status']:<9}  {r['id'] or '-':<12}  {esc(r['location'])}"
+                   + (f"  {esc(r['model'])}" if r["model"] else ""))
 
 
 @main.group("prompts", epilog=PROMPTS_EPILOG)
