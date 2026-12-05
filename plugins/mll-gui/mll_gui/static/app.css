@@ -29,6 +29,9 @@
         --mono-2: light-dark(#b42318, #ff7b72); --mono-3: light-dark(#7c4dcc, #c29bff);
         --mono-4: light-dark(#8a5a00, #d29922); --mono-5: light-dark(#0e6f86, #39c5cf);
         --mono-6: light-dark(#b0306f, #f778ba); --mono-7: light-dark(#57606a, #9aa1ab);
+        --map-0: light-dark(#e3e5e9, #2e3239); --map-1: light-dark(#e99d34, #7a4c12); --map-2: light-dark(#cd8222, #a0661a);
+        --map-3: light-dark(#b4690e, #c98424); --map-4: light-dark(#8c4f08, #f2a541); --map-5: light-dark(#633604, #fbd08a);
+        --map-edge: light-dark(#ffffff, #16181c);
         --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --radius: 6px; --radius-lg: 8px;
         --fs-sm: 12px; --fs: 14px; --fs-lg: 16px; --fs-xl: 20px;
         --font: 'Space Grotesk', Inter, 'Helvetica Neue', Arial, system-ui, sans-serif;
@@ -830,6 +833,24 @@ button.ep-bar:hover { background: var(--hover); }
 .ep-graph .ep-gnode text { fill: var(--fg); font-size: 11.5px; font-family: var(--font); }
 .ep-graph .ep-gnode[role="button"] { cursor: pointer; }
 .ep-graph .ep-gnode[role="button"]:hover text, .ep-graph .ep-gnode:focus-visible text { text-decoration: underline; }
+/* 0.30.0: the world map beside the Countries bars; stacks under them on a narrow pane */
+.ep-stat-wide { grid-column: 1 / -1; }
+.ep-map-wrap { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: flex-start; }
+.ep-map-wrap > .ep-bars { flex: 1 1 300px; min-width: 0; }
+.ep-map-box { flex: 2 1 380px; min-width: 0; }
+.ep-map { display: block; width: 100%; max-width: 760px; height: auto; }
+.ep-country { fill: var(--map-0); stroke: var(--map-edge); stroke-width: 0.5px; fill-rule: evenodd; vector-effect: non-scaling-stroke; }
+.ep-country.q0, .ep-swatch.q0 { fill: var(--map-0); background: var(--map-0); }
+.ep-country.q1, .ep-swatch.q1 { fill: var(--map-1); background: var(--map-1); }
+.ep-country.q2, .ep-swatch.q2 { fill: var(--map-2); background: var(--map-2); }
+.ep-country.q3, .ep-swatch.q3 { fill: var(--map-3); background: var(--map-3); }
+.ep-country.q4, .ep-swatch.q4 { fill: var(--map-4); background: var(--map-4); }
+.ep-country.q5, .ep-swatch.q5 { fill: var(--map-5); background: var(--map-5); }
+.ep-country[role="button"] { cursor: pointer; }
+.ep-country[role="button"]:hover, .ep-country[role="button"]:focus-visible { stroke: var(--fg); stroke-width: 1.5px; outline: none; }
+.ep-map-legend { list-style: none; margin: var(--s1) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px var(--s3); font-size: var(--fs-sm); color: var(--fg); }
+.ep-map-legend .ep-swatch.q0 { border: 1px solid var(--line); }
+.ep-map-missing { margin: var(--s1) 0 0; }
 .ep-stat-table { border-collapse: collapse; font-size: var(--fs-sm); width: 100%; }
 .ep-stat-table th { white-space: nowrap; }
 .ep-stat-table th, .ep-stat-table td { text-align: left; padding: 1px 6px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }

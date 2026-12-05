@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-06
+- A world map of the measured countries in the endpoint statistics (Natural Earth outlines, public domain).
+
 ## [0.29.0] - 2026-12-06
 - A Monitor view with the Proxy and a drift sweep with triage.
 

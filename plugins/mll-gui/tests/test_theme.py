@@ -34,6 +34,12 @@ NEW_PAIRS_060 = {"badge-ok": ("#17702f", "#4ac26b"), "badge-warn": ("#875a00", "
 NEW_PAIRS_070 = {"mono-0": ("#2457c5", "#7aa2ff"), "mono-1": ("#1a7f37", "#4ac26b"), "mono-2": ("#b42318", "#ff7b72"),
                  "mono-3": ("#7c4dcc", "#c29bff"), "mono-4": ("#8a5a00", "#d29922"), "mono-5": ("#0e6f86", "#39c5cf"),
                  "mono-6": ("#b0306f", "#f778ba"), "mono-7": ("#57606a", "#9aa1ab")}
+# 0.30.0 (additions only): the world map's sequential amber ramp (--map-1..5,
+# one hue: light→dark in the light theme, separately chosen steps rising in contrast on the dark ground), --map-0 (no
+# endpoints) and --map-edge (the 0.5 px borders, surface-coloured), pinned by name
+MAP_TOKENS = {"map-0": ("#e3e5e9", "#2e3239"), "map-1": ("#e99d34", "#7a4c12"), "map-2": ("#cd8222", "#a0661a"),
+              "map-3": ("#b4690e", "#c98424"), "map-4": ("#8c4f08", "#f2a541"), "map-5": ("#633604", "#fbd08a"),
+              "map-edge": ("#ffffff", "#16181c")}
 PLAIN_050 = {"s1": "4px", "s2": "8px", "s3": "12px", "s4": "16px", "s5": "24px", "radius": "6px", "radius-lg": "8px",
              "fs-sm": "12px", "fs": "14px", "fs-lg": "16px", "fs-xl": "20px",
              # 0.9.0: the embedded families lead both stacks; --font-mono is new (test_v090 pins the faces)
@@ -74,7 +80,7 @@ def test_palette_is_0_2_2_light_and_dark_byte_for_byte():
     assert {k: v for k, v in light.items() if k in LIGHT_022} == LIGHT_022
     assert {k: v for k, v in dark.items() if k in DARK_022} == DARK_022
     assert {k: (light[k], dark[k]) for k in light if k not in LIGHT_022} == \
-        {**NEW_PAIRS_050, **NEW_PAIRS_060, **NEW_PAIRS_070}    # 0.5.0: additions only (0.7.0: the monograms)
+        {**NEW_PAIRS_050, **NEW_PAIRS_060, **NEW_PAIRS_070, **MAP_TOKENS}    # 0.5.0: additions only (0.7.0: the monograms; 0.30.0: the map)
 
 
 def test_plain_tokens_050_pinned_by_name():
@@ -89,7 +95,7 @@ def test_no_other_declaration_of_a_palette_variable():
     outside = set(re.findall(r"--([a-z][a-z0-9-]*)\s*:", text.replace(root_block(), "", 1)))
     assert outside <= LOCAL_TOKENS, outside                 # 0.12.0: element-scoped tokens only, never a palette name
     # each once, colours only in their light-dark() form (0.5.0: plus the pinned additions)
-    assert sorted(declared) == sorted([*LIGHT_022, *NEW_PAIRS_050, *NEW_PAIRS_060, *NEW_PAIRS_070, *PLAIN_050])
+    assert sorted(declared) == sorted([*LIGHT_022, *NEW_PAIRS_050, *NEW_PAIRS_060, *NEW_PAIRS_070, *MAP_TOKENS, *PLAIN_050])
     for name in LIGHT_022:
         assert len(re.findall(r"--" + re.escape(name) + r"\s*:", text)) == 1, name
 
@@ -265,12 +271,13 @@ def test_theme_js_is_allow_listed_and_nothing_else_new():
                               "tab_evidence.js", "tab_history.js", "tab_weights.js", "tab_evals.js", "tab_modify.js",
                               "tab_chat.js", "compare.js", "advanced.js", "stepbutton.js", "free.js", "discover.js", "specialcat.js",
                               "watchlist.js", "monogram.js", "history.js", "shell.js", "newanalysis.js", "wizard.js", "prompts.js", "proxy.js",
-                              "monitor.js", "palette.js", "contextmenu.js", "map.js", "endpoints.js", "workspace.js")
+                              "monitor.js", "palette.js", "contextmenu.js", "map.js", "world.js", "endpoints.js", "workspace.js")
     # 0.4.0; 0.6.0: palette.js; 0.7.0: monogram/history/shell/newanalysis; 0.8.0: tab_chat.js; 0.10.0: special.js,
     # watchlist.js; 0.12.0: specialcat.js (A3), contextmenu.js (A2), map.js (A1); tab_actions.js gone (A5); 0.15.0: endpoints.js; 0.20.0: proxy.js
     # 0.17.0: widgets.js (switches, sliders, folder browser) and dupes.js (catalogue duplicates); 0.19.0: wizard.js, prompts.js
     # 0.23.0: header.js (the Options menu, the local-only badge); 0.24.0: discover.js (was special.js); 0.26.0: runbutton.js; 0.29.0: monitor.js
     # 0.26.1: stepbutton.js (the one button in the pages; after advanced.js, whose helpers it uses)
+    # 0.30.0: world.js (the generated Natural Earth outlines; before endpoints.js, which draws them)
 
 
 def test_theme_js_is_guarded_for_node_and_dom_free_at_top_level():
@@ -310,3 +317,45 @@ def test_mono_badge_contrast_aa(theme, selector):
     assert rule_decl(selector, "background") == f"var(--mono-{selector[-1]})"
     r = ratio(resolve(rule_decl(selector, "color"), theme), resolve(rule_decl(selector, "background"), theme))
     assert r >= 4.5, (theme, selector, round(r, 2))
+
+
+# 0.30.0: the map ramp. OKLCH L strictly falls 1→5 on the light ground and the
+# contrast against the dark ground strictly rises 1→5; --map-5 ≥ 3:1 against --bg and --panel in both themes; --map-0
+# visible against --bg (≥ 1.2:1); the map's rules read the tokens
+def oklch_l(hexv):
+    h = hexv.lstrip("#")
+    lin = []
+    for i in (0, 2, 4):
+        c = int(h[i:i + 2], 16) / 255
+        lin.append(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4)
+    r, g, b = lin
+    lm = 0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b
+    mm = 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b
+    sm = 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b
+    return 0.2104542553 * lm ** (1 / 3) + 0.7936177850 * mm ** (1 / 3) - 0.0040720468 * sm ** (1 / 3)
+
+
+def test_map_ramp_monotone_and_contrast():
+    light, dark = palette()
+    steps = [f"map-{i}" for i in range(1, 6)]
+    ls = [oklch_l(light[n]) for n in steps]
+    assert all(a > b for a, b in zip(ls, ls[1:])), ls                       # light theme: light → dark
+    cs = [ratio(dark[n], dark["bg"]) for n in steps]
+    assert all(a < b for a, b in zip(cs, cs[1:])), cs                       # dark theme: rising contrast on the ground
+    dls = [oklch_l(dark[n]) for n in steps]
+    assert all(a < b for a, b in zip(dls, dls[1:])), dls
+    for pal in (light, dark):
+        for ground in ("bg", "panel"):
+            assert ratio(pal["map-5"], pal[ground]) >= 3.0, (ground, pal["map-5"])
+        assert ratio(pal["map-0"], pal["bg"]) >= 1.2
+        assert ratio(pal["map-0"], pal["map-1"]) >= 1.2                     # no data never reads as one endpoint
+    assert light["map-edge"] == light["bg"] and dark["map-edge"] == dark["bg"]
+
+
+def test_map_rules_read_the_tokens():
+    assert rule_decl(".ep-country", "fill") == "var(--map-0)"
+    assert rule_decl(".ep-country", "stroke") == "var(--map-edge)"
+    assert rule_decl(".ep-country", "stroke-width") == "0.5px"
+    for i in range(6):
+        assert rule_decl(f".ep-country.q{i}, .ep-swatch.q{i}", "fill") == f"var(--map-{i})"
+        assert rule_decl(f".ep-country.q{i}, .ep-swatch.q{i}", "background") == f"var(--map-{i})"

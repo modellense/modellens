@@ -17,6 +17,9 @@
 // bar, a shared-infrastructure graph; counts always as text; "Show as table"), "Filter endpoints" (typing filters only,
 // nothing is sent; an empty result for a URL/host/IP offers Fetch host details), Look up → Fetch host details wording,
 // and a measured HK/MO shown with CN when the core compared it with a listed China as the same (COUNTRY_GROUPS).
+// mll-gui 0.30.0: a world map of the measured countries beside the Countries bars (Natural
+// Earth 1:110m outlines from world.js, M.WORLD; fixed count bins in the --map-* amber ramp; countries without a shape
+// listed under it as "Not on the map"; Show as table leaves it out, its Countries table being its table view).
 "use strict";
 (function (root) {
   const M = root.MLL = root.MLL || {};
@@ -661,14 +664,82 @@
       h("span", { class: "ep-tile-value", text: t.value }), h("span", { class: "ep-tile-label", text: t.label }))));
   }
 
-  // opts: {table: bool, svg: (tag, props, ...kids) builder}; onPick(value) fills the filter box
+  // ---------------------------------------------------------------- 0.30.0: the world map
+  // Fixed bins, so a colour means the same count on every machine; 0 = --map-0 (no endpoints)
+  const MAP_BINS = [{ cls: 1, min: 1, max: 1, label: "1 endpoint" }, { cls: 2, min: 2, max: 3, label: "2–3 endpoints" },
+                    { cls: 3, min: 4, max: 9, label: "4–9 endpoints" }, { cls: 4, min: 10, max: 29, label: "10–29 endpoints" },
+                    { cls: 5, min: 30, max: Infinity, label: "30 or more endpoints" }];
+  const MAP_LABEL = "Map of measured countries (" + NOTE + ")";
+  function binOf(n) { const b = MAP_BINS.find((x) => n >= x.min && n <= x.max); return b ? b.cls : 0; }
+  function endpointsText(n) { return n + (n === 1 ? " endpoint" : " endpoints"); }
+
+  // the raw doc.by_country rows {value, endpoints: [names]} (never the bars' top 10 + Other); a country's
+  // count = its distinct endpoint names; one stored code per country (no COUNTRY_GROUPS on the map). null = no map.
+  // {shapes: [{cc, name, d, count, cls, label}], missing: [{cc, count}] (count desc, then code), bins (occurring only),
+  //  noData, truncated}
+  function mapModel(doc, world) {
+    const d = doc && typeof doc === "object" ? doc : {};
+    const shapes0 = world && typeof world === "object" && Array.isArray(world.countries) ? world.countries : null;
+    if (!shapes0) return null;
+    const sets = new Map();
+    for (const x of arr(d.by_country)) {
+      if (!x || typeof x !== "object") continue;
+      const cc = str(x.value).trim().toUpperCase();
+      if (!cc) continue;
+      const set = sets.get(cc) || new Set();
+      for (const n of arr(x.endpoints)) if (typeof n === "string" && n) set.add(n);
+      sets.set(cc, set);
+    }
+    const counts = new Map([...sets].filter(([, v]) => v.size > 0).map(([k, v]) => [k, v.size]));
+    if (!counts.size) return null;
+    const known = new Set();
+    const shapes = shapes0.filter((c) => c && typeof c === "object" && typeof c.d === "string").map((c) => {
+      const cc = str(c.cc), name = str(c.name) || cc, count = counts.get(cc) || 0;
+      known.add(cc);
+      return { cc, name, d: c.d, count, cls: binOf(count), label: name + " (" + cc + "): " + endpointsText(count) };
+    });
+    const missing = [...counts].filter(([cc]) => !known.has(cc)).map(([cc, count]) => ({ cc, count }))
+      .sort((a, b) => b.count - a.count || (a.cc < b.cc ? -1 : a.cc > b.cc ? 1 : 0));
+    const used = new Set(shapes.map((x) => x.cls));
+    const truncated = !!(d.truncated && d.truncated.by_country);
+    return { shapes, missing, bins: MAP_BINS.filter((b) => used.has(b.cls)), truncated,
+             noData: truncated ? "no endpoints, or beyond the 50 listed" : "no endpoints" };
+  }
+
+  // the map (svg through `s`), its legend and the "Not on the map" line; a counted country is a button that filters by its code
+  function renderMap(h, s, model, onPick, world) {
+    const pick = (cc) => { if (onPick) onPick(cc); };
+    const path = (x) => x.count
+      ? s("path", { class: "ep-country q" + x.cls, d: x.d, role: "button", tabindex: "0", "aria-label": M.show(x.label, 200),
+                    onclick: () => pick(x.cc),
+                    onkeydown: (ev) => { if (ev.key === "Enter" || ev.key === " ") { if (ev.preventDefault) ev.preventDefault(); pick(x.cc); } } },
+          s("title", { text: M.show(x.label + " (" + NOTE + ")", 300) }))
+      : s("path", { class: "ep-country q0", d: x.d, "aria-hidden": "true" });
+    const zero = model.shapes.filter((x) => !x.count), counted = model.shapes.filter((x) => x.count);
+    const svgNode = s("svg", { class: "ep-map", viewBox: str(world && world.viewBox) || "0 0 1000 487", role: "group", "aria-label": MAP_LABEL },
+      zero.map(path), counted.map(path));
+    const legend = h("ul", { class: "ep-map-legend", role: "list" },
+      model.bins.concat([{ cls: 0, label: model.noData }]).map((b) => h("li", {},
+        h("span", { class: "ep-swatch q" + b.cls, "aria-hidden": "true" }), h("span", { text: b.label }))));
+    const missing = model.missing.length ? h("p", { class: "ep-map-missing muted small" }, "Not on the map: ",
+      model.missing.flatMap((x, i) => [i ? ", " : null, h("button", { type: "button", class: "linkish", "data-search": M.show(x.cc, 20),
+        title: M.show(countryName(x.cc) + " (" + NOTE + ")", 300), text: M.show(x.cc, 20) + " " + x.count, onclick: () => pick(x.cc) })])) : null;
+    const cut = model.truncated ? h("p", { class: "muted small", text: "More than 50 countries: the map colours the 50 listed." }) : null;
+    return h("div", { class: "ep-map-box" }, svgNode, legend, missing, cut);
+  }
+
+  // opts: {table: bool, svg: (tag, props, ...kids) builder, world: the outlines (default M.WORLD; null = no map)};
+  // onPick(value) fills the filter box
   function renderStats(h, doc, onPick, opts) {
     const o = opts || {};
     const s = o.svg || svgEl;
     const model = statsModel(doc);
-    const body = model.sections.map((sec) => h("section", { class: "ep-stat ep-stat-" + sec.kind },
+    const world = o.world !== undefined ? o.world : M.WORLD;
+    const map = o.table ? null : mapModel(doc, world);
+    const body = model.sections.map((sec) => h("section", { class: "ep-stat ep-stat-" + sec.kind + (map && sec.key === "by_country" ? " ep-stat-wide" : "") },
       h("h4", { text: sec.title + (sec.key === "shared" ? " (" + sec.note + ")" : "") }),
       o.table && sec.kind !== "list" ? renderTable(h, sec, onPick)
+        : map && sec.key === "by_country" ? h("div", { class: "ep-map-wrap" }, renderBars(h, sec, onPick), renderMap(h, s, map, onPick, world))
         : sec.kind === "bars" ? renderBars(h, sec, onPick)
         : sec.kind === "donut" ? renderDonut(h, s, sec, onPick)
         : sec.kind === "stack" ? renderStack(h, sec)
@@ -930,7 +1001,7 @@
   const out = { lookupValues, runLookup, hostFacts, hostBlock, hostLine, hostLineNodes, endpointRows, renderEndpoints, measuredText,
                 renderCards, hostSections, hostPane, shortUrl, typedTarget, loadEndpointsView: loadView, saveEndpointsView: saveView,
                 flag, countryName, ccText, endpointHaystack: haystack, statsSections, renderStats, ENDPOINT_STATS_KEY: STATS_KEY,
-                statsModel, graphModel, measuredRegion, fetchTarget, emptyRow, ENDPOINT_COUNTRY_GROUPS: COUNTRY_GROUPS,
+                statsModel, graphModel, mapModel, renderMap, MAP_BINS, measuredRegion, fetchTarget, emptyRow, ENDPOINT_COUNTRY_GROUPS: COUNTRY_GROUPS,
                 ENDPOINT_FETCH_TITLE: FETCH_TITLE, ENDPOINT_STATS_TABLE_KEY: TABLE_KEY,
                 ENDPOINTS_VIEW_KEY: VIEW_KEY,
                 ENDPOINT_COLS: COLS, ENDPOINT_MAX_ROWS: MAX_ROWS, HOST_NOTE: NOTE,
