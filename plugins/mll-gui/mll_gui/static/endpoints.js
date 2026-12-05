@@ -385,7 +385,8 @@
 
   async function load() {
     const msg = M.$("ep-msg");
-    if (msg) msg.textContent = "reading the known endpoints…";
+    if (st.rows === null && M.$("ep-out")) M.loading(M.$("ep-out"), "the known endpoints");   // 0.28.0
+    else if (msg) msg.textContent = "reading the known endpoints…";
     const r = await M.api("GET", "/api/reads/endpoints");
     if (r.status === 429) { if (msg) msg.textContent = "the list is being read for another view: press Refresh"; return; }
     if (r.status !== 200) { if (msg) msg.textContent = M.show(r.data && r.data.error, 400); return; }
@@ -809,13 +810,124 @@
     return load();
   }
 
+  // ---------------------------------------------------------------- 0.28.0 the endpoint line / the path line
+  // D1: the cleaned location split for display only: scheme + :// dimmed, host bold, a default port dimmed, other port and
+  // path plain. The parts join back to the input exactly (DEVELOPMENT lesson 82: a display helper never adds URL parts);
+  // anything that is not http(s) with a host is one plain part.
+  const URL_RE = /^(https?)(:\/\/)(\[[0-9A-Fa-f:.]+\]|[^/:?#[\]@\s]+)(:\d{1,5})?([/?#].*)?$/i;
+  function urlParts(loc) {
+    const s = typeof loc === "string" ? loc : "";
+    const m = URL_RE.exec(s);
+    if (!m) return [{ text: s, cls: "" }];
+    const scheme = m[1].toLowerCase(), port = m[4] || "";
+    const dflt = (scheme === "https" && port === ":443") || (scheme === "http" && port === ":80");
+    const out = [{ text: m[1] + m[2], cls: "u-dim" }, { text: m[3], cls: "u-host" }];
+    if (port) out.push({ text: port, cls: dflt ? "u-dim" : "" });
+    if (m[5]) out.push({ text: m[5], cls: "" });
+    return out;
+  }
+
+  // D2 (review m6): chips after the URL, each only when known: the known endpoint's name (host details' document), else the
+  // catalogue's provider link; the API style; the auth header; the measured region (the Endpoints view's CN/HK grouping)
+  function endpointChips(model, hostReply) {
+    const m = model && typeof model === "object" ? model : {};
+    const r = hostReply && typeof hostReply === "object" ? hostReply : {};
+    const doc = r.available && r.doc && typeof r.doc === "object" ? r.doc : {};
+    const ep = doc.endpoint && typeof doc.endpoint === "object" ? doc.endpoint : {};
+    const flags = m.flags && typeof m.flags === "object" ? m.flags : {};
+    const out = [];
+    if (str(ep.name)) out.push({ text: str(ep.name), title: "known endpoint (mll endpoints)", cls: "ep-name" });
+    else if (m.provider && str(m.provider.name)) out.push({ text: str(m.provider.name), title: "provider (catalogue link)", cls: "ep-provider" });
+    const style = str(m.api_style) || str(ep.api_style);
+    if (style) out.push({ text: style, title: "API style", cls: "ep-style" });
+    const auth = str(flags["deployment.auth_header_used"]) || str(ep.auth);
+    if (auth) out.push({ text: "auth: " + auth, title: "auth header", cls: "ep-auth" });
+    const ms = doc.measured && typeof doc.measured === "object" ? doc.measured : null;
+    if (ms && arr(ms.countries).length) {
+      const mr = measuredRegion(ms.countries, arr(ep.listed_countries), ms.compared);
+      out.push({ text: mr.text, title: "measured region: " + noteOf(ms) + (mr.grouped ? "; " + mr.title : ""), cls: "ep-region" });
+    }
+    return out;
+  }
+
+  // D3: badges on the line: the measured region differs from the listed one; W2 (the server's `service_mismatch`, decided
+  // by the plan warning's own rule). Evidence, never a verdict.
+  function endpointBadges(hostReply) {
+    const r = hostReply && typeof hostReply === "object" ? hostReply : {};
+    const doc = r.available && r.doc && typeof r.doc === "object" ? r.doc : {};
+    const out = [];
+    if (doc.measured && doc.measured.compared === "differs") {
+      out.push({ text: "region differs", title: "Measured region: the " + noteOf(doc.measured) + "; " + DIFFERS, cls: "badge-differs" });
+    }
+    const w = r.service_mismatch;
+    if (w && typeof w === "object" && str(w.service) && str(w.endpoint)) {
+      out.push({ text: "answered as " + M.show(w.service, 80), cls: "badge-w2",
+                 title: "W2: the service that answered is not " + M.show(w.endpoint, 80) + " (evidence, not a verdict)" });
+    }
+    return out;
+  }
+  function folderOfPath(p) { const s = str(p); const i = s.lastIndexOf("/"); return i > 0 ? s.slice(0, i) : (i === 0 ? "/" : ""); }
+  function copyText(t) { if (root.navigator && root.navigator.clipboard) root.navigator.clipboard.writeText(String(t)); }
+
+  // D1-D6: the line at the top of Overview and of the Map panel's Info tab (browser only: buttons get handlers).
+  // o: {model (the /api/model reply), row (the catalogue row), host (the /host reply, or null while reading), home, ctx,
+  //     compact (the Map panel), onRefresh (read the host reply again), onHost (scroll to the Host details block)}
+  function locationLine(h, o) {
+    const m = o.model || {}, row = o.row || {}, compact = Boolean(o.compact);
+    const btn = (icon, label, title, run, cls) => h("button", { type: "button", class: (compact ? "icon-btn tiny-btn" : "small-btn") + (cls ? " " + cls : ""),
+      title, "aria-label": label, onclick: run }, compact ? h("span", { "aria-hidden": "true", text: icon + " " }) : null, label);
+    if (m.kind === "file") {
+      const pane = h("div", { class: "fs-pane loc-fs", hidden: true });
+      const close = () => { pane.hidden = true; M.clear(pane); };
+      const browse = () => {
+        if (!pane.hidden) { close(); return; }
+        pane.hidden = false;
+        if (M.widgets) M.widgets.browsePane(pane, { readOnly: true, start: folderOfPath(m.location) || null, close, fill: () => {} });
+      };
+      return h("div", { class: "loc-line" + (compact ? " compact" : "") },
+        h("div", { class: "loc-main" }, h("span", { class: "loc-label", text: "Path" }),
+          h("code", { class: "loc-url", title: M.show(m.location, 2000), text: M.show(M.homePath(m.location, o.home), 2000) })),
+        h("div", { class: "loc-actions" },
+          btn("⧉", "Copy path", "Copy the full path", () => copyText(m.location)),
+          btn("▸", "Show in folder browser", "Opens the folder browser at the file's folder (read-only: nothing is chosen)", browse)),
+        pane);
+    }
+    const reply = o.host;
+    const chips = endpointChips(Object.assign({}, m, { provider: row.provider || m.provider }), reply);
+    const badges = endpointBadges(reply);
+    const url = h("code", { class: "loc-url" }, urlParts(m.location).map((p) => h("span", { class: p.cls || undefined, text: p.text })));
+    const looked = Boolean(reply && reply.available && reply.doc);
+    const canFetch = reply && !looked && reply.reason !== "local server" && reply.unreadable !== true && reply.location;
+    const fetchHost = async () => {
+      const res = await runLookup({ url: reply.location }, o.ctx);
+      if (res && res.done === "run" && o.onRefresh) await o.onRefresh();
+    };
+    const reprobe = () => {
+      const CM = M.ctxMenu;
+      if (!CM) return;
+      const it = CM.modelItems(Object.assign({}, m, row, { model_id: m.model_id, kind: m.kind }), { ctx: o.ctx, sel: null, modify: false }).forms.find((x) => x.cmd === "probe");
+      if (it) it.run();
+    };
+    return h("div", { class: "loc-line" + (compact ? " compact" : "") },
+      h("div", { class: "loc-main" }, h("span", { class: "loc-label", text: "Endpoint" }), url,
+        chips.map((c) => h("span", { class: "chip " + c.cls, title: c.title, text: M.show(c.text, 120) })),
+        badges.map((b) => h("span", { class: "chip ep-badge " + b.cls, title: b.title, text: b.text }))),
+      h("div", { class: "loc-actions" },
+        btn("⧉", "Copy URL", "Copy the URL shown", () => copyText(m.location)),
+        looked && o.onHost ? btn("ⓘ", "Host details", "Go to the Host details below", o.onHost) : null,
+        canFetch ? btn("⟳", FETCH, FETCH_TITLE, fetchHost, "host-lookup") : null,
+        btn("↻", "Re-probe", "Puts the probe plan in the console; nothing is sent until you press Run there", reprobe),
+        reply && reply.reason === "not looked up" ? h("span", { class: "muted small", text: "region and service check after " + FETCH }) : null));
+  }
+
   const out = { lookupValues, runLookup, hostFacts, hostBlock, hostLine, hostLineNodes, endpointRows, renderEndpoints, measuredText,
                 renderCards, hostSections, hostPane, shortUrl, typedTarget, loadEndpointsView: loadView, saveEndpointsView: saveView,
                 flag, countryName, ccText, endpointHaystack: haystack, statsSections, renderStats, ENDPOINT_STATS_KEY: STATS_KEY,
                 statsModel, graphModel, measuredRegion, fetchTarget, emptyRow, ENDPOINT_COUNTRY_GROUPS: COUNTRY_GROUPS,
                 ENDPOINT_FETCH_TITLE: FETCH_TITLE, ENDPOINT_STATS_TABLE_KEY: TABLE_KEY,
                 ENDPOINTS_VIEW_KEY: VIEW_KEY,
-                ENDPOINT_COLS: COLS, ENDPOINT_MAX_ROWS: MAX_ROWS, HOST_NOTE: NOTE };
+                ENDPOINT_COLS: COLS, ENDPOINT_MAX_ROWS: MAX_ROWS, HOST_NOTE: NOTE,
+                urlParts, endpointChips, endpointBadges, locationLine };
   Object.assign(M, out);
   M.endpointsView = { mount, load, lookupTyped, showPane };
   if (typeof module !== "undefined") module.exports = out;

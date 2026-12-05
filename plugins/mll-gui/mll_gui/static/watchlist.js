@@ -60,19 +60,24 @@
       " (" + M.show(str(li.status) || "-", 20) + ")";
   }
 
-  function renderWatchlist(h, rows) {
+  // 0.28.0 (review m3): rowOf(id) = the catalogue row of a profile row (the label "public listing" when it has no
+  // name); optional
+  function renderWatchlist(h, rows, rowOf) {
     const head = ["Model", "Kind", "Categories", "Confidence", "Date", "Why", "Actions"];
     return M.evTable(h, h("tr", {}, head.map((t) => h("th", { text: t }))),
       list(rows).filter((r) => r && typeof r === "object").map((r, i) => {
         const listing = isListing(r);
         const id = !listing && M.isModelId(r.id) ? r.id : null;
-        const name = M.show(str(r.name) || str(r.id) || "-", 300);
+        const cm = id && typeof rowOf === "function" ? rowOf(id) : null;
+        const dn = M.displayName(Object.assign({}, cm || {}, { name: str(r.name) }), str(r.id) || "-");
+        const name = M.show(dn.text, 300);
+        const nameAttrs = dn.label ? { class: "name-label", title: M.NAME_LABEL_TITLE } : {};
         const action = listing
           ? (listingProbe(r) ? h("button", { type: "button", "data-probe": String(i), text: "Probe this" }) : null)
           : (id ? h("a", { href: "#/models/map/" + id, text: "On the map", title: "Re-probe from the side panel (plan → confirm)" }) : null);
         return h("tr", {},
           listing ? h("td", {}, h("div", { text: name }), h("div", { class: "muted small", text: listingLine(r) }))
-                  : h("td", {}, id ? h("a", { href: "#/model/" + id, text: name }) : name),
+                  : h("td", {}, id ? h("a", Object.assign({ href: "#/model/" + id, text: name }, nameAttrs)) : name),
           h("td", { text: M.show(r.kind, 20) }),
           h("td", { text: M.show(Array.isArray(r.categories) ? r.categories.join(", ") : r.categories, 200) }),
           h("td", {}, M.confidence(h, r.confidence)),
@@ -194,7 +199,7 @@
     const rows = watchlistRows(st.doc, st.filter);
     const out = M.clear(M.$("wl-out"));
     out.append(M.el("p", { class: "muted", text: summaryLine(st.doc, rows.length) }));
-    const t = renderWatchlist(M.el, rows);
+    const t = renderWatchlist(M.el, rows, st.ctx && st.ctx.row);
     t.addEventListener("click", (ev) => {
       const b = ev.target.closest("button");
       if (!b || !b.hasAttribute("data-probe")) return;
@@ -232,6 +237,7 @@
     };
     for (const id of ["wl-category", "wl-kind"]) M.$(id).addEventListener("change", changed);
     if (st.doc) paint();
+    else M.loading(M.$("wl-out"), "the watchlist");     // 0.28.0
     return load(false);
   }
 

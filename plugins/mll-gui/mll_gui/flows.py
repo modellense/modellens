@@ -279,6 +279,17 @@ def service_matches(rule: str, tokens: set) -> bool:
     return bool(({svc} | SERVICE_ALIASES.get(svc, set())) & tokens)
 
 
+def w2_mismatch(sigs, base: str, known: dict | None) -> bool:
+    """0.28.0: the W2 rule, one function for the plan warning and the Overview badge: the stored keyless
+    signature rule ids (`nokey-<svc>`, `nf-<svc>`) name no service of the target's tokens (known endpoint name, host).
+    No signature = never."""
+    sigs = [s for s in (sigs or []) if isinstance(s, str) and s]
+    if not sigs:
+        return False
+    toks = target_tokens(base, known)
+    return not any(service_matches(r, toks) for r in sigs)
+
+
 def _header_scheme(header) -> str:
     return "x-api-key" if header == "x-api-key" else "bearer"
 
@@ -854,11 +865,9 @@ class Flows:
                     out["W1"] = WARNING_TEXT["W1"].format(why=why)
                 sigs = res.get("signatures") or []
                 identifiable = known is not None or t.get("host_class") not in ("loopback", "private")
-                if sent and sigs and identifiable:
-                    toks = target_tokens(base, known)
-                    if not any(service_matches(r, toks) for r in sigs):
-                        name = known.get("name") if known else clean_location(base)
-                        out["W2"] = WARNING_TEXT["W2"].format(name=name, origin=origin)
+                if sent and identifiable and w2_mismatch(sigs, base, known):
+                    name = known.get("name") if known else clean_location(base)
+                    out["W2"] = WARNING_TEXT["W2"].format(name=name, origin=origin)
                 m = re.fullmatch(r"required \((x-api-key|bearer)\)", str(auth or ""))
                 if sent and m and m[1] != _header_scheme(cred.get("header")):
                     out["W5"] = WARNING_TEXT["W5"].format(scheme=m[1], header=cred.get("header"))

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-06
+- Endpoint and path lines and field evidence in Overview, a public-listing label and a loading indicator.
+
 ## [0.27.0] - 2026-12-06
 - Fit width for the Map side panel.
 

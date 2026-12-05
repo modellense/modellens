@@ -49,7 +49,7 @@ test("the Chat tab is the last number key (owner 2026-11-29: tabs numbered witho
   assert.deepStrictEqual(M.keyAction({ key: "6" }), { action: "tab", n: 6 });
   assert.strictEqual(M.keyAction({ key: "7" }), null);
   assert.strictEqual(M.tabByNumber("endpoint", false, 5), "chat");
-  assert.strictEqual(M.tabByNumber("file", true, 6), "chat");
+  assert.strictEqual(M.tabByNumber("endpoint", true, 6), "chat");      // 0.28.0 (D8): a file model's Modify is under Weights
   assert.deepStrictEqual(M.parseHash(`#/model/${A}/actions`), { view: "model", id: A, tab: "overview" });
   assert.deepStrictEqual(M.parseHash(`#/model/${A}/chat`), { view: "model", id: A, tab: "chat" });
   assert.strictEqual(M.modelHash(A, "chat"), `#/model/${A}/chat`);

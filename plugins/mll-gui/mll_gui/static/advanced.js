@@ -59,7 +59,7 @@ function helpText(t) { return String(t || "").split("\\n").join("\n"); }
 // in-flight call, never a second concurrent capture (429; review M1).
 async function showStatus(container) {
   clear(container);
-  const page = el("div", { class: "status-page" }, el("h2", { text: "Status" }), el("p", { class: "muted", text: "Loading…" }));
+  const page = el("div", { class: "status-page" }, el("h2", { text: "Status" }), M.loading(null, "status"));   // 0.28.0 (D10)
   container.append(page);
   await loadTree();
   const r = await startReply();
@@ -956,7 +956,7 @@ async function mount(container, path, values) {
   container.append(el("div", { class: "adv" + (closed ? " nav-closed" : "") },
                       el("nav", { id: "nav", "aria-label": "commands" }, collapse,
                          el("ul", { id: "nav-tree", role: "tree", "aria-label": "commands", tabindex: "0", onkeydown: onNavKey, onclick: onNavClick })),
-                      el("div", { id: "main" }, el("p", { class: "muted", text: "Loading…" }))));
+                      el("div", { id: "main" }, M.loading(null, "commands"))));   // 0.28.0 (D10)
   await loadTree();
   renderNav();
   await loadLists();

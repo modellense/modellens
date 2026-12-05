@@ -25,11 +25,14 @@
   }
 
   async function show(box, a, b, ctx) {
+    const wait = M.loading(null, "the comparison");      // 0.28.0
+    box.append(wait);
     const [ra, rb] = await Promise.all([M.api("GET", "/api/model/" + a), M.api("GET", "/api/model/" + b)]);
+    wait.remove();
     for (const r of [ra, rb]) if (r.status !== 200) { box.append(M.el("p", { class: "bad", text: M.show(r.data.error) })); return; }
     const A = ra.data, B = rb.data;
     const head = (m, tag) => M.el("div", {}, M.el("strong", { text: tag + ": " }), M.monoBadge(M.el, m), " ", M.el("a", { href: M.modelHash(m.model_id, "overview"), text: m.model_id }),
-                                  " " + M.show(m.name || "", 120) + " (" + M.show(m.kind, 20) + ")");
+                                  " ", M.el("span", M.nameProps(M.displayName(m, ""), "", 120)), " (" + M.show(m.kind, 20) + ")");
     const rows = compareFields(A, B);
     box.append(M.el("h2", { text: "Compare" }), head(A, "A"), head(B, "B"),
       M.el("p", { class: "muted", text: rows.filter((r) => r.differs).length + " of " + rows.length + " fields differ (≠)" }),

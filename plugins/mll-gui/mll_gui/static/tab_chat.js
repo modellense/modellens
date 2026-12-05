@@ -142,7 +142,7 @@
     M.clear(log);
     if (!st.turns.length) {
       log.append(M.el("div", { class: "chat-empty" },
-        M.el("h3", { text: "Chat with " + M.show(st.name || st.model, 80) }),
+        M.el("h3", { text: "Chat with " + M.show(st.name, 80) }),
         M.el("p", { class: "muted", text: st.session ? "The session is open: write below." :
           "Set the options on the right, then Plan and Start chat to open a session. Nothing is sent before Start chat." })));
     }
@@ -171,7 +171,7 @@
     $("chat-stop").hidden = !live;
     $("chat-send").disabled = !live || st.busy;
     const input = $("chat-input");
-    input.placeholder = live ? "Message " + M.show(st.name || st.model, 60) + "…" : "Open a session to chat (Plan → Start chat on the right)";
+    input.placeholder = live ? "Message " + M.show(st.name, 60) + "…" : "Open a session to chat (Plan → Start chat on the right)";
     for (const id of ["chat-system", "chat-max-tokens", "chat-temperature", "chat-temp-range", "chat-temp-default", "chat-max-requests",
                       "chat-kind-image", "chat-kind-audio", "chat-audio-out", "chat-voice", "chat-max-input"]) $(id).disabled = live;
     paintFiles(live);
@@ -464,7 +464,7 @@
     return h("div", { id: "chat-app", class: "chat-app" + (closed ? " rail-closed" : "") },
       h("section", { class: "chat-main", "aria-label": "conversation" },
         h("div", { class: "chat-top" },
-          h("strong", { class: "chat-name", text: M.show(m.name || m.model_hint || m.model_id, 120) }),
+          h("strong", M.nameProps(M.displayName(m, m.model_id), "chat-name", 120)),   // 0.28.0
           h("span", { id: "chat-pill", class: "chat-pill off" }),
           h("span", { class: "sp" }),
           h("button", { type: "button", class: "small-btn", text: "New chat", title: "Stops the session and clears this conversation", onclick: newChat }),
@@ -538,7 +538,7 @@
       st.model = m.model_id;
       if (keep) { st.turns = keep.turns; st.values = keep.values; }
     }
-    st.name = m.name || m.model_hint || m.model_id;
+    st.name = M.displayName(m, m.model_id).text;      // 0.28.0 (review m3): the label when it has no name
     box.classList.add("chat-box");
     box.append(render(M.el, m));
     restoreValues(st.values);              // the settings of the plan or open session, shown again

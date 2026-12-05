@@ -63,12 +63,16 @@
       f.editable === false ? h("span", { class: "muted small", title: M.show(f.locked || "not editable", 200), text: "🔒" })
         : h("button", { type: "button", class: "icon tiny fx-edit", "data-i": String(i), title: "Edit (your correction; no request)", "aria-label": "Edit " + M.show(f.field, 80), text: "✎" }),
       f.user ? h("button", { type: "button", class: "icon tiny fx-revert", "data-i": String(i), title: "Revert: remove your correction (mll refine --unset)", "aria-label": "Revert " + M.show(f.field, 80), text: "↺" }) : null) : null;
-    const rows = (m.fields || []).map((f, i) => h("tr", { "data-i": String(i), class: f.user ? "user-corrected" : null },
-      h("td", {}, h("code", { text: M.show(f.field, 200) }), fx(f, i),
+    // 0.28.0: the Field cell is a disclosure; opening it shows that field's evidence items (filled by load)
+    // browser pass: the evidence opens in its own full-width row under the field, so the columns stay put
+    const rows = (m.fields || []).flatMap((f, i) => [h("tr", { "data-i": String(i), class: f.user ? "user-corrected" : null },
+      h("td", {}, h("details", { class: "fx-ev", "data-i": String(i) },
+                    h("summary", { title: "Show this field's evidence" }, h("code", { text: M.show(f.field, 200) }))), fx(f, i),
         f.user ? h("span", { class: "chip mine", title: "Your correction: it outranks the measured and claimed evidence, which stays stored", text: "your correction" }) : null),
       M.longCell(h, M.show(f.value) + (conflictKind(f) === "conflict" ? " ⚠" : "")),
       h("td", {}, M.confidence(h, f.confidence)),
-      M.longCell(h, M.show((f.sources || []).join(", "), 300), "muted")));
+      M.longCell(h, M.show((f.sources || []).join(", "), 300), "muted")),
+      h("tr", { class: "fx-ev-row", hidden: true }, h("td", { colspan: "4" }, h("div", { class: "fx-ev-body" })))]);
     const table = M.evTable(h, h("tr", {}, h("th", { text: "Field" }), h("th", { text: "Value" }),
                                    h("th", { text: "Confidence" }), h("th", { text: "Sources" })), rows);
     const lin = m.lineage || {};
@@ -85,6 +89,62 @@
     return h("div", { class: "overview" }, top, table,
              flags.length ? h("div", { class: "panel" }, h("h3", { text: "Deployment" }), h("ul", {}, flags)) : null,
              h("div", { class: "panel" }, parts));
+  }
+
+  // ---------------------------------------------------------------- 0.28.0 (review m2): evidence per field
+  // fetched once per model on the first opening, from the existing /api/model/<id>/evidence read: at most EV_PAGES pages of
+  // EV_PAGE rows (or until the total); a cut list says so with a plain link to the Evidence tab
+  const EV_PAGE = 500, EV_PAGES = 4;
+  function fieldEvidence(rows, field) { return (Array.isArray(rows) ? rows : []).filter((r) => r && r.field === field); }
+  // the next page's offset, or null when every row is in or the page cap is reached
+  function evidenceNext(pages, fetched, total) {
+    if (pages >= EV_PAGES) return null;
+    return fetched < (Number.isFinite(total) ? total : 0) ? fetched : null;
+  }
+  function evidenceCut(fetched, total) { return fetched < total; }
+  function renderFieldEvidence(h, items, f, cut, id) {
+    const rows = items.map((r) => h("tr", {}, M.longCell(h, M.show(r.value)), h("td", { text: M.show(r.source, 200) }),
+      h("td", { text: M.show(r.method, 80) }), h("td", {}, M.confidence(h, r.confidence)), M.longCell(h, M.show(r.note), "muted")));
+    const alts = ((f && f.conflicts) || []).map((c) => h("li", {}, M.show(c.value, 200) + " (" + M.show((c.sources || []).join(", "), 200) + ", " +
+      (typeof c.score === "number" ? c.score.toFixed(2) : "?") + ")"));
+    return h("div", { class: "fx-ev-view" },
+      rows.length ? M.evTable(h, h("tr", {}, ["Value", "Source", "Method", "Confidence", "Note"].map((t) => h("th", { text: t }))), rows)
+                  : h("p", { class: "muted small", text: cut ? "no item of this field in the first rows read" : "no evidence item for this field" }),
+      alts.length ? h("div", { class: "muted small" }, h("strong", { text: "Other values: " }), h("ul", {}, alts)) : null,
+      cut ? h("p", { class: "small" }, h("a", { href: M.modelHash(id, "evidence"), text: "more in Evidence ↗" })) : null);
+  }
+  function wireEvidence(node, m) {
+    let pending = null;
+    const all = () => pending || (pending = (async () => {
+      const rows = [];
+      let pages = 0, total = Number.isFinite(m.evidence_count) ? m.evidence_count : EV_PAGE, off = 0;
+      while (off !== null) {
+        const r = await M.api("GET", "/api/model/" + m.model_id + "/evidence?offset=" + off + "&limit=" + EV_PAGE);
+        if (r.status !== 200) return { error: (r.data && r.data.error) || ("HTTP " + r.status), rows, total };
+        rows.push(...(r.data.rows || []));
+        total = Number.isFinite(r.data.total) ? r.data.total : rows.length;
+        pages++;
+        if (!(r.data.rows || []).length) break;
+        off = evidenceNext(pages, rows.length, total);
+      }
+      return { rows, total };
+    })());
+    node.addEventListener("toggle", async (ev) => {
+      const d = ev.target;
+      if (!d || !d.classList || !d.classList.contains("fx-ev")) return;
+      const tr = d.closest("tr"), evRow = tr && tr.nextElementSibling;
+      if (!evRow || !evRow.classList.contains("fx-ev-row")) return;
+      evRow.hidden = !d.open;
+      if (!d.open || d.getAttribute("data-loaded")) return;
+      d.setAttribute("data-loaded", "1");
+      const body = evRow.querySelector(".fx-ev-body");
+      M.loading(body, "evidence");
+      const got = await all();
+      const f = (m.fields || [])[Number(d.getAttribute("data-i"))];
+      M.clear(body);
+      if (got.error) { body.append(M.el("p", { class: "bad small", text: M.show(got.error, 300) })); d.removeAttribute("data-loaded"); pending = null; return; }
+      body.append(renderFieldEvidence(M.el, fieldEvidence(got.rows, f && f.field), f, evidenceCut(got.rows.length, got.total), m.model_id));
+    }, true);                                   // toggle does not bubble: caught on the way down
   }
 
   // ---------------------------------------------------------------- corrections (the page)
@@ -192,11 +252,24 @@
   async function load(box, m, ctx) {
     const node = renderOverview(M.el, m, ctx.ids(), { edit: true });
     wire(node, m, ctx);
-    box.append(node);
+    wireEvidence(node, m);
+    // 0.28.0: the endpoint line (or the file's path line) above everything else
+    const line = M.el("div", { class: "loc-box" });
+    const row = ctx.row ? ctx.row(m.model_id) : null;
+    const home = ctx.home ? ctx.home() : "";
+    const paintLine = (reply, hb) => {
+      if (!M.locationLine) return;
+      M.clear(line).append(M.locationLine(M.el, { model: m, row, host: reply, home, ctx, onRefresh: () => fillHost(),
+        onHost: hb ? () => hb.scrollIntoView({ block: "start", behavior: "smooth" }) : null }));
+    };
+    box.append(line, node);
+    let fillHost = async () => {};
     if (m.kind === "endpoint" && M.hostBlock) {     // 0.15.0: host details below the fields
-      const hb = M.el("div", { class: "host-box" }, M.el("p", { class: "muted small", text: "reading host details…" }));
+      const hb = M.el("div", { class: "host-box" });
+      M.loading(hb, "host details");
       box.append(hb);
-      const fillHost = async () => {                 // read again after a Look up run from this block ends
+      paintLine(null, null);
+      fillHost = async () => {                       // read again after a Look up run from this block ends
         const r = await M.api("GET", "/api/model/" + m.model_id + "/host");
         if (!hb.isConnected) return;
         const reply = r.status === 200 ? r.data : { available: false, reason: "not looked up", error: r.data && r.data.error };
@@ -207,16 +280,18 @@
         const node2 = M.hostBlock(M.el, reply, { onLookup: lookup });
         M.clear(hb);
         if (node2) hb.append(node2);
+        paintLine(reply, hb);
       };
       await fillHost();
-    }
+    } else paintLine(null, null);
     if (m.lineage && m.lineage.parent_model_id && ctx.modify.ok) {
       const g = await M.api("GET", "/api/model/" + m.model_id + "/gates");
       if (g.status === 200 && g.data.available && g.data.gates.length) box.append(M.renderGate(M.el, g.data.gates[0]));
     }
   }
 
-  const out = { renderOverview, conflictKind, setArg, refineError, runRefine, editValue };
+  const out = { renderOverview, conflictKind, setArg, refineError, runRefine, editValue,
+                EV_PAGE, EV_PAGES, fieldEvidence, evidenceNext, evidenceCut, renderFieldEvidence };
   Object.assign(M, out);
   M.tabLoaders = Object.assign(M.tabLoaders || {}, { overview: load });
   if (typeof module !== "undefined") module.exports = out;

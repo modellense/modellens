@@ -197,6 +197,7 @@
     };
     for (const id of ["free-provider", "free-source", "free-gone", "free-sort"]) M.$(id).addEventListener("change", changed);
     if (st.offers) paint();
+    else M.loading(M.$("free-out"), "free models");     // 0.28.0
     return load(true);
   }
 

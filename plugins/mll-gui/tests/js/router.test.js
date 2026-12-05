@@ -38,7 +38,9 @@ test("bad links", () => {
 
 test("tab numbers follow the order; the shown tabs are numbered 1, 2, 3, … (owner 2026-11-29)", () => {
   assert.deepStrictEqual(M.tabsFor("file", true).map((t) => [t.id, t.n]),
-    [["overview", 1], ["evidence", 2], ["weights", 3], ["evals", 4], ["modify", 5], ["chat", 6]]);
+    [["overview", 1], ["evidence", 2], ["weights", 3], ["evals", 4], ["chat", 5]]);   // 0.28.0 (D8): Modify under Weights
+  assert.deepStrictEqual(M.tabsFor("endpoint", true).map((t) => [t.id, t.n]),
+    [["overview", 1], ["evidence", 2], ["history", 3], ["evals", 4], ["modify", 5], ["chat", 6]]);
   assert.deepStrictEqual(M.tabsFor("endpoint", false).map((t) => [t.id, t.n]),
     [["overview", 1], ["evidence", 2], ["history", 3], ["evals", 4], ["chat", 5]]);
   assert.strictEqual(M.tabByNumber("file", true, 3), "weights");

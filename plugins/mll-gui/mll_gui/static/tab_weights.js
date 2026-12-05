@@ -14,14 +14,23 @@
       (items || []).map((t) => h("tr", {}, COLS.map((c) => h("td", { text: cell(t[c]) })))));
   }
 
+  // 0.28.0 (review n1): for a file model with mll-modify loaded, Modify is a section of this tab (after the
+  // actions and the analysis panels, which keep their own box), drawn by the existing Modify loader
   async function load(box, m, ctx) {
     const lin = m.lineage || {};
+    const panels = M.el("div", { class: "weights-analysis" });
     box.append(M.el("div", { class: "actions" },
-      M.el("button", { type: "button", class: "primary", text: "Inspect", onclick: () => ctx.analysis(box, "inspect", m.model_id) }),
+      M.el("button", { type: "button", class: "primary", text: "Inspect", onclick: () => ctx.analysis(panels, "inspect", m.model_id) }),
       M.el("label", {}, M.el("input", { type: "checkbox", id: "no-spectral" }), " --no-spectral"),
       lin.parent_model_id && !lin.parent_missing ? M.el("button", { type: "button", text: "Diff with parent",
-        onclick: () => ctx.analysis(box, "diff-parent", m.model_id) }) : null));
-    ctx.analysis(box, "inspect", m.model_id, { peek: true });
+        onclick: () => ctx.analysis(panels, "diff-parent", m.model_id) }) : null), panels);
+    ctx.analysis(panels, "inspect", m.model_id, { peek: true });
+    const modify = M.tabLoaders && M.tabLoaders.modify;
+    if (m.kind === "file" && ctx.modify && ctx.modify.loaded && modify) {
+      const sec = M.el("section", { id: "weights-modify", class: "weights-modify", "aria-label": "Modify" }, M.el("h3", { text: "Modify" }));
+      box.append(sec);
+      await modify(sec, m, ctx);
+    }
   }
 
   const out = { renderTensorRows, TENSOR_COLS: COLS };

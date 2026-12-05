@@ -138,7 +138,8 @@
   function fromKeyboard(ev) { return ev.button === -1 || (ev.clientX === 0 && ev.clientY === 0); }
 
   function copy(text) { if (navigator.clipboard) navigator.clipboard.writeText(String(text)); }
-  function displayName(m) { return (m && (m.name || m.model_hint || m.family)) || (m && m.model_id) || "(no name)"; }
+  // 0.28.0: the menu heading's text through core's M.displayName (the label "public listing" before the family)
+  function displayName(m) { return M.displayName(m, (m && (m.family || m.model_id)) || "").text; }
 
   // the values the Advanced forms get for one model (probe needs the stored URL, model and style)
   async function valuesFor(m, path, build) {

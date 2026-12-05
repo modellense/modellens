@@ -271,7 +271,7 @@
                                        "Save runs `mll prompts import`, which writes the set into mll's home folder." }),
       el("div", { class: "actions" }, el("button", { type: "button", class: "primary", text: "New set",
                                                       onclick: () => { ps.ed = blankEditor(); ps.problems = []; paintEditor(); } })),
-      el("div", { id: "pr-list" }, el("p", { class: "muted", text: "Loading…" })), el("div", { id: "pr-remove" }),
+      el("div", { id: "pr-list" }, M.loading(null, "prompt sets")), el("div", { id: "pr-remove" }),   // 0.28.0 (D10): the lens
       el("div", { id: "pr-editor" }), el("p", { id: "pr-status", class: "status", "aria-live": "polite" }));
     paintEditor();
     await loadList();

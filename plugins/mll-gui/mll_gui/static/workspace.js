@@ -314,6 +314,8 @@
     advanced: (path, values) => { st.prefill = values || null; location.hash = M.commandsHash(path); },   // 0.23.0: #/commands
     analysis: (box, kind, id, opts) => analysisPanel(box, kind, id, opts || {}),
     reloadModel: () => { if (st.model) openModel(st.model.model_id, st.tab); },     // after an inline correction
+    row: (id) => st.models.find((m) => m.model_id === id) || null,   // 0.28.0 (review m6): the provider link
+    home: () => st.home,                                              // 0.28.0 (review m5): the catalogue's home for `~`
   };
 
   async function openModel(id, tab) {
@@ -326,6 +328,8 @@
     st.model = m; st.sel = id;
     st.cursor = st.rows.findIndex((x) => x.model && x.model.model_id === id);
     paintRows();
+    const moved = M.tabRedirect(m.kind, tab, st.modify.loaded);   // 0.28.0 (review n1): replaced once, before the tabs
+    if (moved) { tab = moved; history.replaceState(null, "", M.modelHash(id, moved)); st.scrollTo = "weights-modify"; }
     const tabs = M.tabsFor(m.kind, st.modify.loaded);
     if (!tabs.some((t) => t.id === tab)) tab = "overview";
     st.tab = tab;
@@ -335,7 +339,7 @@
     // Remove 1 profile, always two steps; the dry run in the console); after it, back to the list
     const rm = el("span", { class: "mhead-remove" });
     w.append(el("div", { id: "changed-bar", class: "flag", hidden: true }),
-      el("div", { class: "mhead" }, M.monoBadge(el, m), el("h2", { text: show(m.name || m.model_hint || "(no name)", 200) }), el("code", { text: m.model_id }), copy, rm,
+      el("div", { class: "mhead" }, M.monoBadge(el, m), el("h2", M.nameProps(M.displayName(m, ""), "", 200)), el("code", { text: m.model_id }), copy, rm,
         el("span", { class: "chip", text: show(m.kind, 20) }), m.family ? el("span", { class: "chip", text: "family: " + show(m.family, 60) }) : null,
         el("span", { class: "muted", text: show(m.location, 400) })),
       el("p", { class: "muted small", text: "updated " + show(m.updated_at, 40) }));
@@ -351,7 +355,13 @@
     const box = el("div", { class: "tabbox" });
     w.append(nav, box);
     const loader = M.tabLoaders[tab];
-    if (loader) await loader(box, m, ctx);
+    // 0.28.0: the lens while the tab reads its data (app.css hides it once the tab has drawn anything)
+    const lens = M.loading(null, (tabs.find((t) => t.id === tab) || {}).label);
+    box.append(lens);
+    try { if (loader) await loader(box, m, ctx); } finally { lens.remove(); }   // review m2: never a lens left behind
+    const target = st.scrollTo && document.getElementById(st.scrollTo);
+    st.scrollTo = null;
+    if (target) target.scrollIntoView({ block: "start" });
   }
 
   async function route() {
@@ -506,6 +516,7 @@
 
   // ---------------------------------------------------------------- boot
   async function boot() {
+    M.loading($("work"), "the catalogue");     // 0.28.0: the lens until the first view is drawn
     M.consoleInit();
     M.historyInit();                           // 0.7.0 (N2): the console's History tab
     M.shellInit();                             // 0.7.0 (N3): the shell line

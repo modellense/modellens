@@ -20,9 +20,15 @@
   const SPECIAL_ID = "[a-z_]+(?::[a-z_]+)?";                   // 0.24.0: a catalogue special category id (watch:cyber)
 
   // owner (2026-11-29): the number keys follow the tabs this model shows, 1, 2, 3, … with no gaps
+  // 0.28.0: a file model's Modify is a section of its Weights tab, not a tab
   function tabsFor(kind, modifyLoaded) {
-    return TABS.filter((t) => (!t.kind || t.kind === kind) && (!t.modify || modifyLoaded))
+    return TABS.filter((t) => (!t.kind || t.kind === kind) && (!t.modify || (modifyLoaded && kind !== "file")))
       .map((t, i) => Object.assign({}, t, { n: i + 1 }));
+  }
+  // 0.28.0 (review n1): the tab an old link names that this model draws elsewhere (file + modify → weights),
+  // replaced once by the workspace before the tabs are drawn; null = keep the link as it is
+  function tabRedirect(kind, tab, modifyLoaded) {
+    return kind === "file" && tab === "modify" && modifyLoaded ? "weights" : null;
   }
 
   function tabByNumber(kind, modifyLoaded, n) {
@@ -133,7 +139,7 @@
     return "not in this catalogue";
   }
 
-  const out = { TABS, tabsFor, tabByNumber, parseHash, resolveText, commandsHash, catalogueHidden, catalogueKeyOff,
+  const out = { TABS, tabsFor, tabRedirect, tabByNumber, parseHash, resolveText, commandsHash, catalogueHidden, catalogueKeyOff,
                 MODELS_VIEW_KEY, MODELS_DEFAULT, modelsView, saveModelsView, modelsHash, isModelsView, switchState, toggleTarget, switchKey };
   Object.assign(M, out);
   if (typeof module !== "undefined") module.exports = out;

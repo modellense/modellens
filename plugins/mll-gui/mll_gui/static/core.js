@@ -128,8 +128,73 @@
     try { return M.splash.replay(doc, win, { focus: btn }); } catch (e) { return false; }
   }
 
+  // ---- 0.28.0: one display name for a model. name > model_hint > the server's display label ("public listing":
+  // an endpoint with no name whose listing is public) > the caller's fallback (family, model ID, …). `label` is true only
+  // for the display label: drawn muted and italic (class name-label) with NAME_LABEL_TITLE, never taken for a name.
+  const NAME_LABEL_TITLE = "no model name: the endpoint's listing is public (display label, not a name)";
+  function displayName(m, fallback) {
+    const s = (v) => (typeof v === "string" && v.trim() ? v : "");
+    if (m && s(m.name)) return { text: m.name, label: false };
+    if (m && s(m.model_hint)) return { text: m.model_hint, label: false };
+    if (m && s(m.display_label)) return { text: m.display_label, label: true };
+    return { text: s(fallback) || "(no name)", label: false };
+  }
+  // the props of a node that shows a display name (class name-label + the title only for the label)
+  function nameProps(d, cls, max) {
+    return { class: [cls, d.label ? "name-label" : ""].filter(Boolean).join(" ") || undefined,
+             title: d.label ? NAME_LABEL_TITLE : undefined, text: show(d.text, max || 120) };
+  }
+
+  // ---- 0.28.0: a path with the user's home shown as ~ (whole components only); the home is never sent anywhere
+  function homePath(p, home) {
+    if (typeof p !== "string") return "";
+    const hm = typeof home === "string" ? home.replace(/\/+$/, "") : "";
+    if (!hm) return p;
+    if (p === hm) return "~";
+    return p.startsWith(hm + "/") ? "~" + p.slice(hm.length) : p;
+  }
+
+  // ---- 0.28.0: the loading lens. The exact geometry of assets/brand/mll-mark-dark.svg (its
+  // colours as attributes; app.css follows the theme with light-dark() over the brand's two variants only); the two dashed
+  // arcs carry class `spin` (they turn in app.css, after its 150 ms animation-delay; reduced motion = the static mark).
+  const INK = "#F4F3EE", ACC = "#F2A541";
+  const LENS = [
+    ["circle", { class: "ink", cx: "105", cy: "105", r: "76", fill: "none", stroke: INK, "stroke-width": "13" }],
+    ["line", { class: "ink", x1: "161", y1: "161", x2: "214", y2: "214", stroke: INK, "stroke-width": "22", "stroke-linecap": "round" }],
+    ["path", { class: "acc", d: "M97.0 118.9 A16 16 0 1 1 113.0 118.9", fill: "none", stroke: ACC, "stroke-width": "7", "stroke-linecap": "round" }],
+    ["path", { class: "ink spin", d: "M90.0 131.0 A30 30 0 1 1 120.0 131.0", fill: "none", stroke: INK, "stroke-width": "7", "stroke-linecap": "round", "stroke-dasharray": "0.1 11" }],
+    ["path", { class: "ink", d: "M83.0 143.1 A44 44 0 1 1 127.0 143.1", fill: "none", stroke: INK, "stroke-width": "7", "stroke-linecap": "round" }],
+    ["path", { class: "ink spin", d: "M76.0 155.2 A58 58 0 1 1 134.0 155.2", fill: "none", stroke: INK, "stroke-width": "7", "stroke-linecap": "round", "stroke-dasharray": "0.1 11" }],
+    ["circle", { class: "acc dot", cx: "105", cy: "105", r: "5", fill: ACC }]];
+  // h: the element builder, sv: the SVG builder (DOM-free: the tests pass fakes)
+  function loadingTree(h, sv, what) {
+    const w = typeof what === "string" && what.trim() ? " " + what.trim() : "";
+    return h("div", { class: "lens-load", role: "status" },
+      sv("svg", { class: "lens-mark", viewBox: "0 0 240 240", "aria-hidden": "true", focusable: "false" },
+         LENS.map(([tag, a]) => sv(tag, Object.assign({}, a)))),
+      h("span", { class: "lens-text", text: "Loading" + w + "…" }));
+  }
+  // the page's SVG builder for the lens (createElementNS; never a style, href or string handler)
+  const SVGNS = ["http", "//www.w3.org/2000/svg"].join(":");
+  function svgNode(tag, props, ...kids) {
+    const e = document.createElementNS(SVGNS, tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (v === undefined || v === null || v === false || k === "style" || k === "href" || k === "xlink:href" || k.startsWith("on")) continue;
+      e.setAttribute(k, String(v));
+    }
+    for (const kid of kids.flat()) if (kid) e.append(kid);
+    return e;
+  }
+  // shows the lens in `node` (its content replaced) and returns the lens; the view replaces it when its data is in
+  function loading(node, what) {
+    const t = loadingTree(el, svgNode, what);
+    if (node) clear(node).append(t);
+    return t;
+  }
+
   const out = { MAX_TEXT, show, isModelId, modelHash, compareHash, okHref, okMedia, okDownload, pct, confidence, longCell, evTable, el, $, clear, api, setStyleHeight,
-                REPLAY_TITLE, REPLAY_OFF, splashOn, brandTitle, replaySplash };
+                REPLAY_TITLE, REPLAY_OFF, splashOn, brandTitle, replaySplash,
+                NAME_LABEL_TITLE, displayName, nameProps, homePath, loadingTree, loading };
   Object.assign(M, out);
   if (typeof module !== "undefined") module.exports = out;
 })(typeof window !== "undefined" ? window : globalThis);

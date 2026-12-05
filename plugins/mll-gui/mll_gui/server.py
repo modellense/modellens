@@ -158,6 +158,25 @@ def _host_doc(location):
     r = fn(location)
     return r.get("doc"), bool(r.get("unreadable"))
 
+def _service_mismatch(p, doc) -> dict | None:
+    """0.28.0 (review M1/m1): W2 for the Overview badge, by the plan warning's own rule (`flows.w2_mismatch`)
+    over the stored keyless signatures. The known endpoint is the host-details document's, kept only when its base URL
+    equals the profile's location (the exact `rstrip("/")` match of `Flows._resolve_target`): in process, so only after
+    host details were fetched. `deployment.service` is only the badge's text."""
+    from .flows import rule_service, w2_mismatch
+    from .reads import keyless_sigs
+    known = doc.get("endpoint") if isinstance(doc, dict) else None
+    loc = str(p.target.location or "").rstrip("/")
+    if not isinstance(known, dict) or str(known.get("base_url") or "").rstrip("/") != loc or not known.get("name"):
+        return None
+    sigs = keyless_sigs(p)
+    if not w2_mismatch(sigs, p.target.location, known):
+        return None
+    svc = p.get("deployment.service")
+    text = svc if isinstance(svc, str) and svc.strip() else rule_service(sigs[0])
+    return {"service": scrub(text)[:120], "endpoint": str(known.get("name"))}
+
+
 class PortInUse(OSError):
     """The port cannot be bound on 127.0.0.1 (one-line error, exit 1)."""
 
@@ -346,7 +365,11 @@ class App:
                 return {"available": False, "reason": UNREADABLE, "unreadable": True, "model_id": model_id, "location": loc}
             if doc is None:
                 return {"available": False, "reason": "not looked up", "model_id": model_id, "location": loc}
-            return {"available": True, "model_id": model_id, "location": loc, "doc": doc}
+            reply = {"available": True, "model_id": model_id, "location": loc, "doc": doc}
+            mismatch = _service_mismatch(p, doc)
+            if mismatch is not None:             # 0.28.0 (review M1/m1): the one added key
+                reply["service_mismatch"] = mismatch
+            return reply
         return self._host_read(("model", model_id, p.updated_at), read)
 
     def endpoint_host(self, name, url=None) -> dict:

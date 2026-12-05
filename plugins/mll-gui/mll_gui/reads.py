@@ -209,7 +209,7 @@ class Reads:
             rows = self.store.history_profiles(p.id, limit=1)
         if not rows or str(rows[0][0]) < since:
             return None
-        sigs = sorted({e.source.split(":", 1)[1] for e in p.evidence if str(e.source).startswith(SIG_SOURCES)})
+        sigs = keyless_sigs(p)
         listed = p.get("deployment.available_models")
         listing = {}
         for e in p.evidence:
@@ -219,6 +219,22 @@ class Reads:
         return {"profile_id": p.id, "auth": auth, "signatures": sigs, "listing_public": auth == "public listing",
                 "model_listed": (model in listed) if (model and isinstance(listed, list)) else None,
                 "listing": listing}
+
+
+def keyless_sigs(p) -> list[str]:
+    """The stored keyless signature rule ids (`keyless:nokey-*`, `keyless:nf-*` sources), sorted: what W2 compares."""
+    return sorted({e.source.split(":", 1)[1] for e in p.evidence if str(e.source).startswith(SIG_SOURCES)})
+
+
+# 0.28.0: an endpoint profile with no name and no model hint whose stored deployment.auth is
+# the core's "public listing" (endpoint.AUTH_VALUES[0]) is shown as "public listing": a display label, never written
+PUBLIC_LISTING = "public listing"
+
+
+def display_label(p) -> str | None:
+    if p is None or p.target.kind != "endpoint" or p.target.model_hint or p.get("identity.name"):
+        return None
+    return PUBLIC_LISTING if p.get("deployment.auth") == PUBLIC_LISTING else None
 
 
 # ---------------------------------------------------------------- 0.2.0: the workbench's reads
@@ -454,7 +470,8 @@ class Workbench:
                            p.target.model_hint if p is not None else None,
                            p.created_at if p is not None else None,         # 0.17.0: duplicates keep the newest created
                            _lineage_refs(p) if p is not None else (),       # 0.18.1 (C2): every lineage field
-                           _field_count(p))                                 # 0.18.2 (R2): duplicates keep the richest
+                           _field_count(p),                                 # 0.18.2 (R2): duplicates keep the richest
+                           display_label(p))                                # 0.28.0 (D9, review m4): decided here
                     self._lin[r["id"]] = hit
                 out.append({"model_id": r["id"], "kind": r["kind"], "family": r["family"], "name": r["name"],
                             "location": clean_location(r["location"]), "updated_at": r["updated_at"],
@@ -462,6 +479,8 @@ class Workbench:
                             "parent_missing": bool(hit[1]) and hit[1] not in ids})
                 if hit[3]:                       # 0.7.0 (N4): the monogram's fallback, only when there is one
                     out[-1]["vendor"] = hit[3]
+                if len(hit) > 11 and hit[11]:    # 0.28.0 (D9): the display label, only when the rule holds
+                    out[-1]["display_label"] = hit[11]
                 badges = list(hit[5]) + (["parent_removed"] if out[-1]["parent_missing"] else [])
                 if badges:                       # map view markers (experimental)
                     out[-1]["badges"] = badges
@@ -531,7 +550,8 @@ class Workbench:
                 "lineage": {"parent_model_id": parent, "parent_field": pfield, "parent_missing": missing,
                             "status": p.get("lineage.status"), "modifier": p.get("lineage.modifier"),
                             "children": [{"model_id": c["id"], "field": c["field"]} for c in children]},
-                "evidence_count": len(p.evidence)}
+                "evidence_count": len(p.evidence),
+                **({"display_label": lab} if (lab := display_label(p)) else {})}
 
     def evidence(self, pid: str, offset=None, limit=None) -> dict:
         o, n = page_args(offset, limit, default=200, hi=MAX_EVIDENCE)

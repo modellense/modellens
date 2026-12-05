@@ -17,7 +17,7 @@
         if (f.special === "*" ? !sp.length : !sp.includes(f.special)) return false;
       }
       if (!q) return true;
-      return [m.model_id, m.name, m.family, m.location].some((v) => String(v || "").toLowerCase().includes(q));
+      return [m.model_id, m.name, m.family, m.location, m.display_label].some((v) => String(v || "").toLowerCase().includes(q));
     });
   }
 
@@ -368,7 +368,7 @@
       h("span", { class: "indent d" + Math.min(row.depth, 8), text: lin ? "└" : "" }),
       h("span", { class: "kind", text: M.show(m.kind, 20) }),
       M.monoBadge ? M.monoBadge(h, m) : null,                // 0.7.0 (N4): aria-hidden; the name stays in the text
-      h("span", { class: "nm", text: M.show(m.name || m.family || "(no name)", 120) }),
+      h("span", M.nameProps(M.displayName(m, m.family), "nm", 120)),    // 0.28.0: the "public listing" label
       h("span", { class: "id", text: M.show(m.model_id, 40) + tail }));
   }
 

@@ -160,14 +160,16 @@
   const FS_HINT = "Lists one folder at a time on this machine (nothing is read from the files). macOS may ask once whether " +
     "this terminal may read Desktop, Documents or Downloads. mll's home folder and the open catalogue are never offered.";
 
-  // opts: {fill(path), close()}; mounts in `box` (browser only)
+  // opts: {fill(path), close, start, readOnly}; mounts in `box` (browser only). 0.28.0 (review m5): readOnly =
+  // folders open, nothing is chosen (no Use this folder, files shown as text) and a refused start folder shows the refusal
   function browsePane(box, opts) {
+    const ro = Boolean(opts && opts.readOnly);
     const h = M.el;
     const st = { path: null, hidden: false, reply: null };
     async function go(path, first) {
       const r = await M.api("GET", fsUrl(path, st.hidden));
       if (!box.isConnected) return;
-      if (r.status !== 200 && first && path) return go(null, false);       // a typed file or a refused start: the home folder
+      if (r.status !== 200 && first && path && !ro) return go(null, false);       // a typed file or a refused start: the home folder
       if (r.status !== 200) { paint(r.data && r.data.error ? String(r.data.error) : "HTTP " + r.status); return; }
       st.reply = r.data; st.path = r.data.path;
       paint("");
@@ -180,14 +182,14 @@
         h("code", { class: "fs-path", text: M.show(d.path || "", 600) }),
         h("button", { type: "button", class: "tiny-btn", text: "↑ Up", disabled: !d.parent, onclick: () => go(d.parent) }),
         switchNode(h, { checked: st.hidden, text: "show hidden", onchange: (on) => { st.hidden = on; go(st.path); } }),
-        h("button", { type: "button", class: "small-btn", text: "Use this folder", disabled: !d.path || d.choosable === false,
+        ro ? null : h("button", { type: "button", class: "small-btn", text: "Use this folder", disabled: !d.path || d.choosable === false,
                       title: d.choosable === false ? "contains mll's own home folder: choose the model's own folder" : undefined,
                       onclick: () => { opts.fill(d.path); opts.close(); } }),
         h("button", { type: "button", class: "tiny-btn", text: "Close", onclick: () => opts.close() })),
         err ? h("p", { class: "bad small", text: M.show(err, 300) }) : null,
-        d.choosable === false ? h("p", { class: "muted small", text: "This folder contains mll's own home folder, so it cannot be scanned as a whole: open the model's own folder." }) : null,
+        d.choosable === false && !ro ? h("p", { class: "muted small", text: "This folder contains mll's own home folder, so it cannot be scanned as a whole: open the model's own folder." }) : null,
         h("ul", { class: "fs-list", role: "list" }, rows.map((e) => h("li", { class: "fs-" + e.kind + (e.enter || e.choose ? "" : " greyed") },
-          e.enter || e.choose
+          e.enter || (e.choose && !ro)
             ? h("button", { type: "button", class: "linkish", text: (e.kind === "folder" || (e.kind === "link" && e.enter) ? "▸ " : "") + M.show(e.name, 300),
                             title: e.enter ? "open this folder" : "use this file",
                             onclick: () => { if (e.enter) go(e.path); else { opts.fill(e.path); opts.close(); } } })
