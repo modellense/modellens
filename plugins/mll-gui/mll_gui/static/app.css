@@ -216,7 +216,8 @@ tr.differs td.diff-mark { color: var(--fg); }   /* 0.2.3: --warn on --warnbg is 
 pre { white-space: pre-wrap; word-break: break-word; background: var(--panel); padding: var(--s2); border-radius: var(--radius); margin: var(--s2) 0; }
 
 /* 0.5.0 (A6): the console: a bottom panel, a drag handle, the entries on the left, the shown entry on the right */
-#console { border-top: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column;
+#console { position: relative; z-index: 2;   /* 0.28.1 (review m1): above the window-centred lens */
+           border-top: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column;
            box-shadow: 0 -2px 6px var(--shadow); }
 /* field trial: a 12 px hit area with a visible grip; no text selection while a drag runs (body.dragging, set only then) */
 #console-handle { position: relative; height: 12px; flex: none; cursor: ns-resize; touch-action: none; user-select: none;
@@ -875,9 +876,14 @@ tr.fx-ev-row > td > .fx-ev-body { margin: 0 0 var(--s2) var(--s3, 16px); }
 .lens-load { display: flex; flex-direction: column; align-items: center; gap: var(--s2); margin: var(--s4) auto; padding: var(--s3);
              color: var(--muted); font-size: var(--fs-sm); opacity: 0; animation: lens-show 0s linear 150ms forwards; }
 .lens-load .lens-mark { width: 40px; height: 40px; }
-/* browser pass: a view waiting for data shows the lens large (the temporary view); inside rows and blocks it stays small */
-#work > .lens-load, .tabbox > .lens-load { margin-top: 12vh; font-size: var(--fs); }
-#work > .lens-load .lens-mark, .tabbox > .lens-load .lens-mark { width: 112px; height: 112px; }
+/* 0.28.1 (owner): a whole view waiting for data shows the lens in the centre of the window, larger (M.loading(…, {screen: true}));
+   click-through, below the console (z-index 2) and every overlay; inside panels and rows it stays small. A screen lens must
+   not sit inside a transformed or filtered box (the Map's .glass, .map-insp): it would centre on that box instead. */
+/* browser pass: a plate in the page colour (a list or the statistics may still be drawn under it on Refresh) */
+.lens-load.screen { position: fixed; top: 50%; left: 50%; translate: -50% -50%; z-index: 1; margin: 0; padding: var(--s4) var(--s5, 32px);
+                    justify-content: center; align-items: center; pointer-events: none; font-size: var(--fs);
+                    background: var(--bg); border-radius: 16px; box-shadow: 0 6px 28px var(--shadow); }
+.lens-load.screen .lens-mark { width: clamp(120px, 24vmin, 200px); height: clamp(120px, 24vmin, 200px); }
 .lens-load .lens-mark .ink { stroke: light-dark(#0F1720, #F4F3EE); }
 .lens-load .lens-mark .acc { stroke: light-dark(#B4690E, #F2A541); }
 .lens-load .lens-mark .acc.dot { stroke: none; fill: light-dark(#B4690E, #F2A541); }
@@ -886,5 +892,5 @@ tr.fx-ev-row > td > .fx-ev-body { margin: 0 0 var(--s2) var(--s3, 16px); }
 @keyframes lens-show { to { opacity: 1; } }
 @keyframes lens-spin { to { transform: rotate(360deg); } }
 /* a tab's lens steps aside as soon as the tab has drawn anything */
-.tabbox > .lens-load:not(:only-child) { display: none; }
+.tabbox > .lens-load:not(:only-child), .insp-body > .lens-load:not(:only-child) { display: none; }   /* 0.28.1: the Map panel too */
 @media (prefers-reduced-motion: reduce) { .lens-load .lens-mark .spin { animation: none; } }

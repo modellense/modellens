@@ -385,11 +385,11 @@
 
   async function load() {
     const msg = M.$("ep-msg");
-    if (st.rows === null && M.$("ep-out")) M.loading(M.$("ep-out"), "the known endpoints");   // 0.28.0
-    else if (msg) msg.textContent = "reading the known endpoints…";
+    // 0.28.1: the window-centred lens on every read (first load, back to the tab, Refresh); paint() replaces it
+    if (M.$("ep-out")) M.loading(M.$("ep-out"), "the known endpoints", { screen: true, label: "reading the known endpoints…" });
     const r = await M.api("GET", "/api/reads/endpoints");
-    if (r.status === 429) { if (msg) msg.textContent = "the list is being read for another view: press Refresh"; return; }
-    if (r.status !== 200) { if (msg) msg.textContent = M.show(r.data && r.data.error, 400); return; }
+    if (r.status === 429) { if (msg) msg.textContent = "the list is being read for another view: press Refresh"; return unwait(); }
+    if (r.status !== 200) { if (msg) msg.textContent = M.show(r.data && r.data.error, 400); return unwait(); }
     st.rows = Array.isArray(r.data.endpoints) ? r.data.endpoints : [];
     st.error = r.data.error || null;
     if (msg) msg.textContent = st.error ? "endpoints: " + M.show(st.error, 400) : "";
@@ -399,6 +399,13 @@
     paint();
   }
 
+  // 0.28.1 (review M1): an early exit never leaves the lens: the cached rows come back, else the lens goes
+  function unwait() {
+    const out = M.$("ep-out");
+    if (!out || !out.querySelector(".lens-load")) return;
+    if (st.rows !== null) paint(); else out.querySelectorAll(".lens-load").forEach((x) => x.remove());
+  }
+
   // the pane: one endpoint (by name) or one typed URL; `pane` remembers which, for the refresh after a Look up
   async function showPane(target) {
     const box = M.$("ep-detail");
@@ -406,7 +413,7 @@
     st.pane = target;
     box.hidden = false;
     const title = target.name ? str(target.name) + " · " + str(target.location) : str(target.url);
-    M.clear(box).append(M.el("p", { class: "muted", text: "reading " + M.show(title, 200) + "…" }));
+    M.loading(box, title, { label: "reading " + M.show(title, 200) + "…" });   // 0.28.1: the small lens
     const q = target.name ? "name=" + encodeURIComponent(str(target.name)) : "url=" + encodeURIComponent(str(target.url));
     const g = await M.api("GET", "/api/endpoint-host?" + q);
     if (!box.isConnected || st.pane !== target) return;

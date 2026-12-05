@@ -230,7 +230,7 @@ test("AT9: app.css: a 150 ms delay, the spin, light-dark brand colours, a reduce
     assert.ok(read(f).includes("M.loading("), f + " uses M.loading");
   }
   const idx = read("index.html");
-  assert.ok(/<main id="work"[^>]*>\s*<div class="lens-load" role="status">/.test(idx), "the initial placeholder is the lens");
+  assert.ok(/<main id="work"[^>]*>\s*<div class="lens-load( screen)?" role="status">/.test(idx), "the initial placeholder is the lens");   // 0.28.1: screen
 });
 
 // ---------------------------------------------------------------- AT6 static
@@ -282,8 +282,8 @@ test("browser pass: a field's evidence opens in its own full-width row under the
   assert.strictEqual(find(td, (n) => /fx-ev-body/.test((n.props && n.props.class) || "")).length, 1);
 });
 
-test("browser pass: the lens is large as a view placeholder (#work, workspace tabs), small elsewhere", () => {
+test("browser pass: the lens is large as a view placeholder, small elsewhere (0.28.1: the size pin moved to v0281 AT2)", () => {
   const css = fs.readFileSync(path.join(STATIC, "app.css"), "utf8");
   assert.ok(/\.lens-load \.lens-mark \{ width: 40px; height: 40px; \}/.test(css));
-  assert.ok(/#work > \.lens-load \.lens-mark, \.tabbox > \.lens-load \.lens-mark \{ width: 112px; height: 112px; \}/.test(css));
+  assert.ok(/\.lens-load\.screen \.lens-mark \{ width: clamp\(/.test(css));
 });

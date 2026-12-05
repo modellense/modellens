@@ -1442,7 +1442,11 @@
     M.clear(box);
     if (!d) { box.append(el0("p", { class: "bad", text: "could not read this model" })); return; }
     const loader = M.tabLoaders && M.tabLoaders[tab];
-    if (loader) { try { await loader(box, d, inspCtx()); } catch (e) { box.append(el0("p", { class: "bad", text: "this tab failed to load" })); } }
+    // 0.28.1 (browser pass): the small lens stays while the tab's own loader reads (hidden once the tab draws anything)
+    const lens = M.loading(null, (INSP_TABS.find((t) => t.id === tab) || {}).label);
+    box.append(lens);
+    if (loader) { try { await loader(box, d, inspCtx()); } catch (e) { box.append(el0("p", { class: "bad", text: "this tab failed to load" })); } finally { lens.remove(); } }
+    else lens.remove();
     if (S.sel === id && S.inspTab === tab && box.isConnected) autoFit();
   }
   function el0(tag, attrs) { return M.el(tag, attrs); }

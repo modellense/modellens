@@ -154,7 +154,16 @@
   }
 
   // refresh false: the cached document while no profile changed (the catalogue stamp), else a run; true: a run
+  // 0.28.1 (review M1): an early exit never leaves the lens: the stored list comes back, else the lens goes
+  function unwait() {
+    const out = M.$("wl-out");
+    if (!out || !out.querySelector(".lens-load")) return;
+    if (st.doc) paint(); else out.querySelectorAll(".lens-load").forEach((x) => x.remove());
+  }
   async function load(refresh) {
+    try { return await loadOnce(refresh); } finally { unwait(); }
+  }
+  async function loadOnce(refresh) {
     const msg = M.$("wl-msg");
     if (!msg) return;
     const s = await M.api("POST", "/api/analysis", { kind: "watchlist", refresh: Boolean(refresh) });
@@ -172,7 +181,8 @@
       if (g.status !== 200) { msg.textContent = M.show(g.data.error); return; }
       d = g.data;
       if (d.state !== "running") break;
-      msg.textContent = "watchlist: running…";
+      const out = M.$("wl-out");            // 0.28.1 (review m1): drawn once, not again each long-poll round
+      if (out && !out.querySelector(".lens-load")) M.loading(out, "the watchlist", { screen: true, label: "watchlist: running…" });
     }
     if (d.state === "none") { msg.textContent = st.note || "Press Refresh to list the stored profiles (no request is sent)."; return; }
     if (d.state === "error") { msg.textContent = "watchlist failed: " + M.show(d.error); return; }
@@ -237,7 +247,7 @@
     };
     for (const id of ["wl-category", "wl-kind"]) M.$(id).addEventListener("change", changed);
     if (st.doc) paint();
-    else M.loading(M.$("wl-out"), "the watchlist");     // 0.28.0
+    else M.loading(M.$("wl-out"), "the watchlist", { screen: true });     // 0.28.0; 0.28.1: screen
     return load(false);
   }
 

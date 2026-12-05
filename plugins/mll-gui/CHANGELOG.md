@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.28.1] - 2026-12-06
+- The loading indicator is centred in the window and shown on every whole-view wait.
+
 ## [0.28.0] - 2026-12-06
 - Endpoint and path lines and field evidence in Overview, a public-listing label and a loading indicator.
 

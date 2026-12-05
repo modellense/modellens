@@ -95,7 +95,16 @@
     }
   }
 
+  // 0.28.1 (review M1): an early exit never leaves the lens: the stored offers come back, else the lens goes
+  function unwait() {
+    const out = M.$("free-out");
+    if (!out || !out.querySelector(".lens-load")) return;
+    if (st.offers) paint(); else out.querySelectorAll(".lens-load").forEach((x) => x.remove());
+  }
   async function load(peek) {
+    try { return await loadOnce(peek); } finally { unwait(); }
+  }
+  async function loadOnce(peek) {
     const msg = M.$("free-msg");
     if (!peek) {
       const s = await M.api("POST", "/api/analysis", { kind: "free-list", refresh: true });
@@ -109,7 +118,8 @@
       if (g.status !== 200) { msg.textContent = M.show(g.data.error); return; }
       d = g.data;
       if (d.state !== "running") break;
-      msg.textContent = "free list: running…";
+      const out = M.$("free-out");          // 0.28.1 (review m1): drawn once, not again each long-poll round
+      if (out && !out.querySelector(".lens-load")) M.loading(out, "free models", { screen: true, label: "free list: running…" });
     }
     if (d.state === "none") { msg.textContent = "Press Refresh to read the stored free offers (no request is sent)."; return; }
     if (d.state === "error") { msg.textContent = "free list failed: " + M.show(d.error); return; }
@@ -197,7 +207,7 @@
     };
     for (const id of ["free-provider", "free-source", "free-gone", "free-sort"]) M.$(id).addEventListener("change", changed);
     if (st.offers) paint();
-    else M.loading(M.$("free-out"), "free models");     // 0.28.0
+    else M.loading(M.$("free-out"), "free models", { screen: true });     // 0.28.0; 0.28.1: screen
     return load(true);
   }
 

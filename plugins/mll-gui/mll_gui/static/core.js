@@ -167,12 +167,16 @@
     ["path", { class: "ink spin", d: "M76.0 155.2 A58 58 0 1 1 134.0 155.2", fill: "none", stroke: INK, "stroke-width": "7", "stroke-linecap": "round", "stroke-dasharray": "0.1 11" }],
     ["circle", { class: "acc dot", cx: "105", cy: "105", r: "5", fill: ACC }]];
   // h: the element builder, sv: the SVG builder (DOM-free: the tests pass fakes)
-  function loadingTree(h, sv, what) {
+  // 0.28.1: opts.screen = the whole-view lens (fixed, centred in the window, larger; app.css `.lens-load.screen`);
+  // opts.label = the exact text where a page had its own wording (blank or not a string = the default)
+  function loadingTree(h, sv, what, opts) {
+    const o = opts && typeof opts === "object" ? opts : {};
     const w = typeof what === "string" && what.trim() ? " " + what.trim() : "";
-    return h("div", { class: "lens-load", role: "status" },
+    const text = typeof o.label === "string" && o.label.trim() ? o.label : "Loading" + w + "…";
+    return h("div", { class: o.screen ? "lens-load screen" : "lens-load", role: "status" },
       sv("svg", { class: "lens-mark", viewBox: "0 0 240 240", "aria-hidden": "true", focusable: "false" },
          LENS.map(([tag, a]) => sv(tag, Object.assign({}, a)))),
-      h("span", { class: "lens-text", text: "Loading" + w + "…" }));
+      h("span", { class: "lens-text", text }));
   }
   // the page's SVG builder for the lens (createElementNS; never a style, href or string handler)
   const SVGNS = ["http", "//www.w3.org/2000/svg"].join(":");
@@ -186,8 +190,8 @@
     return e;
   }
   // shows the lens in `node` (its content replaced) and returns the lens; the view replaces it when its data is in
-  function loading(node, what) {
-    const t = loadingTree(el, svgNode, what);
+  function loading(node, what, opts) {
+    const t = loadingTree(el, svgNode, what, opts);
     if (node) clear(node).append(t);
     return t;
   }

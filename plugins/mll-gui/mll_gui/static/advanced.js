@@ -59,10 +59,10 @@ function helpText(t) { return String(t || "").split("\\n").join("\n"); }
 // in-flight call, never a second concurrent capture (429; review M1).
 async function showStatus(container) {
   clear(container);
-  const page = el("div", { class: "status-page" }, el("h2", { text: "Status" }), M.loading(null, "status"));   // 0.28.0 (D10)
+  const page = el("div", { class: "status-page" }, el("h2", { text: "Status" }), M.loading(null, "status", { screen: true }));   // 0.28.0 (D10); 0.28.1: screen
   container.append(page);
-  await loadTree();
-  const r = await startReply();
+  let r = null;
+  try { await loadTree(); r = await startReply(); } finally { page.querySelectorAll(".lens-load").forEach((x) => x.remove()); }   // 0.28.1 (review M1)
   clear(page).append(el("h2", { text: "Status" }));
   if (M.header && M.header.paintBadge) M.header.paintBadge(r);
   if (!r || r.status !== 200) { page.append(el("p", { class: "bad", text: M.show((r && r.data && r.data.error) || "no reply", 400) })); return; }
@@ -956,12 +956,17 @@ async function mount(container, path, values) {
   container.append(el("div", { class: "adv" + (closed ? " nav-closed" : "") },
                       el("nav", { id: "nav", "aria-label": "commands" }, collapse,
                          el("ul", { id: "nav-tree", role: "tree", "aria-label": "commands", tabindex: "0", onkeydown: onNavKey, onclick: onNavClick })),
-                      el("div", { id: "main" }, M.loading(null, "commands"))));   // 0.28.0 (D10)
-  await loadTree();
-  renderNav();
-  await loadLists();
-  const c = path && path.length ? navTo(path) : null;
-  if (c) { showForm(c); prefill(c, values); applySweepRule(c); } else showPointer();
+                      el("div", { id: "main" }, M.loading(null, "commands", { screen: true }))));   // 0.28.0 (D10); 0.28.1: screen
+  try {
+    await loadTree();
+    renderNav();
+    await loadLists();
+    const c = path && path.length ? navTo(path) : null;
+    if (c) { showForm(c); prefill(c, values); applySweepRule(c); } else showPointer();
+  } finally {                                   // 0.28.1 (review M1): a failed read never leaves the window-centred lens
+    const main = document.getElementById("main");
+    if (main) main.querySelectorAll(".lens-load").forEach((x) => x.remove());
+  }
 }
 
 // 0.6.0: the palette's read of the tree it already has, and its expand/collapse-all actions for the folds

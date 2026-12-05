@@ -356,7 +356,7 @@
     w.append(nav, box);
     const loader = M.tabLoaders[tab];
     // 0.28.0: the lens while the tab reads its data (app.css hides it once the tab has drawn anything)
-    const lens = M.loading(null, (tabs.find((t) => t.id === tab) || {}).label);
+    const lens = M.loading(null, (tabs.find((t) => t.id === tab) || {}).label, { screen: true });   // 0.28.1: window-centred
     box.append(lens);
     try { if (loader) await loader(box, m, ctx); } finally { lens.remove(); }   // review m2: never a lens left behind
     const target = st.scrollTo && document.getElementById(st.scrollTo);
@@ -468,14 +468,15 @@
       }
       if (s.status !== 200) { clear(panel).append(el("p", { class: "bad", text: show(s.data.error) })); return; }
     }
-    clear(panel).append(el("p", { class: "muted", text: kind + ": running…" }));
+    M.loading(panel, kind, { label: kind + ": running…" });      // 0.28.1: the small lens with the panel's wording
     let d;
     for (;;) {
       const g = await api("GET", "/api/model/" + id + "/analysis/" + kind + "?wait=25" + q);
       if (g.status !== 200) { clear(panel).append(el("p", { class: "bad", text: show(g.data.error) })); return; }
       d = g.data;
       if (d.state !== "running") break;
-      clear(panel).append(el("p", { class: "muted", text: kind + ": running…" }), el("pre", { text: show((d.progress || []).join("\n"), 4000) }));
+      const pre = panel.querySelector("pre") || panel.appendChild(el("pre"));   // 0.28.1 (review m1): the lens stays, the progress updates in place
+      pre.textContent = show((d.progress || []).join("\n"), 4000);
     }
     clear(panel);
     if (d.state === "none") return;
@@ -516,7 +517,7 @@
 
   // ---------------------------------------------------------------- boot
   async function boot() {
-    M.loading($("work"), "the catalogue");     // 0.28.0: the lens until the first view is drawn
+    M.loading($("work"), "the catalogue", { screen: true });     // 0.28.0: the lens until the first view is drawn
     M.consoleInit();
     M.historyInit();                           // 0.7.0 (N2): the console's History tab
     M.shellInit();                             // 0.7.0 (N3): the shell line

@@ -14,7 +14,7 @@ test("AT1: the Free view opened while free-list runs asks wait=25 on every GET",
   const replies = [{ state: "running" }, { state: "running" }, { state: "done", summary: { offers: [] }, as_of: "x", cmdline: "mll free list" }];
   const msg = { textContent: "" };
   M.api = async (method, path) => { urls.push(method + " " + path); return { status: 200, data: replies.shift() }; };
-  M.$ = () => msg;
+  M.$ = (id) => (id === "free-msg" ? msg : null);   // 0.28.1: only the message line (the list box is not faked)
   try {
     await M.free.load(true);                       // the view opened (peek): no POST, only the long-poll
   } finally { M.api = api; M.$ = $; }

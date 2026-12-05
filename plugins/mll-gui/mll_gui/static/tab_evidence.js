@@ -18,7 +18,6 @@
     let offset = 0;
     const more = M.el("button", { type: "button", text: "More" });
     const holder = M.el("div");
-    box.append(holder, more);
     async function page() {
       const r = await M.api("GET", "/api/model/" + m.model_id + "/evidence?offset=" + offset + "&limit=200");
       if (r.status !== 200) { holder.append(M.el("p", { class: "bad", text: r.data.error })); more.hidden = true; return; }
@@ -29,6 +28,7 @@
     }
     more.addEventListener("click", page);
     await page();
+    box.append(holder, more);     // 0.28.1 (browser pass): after the first page, so the tab's lens shows while it reads
   }
 
   const out = { renderEvidenceRows };
