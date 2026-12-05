@@ -539,6 +539,10 @@ button.icon.tiny:hover { background: var(--hover); }
             color: var(--muted); font-size: var(--fs-sm); padding: 4px 8px; }
 .map-insp .insp-tabs button[aria-selected="true"] { color: var(--fg); font-weight: 600; border-bottom-color: var(--accent); }
 .map-insp .wb-link { font-size: var(--fs-sm); white-space: nowrap; }
+/* 0.27.0: Fit width (↔), auto-fit per tab, the workspace link after a table still wider than the panel */
+.map-insp .insp-fit[aria-pressed="true"] { color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.map-insp .insp-autofit { align-self: flex-end; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; margin: 3px 0 0; }
+.map-insp .insp-open { display: block; margin: 2px 0 var(--s2); font-size: var(--fs-sm); }
 .map-insp .insp-tabs { flex-wrap: wrap; }
 .map-insp .insp-body { flex: 1; min-height: 0; overflow: auto; margin: 0 calc(-1 * var(--s4)); padding: var(--s2) var(--s4) var(--s3); font-size: var(--fs-sm); }
 .map-insp .insp-body table { font-size: var(--fs-sm); max-width: none; }

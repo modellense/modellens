@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-06
+- Fit width for the Map side panel.
+
 ## [0.26.1] - 2026-12-05
 - The Plan/Run button in every page; Remove… in the model workspace.
 

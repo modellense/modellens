@@ -210,7 +210,8 @@ def test_m5_the_n2_rule_itself():
 def test_m5_map_set_attribute_calls_name_fixed_attributes():
     js = (STATIC / "map.js").read_text()
     names = re.findall(r"\.setAttribute\(([^,]+),", js)
-    fixed = {'"aria-pressed"', '"aria-checked"', '"d"', '"r"', '"y"', '"x"', '"width"', '"height"', '"viewBox"', '"stroke-width"'}
+    fixed = {'"aria-pressed"', '"aria-checked"', '"d"', '"r"', '"y"', '"x"', '"width"', '"height"', '"viewBox"', '"stroke-width"',
+             '"aria-valuenow"', '"aria-valuemin"', '"aria-valuemax"'}         # 0.27.0: the panel edge's separator values
     assert set(names) - fixed == {"k"}               # the one variable name is svg()'s own loop, checked above
     assert js.count(".setAttribute(k,") == 1
 

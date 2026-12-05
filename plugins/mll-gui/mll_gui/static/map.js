@@ -537,7 +537,7 @@
   function nextNames(mode) { const i = NAMES_MODES.indexOf(mode); return NAMES_MODES[(i < 0 ? 1 : i + 1) % NAMES_MODES.length]; }
   const S = { mounted: false, models: [], group: load("mll-gui.map.group", "family"), within: load("mll-gui.map.within", ""), kind: "",
               flagged: load("mll-gui.map.flagged", false) === true, special: load("mll-gui.map.special", false) === true, multi: new Set(), visited: new Set(), q: "", lineage: true,
-              view: { k: 1, x: 0, y: 0 }, names: NAMES_MODES.includes(load(NAMES_KEY, "fit")) ? load(NAMES_KEY, "fit") : "fit", lay: null, sel: null, inspTab: load("mll-gui.map.insp.tab", "info"), inspW: load(INSP_W_KEY, null), full: null, second: null, ctx: null, els: null, hoverId: null };
+              view: { k: 1, x: 0, y: 0 }, names: NAMES_MODES.includes(load(NAMES_KEY, "fit")) ? load(NAMES_KEY, "fit") : "fit", lay: null, sel: null, inspTab: load("mll-gui.map.insp.tab", "info"), inspW: load(INSP_W_KEY, null), fit: null, autofit: (() => { try { return store().getItem("mll-gui.map.insp.autofit") === "1"; } catch (e) { return false; } })(), full: null, second: null, ctx: null, els: null, hoverId: null };
 
   function within() { return S.within && S.within !== S.group ? S.within : ""; }
   function pinsKey() { return "mll-gui.map.pins." + S.group + (within() ? "." + within() : ""); }
@@ -1298,8 +1298,45 @@
   const INSP_TABS = [{ id: "info", label: "Info" }, { id: "overview", label: "Overview" }, { id: "evidence", label: "Evidence" },
                      { id: "history", label: "History", kind: "endpoint" }, { id: "evals", label: "Evals" }];
   const ACTION_KEYS = { show: "s", probe: "r", drift: "d" };
+  // 0.27.0 (review M1-M4): Fit width, the grip's keys, auto-fit per tab; the pure parts are node-tested
+  const AUTOFIT_KEY = "mll-gui.map.insp.autofit";
+  function inspBounds(wrapW) {
+    return { min: INSP_W.min, max: Math.max(INSP_W.min, Math.min(INSP_W.max, Math.floor((Number(wrapW) || 1200) * 0.6))) };
+  }
+  // the largest sideways overflow of the body's scroll boxes, tables and pre (items {sw, cw}); 0 when none
+  function overflowOf(items) {
+    let most = 0;
+    for (const it of items || []) {
+      const d = Number(it && it.sw) - Number(it && it.cw);
+      if (Number.isFinite(d) && d > most) most = d;
+    }
+    return most;
+  }
+  function fitWidth(cur, extra, wrapW) {
+    const e = Number(extra);
+    return clampInspW(Number(cur) + (Number.isFinite(e) && e > 0 ? e : 0), wrapW);
+  }
+  // a person's Fit: fits, or restores the width before when the panel still has the fitted width
+  function fitToggle(fit, cur, extra, wrapW) {
+    if (fit && fit.at === cur) return { width: clampInspW(fit.prev, wrapW), fit: null };
+    const width = fitWidth(cur, extra, wrapW);
+    return { width, fit: { prev: cur, at: width } };
+  }
+  function gripKey(key, cur, wrapW) {
+    const b = inspBounds(wrapW);
+    if (key === "ArrowLeft") return clampInspW(Number(cur) + 24, wrapW);
+    if (key === "ArrowRight") return clampInspW(Number(cur) - 24, wrapW);
+    if (key === "Home") return b.min;
+    if (key === "End") return b.max;
+    return null;
+  }
+  function autofitOn(v) { return v === "1"; }
+  // auto-fit (review M4): from the person's own width, grown once by this tab's overflow; never saved
+  function autoFitWidth(personW, extra, wrapW) { return fitWidth(clampInspW(personW, wrapW), extra, wrapW); }
+  // the scroll boxes that still overflow after a fit and have no "Open in workspace" link yet (review M2)
+  function overflowing(items) { return (items || []).filter((x) => x && !x.linked && Number(x.sw) > Number(x.cw)); }
   function clampInspW(px, wrapW) {
-    const max = Math.max(INSP_W.min, Math.min(INSP_W.max, Math.floor((Number(wrapW) || 1200) * 0.6)));
+    const max = inspBounds(wrapW).max;
     // nothing stored yet: 42 % of the map, between the minimum and the default
     const want = px === null || px === undefined ? Math.min(INSP_W.dflt, Math.round((Number(wrapW) || 1200) * 0.42)) : Number(px);
     return Math.max(INSP_W.min, Math.min(max, isFinite(want) ? Math.round(want) : INSP_W.dflt));
@@ -1310,16 +1347,63 @@
     S.inspW = clampInspW(px, e.wrap.getBoundingClientRect().width);
     e.wrap.style.setProperty("--insp-w", S.inspW + "px");
     if (keep) save(INSP_W.key, S.inspW);
+    const b = inspBounds(e.wrap.getBoundingClientRect().width);
+    const grip = e.insp.querySelector ? e.insp.querySelector(".insp-grip") : null;
+    if (grip) { grip.setAttribute("aria-valuenow", String(S.inspW)); grip.setAttribute("aria-valuemin", String(b.min)); grip.setAttribute("aria-valuemax", String(b.max)); }
+    const fb = e.insp.querySelector ? e.insp.querySelector(".insp-fit") : null;
+    if (fb) fb.setAttribute("aria-pressed", S.fit && S.fit.at === S.inspW ? "true" : "false");
+  }
+  function wrapWidth() { return S.els.wrap.getBoundingClientRect().width; }
+  function measureBody() {
+    const body = S.els && S.els.insp.querySelector(".insp-body");
+    if (!body) return [];
+    return Array.from(body.querySelectorAll(".tscroll, table, pre")).map((n) => ({
+      sw: n.scrollWidth, cw: n.clientWidth, node: n, box: n.classList.contains("tscroll"),
+      linked: Boolean(n.nextSibling && n.nextSibling.classList && n.nextSibling.classList.contains("insp-open")) }));
+  }
+  // review M2: a table still wider than the panel after a fit gets one link to the same tab in the workspace
+  function linkOverflow() {
+    const m = S.models.find((x) => x.model_id === S.sel);
+    if (!m) return;
+    const tab = S.inspTab === "info" ? "overview" : S.inspTab;
+    for (const it of overflowing(measureBody().filter((x) => x.box))) {
+      const a = M.el("button", { type: "button", class: "linkish small insp-open", title: "This table is wider than the panel", text: "Open in workspace ↗",
+                                 onclick: () => { location.hash = M.modelHash(m.model_id, tab); } });
+      it.node.parentNode.insertBefore(a, it.node.nextSibling);
+    }
+  }
+  function fitPress() {
+    if (!S.els) return;
+    const r = fitToggle(S.fit, S.inspW, overflowOf(measureBody()), wrapWidth());
+    // with Fit each tab on, the width to restore is the person's own, never an auto-fitted one
+    if (r.fit && S.autofit && !S.fit) r.fit.prev = clampInspW(load(INSP_W.key, null), wrapWidth());
+    S.fit = r.fit;
+    setInspW(r.width, true);
+    if (S.fit) linkOverflow();
+  }
+  function autoFit() {
+    if (!S.els || !S.autofit || S.multi.size >= 2) return;
+    setInspW(autoFitWidth(load(INSP_W.key, null), overflowOf(measureBody()), wrapWidth()), false);
+    linkOverflow();
   }
   function bindGrip(grip) {
-    let drag = false;
-    grip.addEventListener("pointerdown", (ev) => { drag = true; if (grip.setPointerCapture) grip.setPointerCapture(ev.pointerId); ev.preventDefault(); ev.stopPropagation(); });
-    grip.addEventListener("pointermove", (ev) => { if (drag) setInspW(S.els.wrap.getBoundingClientRect().right - 12 - ev.clientX); });
-    const end = () => { if (!drag) return; drag = false; setInspW(S.inspW, true); };
+    let drag = false, moved = false, x0 = 0;
+    grip.addEventListener("pointerdown", (ev) => { drag = true; moved = false; x0 = ev.clientX; if (grip.setPointerCapture) grip.setPointerCapture(ev.pointerId); ev.preventDefault(); ev.stopPropagation(); });
+    grip.addEventListener("pointermove", (ev) => {
+      if (!drag) return;
+      if (!moved && Math.abs(ev.clientX - x0) < 3) return;        // a double-click's jitter is not a drag
+      const before = S.inspW;
+      setInspW(S.els.wrap.getBoundingClientRect().right - 12 - ev.clientX);
+      if (S.inspW !== before) moved = true;
+    });
+    // review M3: only a drag that moved the edge is a resize (saved, the fit forgotten); a click or double-click saves nothing
+    const end = () => { if (!drag) return; drag = false; if (moved) { S.fit = null; setInspW(S.inspW, true); } };
     grip.addEventListener("pointerup", end); grip.addEventListener("pointercancel", end);
+    grip.addEventListener("dblclick", (ev) => { ev.preventDefault(); ev.stopPropagation(); fitPress(); });
     grip.addEventListener("keydown", (ev) => {
-      if (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight") return;
-      ev.preventDefault(); ev.stopPropagation(); setInspW(S.inspW + (ev.key === "ArrowLeft" ? 24 : -24), true);
+      const w = gripKey(ev.key, S.inspW, wrapWidth());
+      if (w === null) return;
+      ev.preventDefault(); ev.stopPropagation(); S.fit = null; setInspW(w, true);
     });
   }
   // the workspace's ctx for the tab loaders, with forms that belong to the console sent there instead (no view change)
@@ -1359,6 +1443,7 @@
     if (!d) { box.append(el0("p", { class: "bad", text: "could not read this model" })); return; }
     const loader = M.tabLoaders && M.tabLoaders[tab];
     if (loader) { try { await loader(box, d, inspCtx()); } catch (e) { box.append(el0("p", { class: "bad", text: "this tab failed to load" })); } }
+    if (S.sel === id && S.inspTab === tab && box.isConnected) autoFit();
   }
   function el0(tag, attrs) { return M.el(tag, attrs); }
 
@@ -1409,11 +1494,23 @@
     const wbLink = el("button", { type: "button", class: "linkish wb-link", title: "The model's workspace in the List view: Weights, Modify, Chat, Compare (Enter)", text: "Workspace ↗",
                                   onclick: go(S.inspTab === "info" ? "overview" : S.inspTab) });
     M.clear(box).append(
-      el("div", { class: "insp-grip", role: "separator", "aria-orientation": "vertical", tabindex: "0", "aria-label": "Resize the panel (←/→)", title: "Drag to resize" }),
+      el("div", { class: "insp-grip", role: "separator", "aria-orientation": "vertical", tabindex: "0",
+                  "aria-label": "Resize the panel (←/→, Home/End; double-click to fit)", title: "Drag to resize, double-click to fit" }),
       el("div", { class: "insp-head" }, M.monoBadge(el, m), el("div", { class: "insp-title" }, el("strong", { text: M.show(m.name || m.model_hint || "(no name)", 120) })),
+        el("button", { type: "button", class: "icon tiny insp-fit", "aria-label": "Fit width", "aria-pressed": S.fit && S.fit.at === S.inspW ? "true" : "false",
+                       title: "Fit the panel to its content; press again for the width before (double-click the edge does the same)",
+                       onclick: () => fitPress() }, el("span", { "aria-hidden": "true", text: "↔" })),
         wbLink, el("button", { type: "button", class: "icon tiny", "aria-label": "Close", title: "Close", text: "✕", onclick: () => select(null) })),
       badgeChips(m, "insp-b") || "", actionRow(m) || "", pendingBox(), nav, body);   // never append(null): it writes "null"
+    // outside the tablist (a tablist holds tabs only), right after it
+    box.insertBefore(el("label", { class: "insp-autofit muted small", title: "Fit the panel to each tab when it opens (your own width is kept)" },
+      el("input", { type: "checkbox", checked: S.autofit, onchange: (ev) => {
+        S.autofit = Boolean(ev.target.checked);
+        try { if (S.autofit) store().setItem(AUTOFIT_KEY, "1"); else store().removeItem(AUTOFIT_KEY); } catch (e) { /* best effort */ }
+        if (S.autofit) autoFit(); else setInspW(load(INSP_W.key, null), false);   // no stored width = the default
+      } }), " Fit each tab"), body);
     bindGrip(box.querySelector(".insp-grip"));
+    setInspW(S.inspW, false);                    // the grip's aria values and the Fit button's state
     paintPending();
     if (S.inspTab !== "info") { paintTab(m, body); return; }
     const facts = el("dl", { class: "facts" },
@@ -1452,6 +1549,7 @@
       });
       fillHost();
     }
+    autoFit();
     fullModel(m).then((d) => {
       if (S.sel !== id || !S.els || !extra.isConnected) return;
       if (!d) { extra.textContent = ""; return; }
@@ -1477,6 +1575,7 @@
   // the inspector for a multi-selection: what is in it, and actions that each open one form (nothing is sent from here)
   function renderMulti() {
     const { el } = M, box = S.els.insp;
+    if (S.autofit) setInspW(load(INSP_W.key, null), false);      // an auto-fitted width stays with its tab
     const byId = new Map(S.models.map((m) => [m.model_id, m]));
     const ms = Array.from(S.multi).map((id) => byId.get(id)).filter(Boolean);
     const count = (f) => { const c = new Map(); for (const m of ms) { const k = f(m); c.set(k, (c.get(k) || 0) + 1); } return Array.from(c).sort((a, b) => b[1] - a[1]); };
@@ -1708,6 +1807,7 @@
       const [w, h] = size();
       if (last) { S.view = { k: S.view.k, x: S.view.x + (w - last[0]) / 2, y: S.view.y + (h - last[1]) / 2 }; applyView(false); }
       placeInspector();
+      if (!S.els.insp.hidden) setInspW(S.inspW, false);          // the bounds follow the map's width
       last = [w, h];
     });
     ro.observe(stage);
@@ -1860,7 +1960,8 @@
   function isMounted() { return S.mounted && Boolean(S.els) && document.body.contains(S.els.stage); }
 
   const out = { HINTS, KEYS, hintKey, inPolygon, lassoIds, GROUPS, BADGES, badgesOf, SPECIALS, specialsOf, hostOf, orgOf, splitCluster, packCircles, SPLIT_AT, spiral, lineageOrder, layout, bounds, fitView, nearestInDirection,
-                matchesQ, clusterMatches, collapseKeys, zoomFocus, labelScale, labelStep, nextNames, clampShift, nextSticky, clusterStats, clusterSummary, freeSide, mapChange, labelSmall, liftTarget, LABEL_PX, CNAME_PX, LIFT_MIN_PX, LIFT_PX };
+                matchesQ, clusterMatches, collapseKeys, zoomFocus, labelScale, labelStep, nextNames, clampShift, nextSticky, clusterStats, clusterSummary, freeSide, mapChange, labelSmall, liftTarget,
+                inspBounds, overflowOf, fitWidth, fitToggle, gripKey, autofitOn, autoFitWidth, overflowing, AUTOFIT_KEY, LABEL_PX, CNAME_PX, LIFT_MIN_PX, LIFT_PX };
   M.map = Object.assign({ mount, unmount, update, isMounted, focusNode, select: (id) => select(id), hover: (id, lift) => hover(id, lift), catHover: (id) => catHover(id), state: S }, out);
   M.mapChange = mapChange;
   if (typeof module !== "undefined") module.exports = out;
