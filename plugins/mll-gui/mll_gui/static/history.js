@@ -81,7 +81,9 @@
       return historyAdd(H, { route, command, outcome: warn ? "warnings" : "refused", duration: secs(ms),
                              refusal: warn ? "tick each warning, then plan again" : String(d.error || "HTTP " + (res ? res.status : 0)) });
     }
-    if (typeof d.job === "string") return historyAdd(H, { route, command, outcome: "running", jobId: d.job, duration: null });
+    // 0.26.0 (review n1): a skip that ran is a plan and a run in one call
+    if (typeof d.job === "string") return historyAdd(H, { route: route === "plan" && d.ran === true ? "plan + run" : route, command,
+                                                          outcome: "running", jobId: d.job, duration: null });
     return historyAdd(H, { route, command, outcome: "planned", duration: secs(ms) });
   }
 

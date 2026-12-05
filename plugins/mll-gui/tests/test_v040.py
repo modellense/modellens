@@ -120,7 +120,7 @@ def test_a10_free_js_is_allow_listed_and_loaded():
     from mll_gui import server
     assert "free.js" in server.SCRIPTS and "/free.js" in server.FILES
     html = (STATIC / "index.html").read_text()
-    assert '<script src="/free.js" defer></script>' in html and 'href="#/special"' in html   # 0.10.0: #/free redirects
+    assert '<script src="/free.js" defer></script>' in html and 'href="#/discover"' in html   # 0.10.0: #/free redirects; 0.24.0: to Discover
     assert html.index("/free.js") < html.index("/workspace.js")
     js = (STATIC / "free.js").read_text()
     assert "innerHTML" not in js and "insertAdjacentHTML" not in js and "eval(" not in js

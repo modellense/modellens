@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## [0.26.1] - 2026-12-05
+- The Plan/Run button in every page; Remove… in the model workspace.
+
+## [0.26.0] - 2026-12-05
+- One Plan/Run button for every plan, and a Plan first switch.
+
+## [0.25.0] - 2026-12-05
+- Models: one view with a Map | List switch.
+
+## [0.24.0] - 2026-12-05
+- Discover: Endpoints, Free models and Watchlist in one view.
+
+## [0.23.0] - 2026-12-05
+- Header: New analysis, a local-only badge and an Options menu; Advanced is now Commands.
+
+## [0.22.0] - 2026-12-05
+- Endpoints statistics as charts.
+
 ## [0.21.3] - 2026-12-05
 - The automatic keyless check runs only for OpenAI- and Anthropic-style targets.
 

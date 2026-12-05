@@ -261,7 +261,25 @@ class ChatFlows:
 
     # ---- plan → confirm
     def plan(self, body: dict) -> dict:
-        self._only(body, {"model_id", "settings"})
+        self._only(body, {"model_id", "settings", "skip_plan"})
+        skip = body.get("skip_plan", False)
+        if not isinstance(skip, bool):
+            raise Refusal(400, "skip_plan must be true or false")
+        out = self._plan_one(body)
+        if not skip:
+            return out
+        with self.lock:
+            open_now = self.session is not None
+        if open_now:                             # review m3: its confirm would end the open conversation
+            return {**out, "ran": False, "stopped": "a chat session is open: Start chat ends it, so press it yourself"}
+        try:                                     # 0.26.0: Plan first off: the same confirm, in one call
+            done = self.confirm({"token": out["token"]})
+        except Refusal as exc:
+            kept = out if self.plans.peek(out["token"]) is not None else {k: v for k, v in out.items() if k != "token"}
+            return {**kept, "ran": False, "stopped": exc.error}
+        return {**out, **done, "ran": True}
+
+    def _plan_one(self, body: dict) -> dict:
         p = self._model(body.get("model_id"))
         s = settings_of(body.get("settings"))
         doc, cap, args = self._plan(p.id, s)

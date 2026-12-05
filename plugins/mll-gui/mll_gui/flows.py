@@ -200,6 +200,23 @@ def cost_text(doc: dict) -> str:
     return f"no estimate: {c.get('why_unpriced') or 'not priced'}"
 
 
+LARGE_PLAN = 100      # 0.26.0 (review m1): a skip stops at the plan from this many requests (summed requests_max)
+
+
+def big_plan(doc: dict) -> str | None:
+    """0.26.0 (review m1): why a one-click run stops at the plan even without a warning, or None."""
+    ts = [t for t in doc.get("targets") or [] if isinstance(t, dict)]
+    if any(t.get("requests_max") is None for t in ts):
+        return "the plan is unbounded (no request maximum): look at it before Run"
+    origins = {origin_of(t.get("credentials")) or repr(t.get("credentials")) for t in ts}
+    if len(origins) > 1:
+        return f"the plan reaches {len(origins)} credential origins: look at it before Run"
+    total = sum(int(t.get("requests_max") or 0) for t in ts)
+    if total >= LARGE_PLAN:
+        return f"the plan sends up to {total} requests (≥ {LARGE_PLAN}): look at it before Run"
+    return None
+
+
 def origin_of(cred: dict) -> str | None:
     if not isinstance(cred, dict) or cred.get("sent") is not True:
         return None
@@ -433,9 +450,40 @@ class Flows:
         job = self._start(b.args(), cmd["path"], "run")
         return {"job": job.id, "cmdline": job.cmdline}
 
+    # ---- 0.26.0: Plan first off = plan and confirm in one call, through the same confirm, stopping at the plan
+    @staticmethod
+    def _skip(body: dict) -> bool:
+        v = body.get("skip_plan", False)
+        if not isinstance(v, bool):
+            raise Refusal(400, "skip_plan must be true or false")
+        return v
+
+    def _run_now(self, out: dict, confirm) -> dict:
+        """`out` is a plan reply with its token. Any warning stops at the plan (acked or not: a person looks first); a
+        refused confirm (busy, the plan changed) stops too, with the token kept only while it is still valid."""
+        if out.get("warnings"):
+            return {**out, "ran": False, "stopped": "a warning needs a look at the plan before Run"}
+        why = big_plan(out.get("plan") or {})
+        if why:                                  # review m1: sweeps, open-ended plans
+            return {**out, "ran": False, "stopped": why}
+        try:
+            done = confirm({"token": out["token"]})
+        except Refusal as exc:
+            kept = out if self._peek_any(out["token"]) else {k: v for k, v in out.items() if k != "token"}
+            return {**kept, "ran": False, "stopped": exc.error}
+        return {**out, **done, "plan_cmdline": out.get("cmdline"), "ran": True}
+
+    def _peek_any(self, tok: str) -> bool:
+        return self.plans.peek(tok) is not None
+
     # ---- plan → confirm
     def plan(self, body: dict) -> dict:
-        self._only(body, {"path", "values", "keyless_check", "check", "acks", "targets_text"})
+        self._only(body, {"path", "values", "keyless_check", "check", "acks", "targets_text", "skip_plan"})
+        if self._skip(body):
+            return self._run_now(self._plan_one({k: v for k, v in body.items() if k != "skip_plan"}), self.confirm)
+        return self._plan_one(body)
+
+    def _plan_one(self, body: dict) -> dict:
         if "targets_text" in body:
             return self._plan_list(body)
         self._applying(body)

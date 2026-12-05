@@ -280,7 +280,7 @@ def test_prompt_routes_and_scripts_are_allow_listed():
         assert name in server.SCRIPTS and server.FILES[f"/{name}"] == (name, "text/javascript; charset=utf-8")
         assert server.SCRIPTS.index(name) < server.SCRIPTS.index("contextmenu.js")
     html = (STATIC / "index.html").read_text()
-    assert '<a href="#/prompts" id="nav-prompts">Prompts</a>' in html
+    assert '<a href="#/prompts" id="umenu-prompts" role="menuitem" tabindex="-1">Prompt sets</a>' in html   # 0.24.0 (owner): in Options
 
 
 def test_readme_and_changelog_name_the_view_the_wizard_and_o3():

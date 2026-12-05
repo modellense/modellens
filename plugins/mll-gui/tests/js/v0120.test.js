@@ -255,8 +255,13 @@ test("AT8: menu Show runs `show MODEL_ID` in the console; Re-probe puts a plan e
     const top = e.node.children[0];                                           // the bar sits first in the entry
     assert.ok(top.classList.contains("plan-confirm") && !top.hidden);
     const buttons = top.querySelectorAll("button");
-    assert.deepStrictEqual(buttons.map((b) => b.textContent), ["Confirm and run", "Discard"]);
-    assert.ok(!buttons[0].disabled, "enabled while the console shows this plan's entry");
+    // 0.26.0: the one button reads Run: N requests; armed once its run-arm animation ends (review M1)
+    assert.deepStrictEqual(buttons.map((b) => b.textContent), ["Run: 3–5 requests", "Discard"]);
+    assert.ok(buttons[0].disabled, "not armed yet");
+    const arm = buttons[0].children.find((c) => c.className === "run-arm");
+    arm.listeners.animationend[0]({ animationName: "run-arm" });
+    const armed = e.node.children[0].querySelectorAll("button")[0];
+    assert.ok(!armed.disabled && armed.getAttribute("data-confirm") === "1", "enabled while the console shows this plan's entry");
     const pend = M.pendingPlan();
     assert.strictEqual(pend.kind, "plan");
     assert.strictEqual(pend.entry, e.id);

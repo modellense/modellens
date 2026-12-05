@@ -484,8 +484,8 @@
     nodeMulti: [[["⇧", "click"], "add to or remove from the selection"], [["right-click"], "selection menu"], [["click"], "inspect only this one"], [["dbl-click"], "open"]],
     label: [[["click"], "collapse this bubble"], [["right-click"], "select / copy its models"], [["dbl-click"], "the bubble zooms to it"]],
     cnode: [[["click"], "expand"], [["drag"], "move it (remembered)"], [["right-click"], "menu / unpin"], [["⇧", "drag"], "lasso takes all its models"]],
-    one: [[["s"], "show"], [["d"], "/ r plan drift / re-probe"], [["Enter"], "Workbench"], [["←↑→↓"], "next model"], [["⇧", "click"], "compare"], [["x"], "collapse its bubble"], [["⇧", "X"], "its cluster"], [["i"], "its cluster's facts"], [["Esc"], "clear"]],
-    onePinned: [[["u"], "unpin it"], [["s"], "show"], [["Enter"], "Workbench"], [["←↑→↓"], "next model"], [["⇧", "click"], "compare"], [["x"], "collapse its bubble"], [["Esc"], "clear"]],
+    one: [[["s"], "show"], [["d"], "/ r plan drift / re-probe"], [["Enter"], "workspace"], [["←↑→↓"], "next model"], [["⇧", "click"], "compare"], [["x"], "collapse its bubble"], [["⇧", "X"], "its cluster"], [["i"], "its cluster's facts"], [["Esc"], "clear"]],
+    onePinned: [[["u"], "unpin it"], [["s"], "show"], [["Enter"], "workspace"], [["←↑→↓"], "next model"], [["⇧", "click"], "compare"], [["x"], "collapse its bubble"], [["Esc"], "clear"]],
     two: [[["Compare"], "the pair"], [["⇧", "click"], "swap the second model"], [["Esc"], "clear"]],
     multi: [[["⇧", "click"], "add / remove"], [["⌘", "⇧", "drag"], "lasso more"], [["Probe"], "/ Drift put a plan in the console"], [["Esc"], "clear"]],
     shift: [[["⇧", "drag"], "on the background: lasso"], [["⇧", "click"], "a model: compare / add"], [["⌘", "⇧", "drag"], "add to the selection"]],
@@ -509,8 +509,8 @@
     ["Select", [[["click"], "inspect a model"], [["←↑→↓"], "next model in that direction"], [["Enter"], "open the selected model"], [["⇧", "click"], "second model for Compare"], [["right-click"], "menu for a model, bubble or the map"], [["⇧", "F10"], "menu for the selected model"], [["Esc"], "clear the selection"]]],
     ["Several", [[["⇧", "drag"], "lasso on the background"], [["⌘", "⇧", "drag"], "lasso adds to the selection"], [["⇧", "click"], "add / remove one"], [["Copy IDs"], "all selected IDs"]]],
     ["Clusters", [[["g"], "next grouping"], [["x"], "collapse the selected model's bubble"], [["⇧", "X"], "collapse its whole cluster"], [["click a label"], "collapse / expand"], [["within"], "sub-bubbles by a second grouping"]]],
-    ["Find and filter", [[["/"], "find a model"], [["Enter"], "fly to the first match"], [["Badges only"], "models with a badge"], [["Special only"], "free, no-key, watchlist (Special view)"], [["Lineage"], "show / hide arrows"]]],
-    ["Selected model", [[["s"], "mll show in the console"], [["d"], "drift plan in the console (Confirm and run sends it)"], [["r"], "re-probe plan in the console"], [["Enter"], "open the full Workbench"], [["drag the panel edge"], "resize the side panel (←/→ on its edge)"]]],
+    ["Find and filter", [[["/"], "find a model"], [["Enter"], "fly to the first match"], [["Badges only"], "models with a badge"], [["Special only"], "free, no-key, watchlist (the catalogue's Special filter)"], [["Lineage"], "show / hide arrows"]]],
+    ["Selected model", [[["s"], "mll show in the console"], [["d"], "drift plan in the console (Run sends it)"], [["r"], "re-probe plan in the console"], [["Enter"], "open its workspace (List)"], [["drag the panel edge"], "resize the side panel (←/→ on its edge)"]]],
     ["Layout", [[["drag a model"], "pin it (remembered per grouping)"], [["drag a collapsed bubble"], "move it (remembered; Unpin in its menu)"], [["u"], "unpin the selected model (or Unpin in the panel)"], [["Re-layout"], "forget pins, expand everything"]]],
   ];
 
@@ -577,7 +577,7 @@
     const flagBtn = el("button", { type: "button", class: "tog", "aria-pressed": S.flagged ? "true" : "false", text: "Badges only",
                                    title: "Show only models with a badge: indicators, drift, watchlist hit, parent removed" });
     const specBtn = el("button", { type: "button", class: "tog", "aria-pressed": S.special ? "true" : "false", text: "Special only",
-                                   title: "Show only special models: free offer, chat or media without a key, watchlist hit (as in the Special view)" });
+                                   title: "Show only special models: free offer, chat or media without a key, watchlist hit (as the catalogue's Special filter)" });
     const zoomOut = el("button", { type: "button", class: "icon", "aria-label": "Zoom out (-)", title: "Zoom out (-)", text: "−" });
     const zoomIn = el("button", { type: "button", class: "icon", "aria-label": "Zoom in (+)", title: "Zoom in (+)", text: "+" });
     const fitBtn = el("button", { type: "button", class: "icon wide", title: "Fit everything (f)", text: "Fit" });
@@ -615,7 +615,7 @@
         el("button", { type: "button", class: "icon tiny", "aria-label": "Close", title: "Close (? or Esc)", text: "✕", onclick: () => toggleHelp(false) })),
       el("div", { class: "help-cols" }, KEYS.map(([title, rows]) => el("section", {}, el("h4", { text: title }),
         el("dl", {}, rows.flatMap(([keys, what]) => [el("dt", {}, keyNodes(keys)), el("dd", { text: what })]))))),
-      el("p", { class: "muted small", text: "⌘ is Ctrl outside macOS. Keys work while the map has focus (click it once). Nothing on the map sends a request by itself: Show runs in the console, Re-probe, Drift and Evaluate put their plan there (Confirm and run sends it); correct a field with ✎ in the Overview tab." }));
+      el("p", { class: "muted small", text: "⌘ is Ctrl outside macOS. Keys work while the map has focus (click it once). Nothing on the map sends a request by itself: Show runs in the console, Re-probe, Drift and Evaluate put their plan there (Run sends it); correct a field with ✎ in the Overview tab." }));
     // 0.18.0: the cluster hover card: a dwell element whose CSS animation end shows it (no timers),
     // a leader line in screen pixels, and the card itself; none of them takes the pointer
     const dwell = el("span", { class: "map-dwell", "aria-hidden": "true" });
@@ -1292,8 +1292,8 @@
   // ---------------------------------------------------------------- the docked inspector
   // A panel on the right, under the toolbar, resizable from its left edge (width kept in mll-gui.map.insp.width). For
   // one model: its facts, an actions row (Show runs in the console; Probe, Drift and Evaluate put their plan
-  // there; nothing is sent until Confirm and run), and the Workbench's light tabs (Overview, Evidence, History & drift,
-  // Evaluations) drawn by the same tab loaders. Weights, Modify, Chat and Compare stay in the full Workbench.
+  // there; nothing is sent until Run), and the workspace's light tabs (Overview, Evidence, History & drift,
+  // Evaluations) drawn by the same tab loaders. Weights, Modify, Chat and Compare stay in the model workspace (0.25.0: the List view; was the Workbench).
   const INSP_W = { key: INSP_W_KEY, min: 300, dflt: 380, max: 900 };
   const INSP_TABS = [{ id: "info", label: "Info" }, { id: "overview", label: "Overview" }, { id: "evidence", label: "Evidence" },
                      { id: "history", label: "History", kind: "endpoint" }, { id: "evals", label: "Evals" }];
@@ -1322,7 +1322,7 @@
       ev.preventDefault(); ev.stopPropagation(); setInspW(S.inspW + (ev.key === "ArrowLeft" ? 24 : -24), true);
     });
   }
-  // the Workbench's ctx for the tab loaders, with forms that belong to the console sent there instead (no view change)
+  // the workspace's ctx for the tab loaders, with forms that belong to the console sent there instead (no view change)
   function inspCtx() {
     const base = S.ctx || {};
     const ROUTE = (M.ctxMenu && M.ctxMenu.ROUTE_OF) || {};
@@ -1363,7 +1363,7 @@
   function el0(tag, attrs) { return M.el(tag, attrs); }
 
   // the plan waiting for approval (one at a time, from this panel, a menu or the shell line): what it runs, how many
-  // requests, Show plan (opens its console entry, where Confirm and run is) and Discard
+  // requests, Show plan (opens its console entry, where Run is) and Discard
   function pendingBox() { return M.el("div", { class: "insp-pending", "aria-live": "polite", hidden: true }); }
   function paintPending() {
     const box = S.els && S.els.insp && S.els.insp.querySelector(".insp-pending");
@@ -1377,11 +1377,11 @@
     box.append(el("strong", { text: warn ? "Plan has warnings to tick" : dry ? "Removal waiting for approval" : "Plan waiting for approval" }),
       el("div", {}, el("code", { text: M.show(p.cmdline || p.title, 300) })),
       p.requests && !dry ? el("div", { class: "muted", text: p.requests + " · nothing has been sent yet" }) : "",
-      // the strip only opens the plan's console entry; Confirm and run / Remove are on that entry's own
+      // the strip only opens the plan's console entry; Run / Remove are on that entry's own
       // bar, so what is approved (credential origin, stages, warnings) is on screen (0.5.0 rule)
       el("div", { class: "pp-line" },
         el("button", { type: "button", class: "primary", text: warn ? "Tick them in the console" : "Show plan",
-                       title: dry ? "Shows the dry run in the console; Remove is there" : "Shows the plan in the console; Confirm and run is there",
+                       title: dry ? "Shows the dry run in the console; Remove is there" : "Shows the plan in the console; Run is there",
                        onclick: () => M.reviewPending() }),
         el("button", { type: "button", text: "Discard", onclick: () => M.discardPending() })));
   }
@@ -1406,7 +1406,7 @@
     const nav = el("div", { class: "insp-tabs", role: "tablist", "aria-label": "model details" },
       tabs.map((t) => el("button", { type: "button", role: "tab", "aria-selected": t.id === S.inspTab ? "true" : "false", text: t.label,
         onclick: () => { S.inspTab = t.id; save("mll-gui.map.insp.tab", t.id); renderInspector(); } })));
-    const wbLink = el("button", { type: "button", class: "linkish wb-link", title: "The full Workbench: Weights, Modify, Chat, Compare (Enter)", text: "Workbench ↗",
+    const wbLink = el("button", { type: "button", class: "linkish wb-link", title: "The model's workspace in the List view: Weights, Modify, Chat, Compare (Enter)", text: "Workspace ↗",
                                   onclick: go(S.inspTab === "info" ? "overview" : S.inspTab) });
     M.clear(box).append(
       el("div", { class: "insp-grip", role: "separator", "aria-orientation": "vertical", tabindex: "0", "aria-label": "Resize the panel (←/→)", title: "Drag to resize" }),
@@ -1433,7 +1433,7 @@
     body.append(facts, extra,
       el("div", { class: "insp-actions" },
         el("button", { type: "button", text: "Focus", title: "Zoom to this model and its lineage", onclick: () => { const nb = neighbourhood(id); zoomTo(S.lay.nodes.filter((n) => nb.ids.has(n.id))); } }),
-        el("button", { type: "button", text: "Chat ↗", title: "The Workbench's Chat tab", onclick: go("chat") })),
+        el("button", { type: "button", text: "Chat ↗", title: "The workspace's Chat tab", onclick: go("chat") })),
       second ? el("div", { class: "insp-compare" }, el("span", { class: "muted", text: "second: " + M.show(second.name || second.model_id, 50) }),
                   el("button", { type: "button", class: "primary", text: "Compare", onclick: () => { location.hash = M.compareHash(id, second.model_id); } }))
              : el("p", { class: "muted small", text: "Shift-click another model to compare." }));
@@ -1498,7 +1498,7 @@
     };
     const formBtn = (m, path, label) => {
       const b = el("button", { type: "button", class: "tiny-btn" + (S.visited.has(path[0] + ":" + m.model_id) ? " done" : ""), text: label,
-                               title: "Put this model's " + path[0] + " plan in the console (nothing is sent until you press Confirm and run there)" });
+                               title: "Put this model's " + path[0] + " plan in the console (nothing is sent until you press Run there)" });
       b.addEventListener("click", () => openForm(m, path, b));
       return b;
     };
@@ -1523,7 +1523,7 @@
         ms.length === 2 ? el("button", { type: "button", class: "primary", text: "Compare", onclick: () => { location.hash = M.compareHash(ids[0], ids[1]); } }) : null,
         copy,
         el("button", { type: "button", text: "Zoom to", onclick: () => zoomTo(S.lay.nodes.filter((n) => S.multi.has(n.id))) })),
-      el("p", { class: "muted small", text: "Probe and Drift each put that model's plan in the console: nothing is sent until you press Confirm and run there (one plan at a time; done ones are ticked). Shift-click adds or removes a model." }),
+      el("p", { class: "muted small", text: "Probe and Drift each put that model's plan in the console: nothing is sent until you press Run there (one plan at a time; done ones are ticked). Shift-click adds or removes a model." }),
       el("ul", { class: "multi-list" }, rows),
       ms.length > 200 ? el("p", { class: "muted small", text: "+" + (ms.length - 200) + " more (Copy IDs has all)" }) : null);
     box.insertBefore(pendingBox(), box.querySelector(".facts"));

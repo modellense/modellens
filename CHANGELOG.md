@@ -2,6 +2,9 @@
 
 All notable changes to ModelLens (core) are listed here. Plugins keep their own changelogs under `plugins/`.
 
+## [0.48.2] - 2026-12-05
+- Hong Kong and Macao count as China when comparing listed and measured regions.
+
 ## [0.48.1] - 2026-12-05
 - Small fixes for the new API styles: no-key probes, credential notes, Gemini model choice, local-server base URLs.
 

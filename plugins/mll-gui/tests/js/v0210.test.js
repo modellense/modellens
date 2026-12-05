@@ -73,12 +73,12 @@ test("G3: search by IP, country code and name, city, provider, ASN, contact, net
 
 test("G2: statistics sections and the panel; a value click searches for it", () => {
   const s = M.statsSections(STATS);
-  assert.deepStrictEqual(s.map((x) => x.title), ["Countries", "Cities", "Providers", "ASNs", "Listed vs measured", "Shared infrastructure", "Role mailboxes"]);
+  assert.deepStrictEqual(s.map((x) => x.title), ["Countries", "Providers", "ASNs", "Cities", "Listed vs measured", "Shared infrastructure", "Role mailboxes"]);
   assert.strictEqual(s[0].items[0].label, "\u{1F1E8}\u{1F1F3} CN");
-  assert.strictEqual(s[3].items[0].search, "AS64500");
-  assert.deepStrictEqual(s[4].items.map((x) => x.label), ["same", "differs", "not looked up", "local"]);
+  assert.strictEqual(s[2].items[0].search, "AS64500");   // 0.22.0: Providers, ASNs, Registrars, Cities
+  assert.deepStrictEqual(s[4].items.map((x) => x.label), ["same", "differs", "not fetched", "local"]);
   const picked = [];
-  const panel = M.renderStats(h, STATS, (v) => picked.push(v));
+  const panel = M.renderStats(h, STATS, (v) => picked.push(v), { svg: h });
   const btn = find(panel, (n) => n.tag === "button" && n.props["data-search"] === "abuse@cloud.example")[0];
   btn.props.onclick();
   assert.deepStrictEqual(picked, ["abuse@cloud.example"]);

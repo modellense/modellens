@@ -33,10 +33,10 @@ test("AT1: empty query = views, actions, then commands in tree order", () => {
   const shown = M.paletteFilter(items, "");
   const kinds = shown.map((i) => i.kind);
   const firstAction = kinds.indexOf("action"), firstCmd = kinds.indexOf("command");
-  assert.deepStrictEqual(kinds.slice(0, 9), Array(9).fill("view"));   // 0.10.0: Special, Watchlist; Map view, In catalogue tab; 0.15.0: Endpoints; 0.19.0: Prompt sets
-  assert.deepStrictEqual(shown.slice(0, 9).map((i) => i.label), ["Map", "Workbench", "Special", "Special models in the catalogue",
-                                                                 "Free models", "Watchlist", "Endpoints", "Prompt sets", "Advanced"]);
-  assert.ok(firstAction === 9 && firstCmd > firstAction);
+  assert.deepStrictEqual(kinds.slice(0, 12), Array(12).fill("view"));   // 0.25.0: Models, Map, List   // 0.10.0: Special, Watchlist; Map view, In catalogue tab; 0.15.0: Endpoints; 0.19.0: Prompt sets; 0.23.0: New analysis, Status, Commands
+  assert.deepStrictEqual(shown.slice(0, 12).map((i) => i.label), ["Models", "Map", "List", "Discover", "Endpoints and hosts",
+                                                                 "Free models", "Watchlist", "Special models in the catalogue", "Prompt sets", "New analysis", "Status", "Commands"]);   // 0.24.0: Discover
+  assert.ok(firstAction === 12 && firstCmd > firstAction);
   assert.ok(kinds.slice(firstCmd).every((k) => k === "command"));
   const cmds = shown.filter((i) => i.kind === "command").map((i) => i.label);
   assert.deepStrictEqual(cmds, GROUPS.flatMap((g) => g.commands.map((c) => c.label)));
@@ -44,7 +44,7 @@ test("AT1: empty query = views, actions, then commands in tree order", () => {
   // the expand/collapse actions name their tree
   const labels = items.filter((i) => i.kind === "action").map((i) => i.label).join(" | ");
   assert.match(labels, /catalogue groups/);
-  assert.match(labels, /Advanced command tree/);
+  assert.match(labels, /Commands tree/);              // 0.23.0: was "Advanced command tree"
 });
 
 test("AT1: 'fr up' puts free update first; 'prov' lists the provider group", () => {
@@ -137,7 +137,7 @@ function env(hash) {
   return { e, calls };
 }
 
-test("AT3: Enter on free update sets #/advanced/free/update (a valid deep link) and fetches nothing", () => {
+test("AT3: Enter on free update sets #/commands/free/update (a valid deep link) and fetches nothing", () => {
   const realFetch = globalThis.fetch;
   let fetched = 0;
   globalThis.fetch = () => { fetched++; return Promise.reject(new Error("no")); };
@@ -149,8 +149,8 @@ test("AT3: Enter on free update sets #/advanced/free/update (a valid deep link) 
     M.paletteSetQuery(st, "fr up");
     const { e, calls } = env("#/");
     assert.strictEqual(M.paletteKey(st, "Enter", e), true);
-    assert.deepStrictEqual(calls.setHash, ["#/advanced/free/update"]);
-    assert.deepStrictEqual(M.parseHash(calls.setHash[0]), { view: "advanced", path: ["free", "update"] });
+    assert.deepStrictEqual(calls.setHash, ["#/commands/free/update"]);          // 0.23.0: was #/advanced/…
+    assert.deepStrictEqual(M.parseHash(calls.setHash[0]), { view: "commands", path: ["free", "update"] });
     assert.strictEqual(fetched, 0);
     assert.strictEqual(st.open, false);
     assert.strictEqual(opener.focused, 1);                        // focus back to the element that opened it
@@ -161,7 +161,7 @@ test("AT3: Enter on the command already shown re-renders without changing the ha
   const st = M.paletteNewState();
   M.paletteOpenState(st, null, M.paletteItems(GROUPS, {}));
   M.paletteSetQuery(st, "free update");
-  const { e, calls } = env("#/advanced/free/update");
+  const { e, calls } = env("#/commands/free/update");
   M.paletteKey(st, "Enter", e);
   assert.deepStrictEqual(calls.setHash, []);
   assert.strictEqual(calls.rerender, 1);
@@ -250,8 +250,10 @@ test("AT4: [ maps to the current view's pane and is ignored in fields", () => {
   assert.deepStrictEqual(M.keyAction(ev("[")), { action: "pane" });
   for (const t of ["INPUT", "TEXTAREA", "SELECT"]) assert.strictEqual(M.keyAction(ev("[", { targetTag: t })), null);
   assert.strictEqual(M.keyAction(ev("[", { targetEditable: true })), null);
-  assert.strictEqual(M.paneForView("advanced"), "advanced");
-  for (const v of ["home", "model", "compare", "free", "error", "resolve"]) assert.strictEqual(M.paneForView(v), "catalogue", v);
+  assert.strictEqual(M.paneForView("commands"), "advanced");        // 0.23.0: the router says commands
+  assert.strictEqual(M.paneForView(M.parseHash("#/commands/drift").view), "advanced");
+  for (const v of ["home", "model", "compare", "free", "error", "resolve", "redirect", "map", "list"]) assert.strictEqual(M.paneForView(v), "catalogue", v);
+  assert.strictEqual(M.paneForView("status"), null);               // 0.25.0: no catalogue pane off Models
 });
 
 // ---------------------------------------------------------------- AT6: console height

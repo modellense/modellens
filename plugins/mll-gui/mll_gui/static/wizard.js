@@ -27,8 +27,8 @@
     { id: "review", title: "Review", text: "Every choice in words. Nothing has been sent.",
       why: "Read where the key goes and what is measured before you plan." },
     { id: "plan", title: "Plan",
-      text: "Plan runs the keyless check (when a key is set and used, OpenAI and Anthropic style only), then shows the plan in the console; Confirm and run sends it.",
-      why: "Nothing is sent until you confirm the plan in the console." },
+      text: "Plan runs the keyless check (when a key is set and used, OpenAI and Anthropic style only), then shows the plan in the console; Run sends it.",
+      why: "Nothing is sent until you press Run." },
   ];
   const INTENSITY = [
     "the standard probe: identity, the sampling check, the tokenizer (unless off), guardrails at the chosen level and the common service signatures",
@@ -200,10 +200,8 @@
       return [M.evTable(el, el("tr", {}, el("th", { text: "Choice" }), el("th", { text: "In words" })),
                 reviewLines(s, wz.hooks && wz.hooks.keySet).map(([k, v]) => el("tr", {}, el("td", { text: k }), M.longCell(el, M.show(v, 600)))))];
     }
-    return [el("div", { class: "actions" },
-              el("button", { type: "button", class: "primary", text: "Plan", onclick: () => wz.hooks && wz.hooks.onPlan() }),
-              el("button", { type: "button", id: "new-confirm", text: "Confirm and run", disabled: true, "data-confirm": "1",
-                             onclick: () => wz.hooks && wz.hooks.onConfirm() })),
+    return [el("div", { class: "actions" },          // 0.26.0: the one Plan/Run button (newanalysis.js paints it)
+              el("button", { type: "button", class: "primary", id: "new-confirm", text: "Plan", onclick: (ev) => wz.hooks && wz.hooks.onPress(ev) })),
             el("p", { id: "new-plan-hint", class: "hint" })];
   }
 
@@ -232,7 +230,7 @@
     if (wz.hooks && wz.hooks.onPaint) wz.hooks.onPaint();
   }
 
-  // hooks: {onPlan, onConfirm, onPaint, onChange, keySet}
+  // hooks: {onPress, onPaint, onChange, keySet} (0.26.0: onPress = the one Plan/Run button)
   function render(el, hooks) {
     wz.hooks = hooks || null;
     wz.sets = null;

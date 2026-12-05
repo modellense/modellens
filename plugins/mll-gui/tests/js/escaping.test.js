@@ -33,7 +33,7 @@ function check(tree, where) {
     for (const [k, v] of Object.entries(n.props || {})) {
       assert.ok(ALLOWED_PROPS.has(k), `${where}: prop ${k}`);
       if (typeof v === "string") texts.push(v);
-      if (k === "href") assert.match(v, /^#\/(model\/[0-9a-f]{12}(\/[a-z]+)?|compare\/[0-9a-f]{12}\/[0-9a-f]{12}|map\/[0-9a-f]{12})$/, where);
+      if (k === "href") assert.match(v, /^#\/(model\/[0-9a-f]{12}(\/[a-z]+)?|compare\/[0-9a-f]{12}\/[0-9a-f]{12}|models\/map\/[0-9a-f]{12})$/, where);   // 0.25.0: #/models/map/<id>
     }
     for (const t of texts) {
       assert.ok(!BIDI.test(t), `${where}: raw control/bidi/zero-width character`);

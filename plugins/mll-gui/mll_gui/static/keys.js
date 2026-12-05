@@ -4,6 +4,7 @@
 // the console (in a field: leaves the field; in the search box: its own clear).
 // 0.6.0: mod+K (Cmd on macOS, Ctrl elsewhere; also in fields) and p open the command palette; while it is open only Esc
 // (close) reaches the page, the palette's own input handles ↑/↓/Enter; [ collapses/expands the current view's pane.
+// 0.23.0: n opens New analysis (#/new). 0.25.0: v toggles the Models view (Map ↔ List).
 // 0.2.3: t changes the theme (0.2.4: toggles the light/dark switch), also ignored while a plan → confirm button is pending.
 "use strict";
 (function (root) {
@@ -31,14 +32,16 @@
     if (k === "k") return { action: "prev" };
     if (k === "c") return { action: "compare" };
     if (k === "p") return { action: "palette" };                 // 0.6.0
+    if (k === "n") return { action: "newAnalysis" };             // 0.23.0: #/new
     if (k === "[") return { action: "pane" };                    // 0.6.0
+    if (k === "v") return { action: "modelsView" };              // 0.25.0: Map ↔ List on Models views
     if (k === "t") return ev.confirmOpen ? null : { action: "theme" };
     if (/^[1-6]$/.test(k)) return { action: "tab", n: Number(k) };
     return null;
   }
 
-  // an enabled, rendered button marked data-confirm (Advanced Confirm/Remove, Modify Apply, edit-search Apply chosen
-  // edit, directions Confirm and write)
+  // an enabled, rendered button marked data-confirm (the armed Run/Remove/Apply of runbutton.js, painted on every Plan/Run
+  // button: Commands, the console, New analysis, Chat and the page buttons of stepbutton.js)
   function confirmPending(doc) {
     if (!doc || typeof doc.querySelectorAll !== "function") return false;
     for (const b of Array.from(doc.querySelectorAll("button[data-confirm]"))) {

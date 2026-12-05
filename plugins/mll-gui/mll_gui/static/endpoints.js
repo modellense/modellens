@@ -5,7 +5,7 @@
 // refresh after it, and "Look up a URL or host": `endpoints lookup <URL>` in the console, then /api/endpoint-host?url=.
 // mll-gui 0.15.0 (plan): host details in the workbench. What `mll endpoints
 // lookup` kept (addresses, holder, network, registry country, registry, domain, dates) as the Overview block, the Map
-// panel's one line and the Endpoints view (#/endpoints). Reads only: /api/model/<id>/host, /api/endpoint-host?name=,
+// panel's one line and the Endpoints view (0.24.0: Discover's Endpoints and hosts tab, #/discover/endpoints). Reads only: /api/model/<id>/host, /api/endpoint-host?name=,
 // /api/reads/endpoints. "Look up" runs `endpoints lookup` at once in the console (keyless DNS + RDAP,
 // no plan; `runLookup`). The measured region is always shown with its note: the registry
 // country of the address holder, not where the servers are. Every element through `h`/`el` and textContent.
@@ -13,6 +13,10 @@
 // /api/endpoint-stats (countries, cities, holders, ASNs, registries, registrars, listed vs measured, shared
 // infrastructure, role mailboxes; a value click puts it in the search box), one box that searches every stored fact
 // and looks up a URL, name, bare host or IP, country codes with their regional-indicator flag (text, no asset).
+// mll-gui 0.22.0: the Statistics panel as charts (tiles, sorted bars with flags, donut, one stacked
+// bar, a shared-infrastructure graph; counts always as text; "Show as table"), "Filter endpoints" (typing filters only,
+// nothing is sent; an empty result for a URL/host/IP offers Fetch host details), Look up → Fetch host details wording,
+// and a measured HK/MO shown with CN when the core compared it with a listed China as the same (COUNTRY_GROUPS).
 "use strict";
 (function (root) {
   const M = root.MLL = root.MLL || {};
@@ -23,7 +27,16 @@
   const COLS = [{ key: "name", label: "Name" }, { key: "location", label: "Location" }, { key: "style", label: "Style" },
                 { key: "region", label: "Listed region" }, { key: "measured", label: "Measured region" },
                 { key: "provider", label: "Provider" }, { key: "asn", label: "ASN" },
-                { key: "looked", label: "Looked up" }];
+                { key: "looked", label: "Host details fetched" }];
+  // 0.22.0 (G2): every button that runs `endpoints lookup` says what it sends
+  const FETCH_TITLE = "Sends DNS and RDAP queries to public registries. No key is sent.";
+  const FETCH = "Fetch host details";
+  const REFRESH = "Refresh host details";
+  // 0.22.0 (G3): pinned equal to core hostinfo.COUNTRY_GROUPS (core 0.48.2); names fixed for the title
+  const COUNTRY_GROUPS = { CN: ["CN", "HK", "MO"] };
+  const GROUP_NAMES = { CN: "China", HK: "Hong Kong", MO: "Macao" };
+  const TABLE_KEY = "mll-gui.endpoints.stats-table";
+  const SVGNS = ["http", "//www.w3.org/2000/svg"].join(":");
   const CITY_NOTE = "registry city of the address holder, not where the servers are";
   const STATS_KEY = "mll-gui.endpoints.stats";
   const HTTPS = ["https", "//"].join(":");      // a bare host or IP is looked up as HTTPS + host (no URL literal here)
@@ -50,6 +63,32 @@
   function ccText(cc) { const f = flag(cc); return (f ? f + " " : "") + str(cc); }
   function ccList(list) { return (Array.isArray(list) ? list.map(str).filter(Boolean) : []).map(ccText).join(", "); }
   function arr(v) { return Array.isArray(v) ? v : []; }
+
+  // 0.22.0 (G3): the measured codes as shown. When the core compared them `same` and a measured HK or MO meets a listed CN
+  // only through COUNTRY_GROUPS, the root and the member are shown together, neutral,
+  // with a title saying why. {text, title, grouped}; otherwise the plain list.
+  // [root, member] when the listed code is a group root and the measured code a member (one direction:)
+  function groupOf(listedCc, measuredCc) {
+    const members = COUNTRY_GROUPS[listedCc];
+    return members && listedCc !== measuredCc && members.includes(measuredCc) ? [listedCc, measuredCc] : null;
+  }
+  function measuredRegion(countries, listed, compared) {
+    const ms = arr(countries).map(str).filter(Boolean);
+    const ls = arr(listed).map(str).filter(Boolean);
+    const plain = { text: ccList(ms), title: "", grouped: false };
+    if (compared !== "same" || !ms.length) return plain;
+    const shown = [], titles = [];
+    for (const m of ms) {
+      if (ls.includes(m)) { if (!shown.includes(m)) shown.push(m); continue; }
+      const g = ls.map((l) => groupOf(l, m)).find(Boolean);
+      if (!g) { if (!shown.includes(m)) shown.push(m); continue; }
+      for (const c of g) if (!shown.includes(c)) shown.push(c);
+      titles.push(GROUP_NAMES[g[1]] + " (" + g[1] + ") is part of " + GROUP_NAMES[g[0]] + " (" + g[0] + ")");
+    }
+    if (!titles.length) return plain;
+    shown.sort((a, b) => (COUNTRY_GROUPS[b] ? 1 : 0) - (COUNTRY_GROUPS[a] ? 1 : 0));
+    return { text: ccList(shown), title: titles.join("; "), grouped: true };
+  }
   function factsOf(stats, name) {
     const e = stats && stats.endpoints && typeof stats.endpoints === "object" ? stats.endpoints[name] : null;
     return e && typeof e === "object" ? e : null;
@@ -130,10 +169,11 @@
       }
     }
     const cc = Array.isArray(d.countries) ? d.countries.map(str).filter(Boolean) : [];
-    out.push(["measured region", (ccList(cc) || "-") + " (" + note + ")"]);
     const region = doc.endpoint && typeof doc.endpoint === "object" ? str(doc.endpoint.region) : "";
     const m = doc.measured && typeof doc.measured === "object" ? doc.measured : {};
     const listed = doc.endpoint && typeof doc.endpoint === "object" ? arr(doc.endpoint.listed_countries) : [];
+    const mr = measuredRegion(cc, listed, m.compared);
+    out.push(["measured region", (mr.text || "-") + " (" + note + (mr.grouped ? "; " + mr.title : "") + ")"]);
     if (region) out.push(["listed region", region + (listed.length ? " [" + ccList(listed) + "]" : "") + ": " + compareText(m.compared, region)]);
     return out;
   }
@@ -142,7 +182,7 @@
   // 0.20.4 (backlog 172): the server says the host-details store could not be read now (never "not looked up")
   function unreadable(r) { return r.unreadable === true; }   // 0.21.1 (backlog 189): the server's flag, not its wording
 
-  // opts.onLookup: the Look up button's handler (shown when the host was not looked up)
+  // opts.onLookup: the Fetch host details button's handler (shown when no host details are stored)
   function hostBlock(h, reply, opts) {
     const r = reply || {};
     if (r.reason === "file profile") return null;
@@ -156,9 +196,9 @@
     if (r.reason === "local server") return h("div", { class: "panel host-details" }, head, h("p", { class: "muted", text: "local server: no host details" }));
     if (unreadable(r)) return h("div", { class: "panel host-details" }, head, h("p", { class: "muted", text: M.show(r.reason, 200) }));
     return h("div", { class: "panel host-details" }, head,
-      h("p", { class: "muted" }, "host not looked up ",
-        opts && opts.onLookup ? h("button", { type: "button", class: "small-btn host-lookup", text: "Look up",
-                                              title: "mll endpoints lookup (DNS and RDAP, no key): runs at once in the console", onclick: opts.onLookup }) : null),
+      h("p", { class: "muted" }, "host details not fetched ",
+        opts && opts.onLookup ? h("button", { type: "button", class: "small-btn host-lookup", text: FETCH,
+                                              title: FETCH_TITLE, onclick: opts.onLookup }) : null),
       r.error ? h("p", { class: "bad small", text: M.show(r.error, 400) }) : null);
   }
 
@@ -175,16 +215,16 @@
     if (r.reason === "local server") return "local server";
     if (r.reason === "file profile") return "";
     if (unreadable(r)) return "host details cannot be read right now";
-    return "host not looked up";
+    return "host details not fetched";
   }
 
-  // the line's nodes: the text, the region note when a measured region is shown, or a Look up button
+  // the line's nodes: the text, the region note when a measured region is shown, or a Fetch host details button
   function hostLineNodes(h, reply, onLookup) {
     const r = reply || {};
     const text = hostLine(r);
     if (r.available && r.doc) return [h("span", { text: M.show(text, 300) }), h("div", { class: "muted small", text: "(" + noteOf(r.doc) + ")" })];
     return [h("span", { class: "muted", text: text }),
-            r.reason !== "local server" && !unreadable(r) && onLookup ? h("button", { type: "button", class: "tiny-btn host-lookup", text: "Look up", onclick: onLookup }) : null];
+            r.reason !== "local server" && !unreadable(r) && onLookup ? h("button", { type: "button", class: "tiny-btn host-lookup", text: FETCH, title: FETCH_TITLE, onclick: onLookup }) : null];
   }
 
   // ---------------------------------------------------------------- the Endpoints view's table (DOM-free)
@@ -226,7 +266,7 @@
 
   function lookedText(r) {
     if (r.local) return "local server";
-    return r.measured ? (day(r.measured.looked_at) || "?") : "not looked up";
+    return r.measured ? (day(r.measured.looked_at) || "?") : "not fetched";
   }
 
   function listedCell(h, r) {
@@ -245,15 +285,25 @@
     const body = view.rows.map((r, i) => h("tr", { class: r.local ? "local" : null },
       h("td", {}, h("code", { text: M.show(r.name, 60) })), M.longCell(h, M.show(r.location, 400)),
       h("td", { text: M.show(r.style, 20) }), listedCell(h, r),
-      h("td", { title: r.measured ? arr(r.measured.countries).map(countryName).join(", ") : undefined },
-        M.show(r.measured ? (ccList(r.measured.countries) || "none") : "-", 80),
-        r.measured && r.measured.compared === "differs" ? h("span", { class: "badge warn", title: DIFFERS, text: "differs" }) : null),
+      measuredCell(h, r),
       h("td", { text: M.show(providerText(factsOf(stats, r.name)), 120) }),
       h("td", { text: M.show(asnText(factsOf(stats, r.name)), 60) }),
       h("td", { text: lookedText(r) }),
       h("td", {}, r.measured ? h("button", { type: "button", class: "tiny-btn", "data-act": "show", "data-i": String(i), text: "Show" }) : null,
-        r.local ? null : h("button", { type: "button", class: "tiny-btn", "data-act": "lookup", "data-i": String(i), text: "Look up" }))));
+        r.local ? null : h("button", { type: "button", class: "tiny-btn", "data-act": "lookup", "data-i": String(i),
+                                       text: FETCH, title: FETCH_TITLE }))));
     return M.evTable(h, head, body);
+  }
+  function measuredOf(r) {
+    const m = r.measured;
+    return m ? measuredRegion(m.countries, r.listed_countries, m.compared) : { text: "", title: "", grouped: false };
+  }
+  function measuredCell(h, r) {
+    const mr = measuredOf(r);
+    const names = r.measured ? arr(r.measured.countries).map(countryName).join(", ") : "";
+    return h("td", { class: mr.grouped ? "grouped" : null, title: mr.grouped ? mr.title : (names || undefined) },
+      M.show(r.measured ? (mr.text || "none") : "-", 80),
+      r.measured && r.measured.compared === "differs" ? h("span", { class: "badge warn", title: DIFFERS, text: "differs" }) : null);
   }
 
   // ---------------------------------------------------------------- 0.17.0: cards, the pane's sections (DOM-free)
@@ -288,12 +338,14 @@
           h("span", { class: "muted small", text: [r.style, r.auth ? "auth " + r.auth : ""].filter(Boolean).map((x) => M.show(x, 30)).join(" · ") }),
           h("span", { class: "small", title: r.region ? M.show(r.region, 120) : undefined,
                       text: "listed: " + M.show(arr(r.listed_countries).length ? ccList(r.listed_countries) : (r.region || "-"), 60)
-                            + " · measured: " + M.show(m ? (ccList(m.countries) || "none") : "-", 60) },
+                            + " · measured: " + M.show(m ? (measuredOf(r).text || "none") : "-", 60) },
+            measuredOf(r).grouped ? h("span", { class: "muted small grouped", title: measuredOf(r).title, text: " (" + measuredOf(r).title + ")" }) : null,
             m && m.compared === "differs" ? h("span", { class: "badge warn", title: DIFFERS, text: "differs" }) : null),
           m ? h("span", { class: "muted small", text: "(" + noteOf(m) + ")" }) : null,
           extra ? h("span", { class: "small ep-facts", text: M.show(extra, 200) }) : null,
-          h("span", { class: "muted small", text: r.local ? "local server" : m ? "looked up " + (day(m.looked_at) || "?") : "not looked up" })),
-        r.local ? null : h("button", { type: "button", class: "tiny-btn", "data-act": "lookup", "data-i": String(i), text: "Look up" }));
+          h("span", { class: "muted small", text: r.local ? "local server" : m ? "host details fetched " + (day(m.looked_at) || "?") : "host details not fetched" })),
+        r.local ? null : h("button", { type: "button", class: "tiny-btn", "data-act": "lookup", "data-i": String(i),
+                                       text: FETCH, title: FETCH_TITLE }));
     }));
   }
 
@@ -311,8 +363,8 @@
     const r = reply || {};
     const o = opts || {};
     const head = h("div", { class: "ep-pane-head" }, h("h3", { text: M.show(title, 300) }),
-      o.onLookup ? h("button", { type: "button", class: "small-btn host-lookup", text: r.available ? "Look up again" : "Look up",
-                                 title: "mll endpoints lookup (DNS and RDAP, no key): runs at once in the console", onclick: o.onLookup }) : null,
+      o.onLookup ? h("button", { type: "button", class: "small-btn host-lookup", text: r.available ? REFRESH : FETCH,
+                                 title: FETCH_TITLE, onclick: o.onLookup }) : null,
       o.onClose ? h("button", { type: "button", class: "tiny-btn", text: "Close", onclick: o.onClose }) : null);
     if (r.available && r.doc) {
       return h("div", { class: "panel host-details ep-pane" }, head,
@@ -322,13 +374,13 @@
         h("p", { class: "muted small", text: "Measured region: the " + noteOf(r.doc) + ". Evidence, not a verdict." }));
     }
     return h("div", { class: "panel host-details ep-pane" }, head,
-      h("p", { class: "muted", text: r.reason === "local server" ? "local server: no host details" : unreadable(r) ? M.show(r.reason, 200) : "host not looked up" }),
+      h("p", { class: "muted", text: r.reason === "local server" ? "local server: no host details" : unreadable(r) ? M.show(r.reason, 200) : "host details not fetched" }),
       r.error ? h("p", { class: "bad small", text: M.show(r.error, 400) }) : null);
   }
 
   // ---------------------------------------------------------------- the view (browser only)
   const st = { rows: null, error: null, filter: { q: "", sort: "name", desc: false }, ctx: null, box: null, view: null, pane: null,
-              stats: null, statsMsg: "", statsOpen: null };
+              stats: null, statsMsg: "", statsOpen: null, statsTable: null };
   function storage() { try { return root.localStorage; } catch (e) { return null; } }
 
   async function load() {
@@ -395,55 +447,262 @@
     return null;
   }
 
-  // ---------------------------------------------------------------- 0.21.0 (G2): the statistics (DOM-free)
-  const STAT_SECTIONS = [["by_country", "Countries"], ["by_city", "Cities"], ["by_holder", "Providers"], ["by_asn", "ASNs"],
-                         ["by_registry", "Registries"], ["by_registrar", "Registrars"]];
-  // [{title, items: [{label, title, count, search}]}] for the panel; empty sections dropped
-  function statsSections(doc) {
+  // ---------------------------------------------------------------- 0.21.0 (G2), 0.22.0 (G1): the statistics (DOM-free)
+  const TOP = 10;
+  // [key, title, kind]: bars (sorted, top 10 + Other), donut (few categories)
+  const STAT_SECTIONS = [["by_country", "Countries", "bars"], ["by_holder", "Providers", "bars"], ["by_asn", "ASNs", "bars"],
+                         ["by_registrar", "Registrars", "bars"], ["by_city", "Cities", "bars"], ["by_registry", "Registries", "donut"]];
+  const REGION_PARTS = [["same", "same"], ["differs", "differs"], ["not_compared", "not compared"],
+                        ["not_looked_up", "not fetched"], ["local", "local"]];
+
+  function num(v) { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0; }   // review n1
+  function pct(n, total) { return total > 0 ? Math.round((100 * n) / total) : 0; }
+  function fetchedCount(d) {
+    const e = d.endpoints && typeof d.endpoints === "object" ? Object.values(d.endpoints) : [];
+    return e.filter((x) => x && typeof x === "object" && !x.local && x.looked_at).length;
+  }
+
+  // one section's items: {label, title, count, share, search, names}; bars keep the top 10 and add "Other" (the distinct
+  // endpoints of the rest, so an endpoint in two of them counts once)
+  function sectionItems(key, rows, total) {
+    const items = rows.map((x) => {
+      const v = x.value, names = arr(x.endpoints).map(str), n = names.length;
+      const base = { count: n, share: pct(n, total), names };
+      if (key === "by_country") return { ...base, label: ccText(v), title: countryName(v) + " (" + NOTE + ")", search: str(v) };
+      if (key === "by_asn") return { ...base, label: "AS" + v, title: "", search: "AS" + v };
+      if (key === "by_city") return { ...base, label: str(v), title: CITY_NOTE, search: str(v) };
+      return { ...base, label: str(v), title: "", search: str(v) };
+    });
+    return items;
+  }
+
+  // 0.22.0 (G1): the panel's model: {tiles, sections}; sections are [{kind, title, items, more, note}] (empty ones dropped)
+  function statsModel(doc) {
     const d = doc && typeof doc === "object" ? doc : {};
-    const out = [];
-    for (const [key, title] of STAT_SECTIONS) {
-      const items = arr(d[key]).filter((x) => x && typeof x === "object").map((x) => {
-        const v = x.value, n = arr(x.endpoints).length;
-        if (key === "by_country") return { label: ccText(v), title: countryName(v) + " (" + NOTE + ")", count: n, search: str(v) };
-        if (key === "by_asn") return { label: "AS" + v, title: "", count: n, search: "AS" + v };
-        if (key === "by_city") return { label: str(v), title: CITY_NOTE, count: n, search: str(v) };
-        return { label: str(v), title: "", count: n, search: str(v) };
-      });
-      if (items.length) out.push({ title, items, more: !!(d.truncated && d.truncated[key]) });
+    const total = fetchedCount(d);
+    const regions = d.regions && typeof d.regions === "object" ? d.regions : null;
+    const nEndpoints = d.endpoints && typeof d.endpoints === "object" ? Object.keys(d.endpoints).length : 0;
+    const cut = (k) => !!(d.truncated && d.truncated[k]);
+    const countOf = (k) => String(arr(d[k]).filter((x) => x && typeof x === "object").length) + (cut(k) ? "+" : "");
+    const differs = regions ? num(regions.differs) : 0;
+    const tiles = [{ key: "endpoints", label: "endpoints", value: String(nEndpoints) },
+                   { key: "fetched", label: "host details fetched", value: String(total) },
+                   { key: "countries", label: "countries", value: countOf("by_country") },
+                   { key: "providers", label: "providers", value: countOf("by_holder") },
+                   { key: "differs", label: "differ from the listed region", value: String(differs), warn: differs > 0, title: DIFFERS }];
+    const sections = [];
+    for (const [key, title, kind] of STAT_SECTIONS) {
+      const rows = arr(d[key]).filter((x) => x && typeof x === "object" && x.value !== null && x.value !== undefined && x.value !== "");   // review n5
+      let items = sectionItems(key, rows, total);
+      if (!items.length) continue;
+      if (kind === "bars" && items.length > TOP) {
+        const rest = items.slice(TOP);
+        const names = new Set(rest.flatMap((x) => x.names));
+        items = items.slice(0, TOP).concat([{ label: "Other (" + rest.length + (cut(key) ? "+" : "") + ")", title: rest.map((x) => x.label).slice(0, 40).join(", "),
+                                               count: names.size, share: pct(names.size, total), search: "", names: [...names], other: true }]);
+      } else if (cut(key)) {
+        items = items.concat([{ label: "Other (more)", title: "mll endpoints stats --json", count: 0, share: 0, search: "", names: [], other: true }]);
+      }
+      sections.push({ key, kind, title, items, note: key === "by_country" ? "Measured region: the " + NOTE + "." : key === "by_city" ? CITY_NOTE : "" });
     }
-    const r = d.regions && typeof d.regions === "object" ? d.regions : null;
-    if (r) out.push({ title: "Listed vs measured", items: [["same", "same"], ["differs", "differs"], ["not_compared", "not compared"],
-      ["not_looked_up", "not looked up"], ["local", "local"]].map(([k, w]) => ({ label: w, title: k === "differs" ? DIFFERS : "", count: Number(r[k]) || 0, search: "" }))
-      .filter((x) => x.count) });
-    const shared = arr(d.shared).filter((g) => g && typeof g === "object").map((g) => ({
-      label: str(g.kind) + " " + (g.kind === "address" || g.kind === "network" ? str(g.value) : str(g.value)),
-      title: arr(g.endpoints).map(str).join(", "), count: arr(g.endpoints).length, search: str(g.value).split(", ")[0] }));
-    if (shared.length) out.push({ title: "Shared infrastructure", items: shared, note: "evidence, not a verdict" });
+    if (regions) {
+      const items = REGION_PARTS.map(([k, w]) => ({ key: k, label: w, title: k === "differs" ? DIFFERS : "", count: num(regions[k]), search: "" }))
+        .filter((x) => x.count);
+      const sum = items.reduce((a, x) => a + x.count, 0);
+      for (const x of items) x.share = pct(x.count, sum);
+      if (items.length) sections.push({ key: "regions", kind: "stack", title: "Listed vs measured", items, note: "differs = " + DIFFERS });
+    }
+    const groups = arr(d.shared).filter((g) => g && typeof g === "object").map((g) => ({
+      kind: str(g.kind), value: str(g.value), endpoints: arr(g.endpoints).map(str),
+      label: str(g.kind) + " " + str(g.value), title: arr(g.endpoints).map(str).join(", "), count: arr(g.endpoints).length,
+      search: str(g.value).split(", ")[0] }));
+    if (groups.length) sections.push({ key: "shared", kind: "graph", title: "Shared infrastructure", items: groups, note: "evidence, not a verdict", more: cut("shared") });
     const cts = arr(d.contacts).filter((c) => c && typeof c === "object").map((c) => ({
       label: str(c.email), title: str(c.role) + ": " + arr(c.endpoints).map(str).join(", "), count: arr(c.endpoints).length, search: str(c.email) }));
-    if (cts.length) out.push({ title: "Role mailboxes", items: cts });
-    return out;
+    if (cts.length) sections.push({ key: "contacts", kind: "list", title: "Role mailboxes", items: cts, more: cut("contacts") });
+    return { tiles, sections, total };
   }
 
-  function renderStats(h, doc, onPick) {
-    return h("div", { class: "ep-stats" }, statsSections(doc).map((s) => h("section", { class: "ep-stat" },
-      h("h4", { text: s.title + (s.note ? " (" + s.note + ")" : "") }),
-      h("ul", { class: "ep-stat-list", role: "list" }, s.items.slice(0, 12).map((x) => h("li", {},
-        x.search ? h("button", { type: "button", class: "linkish", title: M.show(x.title || ("search for " + x.search), 300),
-                                 "data-search": M.show(x.search, 200), text: M.show(x.label, 80), onclick: onPick ? () => onPick(x.search) : undefined })
-          : h("span", { title: x.title ? M.show(x.title, 300) : undefined, text: M.show(x.label, 80) }),
-        h("span", { class: "muted small", text: " " + x.count }))),
-        s.items.length > 12 || s.more ? h("li", { class: "muted small", text: "+" + (s.items.length > 12 ? s.items.length - 12 : "") + " more (mll endpoints stats --json)" }) : null))));
+  // 0.21.0's flat view of the same document (kept: the titles and items of every section)
+  function statsSections(doc) {
+    return statsModel(doc).sections.map((s) => ({ title: s.title, items: s.items, note: s.key === "shared" ? s.note : undefined, more: s.more }));
   }
 
-  // "Look up a URL or host": nothing runs on typing; the button runs the lookup, then shows what it kept
+  // a clickable SVG mark: role=button, focusable, Enter/Space as a click; never a string handler
+  function pickProps(x, onPick, extra) {
+    const props = Object.assign({ "aria-label": M.show(x.label + ": " + x.count, 200) }, extra || {});
+    if (x.search && onPick) {
+      props.role = "button";
+      props.tabindex = "0";
+      props.onclick = () => onPick(x.search);
+      props.onkeydown = (ev) => { if (ev.key === "Enter" || ev.key === " ") { if (ev.preventDefault) ev.preventDefault(); onPick(x.search); } };
+    }
+    return props;
+  }
+  function countText(x, withShare) { return String(x.count) + (withShare ? " · " + x.share + "%" : ""); }
+
+  // sorted horizontal bars: a button per row (label, track with its fill, count and share); "Other" is not clickable
+  function renderBars(h, sec, onPick) {
+    const max = Math.max(1, ...sec.items.map((x) => x.count));
+    return h("ul", { class: "ep-bars", role: "list" }, sec.items.map((x) => {
+      const kids = [h("span", { class: "ep-bar-label", text: M.show(x.label, 80) }),
+                    h("span", { class: "ep-bar-track" }, h("span", { class: "ep-bar-fill" + (x.other ? " other" : ""), "style-width": (100 * x.count / max).toFixed(1) + "%" })),
+                    h("span", { class: "ep-bar-count", text: countText(x, true) })];
+      const title = M.show(x.title || (x.search ? "filter by " + x.search : ""), 300) || undefined;
+      return h("li", {}, x.search && onPick
+        ? h("button", { type: "button", class: "ep-bar", title, "data-search": M.show(x.search, 200), onclick: () => onPick(x.search) }, kids)
+        : h("div", { class: "ep-bar", title }, kids));
+    }));
+  }
+
+  // a donut of SVG arcs (one full circle for one category) and a legend of buttons with counts
+  function arcPath(cx, cy, r0, r1, a0, a1) {
+    const p = (r, a) => (cx + r * Math.sin(a)).toFixed(2) + " " + (cy - r * Math.cos(a)).toFixed(2);
+    const large = a1 - a0 > Math.PI ? 1 : 0;
+    return "M " + p(r1, a0) + " A " + r1 + " " + r1 + " 0 " + large + " 1 " + p(r1, a1) + " L " + p(r0, a1) + " A " + r0 + " " + r0 + " 0 " + large + " 0 " + p(r0, a0) + " Z";
+  }
+  function renderDonut(h, s, sec, onPick) {
+    const sum = sec.items.reduce((a, x) => a + x.count, 0) || 1;
+    let a = 0;
+    const marks = sec.items.map((x, i) => {
+      const cls = "ep-slice c" + (i % 8);
+      if (sec.items.length === 1) return s("circle", pickProps(x, onPick, { class: cls + " ring", cx: "60", cy: "60", r: "42" }));
+      const a1 = a + (2 * Math.PI * x.count) / sum;
+      const path = s("path", pickProps(x, onPick, { class: cls, d: arcPath(60, 60, 30, 54, a, a1) }));
+      a = a1;
+      return path;
+    });
+    const svgNode = s("svg", { class: "ep-donut", viewBox: "0 0 120 120", width: "120", height: "120", role: "img", "aria-label": sec.title }, marks);
+    return h("div", { class: "ep-donut-wrap" }, svgNode, renderLegend(h, sec, onPick, true));
+  }
+  function renderLegend(h, sec, onPick, numbered) {
+    return h("ul", { class: "ep-legend", role: "list" }, sec.items.map((x, i) => {
+      const sw = h("span", { class: "ep-swatch " + (numbered ? "c" + (i % 8) : "seg-" + x.key), "aria-hidden": "true" });
+      const text = h("span", { text: M.show(x.label, 80) + " " + countText(x, true) });
+      return h("li", {}, x.search && onPick
+        ? h("button", { type: "button", class: "linkish", "data-search": M.show(x.search, 200), title: M.show(x.title || "filter by " + x.search, 300), onclick: () => onPick(x.search) }, sw, text)
+        : h("span", { title: x.title ? M.show(x.title, 300) : undefined }, sw, text));
+    }));
+  }
+
+  // one stacked bar (listed vs measured); each part labelled with its count, differs in the warning colour
+  function renderStack(h, sec) {
+    const sum = sec.items.reduce((a, x) => a + x.count, 0) || 1;
+    return h("div", {}, h("div", { class: "ep-stack", role: "img", "aria-label": sec.items.map((x) => x.label + " " + x.count).join(", ") },
+      sec.items.map((x) => h("span", { class: "ep-seg seg-" + x.key + (x.key === "differs" ? " warn" : ""), title: M.show(x.label + ": " + x.count + (x.title ? " (" + x.title + ")" : ""), 300),
+                                       "style-width": (100 * x.count / sum).toFixed(1) + "%", text: String(x.count) }))),
+      renderLegend(h, sec, null, false));
+  }
+
+  // a small graph: shared values on the left, endpoints on the right, one line per link (≤ 8 values, ≤ 24 endpoints)
+  const GRAPH_GROUPS = 8, GRAPH_NAMES = 24;
+  function graphModel(items) {
+    const groups = items.slice(0, GRAPH_GROUPS);
+    // endpoints taken round-robin across the shown values (the k-th of each value in turn), so every value keeps links
+    const names = [];
+    const longest = Math.max(0, ...groups.map((g) => g.endpoints.length));
+    for (let k = 0; k < longest && names.length < GRAPH_NAMES; k++) {
+      for (const g of groups) { const n = g.endpoints[k]; if (n !== undefined && !names.includes(n) && names.length < GRAPH_NAMES) names.push(n); }
+    }
+    const links = [];
+    groups.forEach((g, i) => g.endpoints.forEach((n) => { const j = names.indexOf(n); if (j >= 0) links.push([i, j]); }));
+    const all = new Set(groups.flatMap((g) => g.endpoints));
+    return { groups, names, links, moreGroups: Math.max(0, items.length - groups.length), moreNames: Math.max(0, all.size - names.length) };
+  }
+  function renderGraph(h, s, sec, onPick) {
+    const g = graphModel(sec.items);
+    const step = 22, rows = Math.max(g.groups.length, g.names.length), H = rows * step + 8, W = 560, LX = 230, RX = 330;
+    const yL = (i) => 14 + i * step * (rows / Math.max(1, g.groups.length)) + (step * (rows / Math.max(1, g.groups.length)) - step) / 2;
+    const yR = (j) => 14 + j * step;
+    const lines = g.links.map(([i, j]) => s("line", { class: "ep-link", x1: String(LX), y1: yL(i).toFixed(1), x2: String(RX), y2: yR(j).toFixed(1) }));
+    const left = g.groups.map((x, i) => s("g", pickProps({ label: x.label, count: x.count, search: x.search }, onPick, { class: "ep-gnode value" }),
+      s("circle", { cx: String(LX), cy: yL(i).toFixed(1), r: "5" }),
+      s("text", { x: String(LX - 10), y: (yL(i) + 4).toFixed(1), "text-anchor": "end", text: M.show(x.label, 34) + " (" + x.count + ")" })));
+    const right = g.names.map((n, j) => s("g", pickProps({ label: n, count: g.links.filter(([, b]) => b === j).length, search: n }, onPick, { class: "ep-gnode endpoint" }),
+      s("circle", { cx: String(RX), cy: yR(j).toFixed(1), r: "4" }),
+      s("text", { x: String(RX + 10), y: (yR(j) + 4).toFixed(1), text: M.show(n, 34) })));
+    return h("div", { class: "ep-graph-wrap" },
+      s("svg", { class: "ep-graph", viewBox: "0 0 " + W + " " + H, width: String(W), height: String(H), role: "group", "aria-label": sec.title }, lines, left, right),
+      g.moreGroups || sec.more || g.moreNames ? h("p", { class: "muted small", text: [g.moreGroups || sec.more ? "+" + (g.moreGroups || "") + " more shared values" : "",
+        g.moreNames ? g.moreNames + " more endpoints not drawn" : ""].filter(Boolean).join(", ") + " (mll endpoints stats --json; Show as table lists them all)" }) : null);
+  }
+
+  function renderList(h, sec, onPick) {
+    return h("ul", { class: "ep-stat-list", role: "list" }, sec.items.slice(0, 12).map((x) => h("li", {},
+      x.search && onPick ? h("button", { type: "button", class: "linkish", title: M.show(x.title || ("filter by " + x.search), 300),
+                                         "data-search": M.show(x.search, 200), text: M.show(x.label, 80), onclick: () => onPick(x.search) })
+        : h("span", { title: x.title ? M.show(x.title, 300) : undefined, text: M.show(x.label, 80) }),
+      h("span", { class: "muted small", text: " " + x.count }))),
+      sec.items.length > 12 || sec.more ? h("li", { class: "muted small", text: "+" + (sec.items.length > 12 ? sec.items.length - 12 : "") + " more (mll endpoints stats --json)" }) : null);
+  }
+
+  // "Show as table": every section as a plain table (label, endpoints, share), values still clickable
+  function renderTable(h, sec, onPick) {
+    const head = h("tr", {}, h("th", { text: sec.kind === "graph" ? "Shared value" : "Value" }), h("th", { text: "Endpoints" }),
+      h("th", { text: sec.kind === "graph" ? "Which" : "Share" }));
+    const rows = sec.items.map((x) => h("tr", {},
+      h("td", {}, x.search && onPick ? h("button", { type: "button", class: "linkish", "data-search": M.show(x.search, 200), text: M.show(x.label, 120), onclick: () => onPick(x.search) })
+        : h("span", { text: M.show(x.label, 120) })),
+      h("td", { text: String(x.count) }),
+      h("td", { text: sec.kind === "graph" ? M.show(x.title, 400) : sec.kind === "list" ? "" : x.share + "%" })));
+    return h("table", { class: "ep-stat-table" }, h("caption", { class: "sr", text: sec.title }), h("thead", {}, head), h("tbody", {}, rows));
+  }
+
+  function renderTiles(h, tiles) {
+    return h("ul", { class: "ep-tiles", role: "list" }, tiles.map((t) => h("li", { class: "ep-tile" + (t.warn ? " warn" : ""), title: t.title ? M.show(t.title, 200) : undefined },
+      h("span", { class: "ep-tile-value", text: t.value }), h("span", { class: "ep-tile-label", text: t.label }))));
+  }
+
+  // opts: {table: bool, svg: (tag, props, ...kids) builder}; onPick(value) fills the filter box
+  function renderStats(h, doc, onPick, opts) {
+    const o = opts || {};
+    const s = o.svg || svgEl;
+    const model = statsModel(doc);
+    const body = model.sections.map((sec) => h("section", { class: "ep-stat ep-stat-" + sec.kind },
+      h("h4", { text: sec.title + (sec.key === "shared" ? " (" + sec.note + ")" : "") }),
+      o.table && sec.kind !== "list" ? renderTable(h, sec, onPick)
+        : sec.kind === "bars" ? renderBars(h, sec, onPick)
+        : sec.kind === "donut" ? renderDonut(h, s, sec, onPick)
+        : sec.kind === "stack" ? renderStack(h, sec)
+        : sec.kind === "graph" ? renderGraph(h, s, sec, onPick)
+        : renderList(h, sec, onPick),
+      sec.note && sec.key !== "shared" ? h("p", { class: "muted small", text: sec.note }) : null));
+    return h("div", { class: "ep-stats-wrap" }, renderTiles(h, model.tiles), h("div", { class: "ep-stats" + (o.table ? " as-table" : "") }, body));
+  }
+
+  // the page's SVG builder (createElementNS; text through textContent; handlers only as functions)
+  function svgEl(tag, props, ...kids) {
+    const e = root.document.createElementNS(SVGNS, tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (v === undefined || v === null || v === false) continue;
+      if (k === "text") e.textContent = String(v);
+      else if (k.startsWith("on")) { if (typeof v === "function") e.addEventListener(k.slice(2), v); }
+      else if (k === "class") e.setAttribute("class", String(v));
+      else if (k !== "style" && k !== "href" && k !== "xlink:href") e.setAttribute(k, String(v));
+    }
+    for (const kid of kids.flat()) if (kid) e.append(kid);
+    return e;
+  }
+
+  // 0.22.0 (G2): what an empty filter result offers: Fetch host details only for a URL, host or IP (a known endpoint name
+  // always matches the filter); null otherwise
+  function fetchTarget(q) {
+    const t = typedTarget(q);
+    return t && t.url ? t : null;
+  }
+  function emptyRow(h, q, onFetch) {
+    const t = fetchTarget(q);
+    if (!t) return null;
+    return h("p", { class: "ep-empty" }, "No endpoint matches " + M.show(str(q).trim(), 200) + ". ",
+      h("button", { type: "button", class: "small-btn host-lookup", text: FETCH, title: FETCH_TITLE, onclick: onFetch }));
+  }
+
+  // 0.22.0 (G2): the empty-result row's Fetch host details: runs the lookup for the URL, host or IP in the filter box,
+  // then shows what it kept; typing never runs anything
   async function lookupTyped() {
     const v = str(M.$("ep-url") && M.$("ep-url").value).trim();
-    const msg = M.$("ep-msg");
-    if (!v) { if (msg) msg.textContent = "type a URL, a host, an IP address or a known endpoint name"; return; }
-    const target = typedTarget(v);
-    if (!target) { if (msg) msg.textContent = "that is a search, not a host: type a URL, a host name, an IP address or a known endpoint name to look one up"; return; }
+    const target = fetchTarget(v);
+    if (!target) return;
     st.pane = target;
     await lookup(target);
     if (st.box && st.box.isConnected) showPane(target);
@@ -455,6 +714,12 @@
   function saveStatsOpen(storage, open) {
     if (!storage) return;
     try { if (open) storage.removeItem(STATS_KEY); else storage.setItem(STATS_KEY, "closed"); } catch (e) { /* open next time */ }
+  }
+
+  function loadTable(storage) { try { return !!storage && storage.getItem(TABLE_KEY) === "1"; } catch (e) { return false; } }
+  function saveTable(storage, on) {
+    if (!storage) return;
+    try { if (on) storage.setItem(TABLE_KEY, "1"); else storage.removeItem(TABLE_KEY); } catch (e) { /* charts next time */ }
   }
 
   function setSearch(v) {
@@ -471,10 +736,14 @@
     if (st.statsOpen === null) st.statsOpen = loadStatsOpen(storage());
     const toggle = M.el("button", { type: "button", class: "small-btn", "aria-expanded": st.statsOpen ? "true" : "false",
       text: (st.statsOpen ? "▾ " : "▸ ") + "Statistics", onclick: () => { st.statsOpen = !st.statsOpen; saveStatsOpen(storage(), st.statsOpen); paintStats(); } });
-    box.append(toggle);
+    if (st.statsTable === null) st.statsTable = loadTable(storage());
+    const asTable = M.el("button", { type: "button", class: "switch", role: "switch", "aria-checked": st.statsTable ? "true" : "false",
+      title: "show every chart as a table (screen readers)", onclick: () => { st.statsTable = !st.statsTable; saveTable(storage(), st.statsTable); paintStats(); } },
+      M.el("span", { class: "track", "aria-hidden": "true" }, M.el("span", { class: "knob" })), M.el("span", { text: "Show as table" }));
+    box.append(M.el("div", { class: "ep-stats-head" }, toggle, st.statsOpen ? asTable : null));
     if (!st.statsOpen) return;
-    if (!st.stats) { box.append(M.el("p", { class: "muted small", text: M.show(st.statsMsg || "no statistics yet: look the endpoints up", 300) })); return; }
-    box.append(renderStats(M.el, st.stats, setSearch),
+    if (!st.stats) { box.append(M.el("p", { class: "muted small", text: M.show(st.statsMsg || "no statistics yet: fetch host details first", 300) })); return; }
+    box.append(renderStats(M.el, st.stats, setSearch, { table: st.statsTable }),
       M.el("p", { class: "muted small", text: "Countries and cities: the " + NOTE + ". Shared infrastructure and differences are evidence, not a verdict." }));
   }
 
@@ -485,6 +754,10 @@
     const out = M.clear(M.$("ep-out"));
     out.append(M.el("p", { class: "muted", text: view.rows.length + " of " + st.rows.length + " endpoints" +
       (view.rest ? " (" + view.rest + " more: narrow the filter)" : "") }));
+    if (!view.total && str(st.filter.q).trim()) {
+      out.append(emptyRow(M.el, st.filter.q, () => lookupTyped()) ||
+        M.el("p", { class: "muted ep-empty", text: "No endpoint matches " + M.show(str(st.filter.q).trim(), 200) + "." }));
+    }
     const t = st.view === "table" ? renderEndpoints(M.el, view, st.filter, st.stats) : renderCards(M.el, view, st.stats);
     t.addEventListener("click", (ev) => {
       const b = ev.target.closest && ev.target.closest("button");
@@ -514,22 +787,21 @@
                                                        for (const b of viewSw.querySelectorAll("button")) { const on = b.getAttribute("data-view") === v;
                                                          b.classList.toggle("active", on); b.setAttribute("aria-checked", on ? "true" : "false"); }
                                                        paint(); } })));
-    // 0.21.0 (G3): one box: typing searches every stored fact; Enter or Look up looks a URL, name, host or IP up
-    const url = el("input", { type: "search", id: "ep-url", placeholder: "search: name, IP, country, city, provider, ASN, contact… or a URL/host to look up",
-                              autocomplete: "off", spellcheck: "false", "aria-label": "search the endpoints, or a URL or host to look up",
-                              maxlength: "2048", value: st.filter.q });
+    // 0.22.0 (G2): the box only filters (nothing is sent on typing or on Enter); a URL, host or IP that matches nothing
+    // gets a Fetch host details offer under the count
+    const url = el("input", { type: "search", id: "ep-url", placeholder: "Filter by name, IP, country, city, provider, ASN, contact",
+                              autocomplete: "off", spellcheck: "false", maxlength: "2048", value: st.filter.q });
     url.addEventListener("input", () => { st.filter.q = url.value; paint(); });
-    url.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); lookupTyped(); } });
-    container.append(el("h2", { text: "Endpoints" }),
-      el("p", { class: "muted", text: "The known endpoints (shipped and $MODELLENS_HOME/endpoints.yaml) with what `mll endpoints " +
-        "lookup` kept for their hosts. Measured region = the " + NOTE + "; a difference from the listed region is evidence, not a " +
-        "verdict. Look up (DNS and RDAP, no key) runs at once in the console." }),
-      el("div", { class: "actions ep-urlbox" }, el("label", { for: "ep-url", text: "Search or look up" }), url,
-        el("button", { type: "button", class: "primary", text: "Look up", title: "look up the URL, host, IP or endpoint name in the box", onclick: () => lookupTyped() })),
+    url.addEventListener("keydown", (ev) => { if (ev.key === "Enter") ev.preventDefault(); });
+    container.append(el("h3", { text: "Endpoints and hosts" }),   // 0.24.0: inside Discover's panel
+      el("p", { class: "muted", text: "The known endpoints (shipped and $MODELLENS_HOME/endpoints.yaml) with the host details `mll endpoints " +
+        "lookup` kept. Measured region = the " + NOTE + "; a difference from the listed region is evidence, not a " +
+        "verdict. The filter box only filters; Fetch host details (DNS and RDAP queries to public registries, no key) runs at once in the console." }),
+      el("div", { class: "actions ep-urlbox" }, el("label", { for: "ep-url", text: "Filter endpoints" }), url),
       el("div", { class: "actions" }, sortSel, viewSw,
-        el("button", { type: "button", text: "Look up new", title: "mll endpoints lookup --all --new: only endpoints not looked up yet or left unfinished",
+        el("button", { type: "button", text: "Fetch missing", title: FETCH_TITLE + " (endpoints without host details, or left unfinished)",
                        onclick: () => lookup({ all: true, only_new: true }) }),
-        el("button", { type: "button", text: "Look up all", onclick: () => lookup({ all: true }) }),
+        el("button", { type: "button", text: "Fetch all", title: FETCH_TITLE, onclick: () => lookup({ all: true }) }),
         el("button", { type: "button", text: "Refresh", onclick: () => load() })),
       el("p", { id: "ep-msg", class: "muted" }),
       el("div", { id: "ep-stats", class: "panel ep-stats-box" }),
@@ -540,6 +812,8 @@
   const out = { lookupValues, runLookup, hostFacts, hostBlock, hostLine, hostLineNodes, endpointRows, renderEndpoints, measuredText,
                 renderCards, hostSections, hostPane, shortUrl, typedTarget, loadEndpointsView: loadView, saveEndpointsView: saveView,
                 flag, countryName, ccText, endpointHaystack: haystack, statsSections, renderStats, ENDPOINT_STATS_KEY: STATS_KEY,
+                statsModel, graphModel, measuredRegion, fetchTarget, emptyRow, ENDPOINT_COUNTRY_GROUPS: COUNTRY_GROUPS,
+                ENDPOINT_FETCH_TITLE: FETCH_TITLE, ENDPOINT_STATS_TABLE_KEY: TABLE_KEY,
                 ENDPOINTS_VIEW_KEY: VIEW_KEY,
                 ENDPOINT_COLS: COLS, ENDPOINT_MAX_ROWS: MAX_ROWS, HOST_NOTE: NOTE };
   Object.assign(M, out);

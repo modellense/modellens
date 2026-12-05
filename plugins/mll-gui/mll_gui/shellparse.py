@@ -86,7 +86,7 @@ def parse(tree: list, line, keys=()) -> dict:
     else:
         head = words
     if any(w in HELP for w in head):
-        raise ShellRefused("--help and -h are not taken here: the Advanced form shows each command's help")
+        raise ShellRefused("--help and -h are not taken here: the Commands form shows each command's help")
     first = words[0]
     if first.startswith("-"):
         raise ShellRefused(f"options before the command are not taken ({opt_name(first)})",

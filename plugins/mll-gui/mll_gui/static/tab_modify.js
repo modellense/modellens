@@ -105,7 +105,7 @@
   async function load(box, m, ctx) {
     if (!ctx.modify.ok) {
       box.append(M.el("div", { class: "panel warn" }, M.el("p", { text: M.show(ctx.modify.reason) }),
-        M.el("button", { type: "button", text: "Advanced: modify (dry run)", onclick: () => ctx.advanced(["modify"], { pid: m.model_id }) })));
+        M.el("button", { type: "button", text: "Commands: modify (dry run)", onclick: () => ctx.advanced(["modify"], { pid: m.model_id }) })));
       return;
     }
     box.append(M.el("p", { class: "muted", text: "mll-modify " + M.show(ctx.modify.version, 40) + " · dry run first; Apply sends only " +
@@ -125,6 +125,7 @@
       const id = "mod-" + mod.name;
       const radio = M.el("input", { type: "radio", name: "modifier", id, value: mod.name });
       radio.addEventListener("change", () => { chosen = mod; M.clear(formBox).append(renderParamForm(M.el, mod.name, mod.params_spec)); M.clear(review); });
+      // (0.26.1) the change also reaches the one button's watch (left): the token and the review are dropped
       const bs = Object.entries(mod.backends || {});
       const ok = bs.filter(([, b]) => b.ready).map(([n]) => n);
       const missing = bs.filter(([, b]) => !b.ready).map(([n, b]) => n + ": missing " + (b.requires || []).join(", "));
@@ -135,41 +136,44 @@
         M.el("td", { class: "muted", text: M.show(mod.description, 300) })));
     }
     left.append(list, formBox);
-    const dry = M.el("button", { type: "button", class: "primary", text: "Dry run" });
-    const apply = M.el("button", { type: "button", text: "Apply", disabled: true, "data-confirm": "1" });
-    left.append(M.el("div", { class: "actions" }, dry, apply), review);
-    let token = null;
-    dry.addEventListener("click", async () => {
-      if (!chosen) return;
-      const raw = {};
-      for (const k of Object.keys(chosen.params_spec || {})) {
-        const node = document.getElementById(fieldId(k));
-        if (node) raw[k] = node.value;
-      }
-      const c = collectParams(chosen.params_spec, raw);
-      M.clear(review);
-      token = null; apply.disabled = true;
-      if (c.errors.length) { review.append(M.el("p", { class: "bad", text: c.errors.join("; ") })); return; }
-      const s = await M.api("POST", "/api/modify/dry-run", { model_id: m.model_id, modifier: chosen.name, params: c.params });
-      if (s.status !== 200) { review.append(M.el("p", { class: "bad", text: "Refused (HTTP " + s.status + "): " + M.show(s.data.error) })); return; }
-      const d = await M.watchJob(s.data.job, s.data.cmdline, "Dry run");
-      if (!d) return;
-      if (d.result) review.append(renderPlan(M.el, d.result));
-      if (d.apply_refused) review.append(M.el("p", { class: "warn", text: M.show(d.apply_refused) }));
-      if (d.error) review.append(M.el("p", { class: "bad", text: M.show(d.error) }));
-      if (d.token) { token = d.token; apply.disabled = false; }
-    });
-    apply.addEventListener("click", async () => {
-      if (!token) return;
-      const t = token; token = null; apply.disabled = true;
-      const s = await M.api("POST", "/api/modify/apply", { token: t });
-      if (s.status !== 200) { review.append(M.el("p", { class: "bad", text: "Refused (HTTP " + s.status + "): " + M.show(s.data.error) })); return; }
-      const d = await M.watchJob(s.data.job, s.data.cmdline, "Apply");
-      ctx.reloadCatalogue();
-      if (d && d.child_model_id && M.isModelId(d.child_model_id)) {
-        review.append(M.el("p", { class: "ok" }, "new child ", M.el("a", { href: M.modelHash(d.child_model_id, "overview"), text: d.child_model_id }),
-          " · ", M.el("a", { href: M.compareHash(d.child_model_id, m.model_id), text: "Compare with parent" })));
-      } else if (d && d.error) review.append(M.el("p", { class: "bad", text: M.show(d.error) }));
+    // 0.26.1 (review M1): one button, always two steps: Dry run → (the review below) → Apply; any change in the
+    // modifier list or its form drops the token and the review
+    const acts = M.el("div", { class: "actions" });
+    left.append(acts, review);
+    M.stepButton.local(acts, {
+      name: "Modify", watch: [list, formBox], onStale: () => M.clear(review),
+      labels: { first: "Dry run", busy: "Dry run…", run: "Apply", running: "Applying…", again: "Dry run again" },
+      first: async (ctl) => {
+        M.clear(review);
+        if (!chosen) { ctl.say("choose a modifier first", "warn"); return null; }
+        const raw = {};
+        for (const k of Object.keys(chosen.params_spec || {})) {
+          const node = document.getElementById(fieldId(k));
+          if (node) raw[k] = node.value;
+        }
+        const c = collectParams(chosen.params_spec, raw);
+        if (c.errors.length) { review.append(M.el("p", { class: "bad", text: c.errors.join("; ") })); return null; }
+        const s = await M.api("POST", "/api/modify/dry-run", { model_id: m.model_id, modifier: chosen.name, params: c.params });
+        if (s.status !== 200) { review.append(M.el("p", { class: "bad", text: "Refused (HTTP " + s.status + "): " + M.show(s.data.error) })); return null; }
+        ctl.job(s.data.job);
+        const d = await M.watchJob(s.data.job, s.data.cmdline, "Dry run");
+        if (!d) return null;
+        if (d.result) review.append(renderPlan(M.el, d.result));
+        if (d.apply_refused) review.append(M.el("p", { class: "warn", text: M.show(d.apply_refused) }));
+        if (d.error) review.append(M.el("p", { class: "bad", text: M.show(d.error) }));
+        return d.token || null;
+      },
+      second: async (t, ctl) => {
+        const s = await M.api("POST", "/api/modify/apply", { token: t });
+        if (s.status !== 200) { review.append(M.el("p", { class: "bad", text: "Refused (HTTP " + s.status + "): " + M.show(s.data.error) })); return; }
+        ctl.job(s.data.job);
+        const d = await M.watchJob(s.data.job, s.data.cmdline, "Apply");
+        ctx.reloadCatalogue();
+        if (d && d.child_model_id && M.isModelId(d.child_model_id)) {
+          review.append(M.el("p", { class: "ok" }, "new child ", M.el("a", { href: M.modelHash(d.child_model_id, "overview"), text: d.child_model_id }),
+            " · ", M.el("a", { href: M.compareHash(d.child_model_id, m.model_id), text: "Compare with parent" })));
+        } else if (d && d.error) review.append(M.el("p", { class: "bad", text: M.show(d.error) }));
+      },
     });
     // jobs, gate, edit search, directions
     const jobs = await M.api("GET", "/api/model/" + m.model_id + "/jobs");
@@ -198,33 +202,36 @@
       M.el("p", { class: "muted", text: "Local files typed as absolute paths; the server checks they are regular files, readable, not symlinks." }),
       field("es-cand", "candidates", { placeholder: "/abs/path/candidates.json" }), field("es-budget", "budget", { placeholder: "10" }),
       field("es-suite", "suite", { placeholder: "arith-smoke" }));
-    const run = M.el("button", { type: "button", class: "primary", text: "Run search" });
-    const apply = M.el("button", { type: "button", text: "Apply chosen edit", disabled: true, "data-confirm": "1" });
-    let token = null;
-    run.addEventListener("click", async () => {
-      M.clear(out); token = null; apply.disabled = true;
-      const body = { model_id: m.model_id, candidates: M.$("es-cand").value };
-      if (M.$("es-budget").value) body.budget = Number(M.$("es-budget").value);
-      if (M.$("es-suite").value) body.suite = M.$("es-suite").value;
-      const s = await M.api("POST", "/api/edit-search/run", body);
-      if (s.status !== 200) { out.append(M.el("p", { class: "bad", text: M.show(s.data.error) })); return; }
-      const d = await M.watchJob(s.data.job, s.data.cmdline, "Edit search");
-      if (!d) return;
-      if (d.result) out.append(M.el("p", { text: (d.result.accepted ? "ACCEPTED " : "REJECTED ") + M.show(d.result.reason, 400) }));
-      for (const k of ["apply_note", "note", "error"]) if (d[k]) out.append(M.el("p", { class: k === "error" ? "bad" : "muted", text: M.show(d[k]) }));
-      if (d.token) { token = d.token; apply.disabled = false; }
+    // 0.26.1 (review M1): one button, always two steps: Run search → (the result below) → Apply chosen edit
+    const acts = M.el("div", { class: "actions" });
+    p.append(acts, out);
+    M.stepButton.local(acts, {
+      name: "Edit search", watch: [p], onStale: () => M.clear(out),
+      labels: { first: "Run search", busy: "Searching…", run: "Apply chosen edit", running: "Applying…", again: "Run search again" },
+      first: async (ctl) => {
+        M.clear(out);
+        const body = { model_id: m.model_id, candidates: M.$("es-cand").value };
+        if (M.$("es-budget").value) body.budget = Number(M.$("es-budget").value);
+        if (M.$("es-suite").value) body.suite = M.$("es-suite").value;
+        const s = await M.api("POST", "/api/edit-search/run", body);
+        if (s.status !== 200) { out.append(M.el("p", { class: "bad", text: M.show(s.data.error) })); return null; }
+        ctl.job(s.data.job);
+        const d = await M.watchJob(s.data.job, s.data.cmdline, "Edit search");
+        if (!d) return null;
+        if (d.result) out.append(M.el("p", { text: (d.result.accepted ? "ACCEPTED " : "REJECTED ") + M.show(d.result.reason, 400) }));
+        for (const k of ["apply_note", "note", "error"]) if (d[k]) out.append(M.el("p", { class: k === "error" ? "bad" : "muted", text: M.show(d[k]) }));
+        return d.token || null;
+      },
+      second: async (t, ctl) => {
+        const s = await M.api("POST", "/api/edit-search/apply", { token: t });
+        if (s.status !== 200) { out.append(M.el("p", { class: "bad", text: M.show(s.data.error) })); return; }
+        ctl.job(s.data.job);
+        const d = await M.watchJob(s.data.job, s.data.cmdline, "Edit search: apply");
+        if (M.reloadCatalogue) M.reloadCatalogue();
+        if (d && d.child_model_id && M.isModelId(d.child_model_id)) out.append(M.el("a", { href: M.modelHash(d.child_model_id, "overview"), text: "→ child " + d.child_model_id }));
+        else if (d && d.error) out.append(M.el("p", { class: "bad", text: M.show(d.error) }));
+      },
     });
-    apply.addEventListener("click", async () => {
-      if (!token) return;
-      const t = token; token = null; apply.disabled = true;
-      const s = await M.api("POST", "/api/edit-search/apply", { token: t });
-      if (s.status !== 200) { out.append(M.el("p", { class: "bad", text: M.show(s.data.error) })); return; }
-      const d = await M.watchJob(s.data.job, s.data.cmdline, "Edit search: apply");
-      if (M.reloadCatalogue) M.reloadCatalogue();
-      if (d && d.child_model_id && M.isModelId(d.child_model_id)) out.append(M.el("a", { href: M.modelHash(d.child_model_id, "overview"), text: "→ child " + d.child_model_id }));
-      else if (d && d.error) out.append(M.el("p", { class: "bad", text: M.show(d.error) }));
-    });
-    p.append(M.el("div", { class: "actions" }, run, apply), out);
     return p;
   }
 
@@ -233,32 +240,34 @@
     const p = M.el("div", { class: "panel" }, M.el("h3", { text: "Directions" }),
       field("dir-pos", "positive", { placeholder: "/abs/path/positive.txt" }), field("dir-neg", "negative", { placeholder: "/abs/path/negative.txt" }),
       field("dir-layers", "layers", { placeholder: "8,12,16" }), field("dir-label", "label", { placeholder: "optional" }));
-    const dry = M.el("button", { type: "button", class: "primary", text: "Dry run (no subprocess)" });
-    const go = M.el("button", { type: "button", text: "Confirm and write", disabled: true, "data-confirm": "1" });
-    let token = null;
-    dry.addEventListener("click", async () => {
-      M.clear(out); token = null; go.disabled = true;
-      const layers = M.$("dir-layers").value.split(",").map((x) => x.trim()).filter(Boolean).map(Number);
-      const body = { model_id: m.model_id, positive: M.$("dir-pos").value, negative: M.$("dir-neg").value, layers };
-      if (M.$("dir-label").value) body.label = M.$("dir-label").value;
-      const s = await M.api("POST", "/api/directions/dry-run", body);
-      if (s.status !== 200) { out.append(M.el("p", { class: "bad", text: M.show(s.data.error) })); return; }
-      out.append(M.el("p", {}, "would write to ", M.el("code", { text: M.show(s.data.outputs.folder) })),
-        M.el("ul", {}, s.data.outputs.files.map((f) => M.el("li", { text: M.show(f.json, 200) + " / " + M.show(f.npy, 200) }))),
-        M.el("p", { class: "muted", text: M.show(s.data.outputs.note) + " · " + M.show(s.data.note) }),
-        M.el("p", {}, M.el("code", { text: M.show(s.data.cmdline) })));
-      token = s.data.token; go.disabled = false;
+    // 0.26.1 (review M1): one button, always two steps: Dry run (no subprocess) → (what it would write) → Write directions
+    const acts = M.el("div", { class: "actions" });
+    p.append(acts, out);
+    M.stepButton.local(acts, {
+      name: "Directions", watch: [p], onStale: () => M.clear(out),
+      labels: { first: "Dry run (no subprocess)", busy: "Dry run…", run: "Write directions", running: "Writing…", again: "Dry run again" },
+      first: async () => {
+        M.clear(out);
+        const layers = M.$("dir-layers").value.split(",").map((x) => x.trim()).filter(Boolean).map(Number);
+        const body = { model_id: m.model_id, positive: M.$("dir-pos").value, negative: M.$("dir-neg").value, layers };
+        if (M.$("dir-label").value) body.label = M.$("dir-label").value;
+        const s = await M.api("POST", "/api/directions/dry-run", body);
+        if (s.status !== 200) { out.append(M.el("p", { class: "bad", text: M.show(s.data.error) })); return null; }
+        out.append(M.el("p", {}, "would write to ", M.el("code", { text: M.show(s.data.outputs.folder) })),
+          M.el("ul", {}, s.data.outputs.files.map((f) => M.el("li", { text: M.show(f.json, 200) + " / " + M.show(f.npy, 200) }))),
+          M.el("p", { class: "muted", text: M.show(s.data.outputs.note) + " · " + M.show(s.data.note) }),
+          M.el("p", {}, M.el("code", { text: M.show(s.data.cmdline) })));
+        return s.data.token || null;
+      },
+      second: async (t, ctl) => {
+        const s = await M.api("POST", "/api/directions/confirm", { token: t });
+        if (s.status !== 200) { out.append(M.el("p", { class: "bad", text: M.show(s.data.error) })); return; }
+        ctl.job(s.data.job);
+        const d = await M.watchJob(s.data.job, s.data.cmdline, "Directions");
+        if (d && d.error) out.append(M.el("p", { class: "bad", text: M.show(d.error) }));
+        else if (d && d.result) out.append(M.el("pre", { text: M.show(JSON.stringify(d.result.directions || [], null, 1), 20000) }));
+      },
     });
-    go.addEventListener("click", async () => {
-      if (!token) return;
-      const t = token; token = null; go.disabled = true;
-      const s = await M.api("POST", "/api/directions/confirm", { token: t });
-      if (s.status !== 200) { out.append(M.el("p", { class: "bad", text: M.show(s.data.error) })); return; }
-      const d = await M.watchJob(s.data.job, s.data.cmdline, "Directions");
-      if (d && d.error) out.append(M.el("p", { class: "bad", text: M.show(d.error) }));
-      else if (d && d.result) out.append(M.el("pre", { text: M.show(JSON.stringify(d.result.directions || [], null, 1), 20000) }));
-    });
-    p.append(M.el("div", { class: "actions" }, dry, go), out);
     return p;
   }
 

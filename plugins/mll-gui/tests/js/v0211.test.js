@@ -13,7 +13,7 @@ const REASON = "host details cannot be read right now (the store is busy or dama
 
 test("189: the flag decides, the reason text alone does not", () => {
   assert.strictEqual(M.hostLine({ available: false, reason: REASON, unreadable: true }), "host details cannot be read right now");
-  assert.strictEqual(M.hostLine({ available: false, reason: REASON }), "host not looked up");
+  assert.strictEqual(M.hostLine({ available: false, reason: REASON }), "host details not fetched");
   assert.strictEqual(M.hostLine({ available: false, reason: "reworded: store busy", unreadable: true }),
                      "host details cannot be read right now");
   const node = M.hostBlock(h, { available: false, reason: REASON, unreadable: true }, { onLookup: () => {} });

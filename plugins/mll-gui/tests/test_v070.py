@@ -297,7 +297,7 @@ def test_at3_busy_confirm_keeps_the_file_with_the_token(served):
 def test_at4_status_slots_in_process(served):
     app, rec, c = served
     st, d = c.jget("/api/status")
-    assert st == 200 and d == {"run": None, "analysis": None, "proxy": None}     # 0.20.0 (review M4): the proxy slot
+    assert st == 200 and d == {"run": None, "analysis": None, "proxy": None, "plan_first": True}   # 0.20.0 M4; 0.26.0 D6
     rec.hold = True
     st, run = c.jpost("/api/run", {"path": ["list"], "values": {}})
     n_caps, n_started = len(rec.captures), len(rec.started)
@@ -539,7 +539,9 @@ def test_new_scripts_build_with_el_only():
 def test_index_has_the_new_nav_console_tabs_and_shell_line():
     html = index()
     nav = re.search(r'<nav aria-label="views" class="views">(.*?)</nav>', html, re.S).group(1)
-    assert '<a href="#/new" id="nav-new">New</a>' in nav
+    # 0.23.0: New analysis is the header's primary button, outside the nav
+    assert 'id="nav-new"' not in nav
+    assert '<a href="#/new" id="nav-new" class="btn-primary" title="New analysis (n)">+ New analysis</a>' in html
     tabs = re.search(r'<div[^>]*role="tablist"[^>]*>(.*?)</div>', html, re.S)
     assert tabs and 'id="ctab-console"' in tabs.group(1) and 'id="ctab-history"' in tabs.group(1)
     assert len(re.findall(r'role="tab"', tabs.group(1))) == 2

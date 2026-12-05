@@ -38,7 +38,7 @@ function find(node, pred, out = []) {
 }
 
 test("router, okHref and Look up values", () => {
-  assert.deepStrictEqual(M.parseHash("#/endpoints"), { view: "endpoints" });
+  assert.deepStrictEqual(M.parseHash("#/endpoints"), { view: "redirect", to: "#/discover/endpoints" });   // 0.24.0: Discover
   assert.deepStrictEqual(M.parseHash("#/endpoints/x"), { view: "error", error: "not a valid link" });
   assert.ok(M.okHref("#/endpoints") && !M.okHref("#/endpoints/x"));
   assert.deepStrictEqual(M.lookupValues({ name: "exapi" }), { targets: ["exapi"] });
@@ -70,10 +70,10 @@ test("Overview block: a table built with h, hostile text escaped, the note; not 
   assert.strictEqual(find(node, (n) => n.tag === "button").length, 0);
   let clicked = 0;
   const off = M.hostBlock(h, { available: false, reason: "not looked up", location: "https://x.example:443/v1" }, { onLookup: () => clicked++ });
-  assert.ok(texts(off).join(" ").includes("host not looked up"));
+  assert.ok(texts(off).join(" ").includes("host details not fetched"));   // 0.22.0 wording
   const b = find(off, (n) => n.tag === "button");
   assert.strictEqual(b.length, 1);
-  assert.strictEqual(b[0].props.text, "Look up");
+  assert.strictEqual(b[0].props.text, "Fetch host details");
   b[0].props.onclick();
   assert.strictEqual(clicked, 1);
   assert.strictEqual(M.hostBlock(h, { available: false, reason: "file profile" }), null);
@@ -87,7 +87,7 @@ test("Map line: CC · holder · date with the note; else not looked up with Look
   assert.strictEqual(nodes[0].props.text, "US · Ex <b>Org</b>\\u202e · 2026-11-29");
   assert.strictEqual(nodes[1].props.text, "(" + NOTE + ")");
   const off = M.hostLineNodes(h, { available: false, reason: "not looked up" }, () => {}).filter(Boolean);
-  assert.deepStrictEqual(off.map((n) => n.props.text), ["host not looked up", "Look up"]);
+  assert.deepStrictEqual(off.map((n) => n.props.text), ["host details not fetched", "Fetch host details"]);
   const loc = M.hostLineNodes(h, { available: false, reason: "local server" }, () => {}).filter(Boolean);
   assert.deepStrictEqual(loc.map((n) => n.props.text), ["local server"]);
 });
@@ -118,7 +118,7 @@ test("Endpoints table: filter, sort, differs badge, not looked up, local rows wi
   assert.strictEqual(badge.length, 1);
   assert.strictEqual(badge[0].props.text, "differs");
   assert.strictEqual(find(row("zeta"), (n) => n.props.class === "badge warn").length, 0);
-  assert.ok(texts(row("mid")).includes("not looked up"));
+  assert.ok(texts(row("mid")).includes("not fetched"));
   const acts = (name) => find(row(name), (n) => n.tag === "button").map((b) => b.props["data-act"]);
   assert.deepStrictEqual(acts("alpha"), ["show", "lookup"]);
   assert.deepStrictEqual(acts("mid"), ["lookup"]);
@@ -133,8 +133,10 @@ test("static: endpoints.js through el()/textContent only, no timers; the view is
   for (const bad of ["innerHTML", "outerHTML", "insertAdjacentHTML", "setTimeout", "setInterval", "requestAnimationFrame", "eval(", ".href ="]) {
     assert.ok(!src.includes(bad), bad);
   }
+  // 0.24.0: the view is Discover's default tab (discover.js mounts it; workspace routes #/discover)
   const ws = fs.readFileSync(path.join(STATIC, "workspace.js"), "utf8");
-  assert.ok(ws.includes('r.view === "endpoints"') && ws.includes("M.endpointsView.mount"));
+  const dv = fs.readFileSync(path.join(STATIC, "discover.js"), "utf8");
+  assert.ok(ws.includes('r.view === "discover"') && dv.includes("M.endpointsView.mount"));
   const ov = fs.readFileSync(path.join(STATIC, "tab_overview.js"), "utf8");
   assert.ok(ov.includes('"/host"') && ov.includes("M.hostBlock"));
   const map = fs.readFileSync(path.join(STATIC, "map.js"), "utf8");

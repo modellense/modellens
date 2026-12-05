@@ -57,6 +57,10 @@ DOC_NETS = tuple(ipaddress.ip_network(n) for n in ("192.0.2.0/24", "198.51.100.0
 REGION_COUNTRIES = {"China": ("CN",), "China (Beijing)": ("CN",), "China (Hong Kong)": ("HK",), "Singapore": ("SG",),
                     "US": ("US",), "US (Virginia)": ("US",)}
 NOT_COMPARED = ("global", "local")
+# core 0.48.2: ISO gives Hong Kong and Macao their own codes; a measured member (HK, MO) counts as the
+# same as a listed root (CN). One direction only (with the 's M1): a region sold as Hong Kong
+# whose address holder is registered on the mainland stays `differs`. HK vs MO and every other pair stay apart.
+COUNTRY_GROUPS = {"CN": ("CN", "HK", "MO")}
 # tests replace these (a fake clock: pacing is checked without sleeping)
 CLOCK = time.monotonic
 SLEEP = time.sleep
@@ -932,7 +936,12 @@ def compare(region: str | None, countries: list[str]) -> str | None:
     codes = region_codes(region)
     if not codes or not countries:
         return None
-    return "same" if set(countries) <= set(codes) else "differs"
+    return "same" if all(any(_same_country(c, m) for c in codes) for m in countries) else "differs"
+
+
+def _same_country(listed: str, measured_cc: str) -> bool:
+    """Equal codes, or the listed code is a COUNTRY_GROUPS root and the measured one a member of its group."""
+    return listed == measured_cc or measured_cc in COUNTRY_GROUPS.get(listed, ())
 
 
 def measured(host: str | None, region: str | None, known: dict) -> dict | None:

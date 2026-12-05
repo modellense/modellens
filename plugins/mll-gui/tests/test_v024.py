@@ -49,10 +49,14 @@ def test_a2_one_switch_in_the_header():
     html = (STATIC / "index.html").read_text()
     header = re.search(r'<header id="top">(.*?)</header>', html, re.S).group(1)
     assert "<fieldset" not in header and 'type="radio"' not in header
-    # 0.13.0: the brand replay button is the header's other button; one switch only
-    assert re.findall(r'<button\b[^>]*\bid="([^"]+)"', header) == ["brand-replay", "theme-switch"]
+    # 0.13.0: the brand replay button is the header's other button; one switch only.
+    # 0.23.0: the Options menu button joins; the switch stays in the header as before
+    # 0.25.0: the Models view's Map | List radios (role="radio" buttons, not a theme switch) sit before it
+    # 0.26.0: the Plan first switch right after it (same markup; not a theme control)
+    assert re.findall(r'<button\b[^>]*\bid="([^"]+)"', header) == ["brand-replay", "ms-map", "ms-list", "theme-switch",
+                                                                   "planfirst-switch", "umenu-btn"]
     sw = re.findall(r'<button\b[^>]*role="switch"[^>]*>', header)
-    assert len(sw) == 1
+    assert len(sw) == 2 and 'id="planfirst-switch"' in sw[1]
     b = sw[0]
     for attr in ('type="button"', 'role="switch"', 'id="theme-switch"', 'aria-checked="false"', 'aria-label="Dark theme"'):
         assert attr in b, attr

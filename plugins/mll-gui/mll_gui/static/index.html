@@ -12,6 +12,8 @@
 <script src="/core.js" defer></script>
 <script src="/router.js" defer></script>
 <script src="/keys.js" defer></script>
+<script src="/header.js" defer></script>
+<script src="/runbutton.js" defer></script>
 <script src="/catalogue.js" defer></script>
 <script src="/drawer.js" defer></script>
 <script src="/widgets.js" defer></script>
@@ -25,8 +27,9 @@
 <script src="/tab_chat.js" defer></script>
 <script src="/compare.js" defer></script>
 <script src="/advanced.js" defer></script>
+<script src="/stepbutton.js" defer></script>
 <script src="/free.js" defer></script>
-<script src="/special.js" defer></script>
+<script src="/discover.js" defer></script>
 <script src="/specialcat.js" defer></script>
 <script src="/watchlist.js" defer></script>
 <script src="/monogram.js" defer></script>
@@ -74,18 +77,26 @@
 <header id="top">
   <h1 class="brand" id="brand" aria-label="ModelLens" title="ModelLens"><button type="button" id="brand-replay" class="brand-replay" aria-label="Play the start-up animation" title="Play the start-up animation"><img src="/mll-favicon.svg" alt="" width="32" height="32"><span class="wordmark"><span class="mll">M</span>ode<span class="mll">L</span><span class="mll">L</span>ens</span></button></h1>
   <nav aria-label="views" class="views">
-    <a href="#/" id="nav-map">Map</a>
-    <a href="#/work" id="nav-work">Workbench</a>
-    <a href="#/special" id="nav-special">Special</a>
-    <a href="#/endpoints" id="nav-endpoints">Endpoints</a>
-    <a href="#/prompts" id="nav-prompts">Prompts</a>
+    <a href="#/models" id="nav-models">Models</a>
+    <a href="#/discover" id="nav-discover">Discover</a>
     <a href="#/proxy" id="nav-proxy" hidden>Proxy</a>
-    <a href="#/advanced" id="nav-adv">Advanced</a>
-    <a href="#/new" id="nav-new">New</a>
   </nav>
+  <div id="models-switch" class="modes models-switch" role="radiogroup" aria-label="Models view (v)" data-off="true"><button type="button" role="radio" id="ms-map" data-v="map" aria-checked="true" tabindex="0" title="The catalogue as a map (v)">Map</button><button type="button" role="radio" id="ms-list" data-v="list" aria-checked="false" tabindex="-1" title="The catalogue list and the model workspace (v)">List</button></div>
   <button type="button" role="switch" id="theme-switch" class="switch" aria-checked="false" aria-label="Dark theme" title="Dark theme (t)"><span class="track" aria-hidden="true"><span class="knob"></span></span><span class="sw-text" aria-hidden="true">Dark</span></button>
+  <button type="button" role="switch" id="planfirst-switch" class="switch planfirst" aria-checked="true" data-off="false" aria-label="Plan first" title="Plan first: on. Plan shows what would be sent; Run sends it."><span class="track" aria-hidden="true"><span class="knob"></span></span><span class="sw-text" aria-hidden="true">Plan first</span></button>
+  <div class="hright">
+    <a href="#/new" id="nav-new" class="btn-primary" title="New analysis (n)">+ New analysis</a>
+    <a href="#/status" id="key-set" class="badge-local" title="single-user machine only (O3): see Status"><span id="key-dot" class="dot hollow" aria-hidden="true"></span>local only<span id="key-sr" class="sr"> · key status unknown</span></a>
+    <div class="umenu-wrap">
+      <button type="button" id="umenu-btn" class="umenu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="umenu" title="mll and GUI options: Commands, Prompt sets, Status">Options</button>
+      <div id="umenu" class="umenu" role="menu" aria-label="Options" hidden>
+        <a href="#/commands" id="umenu-commands" role="menuitem" tabindex="-1">Commands</a>
+        <a href="#/prompts" id="umenu-prompts" role="menuitem" tabindex="-1">Prompt sets</a>
+        <a href="#/status" id="umenu-status" role="menuitem" tabindex="-1">Status</a>
+      </div>
+    </div>
+  </div>
   <span id="theme-status" class="sr" aria-live="polite"></span>
-  <span id="key-set" class="muted">single-user machine only (O3): see the Advanced start page</span>
 </header>
 <div id="layout">
   <aside id="catalogue" aria-label="catalogue">
@@ -96,6 +107,7 @@
     <div class="filters">
       <label>Kind <select id="f-kind"><option value="">all</option><option value="file">file</option><option value="endpoint">endpoint</option></select></label>
       <label>Family <select id="f-family"><option value="">all</option></select></label>
+      <label title="Models worth a closer look: a free offer, chat or media without a key, a watchlist category (evidence, not a verdict)">Special <select id="f-special"><option value="">all</option><option value="*">any special</option></select></label>
       <label><input type="checkbox" id="f-lineage" checked> Lineage</label>
       <label><input type="checkbox" id="f-group" checked> Group</label>
       <button type="button" id="cat-all" class="small-btn">Collapse all</button>
@@ -105,7 +117,7 @@
     <p class="muted small" id="cat-count"></p>
     <p class="warn small" id="cat-note"></p>
     <ul id="cat-list" role="tree" aria-label="models" tabindex="0"></ul>
-    <p class="muted small">Click selects · Shift/Ctrl-click adds a second model for compare · right-click (Shift-F10) for a menu · j/k move · ←/→ close/open a group · 1–6 tabs · c compare · t theme · p palette (⌘K / Ctrl-K) · [ pane · Esc console</p>
+    <p class="muted small">Click selects · Shift/Ctrl-click adds a second model for compare · right-click (Shift-F10) for a menu · j/k move · ←/→ close/open a group · 1–6 tabs · c compare · v map/list · n new analysis · t theme · p palette (⌘K / Ctrl-K) · [ pane · Esc console</p>
     </div>
   </aside>
   <main id="work" aria-live="polite"><p class="muted">Loading…</p></main>
@@ -128,7 +140,7 @@
     <div id="console-shell" class="shell-bar">
       <label for="shell-input" class="prompt">mll&gt;</label>
       <input id="shell-input" type="text" maxlength="4096" autocomplete="off" spellcheck="false" placeholder="type an mll command and press Enter (↑/↓ recall this session's lines; Esc leaves the field)">
-      <button type="button" id="shell-confirm" data-confirm="1" disabled hidden>Confirm and run</button>
+      <button type="button" id="shell-confirm" disabled hidden>Plan</button>
       <span id="shell-status" class="status" aria-live="polite"></span>
       <div id="shell-acks"></div>
     </div>

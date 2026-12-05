@@ -51,8 +51,8 @@ test("the gate: Proxy only with mll-proxy's commands; router, okHref and the pal
   const views = (g) => M.paletteItems(g, {}).filter((i) => i.kind === "view").map((i) => i.label);
   assert.ok(!views([]).includes("Proxy"));
   const v = views(withProxy);
-  assert.strictEqual(v[v.length - 2], "Proxy");
-  assert.strictEqual(v[v.length - 1], "Advanced");
+  assert.strictEqual(v[v.indexOf("Prompt sets") + 1], "Proxy");    // 0.23.0: after Prompt sets, as in the nav
+  assert.strictEqual(v[v.length - 1], "Commands");
   assert.strictEqual(M.paletteItems(withProxy, {}).find((i) => i.label === "Proxy").hash, "#/proxy");
 });
 

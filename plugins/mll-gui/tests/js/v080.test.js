@@ -20,7 +20,7 @@ test("settings: blanks are not given, numbers are checked", () => {
 
 test("status text follows the session state", () => {
   assert.match(C.sessionText({}), /Plan first/);
-  assert.match(C.sessionText({ token: "t" }), /Confirm/);
+  assert.match(C.sessionText({ token: "t" }), /Start chat/);           // 0.26.0: one rail button
   assert.match(C.sessionText({ session: "s", remaining: 7 }), /7 request\(s\) left/);
 });
 

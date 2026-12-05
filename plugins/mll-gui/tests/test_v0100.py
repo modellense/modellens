@@ -34,7 +34,7 @@ WL_DOC = {"watchlist_version": 1,
                                                      "text": "token 'abliterated' in identity.name 'x-abliterated'",
                                                      "source": "model_card:title", "confidence": 0.7, "date": "2026-11-21"}]}],
           "profiles": 1, "unlisted": 0, "warnings": []}
-KEYS_JS_SHA256 = "4bee3fcd32f51aa34c21121f287daa2cf585b61e09d7c3f237fd9b1d283260e4"   # keys.js with its licence header (tabs 1-6)
+KEYS_JS_SHA256 = "993eb85d49e8f3f8c9f5ce89d5e20f405ce5e00443f6a4927dbb4eb14d663dae"   # keys.js with its licence header (tabs 1-6)
 
 
 @pytest.fixture
@@ -69,10 +69,10 @@ def _save(lens, name):
 
 def test_at6_scripts_allow_listed_in_order_and_served_with_the_headers(gui):
     s = server.SCRIPTS
-    assert s.index("free.js") < s.index("special.js") < s.index("watchlist.js") < s.index("workspace.js")
-    assert "/special.js" in server.FILES and "/watchlist.js" in server.FILES
+    assert s.index("free.js") < s.index("discover.js") < s.index("watchlist.js") < s.index("workspace.js")
+    assert "/discover.js" in server.FILES and "/watchlist.js" in server.FILES
     ref = gui.get("/free.js")
-    for name in ("special.js", "watchlist.js"):
+    for name in ("discover.js", "watchlist.js"):
         st, hs, data = gui.get(f"/{name}")
         assert st == 200 and data == (STATIC / name).read_bytes()
         assert hs["content-type"] == "text/javascript; charset=utf-8"
@@ -81,16 +81,17 @@ def test_at6_scripts_allow_listed_in_order_and_served_with_the_headers(gui):
         assert {k: hs[k] for k in hs if k not in ("content-length", "date")} == \
             {k: ref[1][k] for k in ref[1] if k not in ("content-length", "date")}
     html = (STATIC / "index.html").read_text()
-    assert '<script src="/special.js" defer></script>' in html and '<script src="/watchlist.js" defer></script>' in html
-    assert html.index("/free.js") < html.index("/special.js") < html.index("/watchlist.js") < html.index("/workspace.js")
-    assert '<a href="#/special" id="nav-special">Special</a>' in html and 'href="#/free"' not in html
+    assert '<script src="/discover.js" defer></script>' in html and '<script src="/watchlist.js" defer></script>' in html
+    assert html.index("/free.js") < html.index("/discover.js") < html.index("/watchlist.js") < html.index("/workspace.js")
+    # 0.24.0: Discover replaces Special (and Endpoints) in the nav
+    assert '<a href="#/discover" id="nav-discover">Discover</a>' in html and 'href="#/free"' not in html and 'id="nav-special"' not in html
     assert 'id="nav-free"' not in html
     order = (ROOT / "tests" / "js" / "load.js").read_text()
-    assert order.index('"free.js"') < order.index('"special.js"') < order.index('"watchlist.js"')
+    assert order.index('"free.js"') < order.index('"discover.js"') < order.index('"watchlist.js"')
 
 
 def test_at6_static_bans_hold_for_both_scripts():
-    for name in ("special.js", "watchlist.js"):
+    for name in ("discover.js", "watchlist.js"):   # 0.24.0: discover.js was special.js
         js = (STATIC / name).read_text()
         for word in FORBIDDEN:
             assert word not in js, (name, word)
@@ -98,7 +99,7 @@ def test_at6_static_bans_hold_for_both_scripts():
             assert word not in js, (name, word)
         assert "href=" not in js.replace(" ", ""), name
         assert re.search(r"\beval\b", js) is None, name
-        assert "\n// mll-gui 0.10.0" in js[:200], name
+        assert ("\n// mll-gui 0.24.0" if name == "discover.js" else "\n// mll-gui 0.10.0") in js[:200], name   # 0.24.0: Discover
     wl = (STATIC / "watchlist.js").read_text()                        # the slot is long-polled, never spun
     assert "wait=25" in wl and "wait=0" not in wl and 'wait=" +' not in wl
     assert "\n// mll-gui 0.4.0" in (STATIC / "free.js").read_text()[:200]

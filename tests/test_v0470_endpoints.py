@@ -190,3 +190,33 @@ def test_m5_stats_empty_store_and_caps(env):
     assert doc["regions"]["not_looked_up"] >= 1 and doc["shared"] == [] and doc["contacts"] == []
     rows, cut = hostinfo._count([(str(i), "e") for i in range(hostinfo.STATS_CAP + 5)])
     assert len(rows) == hostinfo.STATS_CAP and cut
+
+
+# ---------------------------------------------------------------- core 0.48.2: the China group
+@pytest.mark.parametrize("region,measured,want", [
+    ("China", ["HK"], "same"), ("China", ["MO"], "same"), ("China (Beijing)", ["HK"], "same"),
+    ("China (Hong Kong)", ["CN"], "differs"), ("China (Hong Kong)", ["HK"], "same"),   # one direction
+    ("China", ["CN", "HK"], "same"), ("China", ["HK", "SG"], "differs"),
+    ("Singapore", ["HK"], "differs"), ("China (Hong Kong)", ["MO"], "differs"), ("US", ["CN"], "differs"),
+    ("Singapore", ["CN"], "differs"), ("global", ["HK"], None)])
+def test_0482_china_group(region, measured, want):
+    assert hostinfo.compare(region, measured) == want
+
+
+def test_0482_group_table_is_narrow():
+    assert hostinfo.COUNTRY_GROUPS == {"CN": ("CN", "HK", "MO")}
+    assert hostinfo.region_codes("China") == ["CN"] and hostinfo.region_codes("China (Hong Kong)") == ["HK"]
+
+
+def test_0482_stats_regions_follow_the_group(monkeypatch):
+    class E:
+        def __init__(self, name, region, host):
+            self.name, self.region, self.local, self.base_url = name, region, False, "https://" + host + "/v1"
+    views = {"a.example": ["HK"], "b.example": ["CN"], "c.example": ["HK"]}
+    monkeypatch.setattr(hostinfo, "view", lambda host, known=None: {"countries": views[host], "addresses": [],
+                                                                   "looked_at": "2026-12-05", "status": "ok"})
+    doc = hostinfo.stats_doc(known={}, eps=[E("a", "China", "a.example"), E("b", "China (Hong Kong)", "b.example"),
+                                            E("c", "Singapore", "c.example")])
+    assert doc["regions"]["same"] == 1 and doc["regions"]["differs"] == 2
+    assert doc["endpoints"]["a"]["compared"] == "same" and doc["endpoints"]["b"]["compared"] == "differs"
+    assert doc["endpoints"]["c"]["compared"] == "differs"

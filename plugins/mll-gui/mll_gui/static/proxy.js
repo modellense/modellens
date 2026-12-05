@@ -152,29 +152,36 @@
       f("px-port", "Port on 127.0.0.1 (0 = a free one)", el("input", { type: "number", id: "px-port", min: "0", max: "65535", value: "0" })),
       f("px-session", "Session name (optional; a request's X-MLL-Session header overrides it)",
         el("input", { type: "text", id: "px-session", maxlength: "40", autocomplete: "off" })),
-      el("div", { class: "actions" }, el("button", { type: "button", class: "primary", text: "Preview", onclick: doPreview })),
+      el("div", { class: "actions", id: "px-start-acts" }),
       el("div", { id: "px-preview" }), el("p", { id: "px-start-msg", class: "status", "aria-live": "polite" })));
+    // 0.26.1 (review M1): one button, always two steps: Preview → (what runs, the warning) → Start the proxy; a
+    // change in the form drops the preview and its token
+    const form = M.$("px-start-acts").parentNode;
+    M.stepButton.local(M.$("px-start-acts"), {
+      name: "Start a proxy", watch: [form], onStale: () => { ps.preview = null; const b = M.$("px-preview"); if (b) M.clear(b); },
+      labels: { first: "Preview", busy: "Preview…", run: "Start the proxy", running: "Starting…", again: "Preview again" },
+      first: async () => (await doPreview()) || null,
+      second: async () => { await doConfirm(); },
+    });
   }
 
   function val(id) { const n = M.$(id); return n ? n.value : ""; }
 
-  async function doPreview() {
+  async function doPreview() {             // → the preview's token, or null
     const body = startBody({ upstream: val("px-upstream"), style: val("px-style"), port: val("px-port"), session: val("px-session") });
     const r = await M.api("POST", "/api/proxy/start", body);
     const box = M.$("px-preview");
     if (!box) return;
     M.clear(box);
-    if (r.status !== 200) { setMsg("px-start-msg", "refused: " + M.show(r.data && r.data.error, 400), "bad"); return; }
+    if (r.status !== 200) { setMsg("px-start-msg", "refused: " + M.show(r.data && r.data.error, 400), "bad"); return null; }
     setMsg("px-start-msg", "");
     ps.preview = r.data;
     const el = M.el;
     box.append(el("div", { class: "panel warn" },
       el("p", {}, "Runs: ", el("code", { text: M.show(r.data.cmdline, 1000) })),
       el("p", { text: M.show(r.data.warning, 600) }), el("p", { class: "muted small", text: M.show(r.data.base_url_rule, 600) }),
-      r.data.running ? el("p", { class: "bad small", text: "A proxy started here is running: stop it first." }) : null,
-      el("div", { class: "actions" },
-        el("button", { type: "button", class: "primary", "data-confirm": "1", text: "Start the proxy", onclick: doConfirm }),
-        el("button", { type: "button", text: "Cancel", onclick: () => { ps.preview = null; M.clear(box); } }))));
+      r.data.running ? el("p", { class: "bad small", text: "A proxy started here is running: stop it first." }) : null));
+    return r.data.token || null;
   }
 
   async function doConfirm() {
@@ -254,19 +261,30 @@
         el("button", { type: "button", text: "Refresh", onclick: loadSessions }),
         el("label", {}, el("input", { type: "checkbox", id: "px-force", checked: ps.force, onchange: (ev) => { ps.force = ev.target.checked; } }),
            " include open sessions"),
-        el("button", { type: "button", class: "danger", text: "Remove selected…", onclick: () => dryRun(false) }),
-        el("button", { type: "button", class: "danger", text: "Remove all…", onclick: () => dryRun(true) })),
+        el("label", {}, "Remove ", el("select", { id: "px-scope", "aria-label": "which sessions to remove" },
+          el("option", { value: "ticked", text: "the ticked sessions" }), el("option", { value: "all", text: "all sessions" }))),
+        el("span", { id: "px-remove-acts" })),
       el("div", { id: "px-remove" }));
+    // 0.26.1 (review m2): one button, always two steps: Remove… (dry run) → type the number → Remove N sessions;
+    // a change of the ticks, the scope or "include open sessions" drops the dry run
+    M.stepButton.local(M.$("px-remove-acts"), {
+      name: "Remove proxy sessions", watch: [box], onStale: () => { ps.dry = null; const b = M.$("px-remove"); if (b) M.clear(b); },
+      labels: () => ({ first: "Remove…", busy: "Dry run…", run: "Remove " + ((ps.dry && ps.dry.count) || 0) + " session" + ((ps.dry && ps.dry.count) === 1 ? "" : "s"),
+                       running: "Removing…", again: "Remove… again", cls: "danger" }),
+      typedCount: () => (ps.dry && ps.dry.count) || 0,
+      first: async () => dryRun(val("px-scope") === "all"),
+      second: async (t, ctl, typed) => doRemove(typed),
+    });
   }
 
   async function dryRun(all) {
     const box = M.$("px-remove");
     if (!box) return;
     M.clear(box);
-    if (!all && !ps.checked.size) { box.append(M.el("p", { class: "warn small", text: "Select sessions first (or Remove all…)." })); return; }
+    if (!all && !ps.checked.size) { box.append(M.el("p", { class: "warn small", text: "Tick sessions first (or choose all sessions)." })); return null; }
     const r = await M.api("POST", "/api/proxy/remove/dry-run", removeBody(ps.checked, all, ps.force));
     const el = M.el;
-    if (r.status !== 200) { box.append(el("p", { class: "bad", text: M.show(r.data && r.data.error, 400) })); return; }
+    if (r.status !== 200) { box.append(el("p", { class: "bad", text: M.show(r.data && r.data.error, 400) })); return null; }
     const d = r.data;
     ps.dry = d;
     const lines = [];
@@ -276,17 +294,14 @@
     box.append(el("div", { class: "panel warn" },
       el("p", { text: d.count ? "Would remove " + d.count + " session(s) with their request and tool-call rows:" : "Nothing would be removed." }),
       d.count ? el("ul", {}, (d.sessions || []).map((s) => el("li", { text: s.id + " · " + num(s.requests) + " requests · " + (s.ended_at || "(open)") }))) : null,
-      lines.length ? el("ul", {}, lines) : null,
-      d.token ? el("div", {}, el("label", { for: "px-typed", text: "Type the number of sessions (" + d.count + ") to confirm " }),
-                   el("input", { type: "text", id: "px-typed", autocomplete: "off" }),
-                   el("button", { type: "button", class: "danger", "data-confirm": "1", text: "Remove", onclick: doRemove }),
-                   el("button", { type: "button", text: "Cancel", onclick: () => { ps.dry = null; M.clear(box); } })) : null));
+      lines.length ? el("ul", {}, lines) : null));
+    return d.count && d.token ? d.token : null;
   }
 
-  async function doRemove() {
+  async function doRemove(typed) {
     const d = ps.dry;
     if (!d || !d.token) return;
-    const r = await M.api("POST", "/api/proxy/remove/confirm", { token: d.token, typed: val("px-typed") });
+    const r = await M.api("POST", "/api/proxy/remove/confirm", { token: d.token, typed });
     const box = M.$("px-remove");
     if (r.status !== 200) { if (box) box.append(M.el("p", { class: "bad", text: M.show(r.data && r.data.error, 400) })); return; }
     ps.dry = null;

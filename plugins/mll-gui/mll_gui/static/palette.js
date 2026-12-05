@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
 // mll-gui 0.6.0: the command palette and the collapsible side panes.
-// The palette lists what the page already has (the Advanced tree from /api/tree, the three views, a few page actions;
-// no new read). A command item only sets the existing deep link #/advanced/<path joined by "/">, which opens its form:
+// The palette lists what the page already has (the command tree from /api/tree, the views, a few page actions;
+// no new read). A command item only sets the existing deep link #/commands/<path joined by "/"> (0.23.0), which opens its form:
 // nothing is planned or sent from here. Every element is built with el() (or the tests' fake `h`) and textContent.
 "use strict";
 (function (root) {
@@ -12,28 +12,34 @@
 
   // ---------------------------------------------------------------- items (DOM-free)
   // 0.10.0: the Special view and its two tabs
-  const VIEWS = [{ id: "view-map", label: "Map", hash: "#/" }, { id: "view-work", label: "Workbench", hash: "#/work" }, { id: "view-special", label: "Special", hash: "#/special" },
-                 { id: "view-special-cat", label: "Special models in the catalogue", hash: "#/special/catalogue" },
-                 { id: "view-free", label: "Free models", hash: "#/special/free" },
-                 { id: "view-watchlist", label: "Watchlist", hash: "#/special/watchlist" },
-                 { id: "view-endpoints", label: "Endpoints", hash: "#/endpoints" },     // 0.15.0: host details
+  // 0.25.0: Models (the remembered view), its Map and List
+  const VIEWS = [{ id: "view-models", label: "Models", hash: "#/models" }, { id: "view-map", label: "Map", hash: "#/models/map" },
+                 { id: "view-list", label: "List", hash: "#/models/list" },
+                 { id: "view-discover", label: "Discover", hash: "#/discover" },        // 0.24.0: was Special + Endpoints
+                 { id: "view-endpoints", label: "Endpoints and hosts", hash: "#/discover/endpoints" },
+                 { id: "view-free", label: "Free models", hash: "#/discover/free" },
+                 { id: "view-watchlist", label: "Watchlist", hash: "#/discover/watchlist" },
+                 { id: "view-special-cat", label: "Special models in the catalogue", hash: "#/models/list/special" },   // 0.24.0 (D3): the filter; 0.25.0: under the List
                  { id: "view-prompts", label: "Prompt sets", hash: "#/prompts" },       // 0.19.0: custom probe prompts
-                 { id: "view-adv", label: "Advanced", hash: "#/advanced" }];
+                 { id: "view-new", label: "New analysis", hash: "#/new" },              // 0.23.0: key n
+                 { id: "view-status", label: "Status", hash: "#/status" },              // 0.23.0
+                 { id: "view-commands", label: "Commands", hash: "#/commands" }];       // 0.23.0: was Advanced
   const PROXY_VIEW = { id: "view-proxy", label: "Proxy", hash: "#/proxy" };
   const ACTIONS = [{ id: "theme", label: "Toggle theme" }, { id: "console", label: "Toggle console" },
                    { id: "pane-catalogue", label: "Toggle catalogue pane" },
-                   { id: "pane-advanced", label: "Toggle Advanced command tree pane" },
+                   { id: "pane-advanced", label: "Toggle Commands tree pane" },
                    { id: "expand-catalogue", label: "Expand all catalogue groups" },
                    { id: "collapse-catalogue", label: "Collapse all catalogue groups" },
-                   { id: "expand-advanced", label: "Expand all Advanced command tree folds" },
-                   { id: "collapse-advanced", label: "Collapse all Advanced command tree folds" }];
+                   { id: "expand-advanced", label: "Expand all Commands tree folds" },
+                   { id: "collapse-advanced", label: "Collapse all Commands tree folds" }];
 
   // views, then actions, then every command of the tree in its order; excluded commands stay, disabled with the reason.
   // opts.confirmOpen: the theme action follows the `t` rule (not while a plan → confirm button is pending)
   function paletteItems(groups, opts) {
     const o = opts || {};
-    // 0.20.0: the Proxy view only when mll-proxy's commands are in the tree (before Advanced)
-    const views = M.proxyView && M.proxyView.proxyLoaded(groups) ? [...VIEWS.slice(0, -1), PROXY_VIEW, VIEWS[VIEWS.length - 1]] : VIEWS;
+    // 0.20.0: the Proxy view only when mll-proxy's commands are in the tree
+    const at = VIEWS.findIndex((v) => v.id === "view-prompts") + 1;          // 0.23.0: after Prompt sets, as in the nav
+    const views = M.proxyView && M.proxyView.proxyLoaded(groups) ? [...VIEWS.slice(0, at), PROXY_VIEW, ...VIEWS.slice(at)] : VIEWS;
     const items = views.map((v) => ({ kind: "view", id: v.id, label: v.label, hint: "view", hash: v.hash }));
     for (const a of ACTIONS) {
       const off = a.id === "theme" && Boolean(o.confirmOpen);
@@ -86,7 +92,7 @@
   function paletteRun(item, env) {
     if (!item || item.disabled || !env) return null;
     if (item.kind === "command" || item.kind === "view") {
-      const hash = item.kind === "command" ? "#/advanced/" + item.path.join("/") : item.hash;
+      const hash = paletteHash(item);
       if (env.hash() === hash) { env.rerender(); return { rerender: hash }; }
       env.setHash(hash);
       return { hash };
@@ -96,6 +102,9 @@
     f();
     return { action: item.id };
   }
+
+  // 0.23.0: a command opens its form at #/commands/<path>, a view its own hash
+  function paletteHash(item) { return item.kind === "command" ? M.commandsHash(item.path) : item.hash; }
 
   // ---------------------------------------------------------------- open / close state (DOM-free)
   function paletteNewState() { return { open: false, opener: null, items: [], query: "", shown: [], cursor: -1 }; }
@@ -164,7 +173,7 @@
   const PANES_KEY = "mll-gui.panes.closed";
   const PANES = ["catalogue", "advanced"];
   const PANE_INFO = { catalogue: { controls: "cat-body", label: "catalogue" },
-                      advanced: { controls: "nav-tree", label: "Advanced command tree" } };
+                      advanced: { controls: "nav-tree", label: "Commands tree" } };
 
   // a missing, unreadable or unknown value = all open
   function loadPanes(storage) {
@@ -199,7 +208,8 @@
   }
 
   // [ toggles the command tree on Advanced and the catalogue elsewhere
-  function paneForView(view) { return view === "advanced" ? "advanced" : "catalogue"; }
+  // 0.23.0: the command tree's view is "commands" (its pane keeps the stored name "advanced")
+  function paneForView(view) { return view === "commands" ? "advanced" : M.catalogueHidden && M.catalogueHidden(view) ? null : "catalogue"; }   // 0.24.0: none on Discover
 
   // ---------------------------------------------------------------- the page (no-ops without a document)
   const ps = paletteNewState();
@@ -323,7 +333,7 @@
 
   function togglePalette() { if (ps.open) closePalette(); else openPalette(); }
 
-  const out = { MAX_SHOWN, paletteItems, paletteFilter, paletteStep, paletteRun, paletteNewState, paletteSetQuery,
+  const out = { MAX_SHOWN, paletteItems, paletteHash, paletteFilter, paletteStep, paletteRun, paletteNewState, paletteSetQuery,
                 paletteOpenState, paletteCloseState, paletteKey, renderPaletteList, renderPaletteDialog, PANES_KEY,
                 loadPanes, savePanes, togglePane, paneAttrs, paneForView, paletteIsOpen, paneClosed, applyPanes,
                 togglePaneNamed, openPane, openPalette, closePalette, togglePalette };

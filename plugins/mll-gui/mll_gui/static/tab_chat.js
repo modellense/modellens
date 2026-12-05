@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
 // mll-gui 0.8.0: Chat with the selected model. The settings go into a plan (a console entry);
-// Confirm opens a server-side session whose id is kept in this page's memory only and sent only in POST bodies. Each
+// Start chat opens a server-side session whose id is kept in this page's memory only and sent only in POST bodies. Each
 // message is one `mll chat` run in the job slot; the reply comes back from its JSON document. Settings are locked while
 // a session is open: Stop, change them, plan again.
 // Owner (2026-11-29): laid out like a desktop chat app: the conversation (top bar, scrolling messages, a composer at the
 // bottom: Shift+Enter sends, Enter is a new line) with the session and its options always visible in a rail beside it.
-// Confirm in the rail first shows the plan's console entry, so what is approved is on screen. Each model keeps its own
+// 0.26.0: one rail button, Plan → Show plan → Start chat (Start chat now with Plan first off), so what is
+// approved is on screen. Each model keeps its own
 // transcript in this page's memory (never stored); New chat stops the session and clears it.
 // 0.14.0: images and audio. The rail declares the file kinds and spoken replies (part of the plan);
 // the composer uploads files to the open session (shown as chips: name, kind, size, digest; ✕ detaches) and each
@@ -19,7 +20,8 @@
   const MEDIA_MAX_ATTACH = 4;
   const ACCEPT = { image: "image/png,image/jpeg,image/webp,image/gif", audio: "audio/wav,audio/x-wav,audio/mpeg,audio/flac,audio/ogg,.wav,.mp3,.flac,.ogg" };
   const st = { model: null, token: null, entry: null, session: null, remaining: null, total: null, turns: [], busy: false,
-               note: "", values: null, plan: null, planned: null, kinds: [], pending: [], fileMsg: "", budget: null, media: true };
+               note: "", values: null, plan: null, planned: null, kinds: [], pending: [], fileMsg: "", budget: null, media: true,
+               planning: false, refused: false, armed: false, planDoc: null };      // 0.26.0: the one rail button
   const convs = new Map();                    // model_id → {turns, values}: this page session only
   const MEDIA_STYLES = ["openai", "anthropic"];  // 0.21.2 (core 0.48.0 D8, review m11): the styles that take files
 
@@ -104,8 +106,8 @@
 
   function sessionText(s) {
     if (s.session) return "session open: " + s.remaining + " request(s) left; Stop ends it (it also ends after 15 minutes idle, 60 minutes in all)";
-    if (s.token) return "plan ready: Confirm to open the session";
-    return s.note || "no session: Plan first (nothing is sent before Confirm)";
+    if (s.token) return "plan ready: Start chat opens the session";
+    return s.note || "no session: Plan first (nothing is sent before Start chat)";
   }
   function pillOf(s) {
     if (s.session) return { cls: "live", text: "Live · " + s.remaining + " left" };
@@ -142,7 +144,7 @@
       log.append(M.el("div", { class: "chat-empty" },
         M.el("h3", { text: "Chat with " + M.show(st.name || st.model, 80) }),
         M.el("p", { class: "muted", text: st.session ? "The session is open: write below." :
-          "Set the options on the right, then Plan and Confirm to open a session. Nothing is sent before Confirm." })));
+          "Set the options on the right, then Plan and Start chat to open a session. Nothing is sent before Start chat." })));
     }
     const nodes = transcriptNodes(M.el, st.turns);
     nodes.forEach((n, i) => {
@@ -165,14 +167,11 @@
     pill.className = "chat-pill " + p.cls; pill.textContent = p.text;
     paintLog(stick);
     const live = Boolean(st.session);
-    $("chat-plan").disabled = live || st.busy;
-    $("chat-plan").textContent = st.token ? "Plan again" : "Plan";
-    $("chat-confirm").hidden = !st.token;
-    $("chat-confirm").disabled = !st.token || live;
+    paintRun(live);
     $("chat-stop").hidden = !live;
     $("chat-send").disabled = !live || st.busy;
     const input = $("chat-input");
-    input.placeholder = live ? "Message " + M.show(st.name || st.model, 60) + "…" : "Open a session to chat (Plan → Confirm on the right)";
+    input.placeholder = live ? "Message " + M.show(st.name || st.model, 60) + "…" : "Open a session to chat (Plan → Start chat on the right)";
     for (const id of ["chat-system", "chat-max-tokens", "chat-temperature", "chat-temp-range", "chat-temp-default", "chat-max-requests",
                       "chat-kind-image", "chat-kind-audio", "chat-audio-out", "chat-voice", "chat-max-input"]) $(id).disabled = live;
     paintFiles(live);
@@ -239,26 +238,69 @@
     st.token = null; st.entry = null; st.plan = null;
   }
 
+  // ---------------------------------------------------------------- 0.26.0: the one rail button
+  function runInput() {
+    const cs = M.consoleState ? M.consoleState() : null;
+    const e = cs && cs.entries ? cs.entries.find((x) => x.id === st.entry) : null;
+    return { kind: "chat", running: false, pending: st.planning ? "plan" : null, warnings: [], refused: st.refused,
+             token: st.token, stale: Boolean(e && e.stale), shown: confirmOk(), armed: st.armed,
+             planFirst: M.runButton ? M.runButton.current() : true, canSkip: true, doc: st.planDoc };
+  }
+  function paintRun(live) {
+    const b = M.$("chat-plan");
+    if (!b || !M.runButton) return;
+    b.hidden = live;                             // an open session: Stop session is the rail's button
+    M.runButton.paint(b, M.runButton.state(runInput()), () => { st.armed = true; paint(); });
+    if (st.busy) b.disabled = true;
+  }
+  if (M.runButton) M.runButton.onPlanFirstChange(() => { if (typeof document !== "undefined" && document.getElementById("chat-status")) paint(); });
+  function press(ev) {
+    if (M.runButton && !M.runButton.pressOk(ev)) return;
+    const s = M.runButton.state(runInput());
+    if (s.disabled || st.session) return;
+    if (s.action === "show") { showPlan(); paint(); return; }
+    if (s.action === "run") return doConfirm();
+    if (s.action === "plan" || s.action === "skip") return doPlan(s.action === "skip");
+  }
+
   // ---------------------------------------------------------------- actions
-  async function doPlan() {
+  async function doPlan(skip) {
     staleToken();
+    st.refused = false; st.armed = false; st.planDoc = null;
     st.values = values();
     const s = settingsFrom(st.values);
     if (s.error) { st.note = s.error; paint(); return; }
-    const r = await M.api("POST", "/api/chat/plan", { model_id: st.model, settings: s.settings });
+    const body = { model_id: st.model, settings: s.settings };
+    if (skip === true) body.skip_plan = true;    // 0.26.0: Plan first off, the button pressed
+    st.planning = true; paint();
+    let r;
+    try { r = await M.api("POST", "/api/chat/plan", body); } finally { st.planning = false; }
     if (r.status !== 200) {
+      st.refused = true;
       M.consoleEntry({ kind: "refusal", title: "Chat plan refused", badge: "refused",
                        node: M.advanced.errorNodes(M.el, r), cmdline: (r.data && r.data.cmdline) || "" });
       st.note = "plan refused: see the console (Esc)"; paint(); return;
     }
-    const entry = M.consoleEntry({ kind: "plan", title: "Plan: mll chat " + st.model, badge: "plan",
-                                   node: M.advanced.planEntryNodes(M.el, r.data), cmdline: r.data.cmdline || "" });
-    st.token = r.data.token; st.entry = entry.id; st.planned = s.settings;
+    const ran = r.data.ran === true;
+    const entry = M.consoleEntry({ kind: "plan", title: "Plan: mll chat " + st.model + (ran ? " (session opened at once: Plan first is off)" : ""),
+                                   badge: "plan", node: M.advanced.planEntryNodes(M.el, r.data), cmdline: r.data.cmdline || "" });
+    st.planned = s.settings;
+    if (ran) return opened(r.data);
+    if (!r.data.token) { st.refused = true; st.note = "stopped at the plan: " + M.show(r.data.stopped || "", 300); paint(); return; }
+    st.token = r.data.token; st.entry = entry.id; st.planDoc = r.data.plan || null;
     st.plan = { cmdline: r.data.cmdline || "", requests: M.planRequests ? M.planRequests(r.data.plan) : null };
+    if (r.data.stopped) st.note = "stopped at the plan: " + M.show(r.data.stopped, 300);
     paint();
   }
 
-  // the plan's console entry on screen (the Confirm rule: the console shows what is approved)
+  function opened(d) {
+    st.session = d.session; st.remaining = d.remaining; st.total = d.remaining; st.note = "";
+    st.kinds = (st.planned && st.planned.attach_kinds) || []; st.pending = []; st.fileMsg = ""; st.budget = null;
+    paint(true);
+    M.$("chat-input").focus();
+  }
+
+  // the plan's console entry on screen (the 0.5.0 rule: the console shows what is approved)
   function showPlan() {
     if (M.openDrawer) M.openDrawer();
     if (M.showHistoryTab) M.showHistoryTab("console");
@@ -270,15 +312,15 @@
     if (!confirmOk()) { paint(); return; }
     const tok = st.token;
     staleToken();
-    const r = await M.api("POST", "/api/chat/confirm", { token: tok });
+    st.armed = false; st.planning = true; paint();
+    let r;
+    try { r = await M.api("POST", "/api/chat/confirm", { token: tok }); } finally { st.planning = false; }
     if (r.status !== 200) {
-      M.consoleEntry({ kind: "refusal", title: "Chat confirm refused", badge: "refused", node: M.advanced.errorNodes(M.el, r) });
-      st.note = "confirm refused: see the console (Esc)"; paint(); return;
+      st.refused = true;
+      M.consoleEntry({ kind: "refusal", title: "Start chat refused", badge: "refused", node: M.advanced.errorNodes(M.el, r) });
+      st.note = "Start chat refused: see the console (Esc)"; paint(); return;
     }
-    st.session = r.data.session; st.remaining = r.data.remaining; st.total = r.data.remaining; st.note = "";
-    st.kinds = (st.planned && st.planned.attach_kinds) || []; st.pending = []; st.fileMsg = ""; st.budget = null;
-    paint(true);
-    M.$("chat-input").focus();
+    opened(r.data);
   }
 
   async function doStop() {
@@ -449,9 +491,7 @@
         h("p", { id: "chat-status", class: "muted small" }),
         h("meter", { id: "chat-meter", min: "0", hidden: true, "aria-label": "requests left" }),
         h("div", { class: "actions" },
-          h("button", { type: "button", id: "chat-plan", class: "primary", text: "Plan", onclick: doPlan }),
-          h("button", { type: "button", id: "chat-confirm", text: "Confirm and open", hidden: true, "data-confirm": "1", onclick: doConfirm,
-                        title: "Shows the plan in the console, then opens the session" }),
+          h("button", { type: "button", id: "chat-plan", class: "primary", text: "Plan", onclick: press }),
           h("button", { type: "button", id: "chat-stop", class: "danger", text: "Stop session", hidden: true, onclick: doStop })),
         h("div", { id: "chat-plancard", class: "chat-plancard", hidden: true }),
         h("h3", { text: "Options" }),

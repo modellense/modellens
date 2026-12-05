@@ -307,7 +307,10 @@ def test_f7_acks_read_before_the_plan_box_is_cleared():
 
 @pytest.mark.parametrize("name", ["doConfirm", "doRemove"])
 def test_t2_lists_reloaded_after_runs(name):
-    body = _fn((STATIC / "advanced.js").read_text(), name)
+    js = (STATIC / "advanced.js").read_text()
+    body = _fn(js, name)
+    if "return followJob(" in body:                  # 0.26.0: the run is followed by the one button's followJob
+        body = _fn(js, "followJob")
     assert "loadLists()" in body and body.index("watchJob(") < body.index("loadLists()")
 
 

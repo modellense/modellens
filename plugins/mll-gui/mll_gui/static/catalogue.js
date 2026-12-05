@@ -12,6 +12,10 @@
     return (models || []).filter((m) => {
       if (f && f.kind && m.kind !== f.kind) return false;
       if (f && f.family && m.family !== f.family) return false;
+      if (f && f.special) {                    // 0.24.0: "*" = any special category, else that category id
+        const sp = Array.isArray(m.special) ? m.special : [];
+        if (f.special === "*" ? !sp.length : !sp.includes(f.special)) return false;
+      }
       if (!q) return true;
       return [m.model_id, m.name, m.family, m.location].some((v) => String(v || "").toLowerCase().includes(q));
     });

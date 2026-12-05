@@ -8,14 +8,16 @@ const { M } = require("./load.js");
 
 const A = "3f9a1c22b7e0", B = "8c41d0e95a13";
 
-test("model, compare, advanced and home links", () => {
+test("model, compare, commands and home links", () => {
   assert.deepStrictEqual(M.parseHash(""), { view: "home" });
   assert.deepStrictEqual(M.parseHash("#/"), { view: "home" });
   assert.deepStrictEqual(M.parseHash(`#/model/${A}`), { view: "model", id: A, tab: "overview" });
   assert.deepStrictEqual(M.parseHash(`#/model/${A}/history`), { view: "model", id: A, tab: "history" });
   assert.deepStrictEqual(M.parseHash(`#/compare/${A}/${B}`), { view: "compare", a: A, b: B });
-  assert.deepStrictEqual(M.parseHash("#/advanced"), { view: "advanced", path: [] });
-  assert.deepStrictEqual(M.parseHash("#/advanced/fingerprint/list"), { view: "advanced", path: ["fingerprint", "list"] });
+  // 0.23.0: Advanced is Commands; old links redirect once (bare #/advanced → #/commands)
+  assert.deepStrictEqual(M.parseHash("#/advanced"), { view: "redirect", to: "#/commands" });
+  assert.deepStrictEqual(M.parseHash("#/advanced/fingerprint/list"), { view: "redirect", to: "#/commands/fingerprint/list" });
+  assert.deepStrictEqual(M.parseHash("#/commands/fingerprint/list"), { view: "commands", path: ["fingerprint", "list"] });
 });
 
 test("a prefix asks for resolution, never a guess", () => {

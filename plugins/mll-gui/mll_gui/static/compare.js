@@ -2,7 +2,7 @@
 // Copyright 2026 Filip Palian
 // mll-gui 0.2.0: Compare: two models' fields side by side, differences marked with a symbol and colour; file vs file
 // adds `diff --json` (analysis slot); a child and its parent add the latest gate (in-process accessor); the gate
-// itself (`compare`) is a request command and runs through Plan → Confirm (Advanced form, IDs filled in).
+// itself (`compare`) is a request command and runs with the one Plan/Run button in place (0.26.1).
 "use strict";
 (function (root) {
   const M = root.MLL = root.MLL || {};
@@ -40,8 +40,10 @@
       const g = await M.api("GET", "/api/model/" + pair[0].model_id + "/gates");
       const gates = g.status === 200 && g.data.available ? g.data.gates.filter((x) => x.parent_model_id === pair[1].model_id) : [];
       box.append(gates.length ? M.renderGate(M.el, gates[0]) : M.el("p", { class: "muted", text: "no gate recorded for this child and parent" }));
-      box.append(M.el("button", { type: "button", text: "Run the gate (compare, plan first)",
-        onclick: () => ctx.advanced(["compare"], { child: pair[0].model_id, parent: pair[1].model_id }) }));
+      const gate = M.el("div", { class: "actions" });
+      box.append(gate);
+      M.stepButton.plan(gate, { path: ["compare"], values: () => ({ child: pair[0].model_id, parent: pair[1].model_id }),
+                                prefix: "Run the gate (compare):", name: "Run the gate" });
     }
     if (A.kind === "file" && B.kind === "file") {
       box.append(M.el("div", { class: "actions" }, M.el("button", { type: "button", text: "diff --json (weights)",

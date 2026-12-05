@@ -24,7 +24,7 @@ const ROWS = [
 ];
 
 test("#/free is a view; nothing else under it", () => {
-  assert.deepStrictEqual(M.parseHash("#/free"), { view: "free" });
+  assert.deepStrictEqual(M.parseHash("#/free"), { view: "redirect", to: "#/discover/free" });   // 0.24.0: Discover's Free tab
   assert.deepStrictEqual(M.parseHash("#/free/x"), { view: "error", error: "not a valid link" });
 });
 

@@ -2,10 +2,11 @@
 // Copyright 2026 Filip Palian
 // mll-gui 0.4.0: the "Free models" view (#/free). Rows come from `mll free list
 // --all --json`, run in the analysis slot (kind free-list, no model ID) only on an explicit Refresh and after an Update
-// job ends; nothing is read or sent when the view opens but the cached result. "Probe this" and "Check" open the
-// Advanced form prefilled (Plan → Confirm with a one-time token); "Update" opens `free update` the same way. Every
+// job ends; nothing is read or sent when the view opens but the cached result. 0.26.1: "Update", "Probe this" and "Check"
+// are the one Plan/Run button in place (stepbutton.js: Plan → Show plan → Run, Plan first off = Run now). Every
 // element through `h`/`el` and textContent. 0.10.0: mounted as the Free tab of the Special view
 // (#/special/free; #/free redirects there); nothing below this comment changed. 0.19.2: the poll always waits (G1).
+// 0.24.0: Discover's Free models tab (#/discover/free; the old links redirect there), heading h3 inside its panel.
 "use strict";
 (function (root) {
   const M = root.MLL = root.MLL || {};
@@ -142,12 +143,24 @@
       if (!b) return;
       const o = rows[Number(b.getAttribute("data-id"))];
       if (!o) return;
-      if (b.getAttribute("data-tab") === "probe" && probeValues(o)) st.ctx.advanced(["probe"], probeValues(o));
-      if (b.getAttribute("data-tab") === "check" && checkValues(o)) st.ctx.advanced(["free", "check"], checkValues(o));
+      const probe = b.getAttribute("data-tab") === "probe";
+      const v = probe ? probeValues(o) : checkValues(o);
+      if (v) rowAction(probe ? ["probe"] : ["free", "check"], v, (probe ? "Probe " : "Check ") + M.show(o.model, 80) +
+                       (o.provider ? " (" + M.show(o.provider, 40) + ")" : "") + ":");
     });
-    out.append(t);
+    out.append(t, M.el("div", { class: "free-act" }));
     for (const a of (st.doc && st.doc.attribution) || []) out.append(M.el("p", { class: "muted small", text: M.show(a, 400) }));
     if (st.doc && st.doc.note) out.append(M.el("p", { class: "warn small", text: M.show(st.doc.note, 400) }));
+  }
+
+  // 0.26.1: a row's Probe this / Check puts the one Plan/Run button under the table, labelled with the offer;
+  // nothing is sent until Run (or Run now with Plan first off)
+  function rowAction(path, values, prefix) {
+    const strip = st.box && st.box.querySelector(".free-act");
+    if (!strip) return;
+    M.clear(strip);
+    const c = M.stepButton.plan(strip, { path, values: () => values, prefix, name: prefix.replace(/:$/, "") });
+    c.btn.focus();
   }
 
   function mount(container, ctx) {
@@ -158,19 +171,25 @@
     for (const [k, label] of Object.entries(SORTS)) sort.append(el("option", { value: k, text: label }));
     sort.value = st.filter.sort;
     const gone = el("input", { type: "checkbox", id: "free-gone", checked: st.filter.showGone });
-    const forms = el("div", { id: "free-forms" });
-    container.append(el("h2", { text: "Free models" }),
+    // 0.26.1 (review m3): Update keeps its source choice (the strict free_sources list; empty = every source)
+    const src = el("select", { "aria-label": "update source" }, el("option", { value: "", text: "all sources" }));
+    M.api("GET", "/api/reads/lists").then((r) => {
+      const vals = r && r.status === 200 && r.data && Array.isArray(r.data.free_sources) ? r.data.free_sources : [];
+      for (const v of vals) src.append(el("option", { value: v, text: M.show(v, 40) }));
+    });
+    const upd = el("div", { class: "actions free-update" }, el("label", {}, "Update ", src));
+    container.append(el("h3", { text: "Free models" }),   // 0.24.0: inside Discover's panel
       el("p", { class: "muted", text: "What the provider listings mark as free, as stored by `mll free update`. Free " +
         "tiers change and may log or train on prompts (see each offer's data policy in `mll free show`). Refresh " +
-        "reads the stored rows (no request); Update, Probe this and Check go through Plan → Confirm." }),
+        "reads the stored rows (no request); Update, Probe this and Check plan first, then run when you press Run." }),
       el("div", { class: "actions" },
         el("button", { type: "button", class: "primary", text: "Refresh", onclick: () => load(false) }),
-        el("button", { type: "button", text: "Update (plan first)",
-                       onclick: () => { M.clear(forms); M.advanced.mount(forms, ["free", "update"]); } }),
         el("label", {}, "Provider ", el("select", { id: "free-provider" })),
         el("label", {}, "Source ", el("select", { id: "free-source" })),
         el("label", {}, gone, " show gone"), el("label", {}, "Sort ", sort)),
-      el("p", { id: "free-msg", class: "muted" }), el("div", { id: "free-out" }), forms);
+      upd, el("p", { id: "free-msg", class: "muted" }), el("div", { id: "free-out" }));
+    M.stepButton.plan(upd, { path: ["free", "update"], values: () => (src.value ? { source: src.value } : {}), name: "Update",
+                             watch: [src], onDone: () => { if (st.box && st.box.isConnected) load(false); } });
     const changed = () => {
       st.filter = { provider: M.$("free-provider").value, source: M.$("free-source").value, showGone: gone.checked,
                     sort: sort.value };

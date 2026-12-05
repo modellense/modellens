@@ -193,7 +193,7 @@ def test_at1_no_splash_serves_the_two_splash_files_empty(lens, gui):
             assert (st, hs["content-type"], body) == (st0, hs0["content-type"], body0), path
             assert body == (STATIC / server.FILES[path][0]).read_bytes()
         st, d = c.jget("/api/start")                      # the route is unchanged by the flag
-        assert st == 200 and set(d) == {"version", "doctor", "key_set", "warning"}
+        assert st == 200 and set(d) == {"version", "doctor", "key_set", "warning", "plan_first"}
     finally:
         gfix.stop(srv)
 
@@ -541,7 +541,7 @@ def test_at4_hidden_without_the_html_class():
 # ---------------------------------------------------------------------------------------------- AT6 (route contract)
 def test_at6_start_route_keys_unchanged(gui):
     st, d = gui.jget("/api/start")
-    assert st == 200 and set(d) == {"version", "doctor", "key_set", "warning"}
+    assert st == 200 and set(d) == {"version", "doctor", "key_set", "warning", "plan_first"}
     assert isinstance(d["version"], str) and isinstance(d["doctor"], str) and isinstance(d["key_set"], bool)
 
 
@@ -559,7 +559,7 @@ def test_at6_live_doctor_has_the_fixture_shape(lens, tmp_path):
     env.pop("MODELLENS_API_KEY", None)
     app = server.App(lens, runner=jobs.Runner(env=env, cwd=str(tmp_path)))
     d = app.start()
-    assert set(d) == {"version", "doctor", "key_set", "warning"} and d["key_set"] is False
+    assert set(d) == {"version", "doctor", "key_set", "warning", "plan_first"} and d["key_set"] is False
     text = d["doctor"]
     assert text.startswith("Dependencies:\n") and "\nPlugins:\n" in text
     deps, plugins, section = {}, [], None
@@ -645,7 +645,9 @@ def test_at7_load_order_for_node_tests():
 
 
 def test_at7_advanced_start_page_joins_an_inflight_start_call():
+    # 0.23.0 (review M1): the start page is the Status page; it and keySet take the one reply through
+    # header.js's startShared, which is splash.js's startInflight whenever that exists (test_v0230 checks the rest)
     adv = (STATIC / "advanced.js").read_text()
-    assert "M.startPending" in adv
-    body = re.search(r"async function showStart\(\)\s*\{(.*?)\n\}", adv, re.S).group(1)
-    assert "startPending" in body and 'api("GET", "/api/start")' in body
+    body = re.search(r"async function showStatus\(container\)\s*\{(.*?)\n\}", adv, re.S).group(1)
+    assert "startReply()" in body
+    assert "M.header.startShared(M)" in adv and 'api("GET", "/api/start")' in adv

@@ -40,11 +40,11 @@ escape_control = endpoint.escape_control
 
 STATIC = Path(__file__).resolve().parent / "static"
 # 0.2.0: an explicit allow-list of the static files (flat folder, no directory serving)
-SCRIPTS = ("core.js", "router.js", "keys.js", "catalogue.js", "drawer.js", "widgets.js", "dupes.js", "tab_overview.js", "tab_evidence.js",
+SCRIPTS = ("core.js", "router.js", "keys.js", "header.js", "runbutton.js", "catalogue.js", "drawer.js", "widgets.js", "dupes.js", "tab_overview.js", "tab_evidence.js",
            "tab_history.js", "tab_weights.js", "tab_evals.js", "tab_modify.js", "tab_chat.js",
-           "compare.js", "advanced.js", "free.js", "special.js", "specialcat.js", "watchlist.js", "monogram.js", "history.js", "shell.js",
+           "compare.js", "advanced.js", "stepbutton.js", "free.js", "discover.js", "specialcat.js", "watchlist.js", "monogram.js", "history.js", "shell.js",
            "newanalysis.js", "wizard.js", "prompts.js", "proxy.js", "palette.js", "contextmenu.js", "map.js", "endpoints.js", "workspace.js")
-# 0.20.0: proxy.js (the Proxy view); 0.19.0: wizard.js (the guided probe), prompts.js (the Prompt sets view); 0.17.0: widgets.js (switches, sliders, folder browser), dupes.js (catalogue duplicates); 0.15.0: endpoints.js (host details); 0.4.0: free.js; 0.6.0: palette.js; 0.7.0: monogram..newanalysis; 0.8.0: tab_chat; 0.10.0: special.js, watchlist.js
+# 0.24.0: discover.js (was special.js: the Discover view); 0.23.0: header.js (the Options menu, the local-only badge); 0.20.0: proxy.js (the Proxy view); 0.19.0: wizard.js (the guided probe), prompts.js (the Prompt sets view); 0.17.0: widgets.js (switches, sliders, folder browser), dupes.js (catalogue duplicates); 0.15.0: endpoints.js (host details); 0.4.0: free.js; 0.6.0: palette.js; 0.7.0: monogram..newanalysis; 0.8.0: tab_chat; 0.10.0: special.js, watchlist.js
 # 0.2.3: loaded in <head> without defer, before the stylesheet (sets the theme before the body is parsed); 0.9.0: splash.js
 # decides there whether this tab shows the start-up splash
 HEAD_SCRIPTS = ("theme.js", "splash.js")
@@ -183,7 +183,7 @@ def to_json(obj, keys=()) -> bytes:
 
 
 def versions(tree: list) -> dict:
-    """0.5.0 (review M4): the versions the header and the Advanced start page show, in process: the core from
+    """0.5.0 (review M4): the versions the header and the Status page show, in process: the core from
     `plugin_api.core_version`, mll-gui's own, and each plugin from its `command_tree` heading "<name> <version>"
     (no plugin import, no core change; plugins without commands have no heading and are absent)."""
     core = getattr(plugin_api, "core_version", None)
@@ -200,8 +200,9 @@ class App:
     flows and their tokens."""
 
     def __init__(self, lens, *, runner: Runner | None = None, tree: list | None = None, port: int = 0,
-                 no_splash: bool = False, proxy_runner: Runner | None = None):
+                 no_splash: bool = False, proxy_runner: Runner | None = None, plan_first: bool = True):
         self.lens = lens
+        self.plan_first = bool(plan_first)              # 0.26.0: the page's starting state only
         self.no_splash = bool(no_splash)                # 0.9.0: `mll gui --no-splash` (the two splash files served empty)
         self.lock = threading.Lock()                  # one lock around every catalogue read
         self.reads = Reads(lens, self.lock)
@@ -275,7 +276,8 @@ class App:
     def start(self) -> dict:
         cap = self.runner.capture(["doctor"])
         return {"version": __version__, "doctor": clean_text(cap.out + cap.err, self.keys),
-                "key_set": self.flows.key_set, "warning": O3_WARNING.format(port=self.port)}
+                "key_set": self.flows.key_set, "warning": O3_WARNING.format(port=self.port),
+                "plan_first": self.plan_first}
 
     def status(self) -> dict:
         """0.7.0: the two slots, in process (no subprocess, no command line): the run slot's job and the
@@ -293,7 +295,7 @@ class App:
         pv = self.proxy.run_view()           # 0.20.0 (review M4): the proxy slot
         proxy = None if pv is None else {"id": pv["job"], "path": ["proxy", "run"], "state": pv["state"],
                                          "started": pv["started"]}
-        return {"run": run, "analysis": analysis, "proxy": proxy}
+        return {"run": run, "analysis": analysis, "proxy": proxy, "plan_first": self.plan_first}
 
     def endpoints(self) -> dict:
         eps, err = self.flows._endpoints()
@@ -888,11 +890,18 @@ class Stopper:
                 pass
 
 
-def run(lens, port: int, open_browser: bool, *, out=None, stopper: Stopper | None = None, no_splash: bool = False) -> int:
+def plan_first_line(plan_first: bool) -> str | None:
+    """0.26.0: the start-up line when the page starts with Plan first off; None when on."""
+    return None if plan_first else ("plan first: off (Run now plans and runs in one click; any warning still stops "
+                                    "it at the plan)")
+
+
+def run(lens, port: int, open_browser: bool, *, out=None, stopper: Stopper | None = None, no_splash: bool = False,
+        plan_first: bool = True) -> int:
     """`mll gui`: serve until Ctrl-C, then stop the server and the running job's group; exit 130."""
     import click
     say = out or (lambda line: (click.echo(line), sys.stdout.flush()))
-    app = App(lens, no_splash=no_splash)
+    app = App(lens, no_splash=no_splash, plan_first=plan_first)
     srv = make_server(app, port)
     stopper = stopper or Stopper()
     main = threading.current_thread() is threading.main_thread()
@@ -908,6 +917,8 @@ def run(lens, port: int, open_browser: bool, *, out=None, stopper: Stopper | Non
         t.start()
         say(f"mll gui: {url} (Ctrl-C stops it)")
         say(O3_WARNING.format(port=app.port))
+        if plan_first_line(app.plan_first):
+            say(plan_first_line(app.plan_first))
         if open_browser:
             webbrowser.open(url)
         stopper.wait()

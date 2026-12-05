@@ -261,14 +261,16 @@ def test_theme_js_is_allow_listed_and_nothing_else_new():
                 "/splash.js", "/splash.css", *[f"/{n}" for n in server.FONTS]}     # 0.9.0: the splash files and the fonts
     assert set(server.FILES) == expected
     assert "theme.js" not in server.SCRIPTS and "splash.js" not in server.SCRIPTS
-    assert server.SCRIPTS == ("core.js", "router.js", "keys.js", "catalogue.js", "drawer.js", "widgets.js", "dupes.js", "tab_overview.js",
+    assert server.SCRIPTS == ("core.js", "router.js", "keys.js", "header.js", "runbutton.js", "catalogue.js", "drawer.js", "widgets.js", "dupes.js", "tab_overview.js",
                               "tab_evidence.js", "tab_history.js", "tab_weights.js", "tab_evals.js", "tab_modify.js",
-                              "tab_chat.js", "compare.js", "advanced.js", "free.js", "special.js", "specialcat.js",
+                              "tab_chat.js", "compare.js", "advanced.js", "stepbutton.js", "free.js", "discover.js", "specialcat.js",
                               "watchlist.js", "monogram.js", "history.js", "shell.js", "newanalysis.js", "wizard.js", "prompts.js", "proxy.js",
                               "palette.js", "contextmenu.js", "map.js", "endpoints.js", "workspace.js")
     # 0.4.0; 0.6.0: palette.js; 0.7.0: monogram/history/shell/newanalysis; 0.8.0: tab_chat.js; 0.10.0: special.js,
     # watchlist.js; 0.12.0: specialcat.js (A3), contextmenu.js (A2), map.js (A1); tab_actions.js gone (A5); 0.15.0: endpoints.js; 0.20.0: proxy.js
     # 0.17.0: widgets.js (switches, sliders, folder browser) and dupes.js (catalogue duplicates); 0.19.0: wizard.js, prompts.js
+    # 0.23.0: header.js (the Options menu, the local-only badge); 0.24.0: discover.js (was special.js); 0.26.0: runbutton.js
+    # 0.26.1: stepbutton.js (the one button in the pages; after advanced.js, whose helpers it uses)
 
 
 def test_theme_js_is_guarded_for_node_and_dom_free_at_top_level():
@@ -285,10 +287,16 @@ def test_confirm_points_are_marked():
     """every plan → confirm button carries data-confirm (list them)."""
     adv = (STATIC / "advanced.js").read_text()
     mod = (STATIC / "tab_modify.js").read_text()
-    assert len(re.findall(r'id: "confirm"[^}]*"data-confirm": "1"', adv)) == 2
-    for text in ('text: "Apply"', 'text: "Apply chosen edit"', 'text: "Confirm and write"'):
-        assert re.search(re.escape(text) + r'[^}]*"data-confirm": "1"', mod), text
-    assert len(re.findall(r'"data-confirm"', mod)) == 3
+    # 0.26.0 (review m5): the one button per form (id confirm); runbutton.js sets data-confirm only in the Run,
+    # Run now and Remove states
+    assert len(re.findall(r'id: "confirm"', adv)) == 2 and "M.runButton.paint(c," in adv
+    rb = (STATIC / "runbutton.js").read_text()
+    assert 'if (st.confirm) btn.setAttribute("data-confirm", "1"); else btn.removeAttribute("data-confirm");' in rb
+    # 0.26.1: Modify, edit search and directions are stepbutton.js's two-step button; its Apply carries
+    # data-confirm through runbutton.js's paint (the only writer)
+    for text in ('run: "Apply"', 'run: "Apply chosen edit"', 'run: "Write directions"'):
+        assert text in mod, text
+    assert len(re.findall(r'M\.stepButton\.local\(', mod)) == 3 and '"data-confirm"' not in mod
 
 
 # 0.7.0: each monogram badge's text (the page background) on its own background, both themes

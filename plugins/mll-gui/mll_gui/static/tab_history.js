@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
 // mll-gui 0.2.0: History & drift (endpoints): the stored runs as a timeline, the fields changed between two runs,
-// `drift --history` through the analysis slot, and Run drift through the Actions (plan → confirm).
+// `drift --history` through the analysis slot, and Run drift with the one Plan/Run button in place (0.26.1).
 "use strict";
 (function (root) {
   const M = root.MLL = root.MLL || {};
@@ -37,9 +37,13 @@
                       M.el("label", { for: "hb", text: "with" }), b, M.el("button", { type: "button", text: "Show changes", onclick: go })), holder);
       go();
     }
-    box.append(M.el("div", { class: "actions" },
-      M.el("button", { type: "button", text: "drift --history (no requests)", onclick: () => ctx.analysis(box, "drift-history", m.model_id) }),
-      M.el("button", { type: "button", class: "primary", text: "Run drift (plan first)", onclick: () => ctx.advanced(["drift"], { pid: m.model_id }) })));
+    const acts = M.el("div", { class: "actions" },
+      M.el("button", { type: "button", text: "drift --history (no requests)", onclick: () => ctx.analysis(box, "drift-history", m.model_id) }));
+    box.append(acts);
+    // 0.26.1: Run drift in place: Plan → Show plan → Run (the plan and the job in the console); the timeline is
+    // read again when the run ends
+    M.stepButton.plan(acts, { path: ["drift"], values: () => ({ pid: m.model_id }), prefix: "Run drift:", name: "Run drift",
+                              onDone: () => { if (box.isConnected && ctx.reloadModel) ctx.reloadModel(); } });
   }
 
   const out = { renderHistory };

@@ -7,9 +7,11 @@ from the CLI's own command tree (`plugin_api.command_tree`); a command that send
 first (`--plan-only --json`) and runs only after a confirm with a one-time token."""
 from __future__ import annotations
 
+import os
+
 import click
 
-__version__ = "0.21.3"
+__version__ = "0.26.1"
 PLUGIN_API = 2
 
 O3_WARNING = ("single-user machine only: while it runs, any local process that can reach 127.0.0.1:{port} can use this "
@@ -24,8 +26,11 @@ def gui_command():
     @click.option("--open", "open_browser", is_flag=True, help="open the page in the default browser")
     @click.option("--no-splash", "no_splash", is_flag=True,
                   help="skip the start-up splash screen (0.9.0: shown once per browser tab otherwise)")
+    @click.option("--no-plan-step", "no_plan_step", is_flag=True,
+                  help="start with Plan first off: Run now plans and runs in one click, and still stops at the plan on "
+                       "any warning (also MODELLENS_GUI_NO_PLAN_STEP=1; the page's switch overrides it per browser)")
     @click.pass_obj
-    def gui(lens, port, open_browser, no_splash):
+    def gui(lens, port, open_browser, no_splash, no_plan_step):
         """[mll-gui] A local web page over the CLI (127.0.0.1 only): forms for every command, the plan of a
         request-sending command before anything is sent, a keyless check before a keyed probe, removal with a dry
         run first. Single-user machines only: any local process can use it and your key while it runs."""
@@ -34,7 +39,8 @@ def gui_command():
             raise click.UsageError("`gui` is not available inside the shell")
         from . import server
         try:
-            code = server.run(lens, port, open_browser, no_splash=no_splash)
+            plan_first = not (no_plan_step or os.environ.get("MODELLENS_GUI_NO_PLAN_STEP") == "1")   # 0.26.0 (D6)
+            code = server.run(lens, port, open_browser, no_splash=no_splash, plan_first=plan_first)
         except server.PortInUse as exc:
             raise click.ClickException(str(exc)) from None
         raise SystemExit(code)

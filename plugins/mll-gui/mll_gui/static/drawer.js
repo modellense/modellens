@@ -260,9 +260,10 @@
     }
   }
 
-  async function stopJob() {
+  // 0.26.0 (review m4): with an id (the one button's own job) it stops only that job, and only while it runs
+  async function stopJob(want) {
     const id = stopTarget(cs);
-    if (!id) return;
+    if (!id || (typeof want === "string" && want !== id)) return;
     const e = cs.entries.find((x) => x.jobId === id);
     if (e) { e.status = "stopping (SIGINT, then SIGTERM, then SIGKILL)…"; if (HAS_DOM) paintHead(find(cs, cs.shown)); }
     await M.api("POST", "/api/jobs/" + encodeURIComponent(id) + "/stop", {});

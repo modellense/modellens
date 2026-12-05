@@ -102,8 +102,9 @@ test("AT1: the hint under Plan names the host; --no-key is told apart from the c
 test("AT1: two buttons only in the endpoint form; acks stay checkboxes", () => {
   const src = fs.readFileSync(path.join(STATIC, "newanalysis.js"), "utf8");
   const ep = src.slice(src.indexOf('field("new-base"'), src.indexOf("function render("));
-  assert.deepStrictEqual(Array.from(ep.matchAll(/el\("button"/g)).length, 2);
-  assert.ok(ep.includes('text: "Plan"') && ep.includes('text: "Confirm and run"'));
+  // 0.26.0: one Plan/Run button (runbutton.js paints Show plan / Run / Run now / Stop on it)
+  assert.deepStrictEqual(Array.from(ep.matchAll(/el\("button"/g)).length, 1);
+  assert.ok(ep.includes('id: "new-confirm", text: "Plan", onclick: press'));
   assert.ok(src.includes('type: "checkbox", class: "new-ack"'));
   assert.ok(!/keyless-first|"Keyless check"/.test(src));
   const adv = fs.readFileSync(path.join(STATIC, "advanced.js"), "utf8");
@@ -233,7 +234,7 @@ test("AT5: the pane lays the stored document out in sections, with Look up", () 
   let clicked = 0;
   const p = M.hostPane(h, "exapi · https://api.example.com:443/v1", { available: true, doc: DOC }, { onLookup: () => { clicked++; } });
   assert.deepStrictEqual(find(p, (n) => n.tag === "h4").map((n) => n.props.text), ["Host", "Addresses", "Domain", "Region"]);
-  const b = find(p, (n) => n.tag === "button" && /Look up/.test(n.props.text))[0];
+  const b = find(p, (n) => n.tag === "button" && /^Refresh host details$/.test(n.props.text))[0];   // 0.22.0: was "Look up again"
   b.props.onclick();
   assert.strictEqual(clicked, 1);
   assert.match(texts(p).join("\n"), /registrar[\s\S]*Reg/);

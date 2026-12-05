@@ -66,7 +66,34 @@ header nav.views a { display: flex; align-items: center; padding: 0 var(--s3); t
                      border-bottom: 2px solid transparent; font-weight: 500; }
 header nav.views a:hover { color: var(--fg); background: var(--hover); }
 header nav.views a.active { color: var(--fg); font-weight: 600; border-bottom-color: var(--accent); }
-#key-set { margin-left: auto; font-size: var(--fs-sm); }
+/* 0.23.0: right-hand header group: + New analysis, the local-only badge, Options */
+header .hright { margin-left: auto; display: flex; align-items: center; gap: var(--s3); }
+a.btn-primary { display: inline-flex; align-items: center; padding: 5px var(--s3); border-radius: var(--radius);
+                background: var(--accent); color: var(--bg); border: 1px solid var(--accent); text-decoration: none; font-weight: 600; }
+a.btn-primary:hover { filter: brightness(1.08); }
+a.btn-primary.active { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
+a.btn-primary:focus-visible, a.badge-local:focus-visible, .umenu-btn:focus-visible, .umenu [role^="menuitem"]:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px; }
+a.badge-local { display: inline-flex; align-items: center; gap: 6px; padding: 2px var(--s2); border: 1px solid var(--line);
+                border-radius: 999px; font-size: var(--fs-sm); color: var(--muted); text-decoration: none; }
+a.badge-local:hover { color: var(--fg); background: var(--hover); }
+/* the dot's shape carries the state (filled = key set, ring = not set or unknown), never colour alone */
+a.badge-local .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--muted); box-sizing: content-box; }
+a.badge-local .dot.filled { background: var(--accent); border-color: var(--accent); }
+a.badge-local .dot.hollow { background: transparent; }
+.umenu-wrap { position: relative; }
+.umenu-btn { padding: 3px var(--s3); font-size: var(--fs-sm); }
+.umenu-btn.active { border-color: var(--accent); }
+.umenu { position: absolute; right: 0; top: calc(100% + 6px); min-width: 12em; display: flex; flex-direction: column;
+         padding: var(--s1) 0; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius);
+         box-shadow: 0 6px 18px rgba(0, 0, 0, .18); z-index: 5; }
+.umenu[hidden] { display: none; }
+.umenu [role^="menuitem"] { display: flex; align-items: center; gap: var(--s2); width: 100%; padding: 6px var(--s3);
+                            border: 0; border-radius: 0; background: none; color: var(--fg); text-align: left;
+                            text-decoration: none; font-size: var(--fs-sm); font-weight: 400; cursor: pointer; }
+.umenu [role^="menuitem"]:hover, .umenu [role^="menuitem"]:focus { background: var(--hover); }
+.umenu [aria-disabled="true"] { opacity: .5; cursor: default; }
+.status-page { max-width: 60em; }
 /* 0.2.4: the light/dark switch (a native button with role="switch"; focus from :focus-visible) */
 button.switch { display: inline-flex; gap: 6px; align-items: center; border: 0; background: none; padding: 2px 4px;
                 font-size: var(--fs-sm); color: var(--fg); }
@@ -76,6 +103,16 @@ button.switch .knob { position: absolute; top: 1px; left: 1px; width: 14px; heig
                       background: var(--fg); transition: left .15s; }
 button.switch[aria-checked="true"] .track { background: var(--accent); border-color: var(--accent); }
 button.switch[aria-checked="true"] .knob { left: 17px; background: var(--bg); }
+/* 0.26.0: Plan first off shows in the warning colour (track and text) */
+button.switch.planfirst[data-off="true"] .track { background: var(--badge-warn); border-color: var(--badge-warn); }
+button.switch.planfirst[data-off="true"] .knob { background: var(--bg); }
+button.switch.planfirst[data-off="true"] .sw-text { color: var(--badge-warn); font-weight: 600; }
+/* 0.26.0 (review M1): the one Plan/Run button; Run now in the warning colour; Run armed after run-arm ends
+   (a zero-size span, no visible motion: it also runs under prefers-reduced-motion, as the map's dwell) */
+button.run-btn { position: relative; }
+button.run-btn.warn { background: var(--badge-warn); border-color: var(--badge-warn); color: var(--bg); }
+.run-arm { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; animation: run-arm .6s linear 1 forwards; }
+@keyframes run-arm { from { opacity: 0; } to { opacity: 1; } }
 
 /* controls: secondary by default, primary and danger filled */
 select, input, textarea, button { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); }
@@ -83,7 +120,7 @@ input[type=text], input[type=number], input[type=search], textarea, select { pad
 input[type=text]:hover, input[type=number]:hover, textarea:hover, select:hover { border-color: var(--btn-line); }
 textarea { width: 100%; min-height: 3.5em; font-family: var(--font-mono); }
 button { padding: 5px var(--s3); cursor: pointer; background: var(--btn-bg); border-color: var(--btn-line); font-weight: 500; }
-button:not(.primary):not(.danger):not(.switch):hover:not(:disabled) { background: var(--hover); }
+button:not(.primary):not(.danger):not(.switch):not(.run-btn.warn):hover:not(:disabled) { background: var(--hover); }
 button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); }
 button.danger { background: var(--bad); color: var(--bg); border-color: var(--bad); }
 button.primary:hover:not(:disabled), button.danger:hover:not(:disabled) { filter: brightness(1.08); }
@@ -300,6 +337,10 @@ table.versions { max-width: 32em; }
 #shell-acks:empty { display: none; }
 #shell-acks label { display: block; }
 .modes { display: flex; gap: var(--s1); margin: var(--s2) 0 var(--s3); }
+/* 0.25.0 (review m6): the Map | List switch in the header; off Models views it keeps its slot (nothing moves) */
+#models-switch { margin: 0 var(--s3) 0 0; align-self: center; }
+#models-switch[data-off="true"] { visibility: hidden; }
+#models-switch button[aria-checked="true"] { background: var(--sel); font-weight: 600; }
 /* 0.8.0: the Chat tab */
 /* owner (2026-11-29): the Chat tab laid out like a desktop chat app: conversation + options rail */
 .chat-app { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 0; height: calc(100dvh - 270px); min-height: 320px;
@@ -584,14 +625,8 @@ button.linkish:hover { text-decoration: underline; }
 .ctx-menu .ctx-hint { flex: none; margin-left: 12px; color: var(--muted); font-family: var(--font-mono); font-size: 11px;
                       background: none; border: 0; padding: 0; }
 
-/* Special view, "In catalogue" tab: category chips (filters) and per-row chips; evidence, never a verdict */
-.special-cat .chip-b { display: inline-block; margin: 0 4px 3px 0; padding: 0 6px; border-radius: 9px; font-size: var(--fs-sm);
-                       color: var(--b); border: 1px solid var(--b); white-space: nowrap; }
-.sc-chips { flex-wrap: wrap; gap: 6px; }
-.sc-chips .sc-chip { border-color: var(--b); }
-#special-panel .sc-chips .sc-chip[aria-pressed="true"] { background: var(--b); color: var(--bg); }
-.sc-chips .tog { border-radius: 8px; font-size: var(--fs-sm); padding: 4px 10px; }
-.sc-chips .tog:not(.sc-chip)[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+/* 0.24.0: Discover shows no catalogue pane; the work area takes the width */
+body.no-catalogue #catalogue { display: none; }
 
 /* owner (2026-11-29): a plan's Confirm and run at the top of its console entry, and the side panel's pending plan */
 .plan-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin: 0 0 var(--s2); padding: var(--s2) var(--s3);
@@ -745,3 +780,64 @@ table.ev th { white-space: nowrap; }
 @media (max-width: 1000px) { .proxy-grid { grid-template-columns: minmax(0, 1fr); } }
 .tabs button.active { font-weight: 600; border-bottom: 2px solid var(--accent); }
 #px-sessions tr.sel td { background: var(--hover); }
+/* 0.22.0: the Endpoints statistics as charts; counts always as text, colours from the palette tokens
+   (light-dark pairs above), bar lengths through the CSSOM (style-width), never a style attribute */
+.ep-stats-head { display: flex; gap: var(--s3); align-items: center; flex-wrap: wrap; }
+.ep-tiles { list-style: none; margin: var(--s2) 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s2); }
+.ep-tile { display: flex; flex-direction: column; min-width: 120px; padding: var(--s2) var(--s3); border: 1px solid var(--line);
+           border-radius: var(--radius); background: var(--bg); }
+.ep-tile-value { font-size: var(--fs-xl); font-weight: 700; line-height: 1.2; }
+.ep-tile-label { font-size: var(--fs-sm); color: var(--muted); }
+.ep-tile.warn { border-color: var(--badge-warn); } .ep-tile.warn .ep-tile-value { color: var(--badge-warn); }
+.ep-stats.as-table, .ep-stats:has(.ep-stat-bars) { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.ep-stat-graph { grid-column: 1 / -1; }
+.ep-stat-stack { grid-column: span 2; }
+.ep-bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.ep-bar { display: grid; grid-template-columns: minmax(0, 11em) 1fr auto; gap: var(--s2); align-items: center; width: 100%;
+          padding: 1px 4px; border: 0; border-radius: var(--radius); background: none; text-align: left; font-size: var(--fs-sm); }
+button.ep-bar:hover { background: var(--hover); }
+.ep-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ep-bar-track { display: block; height: 10px; border-radius: 3px; background: var(--panel); border: 1px solid var(--line); overflow: hidden; }
+.ep-bar-fill { display: block; height: 100%; background: var(--bar); }
+.ep-bar-fill.other { background: var(--muted); }
+.ep-bar-count { font-family: var(--font-mono); font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.ep-donut-wrap { display: flex; gap: var(--s3); align-items: center; flex-wrap: wrap; }
+.ep-donut .ep-slice { stroke: var(--bg); stroke-width: 1.5; cursor: default; }
+.ep-donut .ep-slice[role="button"] { cursor: pointer; }
+.ep-donut .ep-slice.ring { fill: none; stroke-width: 24; }
+.ep-donut .ep-slice:focus-visible { outline: 2px solid var(--accent); }
+.ep-legend { list-style: none; margin: 0; padding: 0; font-size: var(--fs-sm); }
+.ep-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.c0 { fill: var(--mono-0); background: var(--mono-0); } .c1 { fill: var(--mono-1); background: var(--mono-1); }
+.c2 { fill: var(--mono-3); background: var(--mono-3); } .c3 { fill: var(--mono-4); background: var(--mono-4); }
+.c4 { fill: var(--mono-5); background: var(--mono-5); } .c5 { fill: var(--mono-6); background: var(--mono-6); }
+.c6 { fill: var(--mono-7); background: var(--mono-7); } .c7 { fill: var(--mono-2); background: var(--mono-2); }
+.ep-slice.ring.c0 { stroke: var(--mono-0); }
+.ep-stack { display: flex; height: 22px; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); margin-bottom: var(--s1); }
+.ep-seg { display: flex; align-items: center; justify-content: center; min-width: 18px; font-size: 11px; font-weight: 600; color: var(--bg); }
+.seg-same { background: var(--badge-ok); } .seg-differs { background: var(--badge-warn); } .seg-not_compared { background: var(--mono-7); }
+.seg-not_looked_up { background: var(--panel); color: var(--fg); } .seg-local { background: var(--accent); }
+.ep-legend .seg-not_looked_up { border: 1px solid var(--muted); }
+.ep-graph-wrap { overflow-x: auto; }
+.ep-graph .ep-link { stroke: var(--muted); stroke-width: 1; opacity: 0.6; }
+.ep-graph .ep-gnode circle { fill: var(--bar); stroke: var(--bg); stroke-width: 1.5; }
+.ep-graph .ep-gnode.endpoint circle { fill: var(--mono-5); }
+.ep-graph .ep-gnode text { fill: var(--fg); font-size: 11.5px; font-family: var(--font); }
+.ep-graph .ep-gnode[role="button"] { cursor: pointer; }
+.ep-graph .ep-gnode[role="button"]:hover text, .ep-graph .ep-gnode:focus-visible text { text-decoration: underline; }
+.ep-stat-table { border-collapse: collapse; font-size: var(--fs-sm); width: 100%; }
+.ep-stat-table th { white-space: nowrap; }
+.ep-stat-table th, .ep-stat-table td { text-align: left; padding: 1px 6px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.ep-empty { margin: var(--s2) 0; }
+td.grouped, .grouped { color: var(--fg); }
+
+/* 0.26.1: the one Plan/Run button placed in a page (stepbutton.js): button, status line, ticks, typed count */
+.step-run { display: inline-flex; align-items: center; gap: .5em; flex-wrap: wrap; }
+.step-prefix { color: var(--muted); }
+.step-msg:empty { display: none; }
+.step-acks, .step-typed { margin: .4em 0; }
+.step-acks .pc-ack { display: block; }
+.step-typed-in { width: 5em; margin-left: .3em; }
+.free-act, .wl-act { margin: .6em 0; }
+.mhead-remove { display: inline-flex; }
+.mhead-remove .step-acks, .mhead-remove .step-typed { display: block; }

@@ -2,7 +2,7 @@
 // Copyright 2026 Filip Palian
 // mll-gui 0.10.0: the Special view's page side. parseHash for #/special and its tabs, #/free
 // unchanged; okHref; the tab strip's key moves; watchlistRows filters keeping the server's order; renderWatchlist and
-// renderRules over the escaping corpus (text nodes only, links only #/model/<hex12> and #/map/<hex12>, a report URL never an
+// renderRules over the escaping corpus (text nodes only, links only #/model/<hex12> and #/models/map/<hex12>, a report URL never an
 // href); the palette's VIEWS order and hashes.
 "use strict";
 const test = require("node:test");
@@ -63,31 +63,33 @@ function texts(tree) {
 
 // ---------------------------------------------------------------- G1: routes
 test("AT7: #/special and its tabs parse; #/special/x is bad; #/free is unchanged", () => {
-  assert.deepStrictEqual(M.parseHash("#/special"), { view: "special", tab: "catalogue" });   // In catalogue is the default
-  assert.deepStrictEqual(M.parseHash("#/special/catalogue"), { view: "special", tab: "catalogue" });
-  assert.deepStrictEqual(M.parseHash("#/special/free"), { view: "special", tab: "free" });
-  assert.deepStrictEqual(M.parseHash("#/special/watchlist"), { view: "special", tab: "watchlist" });
+  // 0.24.0: the Special links are replaced once by Discover's tabs and the catalogue's Special filter
+  assert.deepStrictEqual(M.parseHash("#/special"), { view: "redirect", to: "#/models/list/special" });   // 0.25.0
+  assert.deepStrictEqual(M.parseHash("#/special/catalogue"), { view: "redirect", to: "#/models/list/special" });
+  assert.deepStrictEqual(M.parseHash("#/special/free"), { view: "redirect", to: "#/discover/free" });
+  assert.deepStrictEqual(M.parseHash("#/special/watchlist"), { view: "redirect", to: "#/discover/watchlist" });
   assert.deepStrictEqual(M.parseHash("#/special/x"), BAD);
   assert.deepStrictEqual(M.parseHash("#/special/free/x"), BAD);
   assert.deepStrictEqual(M.parseHash("#/special/"), BAD);
-  assert.deepStrictEqual(M.parseHash("#/free"), { view: "free" });
+  assert.deepStrictEqual(M.parseHash("#/free"), { view: "redirect", to: "#/discover/free" });
   assert.deepStrictEqual(M.parseHash("#/free/x"), BAD);
   for (const ok of ["#/special", "#/special/catalogue", "#/special/free", "#/special/watchlist", "#/free", "#/model/" + ID + "/actions"]) assert.ok(M.okHref(ok), ok);
   for (const no of ["#/special/x", "#/special/", "#/specials", "#/special/free/x", "https://example.test/"]) assert.ok(!M.okHref(no), no);
 });
 
 test("AT7: the tab strip's key moves (DOM-free): ←/→ wrap, Home/End, anything else is nothing", () => {
-  const ids = M.special.TABS.map((t) => t.id);
-  assert.deepStrictEqual(ids, ["catalogue", "free", "watchlist"]);
-  assert.strictEqual(M.specialNextTab(ids, "catalogue", "ArrowRight"), "free");
-  assert.strictEqual(M.specialNextTab(ids, "free", "ArrowRight"), "watchlist");
-  assert.strictEqual(M.specialNextTab(ids, "watchlist", "ArrowRight"), "catalogue");
-  assert.strictEqual(M.specialNextTab(ids, "catalogue", "ArrowLeft"), "watchlist");
-  assert.strictEqual(M.specialNextTab(ids, "watchlist", "Home"), "catalogue");
-  assert.strictEqual(M.specialNextTab(ids, "free", "End"), "watchlist");
-  assert.strictEqual(M.specialNextTab(ids, "free", "Enter"), null);
-  assert.strictEqual(M.specialNextTab(ids, "nope", "ArrowRight"), null);
-  assert.strictEqual(M.specialHash("watchlist"), "#/special/watchlist");
+  // 0.24.0: the strip is Discover's (discover.js; was special.js), same behaviour
+  const ids = M.discover.TABS.map((t) => t.id);
+  assert.deepStrictEqual(ids, ["endpoints", "free", "watchlist"]);
+  assert.strictEqual(M.discoverNextTab(ids, "endpoints", "ArrowRight"), "free");
+  assert.strictEqual(M.discoverNextTab(ids, "free", "ArrowRight"), "watchlist");
+  assert.strictEqual(M.discoverNextTab(ids, "watchlist", "ArrowRight"), "endpoints");
+  assert.strictEqual(M.discoverNextTab(ids, "endpoints", "ArrowLeft"), "watchlist");
+  assert.strictEqual(M.discoverNextTab(ids, "watchlist", "Home"), "endpoints");
+  assert.strictEqual(M.discoverNextTab(ids, "free", "End"), "watchlist");
+  assert.strictEqual(M.discoverNextTab(ids, "free", "Enter"), null);
+  assert.strictEqual(M.discoverNextTab(ids, "nope", "ArrowRight"), null);
+  assert.strictEqual(M.discoverHash("watchlist"), "#/discover/watchlist");
 });
 
 // ---------------------------------------------------------------- G3: rows and renderers
@@ -108,8 +110,8 @@ test("AT7: watchlistRows filters by category and kind and keeps the server's ord
 
 test("AT7: renderWatchlist links only #/model/<id> and #/map/<id>; text nodes only", () => {
   const t = M.renderWatchlist(h, ROWS);
-  assert.deepStrictEqual(hrefs(t), [`#/model/${ID}`, `#/map/${ID}`, `#/model/${ID2}`, `#/map/${ID2}`,
-                                    "#/model/bbbbbbbbbbb2", "#/map/bbbbbbbbbbb2"]);
+  assert.deepStrictEqual(hrefs(t), [`#/model/${ID}`, `#/models/map/${ID}`, `#/model/${ID2}`, `#/models/map/${ID2}`,
+                                    "#/model/bbbbbbbbbbb2", "#/models/map/bbbbbbbbbbb2"]);
   const all = texts(t).join("\n");
   assert.match(all, /x-abliterated/);
   assert.match(all, /cyber, resale/);
@@ -147,7 +149,7 @@ test("AT7: every corpus string through both renderers: no raw control or bidi ch
         if (n.text !== undefined) ts.push(n.text);
         for (const [k, v] of Object.entries(n.props || {})) {
           if (typeof v === "string") ts.push(v);
-          if (k === "href") assert.match(v, /^#\/(model|map)\/[0-9a-f]{12}$/, where);
+          if (k === "href") assert.match(v, /^#\/(model|models\/map)\/[0-9a-f]{12}$/, where);
         }
         for (const t of ts) {
           assert.ok(!BIDI.test(t), `${where}: raw control/bidi/zero-width character`);
@@ -155,22 +157,23 @@ test("AT7: every corpus string through both renderers: no raw control or bidi ch
         }
       });
     }
-    const links = [`#/model/${ID}`, `#/map/${ID}`];
+    const links = [`#/model/${ID}`, `#/models/map/${ID}`];
     assert.deepStrictEqual(hrefs(M.renderWatchlist(h, M.watchlistRows({ rows }, {}))), s === ID ? [...links, ...links] : links);
   }
 });
 
 // ---------------------------------------------------------------- G1: the palette's views
-test("AT7: palette VIEWS: Map, Workbench, Special and its tabs, Advanced with their hashes", () => {
+test("AT7: palette VIEWS: Map, Workbench, Special and its tabs, Commands with their hashes", () => {
   const shown = M.paletteFilter(M.paletteItems([], {}), "");
   const views = shown.filter((i) => i.kind === "view");
   assert.deepStrictEqual(views.map((i) => [i.label, i.hash]),
-    [["Map", "#/"], ["Workbench", "#/work"], ["Special", "#/special"], ["Special models in the catalogue", "#/special/catalogue"],
-     ["Free models", "#/special/free"], ["Watchlist", "#/special/watchlist"], ["Endpoints", "#/endpoints"],   // 0.15.0
+    [["Models", "#/models"], ["Map", "#/models/map"], ["List", "#/models/list"],   // 0.25.0: Models (was Map, Workbench)
+     ["Discover", "#/discover"], ["Endpoints and hosts", "#/discover/endpoints"],
+     ["Free models", "#/discover/free"], ["Watchlist", "#/discover/watchlist"], ["Special models in the catalogue", "#/models/list/special"],   // 0.24.0
      ["Prompt sets", "#/prompts"],     // 0.19.0
-     ["Advanced", "#/advanced"]]);
+     ["New analysis", "#/new"], ["Status", "#/status"], ["Commands", "#/commands"]]);   // 0.23.0: was Advanced
   assert.ok(views.every((v) => M.okHref(v.hash)));
-  assert.strictEqual(shown.findIndex((i) => i.kind === "action"), 9);
+  assert.strictEqual(shown.findIndex((i) => i.kind === "action"), 12);
 });
 
 // ---------------------------------------------------------------- 0.11.0: listing rows
@@ -204,8 +207,8 @@ test("AT7 (0.11.0): listing rows have no href; Probe this only with listing.prob
   const live = listingRow();
   const t = M.renderWatchlist(h, [...ROWS, live, listingRow({ status: "gone", probe: null }), listingRow({ probe: null }),
                                   listingRow({ status: "gone" }), listingRow({ model: "all" })]);
-  assert.deepStrictEqual(hrefs(t), [`#/model/${ID}`, `#/map/${ID}`, `#/model/${ID2}`, `#/map/${ID2}`,
-                                    "#/model/bbbbbbbbbbb2", "#/map/bbbbbbbbbbb2"]);
+  assert.deepStrictEqual(hrefs(t), [`#/model/${ID}`, `#/models/map/${ID}`, `#/model/${ID2}`, `#/models/map/${ID2}`,
+                                    "#/model/bbbbbbbbbbb2", "#/models/map/bbbbbbbbbbb2"]);
   assert.deepStrictEqual(buttons(t).map((b) => [b.props.text, b.props["data-probe"]]), [["Probe this", "3"]]);
   assert.deepStrictEqual(M.listingProbe(live), M.probeValues(OFFER));
   assert.deepStrictEqual(M.listingProbe(live), { base_url: "openrouter", model: "stub/cyber-helper:free",
@@ -229,7 +232,7 @@ test("AT7 (0.11.0): listing rows over the escaping corpus: text nodes only, no f
                   { id: ID, kind: "listing", name: s, listing: s, items: s }];
     const shown = M.watchlistRows({ rows }, { kind: "listing" });
     const tree = M.renderWatchlist(h, shown);
-    assert.deepStrictEqual(hrefs(tree).filter((x) => x !== `#/model/${ID}` && x !== `#/map/${ID}`), []);
+    assert.deepStrictEqual(hrefs(tree).filter((x) => x !== `#/model/${ID}` && x !== `#/models/map/${ID}`), []);
     walk(tree, (n) => {
       for (const v of [n.text, ...Object.values(n.props || {})]) {
         if (typeof v !== "string") continue;

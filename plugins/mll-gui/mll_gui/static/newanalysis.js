@@ -47,12 +47,14 @@
 
   function targetsBytes(text) { return new TextEncoder().encode(String(text || "")).length; }
 
-  function listPlanBody(f, acks) {
+  function listPlanBody(f, acks, skip) {
     const v = {};
     if (f.no_key) v.no_key = true;
     if (f.parallel) v.parallel = String(f.parallel);
     if (f.host_interval) v.host_interval = String(f.host_interval);
-    return { path: ["probe"], values: v, targets_text: String(f.targets_text || ""), acks: acks || [] };
+    const body = { path: ["probe"], values: v, targets_text: String(f.targets_text || ""), acks: acks || [] };
+    if (skip === true) body.skip_plan = true;              // 0.26.0: Plan first off, the button pressed
+    return body;
   }
 
   // a list over the cap is refused here too (the server answers 413)
@@ -89,15 +91,17 @@
 
   // one Plan click: the keyless check (when needed) → its result → /api/plan with its token. deps: {api, watchJob,
   // keylessResult(started, result)}; `reuse` = a check token kept from this click's earlier plan (Plan again with ticks)
-  function endpointFlow(f, keySet, acks, deps, reuse) {
+  function endpointFlow(f, keySet, acks, deps, reuse, skip) {
     const need = needsCheck(f, keySet);
     return M.advanced.keylessThenPlan(endpointValues(f), need,
-      (check) => endpointPlanBody(Object.assign({}, f, { keyless_first: need }), acks, check), deps, reuse);
+      (check) => M.advanced.withSkip(endpointPlanBody(Object.assign({}, f, { keyless_first: need }), acks, check), skip), deps, reuse);
   }
 
   // ---------------------------------------------------------------- the page
   const ns = { mode: "endpoint", check: null, token: null, entry: null, warnings: [], keySet: null, specs: null,
-               guided: false, pending: null };      // 0.19.0: the guided probe, and a prefill waiting for the next mount
+               guided: false, pending: null,       // 0.19.0: the guided probe, and a prefill waiting for the next mount
+               // 0.26.0: the one button's state
+               busy: null, job: null, keylessJob: null, refused: false, planDoc: null, armed: false };
   const W = () => M.widgets;
 
   function $v(id) { const n = M.$(id); return n ? n.value : ""; }
@@ -111,12 +115,34 @@
 
   function setStatus(t) { const s = M.$("new-status"); if (s) s.textContent = t; }
 
+  // 0.26.0: one button for Endpoint, Guided and List (id new-confirm); runbutton.js says what it is
+  function runInput() {
+    const cs = M.consoleState();
+    const e = cs && cs.entries ? cs.entries.find((x) => x.id === ns.entry) : null;
+    const ticked = HAS_DOM ? acksTicked().filter((id) => ns.warnings.some((w) => w.id === id)).length : 0;
+    return { kind: "plan", running: Boolean(ns.job), pending: ns.busy === "keyless" && typeof ns.keylessJob !== "string" ? "keyless-wait" : ns.busy, warnings: ns.token ? [] : ns.warnings, ticked,
+             refused: ns.refused, token: ns.token, stale: Boolean(e && e.stale),
+             shown: M.advanced.confirmState(ns.token, cs, ns.entry).enabled, armed: ns.armed,
+             planFirst: M.runButton ? M.runButton.current() : true, canSkip: true, doc: ns.planDoc };
+  }
   function updateConfirm() {
     const b = M.$("new-confirm");
-    if (!b) return;
-    const s = M.advanced.confirmState(ns.token, M.consoleState(), ns.entry);
-    b.disabled = !s.enabled;
-    if (ns.token) setStatus(s.hint);
+    if (!b || !M.runButton) return;
+    const st = M.runButton.state(runInput());
+    M.runButton.paint(b, st, () => { ns.armed = true; updateConfirm(); });
+    if (ns.token && st.action === "show") setStatus(M.advanced.confirmState(ns.token, M.consoleState(), ns.entry).hint);
+  }
+  if (M.runButton) M.runButton.onPlanFirstChange(() => { if (HAS_DOM) updateConfirm(); });
+
+  function press(ev) {
+    if (M.runButton && !M.runButton.pressOk(ev)) return;
+    const st = M.runButton.state(runInput());
+    if (st.disabled) return;
+    if (st.action === "stop") { const id = ns.job || ns.keylessJob; if (typeof id === "string") M.stopJob(id); return; }
+    if (st.action === "show") { if (M.openDrawer) M.openDrawer(); if (M.showEntry) M.showEntry(ns.entry); return; }
+    if (st.action === "run") return doConfirm();
+    const skip = st.action === "skip";
+    if (st.action === "plan" || skip) return ns.mode === "list" ? planList(skip) : planEndpoint(ns.warnings.length > 0, skip);
   }
 
   function updateHint() {
@@ -127,6 +153,7 @@
   function changed() {
     if (ns.entry !== null && M.staleEntry) M.staleEntry(ns.entry);
     ns.token = null; ns.entry = null; ns.check = null;
+    ns.refused = false; ns.planDoc = null; ns.armed = false;
     const box = M.$("new-acks");
     if (box) M.clear(box);
     ns.warnings = [];
@@ -145,10 +172,12 @@
     box.append(M.el("div", { class: "panel warn" }, M.el("h3", { text: "Before planning: tick each warning" }),
       ns.warnings.map((w) => M.el("p", {}, M.el("label", {}, M.el("input", { type: "checkbox", class: "new-ack", "data-id": w.id,
                                                                             checked: Boolean(ns.token) }), " " + M.show(w.id + ": " + w.text)))),
-      ns.token ? null : M.el("button", { type: "button", class: "primary", text: "Plan again with these ticks", onclick: again })));
+      null));
+    box.onchange = (ev) => { ev.stopPropagation(); updateConfirm(); };   // 0.26.0: the one button follows the ticks
   }
 
   function refused(r, title) {
+    ns.refused = true;
     M.consoleEntry({ kind: "refusal", title, badge: "refused", node: M.advanced.errorNodes(M.el, r), cmdline: (r.data && r.data.cmdline) || "" });
     setStatus("refused: see the console (Esc)");
   }
@@ -167,10 +196,23 @@
       refused(r, "Plan refused: " + title);
       return;
     }
-    const e = M.consoleEntry({ kind: "plan", title, badge: "plan", node: M.advanced.planEntryNodes(M.el, d), cmdline: d.cmdline || "" });
-    ns.token = d.token; ns.entry = e.id;
+    const ran = d.ran === true;
+    const e = M.consoleEntry({ kind: "plan", title: title + (ran ? " (run at once: Plan first is off)" : ""), badge: "plan",
+                               node: M.advanced.planEntryNodes(M.el, d), cmdline: d.plan_cmdline || d.cmdline || "" });
+    if (ran) { ns.warnings = []; paintAcks(again); return follow(d); }
+    if (d.token) { ns.token = d.token; ns.entry = e.id; ns.planDoc = d.plan || null; } else ns.refused = true;
     paintAcks(again);
+    if (d.stopped) setStatus("stopped at the plan: " + M.show(d.stopped, 300));
     updateConfirm();
+  }
+
+  async function follow(d) {
+    ns.job = d.job;
+    updateConfirm();
+    setStatus("running: see the console");
+    try { await M.advanced.watchJob(d.job, d.cmdline, "mll probe"); } finally { ns.job = null; updateConfirm(); }
+    if (M.advanced.loadLists) M.advanced.loadLists();
+    setStatus("finished: the log is in the console");
   }
 
   function keylessResult(started, res) {
@@ -178,38 +220,51 @@
                      node: M.advanced.keylessNodes(M.el, res), cmdline: started.cmdline || "" });
   }
 
-  async function planEndpoint(reuse) {
-    ns.token = null; ns.entry = null;
+  async function planEndpoint(reuse, skip) {
+    const acks = acksTicked();
+    ns.token = null; ns.entry = null; ns.planDoc = null; ns.armed = false; ns.refused = false; ns.warnings = [];
+    ns.busy = "plan";
+    setStatus("");
     updateConfirm();
     const f = form();
-    if (needsCheck(f, ns.keySet) && !(reuse && ns.check)) setStatus("keyless check of " + M.show(targetHost(f.base_url), 200) + " (no credentials): see the console");
-    const res = await endpointFlow(f, ns.keySet, acksTicked(), { api: M.api, watchJob: M.advanced.watchJob, keylessResult },
-                                   reuse ? ns.check : null);
+    let res;
+    try {
+      if (needsCheck(f, ns.keySet) && !(reuse && ns.check)) {
+        setStatus("keyless check of " + M.show(targetHost(f.base_url), 200) + " (no credentials): see the console");
+        ns.busy = "keyless"; updateConfirm();
+      }
+      const watch = (id, cmdline, title) => { ns.keylessJob = id; updateConfirm(); return M.advanced.watchJob(id, cmdline, title); };
+      res = await endpointFlow(f, ns.keySet, acks, { api: M.api, watchJob: watch, keylessResult }, reuse ? ns.check : null, skip);
+    } finally { ns.busy = null; ns.keylessJob = null; updateConfirm(); }
     if (res.refused) return refused(res.refused, res.title);
     ns.check = res.check;
     planReply(res.plan, "Plan: mll probe", () => planEndpoint(true));
   }
 
-  async function planList() {
+  async function planList(skip) {
     const f = form();
     const why = listProblem(f.targets_text);
     if (why) { setStatus(why); return; }
-    ns.token = null; ns.entry = null;
+    const acks = acksTicked();
+    ns.token = null; ns.entry = null; ns.planDoc = null; ns.armed = false; ns.refused = false; ns.warnings = [];
+    ns.busy = "plan";
+    setStatus("");
     updateConfirm();
-    planReply(await M.api("POST", "/api/plan", listPlanBody(f, acksTicked())), "Plan: mll probe --targets (list)", planList);
+    let r;
+    try { r = await M.api("POST", "/api/plan", listPlanBody(f, acks, skip === true)); } finally { ns.busy = null; updateConfirm(); }
+    planReply(r, "Plan: mll probe --targets (list)", planList);
   }
 
   async function doConfirm() {
     if (!M.advanced.confirmState(ns.token, M.consoleState(), ns.entry).enabled) return;
     const tok = ns.token;
-    ns.token = null; ns.entry = null;
+    ns.token = null; ns.entry = null; ns.armed = false;
+    ns.busy = "plan";
     updateConfirm();
-    const r = await M.api("POST", "/api/confirm", { token: tok });
-    if (r.status !== 200) return refused(r, "Confirm refused");
-    setStatus("running: see the console");
-    await M.advanced.watchJob(r.data.job, r.data.cmdline, "mll probe");
-    if (M.advanced.loadLists) M.advanced.loadLists();
-    setStatus("finished: the log is in the console");
+    let r;
+    try { r = await M.api("POST", "/api/confirm", { token: tok }); } finally { ns.busy = null; updateConfirm(); }
+    if (r.status !== 200) return refused(r, "Run refused");
+    return follow(r.data);
   }
 
   async function doScan() {
@@ -272,23 +327,20 @@
         field("new-interval-range", "--host-interval S", W().sliderNode(el, "new-interval", sp.host_interval, "--host-interval"),
               "0–10 s on the slider; the box takes an exact value. Untouched = the command's default (nothing sent)."),
         el("p", { class: "muted small", text: "No keyless check for a list: each distinct host a key would reach needs its own tick." }),
-        el("div", { class: "actions" }, el("button", { type: "button", class: "primary", text: "Plan", onclick: planList }),
-           el("button", { type: "button", id: "new-confirm", text: "Confirm and run", disabled: true, "data-confirm": "1", onclick: doConfirm })));
+        el("div", { class: "actions" }, el("button", { type: "button", class: "primary", id: "new-confirm", text: "Plan", onclick: press })));
     }
     const guide = el("div", { class: "field" }, el("label", { class: "sw-row" },
       el("input", { type: "checkbox", id: "new-guided", checked: ns.guided, onchange: (ev) => { ev.stopPropagation(); setGuided(ev.target.checked); } }),
       " Guided (step by step: target, credentials, depth, custom prompts, review, plan)"));
     if (ns.guided && M.wizard) {
-      return el("div", {}, guide, M.wizard.render(el, { onPlan: () => planEndpoint(false), onConfirm: doConfirm, onChange: changed,
+      return el("div", {}, guide, M.wizard.render(el, { onPress: press, onChange: changed,
                                                         onPaint: () => { updateHint(); updateConfirm(); }, keySet: ns.keySet }));
     }
     return el("div", {}, guide,
       field("new-base", "Endpoint (URL or known name) *", el("input", { type: "text", id: "new-base", list: "dl-endpoints", autocomplete: "off", placeholder: "URL|NAME" })),
       field("new-model", "--model MODEL", el("input", { type: "text", id: "new-model", autocomplete: "off" })),
       switchField("new-nokey", "--no-key (send no credential)", NOKEY_HINT),
-      el("div", { class: "actions" },
-         el("button", { type: "button", class: "primary", text: "Plan", onclick: () => planEndpoint(false) }),
-         el("button", { type: "button", id: "new-confirm", text: "Confirm and run", disabled: true, "data-confirm": "1", onclick: doConfirm })),
+      el("div", { class: "actions" }, el("button", { type: "button", class: "primary", id: "new-confirm", text: "Plan", onclick: press })),
       el("p", { id: "new-plan-hint", class: "hint" }));
   }
 
@@ -324,7 +376,7 @@
     body.addEventListener("input", changed);
     body.addEventListener("change", changed);
     container.append(el("h2", { text: "New analysis" }),
-      el("p", { class: "muted", text: "Probe an endpoint, scan a local model, or probe a list of endpoints. Anything that sends requests is planned first; nothing is sent until you confirm." }),
+      el("p", { class: "muted", text: "Probe an endpoint, scan a local model, or probe a list of endpoints. Anything that sends requests is planned first; nothing is sent until you press Run (with Plan first off, Run now plans and runs in one click and still stops at the plan on any warning)." }),
       tabs, body, el("div", { id: "new-acks" }), el("p", { id: "new-status", class: "status", "aria-live": "polite" }));
     updateHint();
     updateConfirm();
@@ -334,7 +386,7 @@
   async function loadKeySet() { ns.keySet = await M.advanced.keySet(); }
 
   async function mount(container) {
-    ns.token = null; ns.entry = null; ns.warnings = []; ns.check = null;
+    ns.token = null; ns.entry = null; ns.warnings = []; ns.check = null; ns.refused = false; ns.planDoc = null; ns.armed = false;
     if (ns.pending && M.wizard) { M.wizard.load(ns.pending); ns.mode = "endpoint"; ns.guided = true; }
     ns.pending = null;
     render(container);

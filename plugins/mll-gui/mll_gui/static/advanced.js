@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
-// mll-gui 0.2.0: Advanced, the 0.1.0 form-per-command page moved here unchanged in behaviour (same routes, same
+// mll-gui 0.2.0: Advanced (0.23.0: Commands in the UI, #/commands), the 0.1.0 form-per-command page moved here unchanged in behaviour (same routes, same
 // server checks). Builds every element with createElement/textContent; never parses HTML from data.
 "use strict";
 (function (root) {
@@ -9,7 +9,10 @@ const { el, $, clear, api } = M;
 
 const state = { tree: [], models: [], endpoints: [], packs: [], lists: {}, form: null, check: null, plan: null, job: null,
                 planEntry: null, versions: null, navClosed: null, navRows: [], navCursor: -1,   // 0.5.0
-                keySet: null };                     // 0.17.0: MODELLENS_API_KEY set? (null = not known yet)
+                keySet: null,                       // 0.17.0: MODELLENS_API_KEY set? (null = not known yet)
+                // 0.26.0 (review M1/m4): the one button's state: a call in flight, the job it started, the last
+                // refusal, the warnings to tick, the plan document (its N requests and cost), armed after run-arm
+                pending: null, refused: false, warnings: [], planDoc: null, armed: false, count: 0, keylessJob: null };
 // 0.17.0: booleans are switches, ranged numbers sliders (widgets.js), path fields naming a model
 // get Browse…, and probe's keyless check runs by itself when Plan is pressed (the tick and the button are gone)
 const W = () => M.widgets;
@@ -50,32 +53,58 @@ function fillSelect(sel, values, keep) {
 // command_tree() help text has its line breaks as visible "\\n" escapes (escape_control): shown as line breaks
 function helpText(t) { return String(t || "").split("\\n").join("\n"); }
 
-// ---------------------------------------------------------------- start page
-async function showStart() {
-  state.form = null;
-  markActive();
-  const main = clear($("main"));
-  main.append(el("h2", { text: "Start" }));
-  // 0.9.0 (review m1): the splash asks /api/start at DOMContentLoaded through one shared promise; while that
-  // call is in flight the start page joins it (never a second concurrent capture → 429), else it asks as before
-  const pending = typeof M.startPending === "function" ? M.startPending() : null;
-  const r = await (pending || api("GET", "/api/start"));
-  if (r.status !== 200) { main.append(el("p", { class: "bad", text: r.data.error })); return; }
-  $("key-set").textContent = "MODELLENS_API_KEY set: " + (r.data.key_set ? "yes" : "no");
+// ---------------------------------------------------------------- Status (0.23.0: the old start page)
+// Its own full-width page at #/status (review M2: never inside the command layout, never writes the header badge, which
+// header.js paints). The /api/start reply comes through header.js's startShared: the splash's shared promise or one
+// in-flight call, never a second concurrent capture (429; review M1).
+async function showStatus(container) {
+  clear(container);
+  const page = el("div", { class: "status-page" }, el("h2", { text: "Status" }), el("p", { class: "muted", text: "Loading…" }));
+  container.append(page);
+  await loadTree();
+  const r = await startReply();
+  clear(page).append(el("h2", { text: "Status" }));
+  if (M.header && M.header.paintBadge) M.header.paintBadge(r);
+  if (!r || r.status !== 200) { page.append(el("p", { class: "bad", text: M.show((r && r.data && r.data.error) || "no reply", 400) })); return; }
   state.keySet = Boolean(r.data.key_set);
-  main.append(el("div", { class: "panel warn" }, el("strong", { text: "Warning: " }), r.data.warning));
-  // 0.17.0 (review m1): the folder browser is an O3 extension too
-  main.append(el("p", { class: "muted", text: FS_O3 }));
-  main.append(el("p", {}, "MODELLENS_API_KEY set: ", el("strong", { text: r.data.key_set ? "yes" : "no" }),
+  page.append(el("p", {}, "MODELLENS_API_KEY set: ", el("strong", { text: r.data.key_set ? "yes" : "no" }),
     " (the key is never shown, sent to this page, or put on a command line)."));
-  main.append(el("p", { class: "muted", text: "Pick a command on the left. Commands that send API requests are " +
-    "always planned first: you see the stages, request counts, where credentials go and the cost estimate, and " +
-    "nothing is sent until you confirm." }));
+  page.append(el("div", { class: "panel warn" }, el("strong", { text: "Warning: " }), r.data.warning));
+  // 0.17.0 (review m1): the folder browser is an O3 extension too
+  page.append(el("p", { class: "muted", text: FS_O3 }));
+  page.append(el("p", { class: "muted" }, "Commands (in the Options menu) has a form for every command. Commands that send API requests are " +
+    "planned first: you see the stages, request counts, where credentials go and the cost estimate, and " +
+    "nothing is sent until you press Run. ", el("a", { href: "#/commands", text: "Open Commands" })));
+  // 0.26.0: what Plan first is in this browser, and the server's default
+  const pf = M.runButton ? M.runButton.current() : true;
+  page.append(el("p", { class: pf ? "muted" : "warn", id: "status-planfirst",
+    text: pf ? "Plan first: on. Plan shows what would be sent; Run sends it. The header switch turns it off for this browser."
+             : "Plan first: off in this browser. Run now plans and runs in one click (the plan is still logged in the console); " +
+               "it still stops at the plan on any warning, a plan of 100 or more requests, an unbounded plan, or more than one credential origin. Removal always stops at its dry run." }));
+  if (r && r.status === 200 && r.data && typeof r.data.plan_first === "boolean")    // the server's default too
+    page.append(el("p", { class: "muted small", id: "status-planfirst-default",
+      text: "Server default: Plan first " + (r.data.plan_first ? "on" : "off (started with --no-plan-step or MODELLENS_GUI_NO_PLAN_STEP=1)") + "." }));
   // 0.5.0 (A2): the versions, from the in-process /api/tree (never the doctor capture)
-  main.append(el("h3", { text: "Versions" }),
+  page.append(el("h3", { text: "Versions" }),
               el("table", { class: "kv versions" }, versionRows(state.versions).map(([k, v]) => el("tr", {}, el("th", { text: k }), el("td", {}, el("code", { text: v }))))),
               el("p", { class: "muted small", text: "Plugins without commands (exporters, reference-data sources) are not listed here; mll doctor below names them." }));
-  main.append(el("h3", { text: "mll doctor" }), el("pre", { text: r.data.doctor }));
+  page.append(el("h3", { text: "mll doctor" }), el("pre", { text: r.data.doctor }));
+}
+
+// 0.23.0: the one /api/start reply (header.js's startShared; a direct call only if header.js is missing)
+function startReply() {
+  return M.header && M.header.startShared ? M.header.startShared(M) : api("GET", "/api/start");
+}
+
+// 0.23.0: Commands with no command picked: a pointer, no /api/start call
+function showPointer() {
+  state.form = null;
+  markActive();
+  clear($("main")).append(el("h2", { text: "Commands" }),
+    el("p", { class: "muted", text: "Pick a command on the left. Commands that send API requests are always planned first; " +
+      "nothing is sent until you press Run (with Plan first off, Run now plans and runs in one click and still stops at the plan on any warning)." }),
+    el("p", { class: "muted" }, "Whether the API key is set, the single-user warning, versions and mll doctor are on ",
+      el("a", { href: "#/status", text: "Status" }), "."));
 }
 
 // 0.5.0 (A2): "ModelLens <core> · mll-gui <v>" for the logo's title, and the start page's rows (every value through show)
@@ -325,15 +354,14 @@ async function loadLists() {
   }
 }
 
-// 0.17.0 (review m1): shown on the start page with the O3 warning
+// 0.17.0 (review m1): shown on the Status page with the O3 warning
 const FS_O3 = "Folder browser (0.17.0): while this GUI runs, any local process that can reach its port can also list the " +
   "folders your account can read (names, kinds and file sizes; never file contents; never inside mll's home).";
 
-// 0.17.0: whether MODELLENS_API_KEY is set (the start page's /api/start, joined with the splash's call while in flight)
+// 0.17.0: whether MODELLENS_API_KEY is set (0.23.0: the shared /api/start reply, header.js's startShared)
 async function keySet() {
   if (state.keySet !== null) return state.keySet;
-  const pending = typeof M.startPending === "function" ? M.startPending() : null;
-  const r = await (pending || api("GET", "/api/start"));
+  const r = await startReply();
   if (r && r.status === 200 && r.data && typeof r.data.key_set === "boolean") state.keySet = r.data.key_set;
   return state.keySet;
 }
@@ -443,10 +471,7 @@ function formChanged() {
   state.planEntry = null;
   state.check = null;                                    // 0.17.0: a new target needs a new keyless check
   if (state.form) { applySweepRule(state.form); paintProbeHint(state.form); }
-  const c = $("confirm");
-  const pb = $("plan-btn");
-  if (pb && state.form) pb.textContent = historyRun(state.form) ? "Run (history: no requests)" : "Plan";
-  if (c && state.form && state.form.history_flag) c.hidden = historyRun(state.form);
+  state.refused = false; state.warnings = []; state.planDoc = null; state.armed = false;   // 0.26.0: a field changed = Plan
   resetPlanSide();
   updateConfirm();
 }
@@ -473,12 +498,46 @@ function confirmState(token, cs, entryId) {
   return { enabled: ok, hint };
 }
 
+// 0.26.0: the inputs of the one button's state (runbutton.js) for the open Commands form
+function runInput() {
+  const c = state.form;
+  const cs = M.consoleState();
+  const e = cs && cs.entries ? cs.entries.find((x) => x.id === state.planEntry) : null;
+  const ticked = currentAcks().filter((id) => state.warnings.some((w) => w.id === id)).length;
+  const typed = $("typed-count");
+  return { kind: c && c.route === "remove" ? "remove" : "plan", running: Boolean(state.job && c && state.jobPath === c.path),   // review R4
+           pending: state.pending === "keyless" && typeof state.keylessJob !== "string" ? "keyless-wait" : state.pending,
+           warnings: state.warnings, ticked, refused: state.refused, token: state.plan, stale: Boolean(e && e.stale),
+           shown: confirmState(state.plan, cs, state.planEntry).enabled, armed: state.armed,
+           planFirst: M.runButton ? M.runButton.current() : true, canSkip: true, doc: state.planDoc, count: state.count,
+           typedNeeded: Boolean(typed), typedOk: Boolean(typed && typed.value.trim() === String(state.count)) };
+}
+
 function updateConfirm() {
   const c = $("confirm");
+  if (!c || !M.runButton) return;
+  if (state.form && historyRun(state.form) && !runInput().running) {      // F1: drift --history runs at once (no requests)
+    M.runButton.paint(c, { label: "Run (history: no requests)", action: "history", cls: "primary" });
+    return;
+  }
+  const st = M.runButton.state(runInput());
+  M.runButton.paint(c, st, () => { state.armed = true; updateConfirm(); });
+  if (state.plan && !st.confirm && st.action === "show") setStatus(confirmState(state.plan, M.consoleState(), state.planEntry).hint);
+}
+if (M.runButton) M.runButton.onPlanFirstChange(() => { if (typeof document !== "undefined") updateConfirm(); });
+
+// the one button's press (review M1: never a double click's second click or a held key's repeat)
+function runPress(ev) {
+  if (M.runButton && !M.runButton.pressOk(ev)) return;
+  const c = state.form;
   if (!c) return;
-  const s = confirmState(state.plan, M.consoleState(), state.planEntry);
-  c.disabled = !s.enabled;
-  if (state.plan) setStatus(s.hint);
+  if (historyRun(c) && !runInput().running) return doRun(c);
+  const st = M.runButton.state(runInput());
+  if (st.disabled) return;
+  if (st.action === "stop") { const id = state.job || state.keylessJob; if (typeof id === "string") M.stopJob(id); return; }
+  if (st.action === "show") { if (M.openDrawer) M.openDrawer(); if (M.showEntry) M.showEntry(state.planEntry); return; }
+  if (st.action === "run") return c.route === "remove" ? doRemove() : doConfirm();
+  if (st.action === "plan" || st.action === "skip") return c.route === "remove" ? doDryRun(c) : doPlan(c, [], false, st.action === "skip");
 }
 if (M.onConsoleChange) M.onConsoleChange(() => { if (typeof document !== "undefined") updateConfirm(); });
 
@@ -523,7 +582,7 @@ function ackInputs(h, warnings, done, onAgain) {
   return h("div", { class: "panel warn", id: "acks" }, h("h3", { text: "Before planning: tick each warning" }),
     (warnings || []).map((w) => h("p", {}, h("label", {}, h("input", { type: "checkbox", class: "ack", "data-id": w.id, checked: done }),
                                              " " + M.show(w.id + ": " + w.text)))),
-    done ? null : h("button", { type: "button", class: "primary", text: "Plan again with these ticks", onclick: onAgain }));
+    done || !onAgain ? null : h("button", { type: "button", class: "primary", text: "Plan again with these ticks", onclick: onAgain }));
 }
 
 function typedCountInput(h, n) {
@@ -540,6 +599,7 @@ function showError(r, title) {
 
 function showForm(c) {
   state.form = c; state.plan = null; state.check = null;
+  state.refused = false; state.warnings = []; state.planDoc = null; state.armed = false; state.count = 0;   // 0.26.0
   markActive();
   const main = clear($("main"));
   main.append(el("h2", {}, el("code", { text: "mll " + c.label })));
@@ -583,11 +643,8 @@ async function doRun(c) {
 
 // ---------------------------------------------------------------- plan → confirm (+ the keyless check for probe)
 function renderPlanActions(main, c) {
-  const row = el("div", { class: "actions" });
-  row.append(el("button", { type: "button", class: "primary", id: "plan-btn", text: "Plan",
-                     onclick: () => (historyRun(c) ? doRun(c) : doPlan(c, [])) }),
-             el("button", { type: "button", id: "confirm", text: "Confirm and run", disabled: true, "data-confirm": "1", onclick: doConfirm }));
-  main.append(row);
+  // 0.26.0: one button: Plan → Show plan → Run: N requests (or Run now with Plan first off) → Stop
+  main.append(el("div", { class: "actions" }, el("button", { type: "button", class: "primary", id: "confirm", text: "Plan", onclick: runPress })));
   if (c.label === "probe") main.append(el("p", { id: "plan-hint", class: "hint" }));
 }
 
@@ -700,58 +757,94 @@ function planBody(c, values, acks, keylessFirst, check) {
   return body;
 }
 
-async function doPlan(c, acks, reuse) {
+// 0.26.0: `skip` = Plan first off and the button pressed: the server plans and confirms in one call, and
+// stops at the plan on any warning, a large/unbounded plan or a refused confirm (the plan is logged either way)
+async function doPlan(c, acks, reuse, skip) {
   const ticked = acks.length ? acks : currentAcks();   // F7: read the ticks before the form side is reset
+  if (state.warnings.length && !reuse) reuse = true;   // the ticks re-plan this form's check (was "Plan again with these ticks")
   resetPlanSide();
-  state.plan = null;
-  state.planEntry = null;
-  updateConfirm();
+  state.plan = null; state.planEntry = null; state.planDoc = null; state.armed = false; state.refused = false;
+  state.warnings = [];
   const values = collect(c);
   let r;
-  if (c.label === "probe") {
-    await keySet();
-    const need = values.no_key !== true && state.keySet !== false && keylessStyle(values.style);   // 0.21.3
-    if (need && !(reuse && state.check)) setStatus("keyless check (no credentials): see the console");
-    const res = await keylessThenPlan(values, need, (check) => planBody(c, values, ticked, need, check),
-                                      { api, watchJob, keylessResult: keylessResultEntry }, reuse ? state.check : null);
-    if (res.refused) return showError(res.refused, res.title);
-    state.check = res.check;
-    if (need && !reuse) loadLists();
-    r = res.plan;
-  } else {
-    r = await api("POST", "/api/plan", planBody(c, values, ticked));
+  state.pending = "plan";
+  updateConfirm();
+  try {
+    if (c.label === "probe") {
+      await keySet();
+      const need = values.no_key !== true && state.keySet !== false && keylessStyle(values.style);   // 0.21.3
+      if (need && !(reuse && state.check)) { setStatus("keyless check (no credentials): see the console"); state.pending = "keyless"; updateConfirm(); }
+      const watch = (id, cmdline, title) => { state.keylessJob = id; updateConfirm(); return watchJob(id, cmdline, title); };
+      const res = await keylessThenPlan(values, need, (check) => withSkip(planBody(c, values, ticked, need, check), skip),
+                                        { api, watchJob: watch, keylessResult: keylessResultEntry }, reuse ? state.check : null);
+      state.keylessJob = null;
+      state.pending = "plan";
+      if (res.refused) { state.refused = true; return showError(res.refused, res.title); }
+      state.check = res.check;
+      if (need && !reuse) loadLists();
+      r = res.plan;
+    } else {
+      r = await api("POST", "/api/plan", withSkip(planBody(c, values, ticked), skip));
+    }
+  } finally {
+    state.pending = null; state.keylessJob = null;
+    updateConfirm();
   }
   const warnings = r.data.warnings || [];
-  if (warnings.length) $("form-inputs").append(ackInputs(el, warnings, Boolean(r.data.token), () => doPlan(c, currentAcks(), true)));
+  if (warnings.length) {
+    state.warnings = warnings;
+    const box = ackInputs(el, warnings, Boolean(r.data.token), null);
+    box.addEventListener("change", () => updateConfirm());
+    $("form-inputs").append(box);
+  }
   if (r.status !== 200) {
     if (warnings.length && r.data.plan) {
       M.consoleEntry({ kind: "plan", title: "Plan: mll " + c.label + " (warnings to tick)", badge: "plan",
                        node: planEntryNodes(el, r.data), cmdline: r.data.cmdline || "" });
-      setStatus("tick each warning in the form, then plan again (the plan is in the console)");
+      setStatus("tick each warning in the form, then press Plan (the plan is in the console)");
+      updateConfirm();
       return;
     }
+    state.refused = true;
+    updateConfirm();
     return showError(r, "Plan refused: mll " + c.label);
   }
-  const entry = M.consoleEntry({ kind: "plan", title: "Plan: mll " + c.label, badge: "plan",
-                                 node: planEntryNodes(el, r.data), cmdline: r.data.cmdline || "" });
-  state.plan = r.data.token;
-  state.planEntry = entry.id;
+  const ran = r.data.ran === true;
+  const entry = M.consoleEntry({ kind: "plan", title: "Plan: mll " + c.label + (ran ? " (run at once: Plan first is off)" : ""),
+                                 badge: "plan", node: planEntryNodes(el, r.data), cmdline: r.data.plan_cmdline || r.data.cmdline || "" });
+  if (ran) return followJob(r.data, c.path);
+  if (r.data.token) { state.plan = r.data.token; state.planEntry = entry.id; state.planDoc = r.data.plan || null; }
+  else state.refused = true;
+  if (r.data.stopped) setStatus("stopped at the plan: " + M.show(r.data.stopped, 300));
   updateConfirm();
+}
+
+function withSkip(body, skip) { if (skip === true) body.skip_plan = true; return body; }
+
+async function followJob(d, path) {
+  state.job = d.job; state.jobPath = path;
+  updateConfirm();
+  setStatus("running: see the console");
+  let done;
+  try { done = await watchJob(d.job, d.cmdline, "mll " + (path ? path.join(" ") : "")); }
+  finally { state.job = null; updateConfirm(); }
+  loadLists();
+  if (state.form && state.form.path === path) setStatus(done ? "finished: the log is in the console" : "");
+  if (done && M.onConfirmDone) M.onConfirmDone(path, done);      // 0.4.0: the Free models view re-reads after an Update
+  return done;
 }
 
 async function doConfirm() {
   if (!confirmState(state.plan, M.consoleState(), state.planEntry).enabled) return;
   const tok = state.plan;
-  state.plan = null;
-  state.planEntry = null;
+  state.plan = null; state.planEntry = null; state.armed = false;
+  state.pending = "plan";
   updateConfirm();
   const path = state.form ? state.form.path : null;
-  const r = await api("POST", "/api/confirm", { token: tok });
-  if (r.status !== 200) return showError(r, "Confirm refused");
-  setStatus("running: see the console");
-  const d = await watchJob(r.data.job, r.data.cmdline, "mll " + (path ? path.join(" ") : ""));
-  loadLists();
-  if (d && M.onConfirmDone) M.onConfirmDone(path, d);      // 0.4.0: the Free models view re-reads after an Update
+  let r;
+  try { r = await api("POST", "/api/confirm", { token: tok }); } finally { state.pending = null; updateConfirm(); }
+  if (r.status !== 200) { state.refused = true; updateConfirm(); return showError(r, "Run refused"); }
+  return followJob(r.data, path);
 }
 
 // ---------------------------------------------------------------- removal
@@ -759,15 +852,13 @@ function renderRemoveActions(main, c) {
   main.append(el("div", { class: "field" }, el("label", { for: "rm-force", text: "--force" }),
                  el("label", { class: "sw-row" }, W().switchNode(el, { id: "rm-force", label: "--force", onchange: formChanged }),
                     " remove a lineage parent and keep its children (their lineage is not rewritten)")));
-  main.append(el("div", { class: "actions" },
-    el("button", { type: "button", class: "primary", text: "Dry run", onclick: () => doDryRun(c) }),
-    el("button", { type: "button", id: "confirm", class: "danger", text: "Remove", disabled: true, "data-confirm": "1", onclick: doRemove })));
+  // 0.26.0: one button: Dry run → Remove N profiles; removal always stops at its dry run
+  main.append(el("div", { class: "actions" }, el("button", { type: "button", class: "primary", id: "confirm", text: "Dry run", onclick: runPress })));
 }
 
 async function doDryRun(c) {
   resetPlanSide();
-  state.plan = null;
-  state.planEntry = null;
+  state.plan = null; state.planEntry = null; state.armed = false; state.refused = false; state.count = 0;
   updateConfirm();
   const values = collect(c);
   if (values.model_ids && (values.family || values.kind)) {
@@ -775,13 +866,21 @@ async function doDryRun(c) {
     return;
   }
   values.force = W().isOn($("rm-force"));
-  const r = await api("POST", "/api/remove/dry-run", { values });
-  if (r.status !== 200) return showError(r, "Dry run refused");
-  if (r.data.whole_catalogue) $("form-inputs").append(typedCountInput(el, r.data.count));
+  state.pending = "plan";
+  updateConfirm();
+  let r;
+  try { r = await api("POST", "/api/remove/dry-run", { values }); } finally { state.pending = null; updateConfirm(); }
+  if (r.status !== 200) { state.refused = true; updateConfirm(); return showError(r, "Dry run refused"); }
+  if (r.data.whole_catalogue) {
+    const t = typedCountInput(el, r.data.count);
+    t.addEventListener("input", () => updateConfirm());
+    $("form-inputs").append(t);
+  }
   const entry = M.consoleEntry({ kind: "dryrun", title: "Dry run: remove " + r.data.count + " profile(s)", badge: "plan",
                                  node: dryRunNodes(el, r.data), cmdline: r.data.cmdline || "" });
   state.plan = r.data.token;
   state.planEntry = entry.id;
+  state.count = Number(r.data.count) || 0;
   updateConfirm();
 }
 
@@ -790,13 +889,19 @@ async function doRemove() {
   const body = { token: state.plan };
   const typed = $("typed-count");
   if (typed) body.typed_count = typed.value;
-  const r = await api("POST", "/api/remove/confirm", body);
-  if (r.status !== 200) return showError(r, "Remove refused");
-  state.plan = null;
-  state.planEntry = null;
+  state.pending = "run";                       // in flight; a second press does nothing
+  updateConfirm();
+  let r;
+  try { r = await api("POST", "/api/remove/confirm", body); } finally { state.pending = null; }
+  if (r.status !== 200) {                      // the token is spent or refused: Dry run again, never Remove again
+    state.plan = null; state.planEntry = null; state.armed = false; state.refused = true; updateConfirm();
+    return showError(r, "Remove refused");
+  }
+  state.plan = null; state.planEntry = null; state.armed = false;
+  state.job = r.data.job; state.jobPath = state.form ? state.form.path : null;
   updateConfirm();
   setStatus("removing: see the console");
-  await watchJob(r.data.job, r.data.cmdline, "Remove");
+  try { await watchJob(r.data.job, r.data.cmdline, "Remove"); } finally { state.job = null; updateConfirm(); }
   loadLists();
 }
 
@@ -856,7 +961,7 @@ async function mount(container, path, values) {
   renderNav();
   await loadLists();
   const c = path && path.length ? navTo(path) : null;
-  if (c) { showForm(c); prefill(c, values); applySweepRule(c); } else showStart();
+  if (c) { showForm(c); prefill(c, values); applySweepRule(c); } else showPointer();
 }
 
 // 0.6.0: the palette's read of the tree it already has, and its expand/collapse-all actions for the folds
@@ -878,10 +983,10 @@ function navSetAll(open) {
   renderNav();
 }
 
-M.advanced = { tree, navSetAll, navState, mount, showForm, loadLists, loadTree, planPanel, showError, credText, span, fieldLabel, listValues, listWidget,
+M.advanced = { tree, navSetAll, navState, mount, showStatus, showPointer, showForm, loadLists, loadTree, planPanel, showError, credText, span, fieldLabel, listValues, listWidget,
                 keylessTable, removeTable, navTree, navKey, loadNavClosed, saveNavClosed, NAV_CLOSED_KEY, versionTitle,
                 versionRows, confirmState, planEntryNodes, errorNodes, keylessNodes, dryRunNodes, ackInputs,
                 typedCountInput, planBody, watchJob, collect, keylessThenPlan, keySet, sweepShown, SWEEP_ONLY, REMOVE_COLS, FS_O3,
-                keylessStyle };                                                                           // 0.21.3
+                keylessStyle, withSkip };                                                       // 0.21.3; 0.26.0 withSkip
 if (typeof module !== "undefined") module.exports = M.advanced;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -5,7 +5,7 @@
 // view asks for it on mount (refresh false: served from the cache while no profile changed) and re-runs it on Refresh.
 // Evidence, not a verdict: every row says which rule matched, from what source and when; nothing is sent (re-checking
 // behaviour is Re-probe in the map's side panel). Report URLs are shown as text, never as links. Every
-// element through `h`/`el` and textContent; links only #/model/<id> and #/map/<id>.
+// element through `h`/`el` and textContent; links only #/model/<id> and #/models/map/<id> (0.25.0; was #/map/<id>).
 // 0.11.0: rows of kind `listing` (offers of the local free store, `id` null) get no link; their
 // "Probe this" opens the Advanced probe form with free.js's `probeValues` (plan → confirm), never a run. The cached
 // document is also stamped with the free store and the overlay.
@@ -69,7 +69,7 @@
         const name = M.show(str(r.name) || str(r.id) || "-", 300);
         const action = listing
           ? (listingProbe(r) ? h("button", { type: "button", "data-probe": String(i), text: "Probe this" }) : null)
-          : (id ? h("a", { href: "#/map/" + id, text: "On the map", title: "Re-probe from the side panel (plan → confirm)" }) : null);
+          : (id ? h("a", { href: "#/models/map/" + id, text: "On the map", title: "Re-probe from the side panel (plan → confirm)" }) : null);
         return h("tr", {},
           listing ? h("td", {}, h("div", { text: name }), h("div", { class: "muted small", text: listingLine(r) }))
                   : h("td", {}, id ? h("a", { href: "#/model/" + id, text: name }) : name),
@@ -198,10 +198,15 @@
     t.addEventListener("click", (ev) => {
       const b = ev.target.closest("button");
       if (!b || !b.hasAttribute("data-probe")) return;
-      const v = listingProbe(rows[Number(b.getAttribute("data-probe"))]);
-      if (v && st.ctx) st.ctx.advanced(["probe"], v);
+      const row = rows[Number(b.getAttribute("data-probe"))];
+      const v = listingProbe(row);
+      if (!v) return;
+      // 0.26.1: the one Plan/Run button under the table, labelled with the listing; nothing is sent until Run
+      const strip = M.clear(out.querySelector(".wl-act"));
+      const prefix = "Probe " + M.show(v.model || "", 80) + ":";
+      M.stepButton.plan(strip, { path: ["probe"], values: () => v, prefix, name: prefix.replace(/:$/, "") }).btn.focus();
     });
-    out.append(t);
+    out.append(t, M.el("div", { class: "wl-act" }));
     for (const w of list(st.doc.warnings)) out.append(M.el("p", { class: "warn small", text: M.show(w, 400) }));
     out.append(M.el("details", { class: "wl-details" }, M.el("summary", { text: "Rules" }), renderRules(M.el, st.doc.rules)));
   }
