@@ -103,7 +103,7 @@ test("AT3: switchState per view: shown on Models views, Map or List checked", ()
   assert.deepStrictEqual(M.switchState("map"), { shown: true, checked: "map" });
   // review m5: a prefix lookup and an error message are shown in the List's place (Models highlighted, List checked)
   for (const v of ["list", "model", "compare", "resolve", "error"]) assert.deepStrictEqual(M.switchState(v), { shown: true, checked: "list" }, v);
-  for (const v of ["discover", "prompts", "proxy", "commands", "status", "new", "home", "redirect"]) {
+  for (const v of ["discover", "prompts", "monitor", "commands", "status", "new", "home", "redirect"]) {   // 0.29.0: monitor (was proxy)
     assert.strictEqual(M.switchState(v).shown, false, v);
   }
   assert.strictEqual(M.isModelsView("model"), true);
@@ -139,7 +139,7 @@ test("AT3: v is the Models view key; never while typing, with a modifier or with
 
 // ---------------------------------------------------------------- AT4 the catalogue pane per view
 test("AT4: the catalogue pane only on Models views; its keys off and [ follows", () => {
-  for (const v of ["discover", "prompts", "proxy", "commands", "status", "new"]) {
+  for (const v of ["discover", "prompts", "monitor", "commands", "status", "new"]) {   // 0.29.0: monitor (was proxy)
     assert.strictEqual(M.catalogueHidden(v), true, v);
     for (const a of ["search", "next", "prev"]) assert.strictEqual(M.catalogueKeyOff(a, v), true, v + " " + a);
   }
@@ -148,7 +148,7 @@ test("AT4: the catalogue pane only on Models views; its keys off and [ follows",
     for (const a of ["search", "next", "prev"]) assert.strictEqual(M.catalogueKeyOff(a, v), false, v + " " + a);
   }
   assert.strictEqual(M.paneForView("commands"), "advanced");
-  for (const v of ["discover", "prompts", "proxy", "status", "new"]) assert.strictEqual(M.paneForView(v), null, v);
+  for (const v of ["discover", "prompts", "monitor", "status", "new"]) assert.strictEqual(M.paneForView(v), null, v);   // 0.29.0: monitor (was proxy)
   for (const v of ["map", "list", "model", "compare"]) assert.strictEqual(M.paneForView(v), "catalogue", v);
   for (const a of ["theme", "palette", "newAnalysis", "pane", "console", "modelsView"]) assert.strictEqual(M.catalogueKeyOff(a, "commands"), false, a);
 });

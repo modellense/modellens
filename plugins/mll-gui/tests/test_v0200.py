@@ -507,9 +507,9 @@ def test_a8_unknown_session_gets_no_token(px):
 
 def test_a8_advanced_shows_proxy_remove_and_run_as_excluded(px):
     app, c, rec, prec = px
-    assert introspect.excluded_reason({"path": ["proxy", "remove"], "params": []}) == "owned by the Proxy view (#/proxy)"
+    assert introspect.excluded_reason({"path": ["proxy", "remove"], "params": []}) == "owned by Monitor → Proxy (#/monitor/proxy)"   # 0.29.0 (review m6)
     assert introspect.excluded_reason({"path": ["proxy", "run"], "params": []}) == \
-        "start it in the Proxy view (#/proxy) or the terminal"
+        "start it in Monitor → Proxy (#/monitor/proxy) or the terminal"
     st, t = c.jget("/api/tree")
     cmds = {tuple(x["path"]): x for g in t["groups"] for x in g["commands"]}
     assert cmds[("proxy", "remove")]["excluded"] and cmds[("proxy", "run")]["excluded"]
@@ -668,7 +668,7 @@ def test_a9_proxy_js_is_allow_listed_and_loaded_in_order():
     html = (Path(server.STATIC) / "index.html").read_text()
     assert '<script src="/proxy.js" defer></script>' in html
     assert html.index("/prompts.js") < html.index("/proxy.js") < html.index("/palette.js")
-    assert '<a href="#/proxy" id="nav-proxy" hidden>Proxy</a>' in html
+    assert '<a href="#/monitor" id="nav-monitor">Monitor</a>' in html     # 0.29.0: Monitor replaces the Proxy nav item
     js = (Path(server.STATIC) / "proxy.js").read_text()
     for banned in ("innerHTML", "outerHTML", "insertAdjacentHTML", "setTimeout", "setInterval", "requestAnimationFrame",
                    "eval(", "document.write"):

@@ -19,7 +19,7 @@ def header():
 def test_at5_nav_has_the_views_only():
     nav = re.search(r'<nav aria-label="views" class="views">(.*?)</nav>', header(), re.S).group(1)
     assert re.findall(r'\bid="(nav-[a-z]+)"', nav) == ["nav-models", "nav-discover",
-                                                       "nav-proxy"]   # 0.24.0: Discover; Prompts moved to Options (owner); 0.25.0: Models
+                                                       "nav-monitor"]   # 0.29.0: Monitor (was Proxy); 0.24.0: Discover; Prompts moved to Options (owner); 0.25.0: Models
     assert "Advanced" not in nav and "#/new" not in nav and "#/advanced" not in nav
 
 

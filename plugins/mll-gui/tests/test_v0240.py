@@ -17,7 +17,7 @@ def html():
 
 def test_at5_nav_discover_replaces_special_and_endpoints():
     nav = re.search(r'<nav aria-label="views" class="views">(.*?)</nav>', html(), re.S).group(1)
-    assert re.findall(r'\bid="(nav-[a-z]+)"', nav) == ["nav-models", "nav-discover", "nav-proxy"]   # Prompts in Options; 0.25.0: Models
+    assert re.findall(r'\bid="(nav-[a-z]+)"', nav) == ["nav-models", "nav-discover", "nav-monitor"]   # 0.29.0: Monitor (was Proxy): Prompts in Options; 0.25.0: Models
     assert '<a href="#/discover" id="nav-discover">Discover</a>' in nav
     for gone in ('id="nav-special"', 'id="nav-endpoints"', 'href="#/special"', 'href="#/endpoints"'):
         assert gone not in html(), gone

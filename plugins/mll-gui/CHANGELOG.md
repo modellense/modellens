@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-06
+- A Monitor view with the Proxy and a drift sweep with triage.
+
 ## [0.28.1] - 2026-12-06
 - The loading indicator is centred in the window and shown on every whole-view wait.
 

@@ -33,13 +33,14 @@ SUMMARY_LIST = 50                     # lists longer than this are summarised as
 SORT_KEYS = ("name", "numel", "layer", "kind", "dtype", "tensor", "relative_change", "fro_norm", "abs_max",
              "spectral_norm", "stable_rank", "severity", "ts")
 KINDS = {"inspect": "file", "diff-parent": "file", "diff": "file", "modifiers": None, "drift-history": "endpoint",
-         "free-list": None, "watchlist": None}
+         "free-list": None, "watchlist": None, "triage": None}
 # 0.4.0: kinds that take no model ID (one fixed argv, no options). Their result has no
 # model stamp: it is re-read only on an explicit refresh (the view's Refresh, and after an Update job ends).
 # 0.10.0 (review m6): `watchlist` is stamped with the catalogue's version (count, newest updated_at,
 # provider links), so its cached document holds exactly while no profile changed
-NO_MODEL = {"free-list": ["free", "list", "--all", "--json"], "watchlist": ["watchlist", "--json"]}
-CATALOGUE_STAMPED = ("watchlist",)
+# 0.29.0: `triage` (Monitor → Drift & triage) reads stored profiles only: stamped with the catalogue version alone
+NO_MODEL = {"free-list": ["free", "list", "--all", "--json"], "watchlist": ["watchlist", "--json"], "triage": ["triage", "--json"]}
+CATALOGUE_STAMPED = ("watchlist", "triage")
 CATALOGUE_STAMP = "catalogue"
 
 
@@ -49,7 +50,9 @@ FREE_STAMP = "free"
 def stamps_for(kind: str, wb) -> tuple:
     """The stamps a NO_MODEL kind's cache entry is compared with: none, or the catalogue's version. 0.11.0: `watchlist` also carries `plugin_api.watchlist_stamp` (stat of free.sqlite, its -wal and the overlay;
     in-process, nothing opened), so `free update` or an overlay edit makes the cached document stale; a core without
-    it stamps the catalogue only."""
+    it stamps the catalogue only. 0.29.0: `triage` carries the catalogue stamp alone (it reads no free store)."""
+    if kind == "triage":
+        return ((CATALOGUE_STAMP, wb.catalogue()["version"]),)
     if kind in CATALOGUE_STAMPED:
         import modellens.plugin_api as plugin_api
         stamp = getattr(plugin_api, "watchlist_stamp", None)

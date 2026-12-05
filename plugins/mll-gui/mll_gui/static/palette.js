@@ -24,7 +24,10 @@
                  { id: "view-new", label: "New analysis", hash: "#/new" },              // 0.23.0: key n
                  { id: "view-status", label: "Status", hash: "#/status" },              // 0.23.0
                  { id: "view-commands", label: "Commands", hash: "#/commands" }];       // 0.23.0: was Advanced
-  const PROXY_VIEW = { id: "view-proxy", label: "Proxy", hash: "#/proxy" };
+  // 0.29.0: Monitor and its tabs, after Discover's views; Monitor: Proxy only with mll-proxy (was "Proxy", #/proxy)
+  const MONITOR_VIEWS = [{ id: "view-monitor", label: "Monitor", hash: "#/monitor" },
+                         { id: "view-monitor-proxy", label: "Monitor: Proxy", hash: "#/monitor/proxy", proxy: true },
+                         { id: "view-monitor-drift", label: "Monitor: Drift & triage", hash: "#/monitor/drift" }];
   const ACTIONS = [{ id: "theme", label: "Toggle theme" }, { id: "console", label: "Toggle console" },
                    { id: "pane-catalogue", label: "Toggle catalogue pane" },
                    { id: "pane-advanced", label: "Toggle Commands tree pane" },
@@ -37,9 +40,10 @@
   // opts.confirmOpen: the theme action follows the `t` rule (not while a plan → confirm button is pending)
   function paletteItems(groups, opts) {
     const o = opts || {};
-    // 0.20.0: the Proxy view only when mll-proxy's commands are in the tree
-    const at = VIEWS.findIndex((v) => v.id === "view-prompts") + 1;          // 0.23.0: after Prompt sets, as in the nav
-    const views = M.proxyView && M.proxyView.proxyLoaded(groups) ? [...VIEWS.slice(0, at), PROXY_VIEW, ...VIEWS.slice(at)] : VIEWS;
+    // 0.20.0: the Proxy view only when mll-proxy's commands are in the tree; 0.29.0: under Monitor, after Discover's views
+    const at = VIEWS.findIndex((v) => v.id === "view-watchlist") + 1;
+    const proxy = Boolean(M.proxyView && M.proxyView.proxyLoaded(groups));
+    const views = [...VIEWS.slice(0, at), ...MONITOR_VIEWS.filter((v) => proxy || !v.proxy), ...VIEWS.slice(at)];
     const items = views.map((v) => ({ kind: "view", id: v.id, label: v.label, hint: "view", hash: v.hash }));
     for (const a of ACTIONS) {
       const off = a.id === "theme" && Boolean(o.confirmOpen);

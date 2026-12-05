@@ -45,15 +45,15 @@ test("the gate: Proxy only with mll-proxy's commands; router, okHref and the pal
   assert.strictEqual(P.proxyLoaded(withProxy), true);
   assert.strictEqual(P.proxyLoaded([{ group: "Core", commands: [{ path: ["show"] }] }]), false);
   assert.strictEqual(P.proxyLoaded(null), false);
-  assert.deepStrictEqual(M.parseHash("#/proxy"), { view: "proxy" });
+  assert.deepStrictEqual(M.parseHash("#/proxy"), { view: "redirect", to: "#/monitor/proxy" });   // 0.29.0: Monitor → Proxy
   assert.strictEqual(M.parseHash("#/proxy/x").view, "error");
   assert.ok(M.okHref("#/proxy") && !M.okHref("#/proxy/x") && !M.okHref("#/proxys"));
   const views = (g) => M.paletteItems(g, {}).filter((i) => i.kind === "view").map((i) => i.label);
-  assert.ok(!views([]).includes("Proxy"));
+  assert.ok(!views([]).includes("Monitor: Proxy"));
   const v = views(withProxy);
-  assert.strictEqual(v[v.indexOf("Prompt sets") + 1], "Proxy");    // 0.23.0: after Prompt sets, as in the nav
+  assert.strictEqual(v[v.indexOf("Monitor") + 1], "Monitor: Proxy");    // 0.29.0: under Monitor (was "Proxy" after Prompt sets)
   assert.strictEqual(v[v.length - 1], "Commands");
-  assert.strictEqual(M.paletteItems(withProxy, {}).find((i) => i.label === "Proxy").hash, "#/proxy");
+  assert.strictEqual(M.paletteItems(withProxy, {}).find((i) => i.label === "Monitor: Proxy").hash, "#/monitor/proxy");
 });
 
 test("posted bodies: start trims and leaves port 0 by default; remove names sessions or all", () => {

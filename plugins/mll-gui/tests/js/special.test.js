@@ -169,11 +169,13 @@ test("AT7: palette VIEWS: Map, Workbench, Special and its tabs, Commands with th
   assert.deepStrictEqual(views.map((i) => [i.label, i.hash]),
     [["Models", "#/models"], ["Map", "#/models/map"], ["List", "#/models/list"],   // 0.25.0: Models (was Map, Workbench)
      ["Discover", "#/discover"], ["Endpoints and hosts", "#/discover/endpoints"],
-     ["Free models", "#/discover/free"], ["Watchlist", "#/discover/watchlist"], ["Special models in the catalogue", "#/models/list/special"],   // 0.24.0
+     ["Free models", "#/discover/free"], ["Watchlist", "#/discover/watchlist"],
+     ["Monitor", "#/monitor"], ["Monitor: Drift & triage", "#/monitor/drift"],   // 0.29.0: Monitor
+     ["Special models in the catalogue", "#/models/list/special"],   // 0.24.0
      ["Prompt sets", "#/prompts"],     // 0.19.0
      ["New analysis", "#/new"], ["Status", "#/status"], ["Commands", "#/commands"]]);   // 0.23.0: was Advanced
   assert.ok(views.every((v) => M.okHref(v.hash)));
-  assert.strictEqual(shown.findIndex((i) => i.kind === "action"), 12);
+  assert.strictEqual(shown.findIndex((i) => i.kind === "action"), 14);   // 0.29.0: + Monitor, Monitor: Drift & triage
 });
 
 // ---------------------------------------------------------------- 0.11.0: listing rows

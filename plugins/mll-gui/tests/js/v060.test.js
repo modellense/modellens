@@ -33,10 +33,10 @@ test("AT1: empty query = views, actions, then commands in tree order", () => {
   const shown = M.paletteFilter(items, "");
   const kinds = shown.map((i) => i.kind);
   const firstAction = kinds.indexOf("action"), firstCmd = kinds.indexOf("command");
-  assert.deepStrictEqual(kinds.slice(0, 12), Array(12).fill("view"));   // 0.25.0: Models, Map, List   // 0.10.0: Special, Watchlist; Map view, In catalogue tab; 0.15.0: Endpoints; 0.19.0: Prompt sets; 0.23.0: New analysis, Status, Commands
-  assert.deepStrictEqual(shown.slice(0, 12).map((i) => i.label), ["Models", "Map", "List", "Discover", "Endpoints and hosts",
-                                                                 "Free models", "Watchlist", "Special models in the catalogue", "Prompt sets", "New analysis", "Status", "Commands"]);   // 0.24.0: Discover
-  assert.ok(firstAction === 12 && firstCmd > firstAction);
+  assert.deepStrictEqual(kinds.slice(0, 14), Array(14).fill("view"));   // 0.29.0: + Monitor, Monitor: Drift & triage   // 0.25.0: Models, Map, List   // 0.10.0: Special, Watchlist; Map view, In catalogue tab; 0.15.0: Endpoints; 0.19.0: Prompt sets; 0.23.0: New analysis, Status, Commands
+  assert.deepStrictEqual(shown.slice(0, 14).map((i) => i.label), ["Models", "Map", "List", "Discover", "Endpoints and hosts",
+                                                                 "Free models", "Watchlist", "Monitor", "Monitor: Drift & triage", "Special models in the catalogue", "Prompt sets", "New analysis", "Status", "Commands"]);   // 0.24.0: Discover
+  assert.ok(firstAction === 14 && firstCmd > firstAction);
   assert.ok(kinds.slice(firstCmd).every((k) => k === "command"));
   const cmds = shown.filter((i) => i.kind === "command").map((i) => i.label);
   assert.deepStrictEqual(cmds, GROUPS.flatMap((g) => g.commands.map((c) => c.label)));

@@ -61,8 +61,8 @@ EXCLUDED_SUB = {("prompts", "import"): "owned by the Prompt sets view (#/prompts
                 ("prompts", "new"): "owned by the Prompt sets view (#/prompts)",
                 # 0.19.3 (backlog 176): mll-proxy's listener runs until Ctrl-C and would hold the run slot; 0.20.0: the
                 # Proxy view starts it in a slot of its own and owns removal (dry run → typed count → confirm)
-                ("proxy", "run"): "start it in the Proxy view (#/proxy) or the terminal",
-                ("proxy", "remove"): "owned by the Proxy view (#/proxy)"}
+                ("proxy", "run"): "start it in Monitor → Proxy (#/monitor/proxy) or the terminal",
+                ("proxy", "remove"): "owned by Monitor → Proxy (#/monitor/proxy)"}
 
 
 def excluded_reason(cmd: dict) -> str | None:

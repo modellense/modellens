@@ -21,7 +21,7 @@ def header():
 
 def test_at6_nav_models_replaces_map_and_workbench():
     nav = re.search(r'<nav aria-label="views" class="views">(.*?)</nav>', header(), re.S).group(1)
-    assert re.findall(r'\bid="(nav-[a-z]+)"', nav) == ["nav-models", "nav-discover", "nav-proxy"]
+    assert re.findall(r'\bid="(nav-[a-z]+)"', nav) == ["nav-models", "nav-discover", "nav-monitor"]   # 0.29.0: Monitor (was Proxy)
     assert '<a href="#/models" id="nav-models">Models</a>' in nav
     for gone in ('id="nav-map"', 'id="nav-work"', '>Workbench<', 'href="#/work"', 'href="#/"'):
         assert gone not in html(), gone

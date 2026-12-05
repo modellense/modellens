@@ -240,7 +240,7 @@
     if ($("umenu-btn")) $("umenu-btn").classList.toggle("active", which === "adv" || which === "status" || which === "prompts");   // 0.23.0: Commands, Status; 0.24.0 (owner): Prompt sets
     if ($("nav-discover")) $("nav-discover").classList.toggle("active", which === "discover");      // 0.24.0: Special + Endpoints
     $("nav-new").classList.toggle("active", which === "new");          // 0.7.0 (N1)
-    if ($("nav-proxy")) $("nav-proxy").classList.toggle("active", which === "proxy");               // 0.20.0
+    if ($("nav-monitor")) $("nav-monitor").classList.toggle("active", which === "monitor");         // 0.29.0: Monitor (was the Proxy item, 0.20.0)
   }
 
   // ---------------------------------------------------------------- 0.25.0: the Map | List switch
@@ -422,9 +422,9 @@
       setNav("discover");
       return M.discover.mount(work(), ctx, r.tab);
     }
-    if (r.view === "proxy") {                   // 0.20.0: mll-proxy's sessions, live requests, start/stop
-      setNav("proxy");
-      return M.proxyView.mount(work());
+    if (r.view === "monitor") {                 // 0.29.0: Proxy (0.20.0's view, nested) and Drift & triage
+      setNav("monitor");
+      return M.monitor.mount(work(), ctx, r.tab);
     }
     if (r.view === "prompts") {                 // 0.19.0: prompt sets (list, editor, remove)
       setNav("prompts");
@@ -584,7 +584,6 @@
     // 0.5.0 (A2): the logo's title names the core and mll-gui (an attribute; the in-process /api/tree, never doctor)
     const v = await M.advanced.loadTree();
     $("brand").setAttribute("title", M.advanced.versionTitle(v));
-    if ($("nav-proxy") && M.proxyView.proxyLoaded(M.advanced.tree())) $("nav-proxy").hidden = false;   // 0.20.0
     if (replayBtn) replayBtn.setAttribute("title", M.brandTitle(M.advanced.versionTitle(v)));
     const ms = await api("GET", "/api/modify/status");
     if (ms.status === 200) st.modify = ms.data;

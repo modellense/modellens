@@ -3,7 +3,7 @@
 // mll-gui 0.2.0: deep links (#/model/<id>/<tab>, #/compare/<a>/<b>, 0.23.0 #/commands[/<command path>] and #/status (old
 // #/advanced links redirect), 0.24.0 #/discover[/<tab>] and #/work/special[/<id>] (old #/endpoints, #/free, #/special links
 // redirect), 0.25.0 #/models[/map[/<id>]|/list[/special[/<id>]]] (old #/, #/map, #/work links redirect)) and tab numbers;
-// 0.25.0: the remembered Models view, the Map | List switch's pure helpers and the catalogue pane per view.
+// 0.25.0: the remembered Models view; 0.29.0: #/monitor[/proxy|/drift] (old #/proxy redirects), the Map | List switch's pure helpers and the catalogue pane per view.
 "use strict";
 (function (root) {
   const M = root.MLL = root.MLL || {};
@@ -18,6 +18,8 @@
   const BAD = { view: "error", error: "not a valid link" };
   const DISCOVER_TABS = ["endpoints", "free", "watchlist"];     // 0.24.0: discover.js's TABS, same order
   const SPECIAL_ID = "[a-z_]+(?::[a-z_]+)?";                   // 0.24.0: a catalogue special category id (watch:cyber)
+  const MONITOR_TABS = ["proxy", "drift"];                     // 0.29.0: monitor.js's TABS, same order
+  function monitorHash(tab) { return MONITOR_TABS.includes(tab) ? "#/monitor/" + tab : "#/monitor"; }
 
   // owner (2026-11-29): the number keys follow the tabs this model shows, 1, 2, 3, … with no gaps
   // 0.28.0: a file model's Modify is a section of its Weights tab, not a tab
@@ -84,7 +86,14 @@
     }
     if (seg[0] === "new" && seg.length === 1) return { view: "new" };        // 0.7.0: New analysis
     if (seg[0] === "prompts" && seg.length === 1) return { view: "prompts" }; // 0.19.0: Prompt sets
-    if (seg[0] === "proxy" && seg.length === 1) return { view: "proxy" };     // 0.20.0: the Proxy view (mll-proxy)
+    // 0.29.0: Monitor = Proxy, Drift & triage; a bare #/monitor picks its default tab (not rewritten); the old
+    // #/proxy link is replaced once (the target never redirects)
+    if (seg[0] === "monitor" && seg.length <= 2) {
+      if (seg.length === 1) return { view: "monitor", tab: null };
+      if (!MONITOR_TABS.includes(seg[1])) return BAD;
+      return { view: "monitor", tab: seg[1] };
+    }
+    if (seg[0] === "proxy" && seg.length === 1) return { view: "redirect", to: monitorHash("proxy") };
     if (seg[0] === "status" && seg.length === 1) return { view: "status" };   // 0.23.0: the old start page
     // 0.23.0 (a bare #/advanced opens Commands too): Advanced is Commands in the UI; an old
     // #/advanced link is replaced once (the targets never redirect)
@@ -99,7 +108,7 @@
 
   // 0.24.0 (review M2): Discover shows no catalogue pane; its keys (/ search, j/k) do nothing there.
   // 0.25.0: the pane only on Models views (hidden, not collapsed, on the others)
-  const NO_CATALOGUE = new Set(["discover", "prompts", "proxy", "commands", "status", "new"]);
+  const NO_CATALOGUE = new Set(["discover", "prompts", "monitor", "commands", "status", "new"]);   // 0.29.0: monitor (was proxy)
   function catalogueHidden(view) { return NO_CATALOGUE.has(view); }
   function catalogueKeyOff(action, view) { return catalogueHidden(view) && (action === "search" || action === "next" || action === "prev"); }
 
@@ -139,7 +148,7 @@
     return "not in this catalogue";
   }
 
-  const out = { TABS, tabsFor, tabRedirect, tabByNumber, parseHash, resolveText, commandsHash, catalogueHidden, catalogueKeyOff,
+  const out = { TABS, tabsFor, tabRedirect, tabByNumber, parseHash, resolveText, commandsHash, monitorHash, catalogueHidden, catalogueKeyOff,
                 MODELS_VIEW_KEY, MODELS_DEFAULT, modelsView, saveModelsView, modelsHash, isModelsView, switchState, toggleTarget, switchKey };
   Object.assign(M, out);
   if (typeof module !== "undefined") module.exports = out;

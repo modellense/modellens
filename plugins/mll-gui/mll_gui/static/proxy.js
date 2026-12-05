@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
-// mll-gui 0.20.0 (plan): the Proxy view (#/proxy), shown only when
+// mll-gui 0.20.0 (plan): the Proxy view (#/proxy; 0.29.0: Monitor → Proxy, #/monitor/proxy), shown only when
 // mll-proxy is loaded. Reads: GET /api/proxy/status, /api/proxy/sessions, /api/proxy/report?session=S and the live
 // long-poll /api/proxy/requests?session=S&after=N&wait=25 (re-issued when one returns, as free.js does; never a timer).
 // Start: POST /api/proxy/start (a preview and a token; nothing starts) → /api/proxy/confirm; Stop: /api/proxy/stop.
@@ -375,18 +375,20 @@
     }
   }
 
-  async function mount(container) {
+  // 0.29.0: opts.nested (the Monitor view's Proxy tab) → the heading is an h3 under Monitor's h2
+  async function mount(container, opts) {
     const el = M.el;
+    const head = opts && opts.nested ? "h3" : "h2";
     ps.gen++;
     ps.sel = null; ps.live = []; ps.last = 0; ps.preview = null; ps.dry = null;
-    M.clear(container).append(el("h2", { text: "Proxy" }),
+    M.clear(container).append(el(head, { text: "Proxy" }),
       el("p", { class: "muted", text: "mll-proxy between an agent and its LLM API: start one here, watch its requests live, read a session's report. " +
                                        "It forwards the agent's requests unchanged with the agent's own key and keeps hashes and counts only." }),
       el("datalist", { id: "px-endpoints" }), el("div", { id: "px-top" }),
       el("div", { class: "proxy-grid" }, el("div", { id: "px-sessions" }), el("div", { id: "px-detail" })));
     const s = await loadStatus();
     if (!s.available) {
-      M.clear(container).append(el("h2", { text: "Proxy" }), el("p", { class: "warn", text: M.show(s.reason, 400) }));
+      M.clear(container).append(el(head, { text: "Proxy" }), el("p", { class: "warn", text: M.show(s.reason, 400) }));
       return;
     }
     if (s.run && s.run.state === "running") watchRun(s.run.job, s.run.cmdline);

@@ -34,7 +34,7 @@
 
   // 0.23.0: #/commands[/…] and #/status; #/advanced[/…] stays valid (it redirects)
   function okHref(v) {
-    return typeof v === "string" && /^#\/(model\/[0-9a-f]{12}(\/[a-z]+)?|compare\/[0-9a-f]{12}\/[0-9a-f]{12}|(advanced|commands)(\/[a-z0-9-]+)*|status|free|special(\/free|\/watchlist|\/catalogue)?|endpoints|discover(\/endpoints|\/free|\/watchlist)?|new|prompts|proxy|map(\/[0-9a-f]{12})?|work(\/special(\/[a-z_]+(:[a-z_]+)?)?)?|models(\/map(\/[0-9a-f]{12})?|\/list(\/special(\/[a-z_]+(:[a-z_]+)?)?)?)?)?$/.test(v);
+    return typeof v === "string" && /^#\/(model\/[0-9a-f]{12}(\/[a-z]+)?|compare\/[0-9a-f]{12}\/[0-9a-f]{12}|(advanced|commands)(\/[a-z0-9-]+)*|status|free|special(\/free|\/watchlist|\/catalogue)?|endpoints|discover(\/endpoints|\/free|\/watchlist)?|new|prompts|proxy|monitor(\/proxy|\/drift)?|map(\/[0-9a-f]{12})?|work(\/special(\/[a-z_]+(:[a-z_]+)?)?)?|models(\/map(\/[0-9a-f]{12})?|\/list(\/special(\/[a-z_]+(:[a-z_]+)?)?)?)?)?$/.test(v);
   }
 
   // 0.14.0 (review M3): the only other link/source value: an audio reply served by the GUI's token
