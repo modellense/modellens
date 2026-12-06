@@ -14,7 +14,7 @@ import sys
 
 import click
 
-__version__ = "0.1.7"
+__version__ = "0.1.8"
 PLUGIN_API = 2
 
 SESSION_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,39}")
@@ -29,11 +29,18 @@ def _session_value(ctx, param, value):
 def proxy_group():
     @click.group("proxy")
     def proxy():
-        """[mll-proxy] A local proxy (127.0.0.1 only) between an agent framework and its LLM API: forwards the agent's
-        requests unchanged to one upstream with the agent's own key and measures tokens, cache, timing, reply models,
+        """[mll-proxy] A local proxy between an agent and its LLM API that measures what passes through.
+
+        Listens on 127.0.0.1 only and forwards the agent's requests unchanged to one upstream with the agent's own key and measures tokens, cache, timing, reply models,
         tool calls and loops. Keeps hashes and counts only."""
 
-    @proxy.command("run")
+    @proxy.command("run", epilog=("\b\n"
+        "Reads: known endpoints (NAME); the agent's requests\n"
+        "Writes: $MODELLENS_HOME/plugins/proxy/proxy.sqlite (hashes and counts only, never prompts, "
+        "replies or keys); with mll-cost also its ledger\n"
+        "Network: listens on 127.0.0.1; forwards each request unchanged to the upstream with the agent's "
+        "own key (mll adds none)\n"
+        "Example: mll proxy run --upstream openai --port 8787"))
     @click.option("--upstream", required=True, metavar="NAME|URL",
                   help="a known endpoint name (mll endpoints) or the upstream base URL (https; http only on loopback)")
     @click.option("--style", type=click.Choice(["openai", "anthropic"]), default=None,
@@ -48,8 +55,9 @@ def proxy_group():
                   help="0.1.4 (for mll-gui): stop as on Ctrl-C when stdin reaches end of file")
     @click.pass_obj
     def run(lens, upstream, style, port, session, events, stop_on_eof):
-        """[mll-proxy] Listen on 127.0.0.1 and forward to one upstream until Ctrl-C (exit 130). Give the printed base
-        URL to the agent. Single-user machines only: any local process can send through it with its own key while it
+        """[mll-proxy] Run the proxy on 127.0.0.1 and forward to one upstream until Ctrl-C (exit 130).
+
+        Give the printed base URL to the agent. Single-user machines only: any local process can send through it with its own key while it
         runs."""
         from modellens.plugin_api import in_shell
         if in_shell():
@@ -84,10 +92,14 @@ def proxy_group():
             st.close()
         raise SystemExit(code)
 
-    @proxy.command("sessions")
+    @proxy.command("sessions", epilog=("\b\n"
+        "Reads: $MODELLENS_HOME/plugins/proxy/proxy.sqlite\n"
+        "Writes: nothing\n"
+        "Network: none\n"
+        "Example: mll proxy sessions --json"))
     @click.option("--json", "as_json", is_flag=True, help="one JSON document")
     def sessions(as_json):
-        """[mll-proxy] The recorded proxy sessions (no request; reads the store only)."""
+        """[mll-proxy] List the recorded proxy sessions (sends no request; reads the store only)."""
         from . import store
         con = _open(store)
         rows = store.sessions(con) if con else []
@@ -103,13 +115,18 @@ def proxy_group():
             click.echo(f"{r['id']}  {r['style']:9}  {r['requests']:6} requests  {r['started_at']}  "
                        f"{r['ended_at'] or '(open)'}  {r['upstream']}")
 
-    @proxy.command("report")
+    @proxy.command("report", epilog=("\b\n"
+        "Reads: $MODELLENS_HOME/plugins/proxy/proxy.sqlite; with mll-cost its price table\n"
+        "Writes: nothing\n"
+        "Network: none\n"
+        "Example: mll proxy report p20261201-101500"))
     @click.argument("session")
     @click.option("--json", "as_json", is_flag=True, help="one JSON document")
     @click.pass_obj
     def report_cmd(lens, session, as_json):
-        """[mll-proxy] One session's numbers: requests, tokens and cache share, timing, reply models, tool calls,
-        repeats, loop spans, cost (with mll-cost). Evidence, not a verdict."""
+        """[mll-proxy] Show one session's numbers: requests, tokens, cache share, timing and tool calls.
+
+        Also reply models, repeats, loop spans and cost (with mll-cost). Evidence, not a verdict."""
         from . import report, store
         if not SESSION_RE.fullmatch(session):
             raise click.UsageError("SESSION must match [a-z0-9][a-z0-9_-]{0,39}")
@@ -125,7 +142,12 @@ def proxy_group():
         for line in report.text(doc):
             click.echo(line)
 
-    @proxy.command("remove")
+    @proxy.command("remove", epilog=("\b\n"
+        "Reads: $MODELLENS_HOME/plugins/proxy/proxy.sqlite\n"
+        "Writes: deletes those sessions' rows from $MODELLENS_HOME/plugins/proxy/proxy.sqlite and "
+        "compacts it (nothing with --dry-run)\n"
+        "Network: none\n"
+        "Example: mll proxy remove p20261201-101500 --dry-run"))
     @click.argument("session_ids", nargs=-1, metavar="[SESSION]...")
     @click.option("--all", "all_", is_flag=True, help="every recorded session (instead of naming them)")
     @click.option("--force", is_flag=True, help="also sessions with no end time (a proxy may still be writing them)")
@@ -133,8 +155,9 @@ def proxy_group():
     @click.option("--yes", is_flag=True, help="no question (needed without a terminal and inside the shell)")
     @click.option("--json", "as_json", is_flag=True, help="one JSON document")
     def remove(session_ids, all_, force, dry_run, yes, as_json):
-        """[mll-proxy] Remove recorded proxy sessions and their request and tool-call rows (no request). Name the
-        sessions or give --all; a session with no end time needs --force (stop its proxy first). The file is compacted
+        """[mll-proxy] Remove recorded proxy sessions and their request and tool-call rows.
+
+        Sends no request. Name the sessions or give --all; a session with no end time needs --force (stop its proxy first). The file is compacted
         afterwards. mll-cost's ledger rows stay (they carry no session). Exit 0 removed, 1 nothing removed, 2 usage."""
         from . import store
         if bool(session_ids) == all_:

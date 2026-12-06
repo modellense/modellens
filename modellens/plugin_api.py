@@ -353,24 +353,29 @@ def _param_entry(q) -> dict:
     return entry
 
 
-def _tree_commands(path: list, cmd, sends: set) -> list:
+def _tree_entry(path: list, cmd, sends: set, parent) -> dict:
+    from .detectors.endpoint import escape_control
+    entry = {"path": list(path), "help": escape_control(cmd.help or "") or None,
+             "epilog": escape_control(cmd.epilog or "") or None, "plugin": getattr(cmd, "mll_plugin", None),
+             "sends_requests": id(cmd) in sends, "params": [_param_entry(q) for q in cmd.params]}
+    if parent is not None:          # v0.49.1: the parent group's help only, never its epilog
+        entry["group_help"] = escape_control(parent.help or "") or None
+    return entry
+
+
+def _tree_commands(path: list, cmd, sends: set, parent=None) -> list:
     import click
 
-    from .detectors.endpoint import escape_control
     if isinstance(cmd, click.Group):
         out = []
         if getattr(cmd, "invoke_without_command", False):    # v0.42.0: a group that also runs alone (`endpoints`)
-            out.append({"path": list(path), "help": escape_control(cmd.help or "") or None,
-                        "epilog": escape_control(cmd.epilog or "") or None, "plugin": getattr(cmd, "mll_plugin", None),
-                        "sends_requests": id(cmd) in sends, "params": [_param_entry(q) for q in cmd.params]})
+            out.append(_tree_entry(path, cmd, sends, parent))
         for name in sorted(cmd.commands):
             sub = cmd.commands[name]
             if not getattr(sub, "hidden", False):
-                out += _tree_commands([*path, name], sub, sends)
+                out += _tree_commands([*path, name], sub, sends, cmd)
         return out
-    return [{"path": list(path), "help": escape_control(cmd.help or "") or None,
-             "epilog": escape_control(cmd.epilog or "") or None, "plugin": getattr(cmd, "mll_plugin", None),
-             "sends_requests": id(cmd) in sends, "params": [_param_entry(q) for q in cmd.params]}]
+    return [_tree_entry(path, cmd, sends, parent)]
 
 
 def command_tree() -> list[dict]:
@@ -379,11 +384,14 @@ def command_tree() -> list[dict]:
     params (name, opts, param, kind text|choice|flag|int|float|path|multiple, choices, default, required, nargs,
     metavar, help, hidden, `secret`, `plan_json` (the core-added plan `--json`), min/max for
     ranges). Group commands are flattened into their subcommands (path [group, sub]); hidden commands are left out.
-    Imports the CLI lazily (plugin_api stays click-free at import)."""
+    v0.49.1 (api 2 addition, keys only added): each group has `about` (`cli.group_about`: the Core sentence, or the
+    plugin distribution's metadata Summary, escaped, at most 300 characters, "" when unknown) and each subcommand
+    `group_help` (its parent group's help, escaped; never the group's epilog). Imports the CLI lazily (plugin_api stays click-free at import)."""
     from . import cli
     g = cli.main
     sends = {id(c) for c in cli.request_commands(g)}
-    return [{"group": head, "commands": [c for name, cmd, _ in rows for c in _tree_commands([name], cmd, sends)]}
+    return [{"group": head, "about": cli.group_about(rows),
+             "commands": [c for name, cmd, _ in rows for c in _tree_commands([name], cmd, sends)]}
             for head, rows in cli.command_groups(g)]
 
 

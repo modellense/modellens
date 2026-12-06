@@ -111,7 +111,7 @@ def test_hidden_params_not_rendered():
 
 def test_help_text_kept_as_text(forms):
     f = form(forms, "probe")
-    assert "Identify a model" in f["help"]
+    assert "Find out which model and service answer" in f["help"]
 
 
 def _tree_in_subprocess(tmp_path, plugins_env, extra_path=None):

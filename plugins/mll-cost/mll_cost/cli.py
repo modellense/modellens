@@ -14,12 +14,19 @@ import click
 def commands(plugin) -> list:
     from . import core, prices
 
-    @click.group("cost", invoke_without_command=True)
+    @click.group("cost", invoke_without_command=True, epilog=("\b\n"
+        "Reads: $MODELLENS_HOME/cost/ledger.sqlite, prices.yaml and config.yaml\n"
+        "Writes: nothing (creates the empty cost folder when it is missing)\n"
+        "Network: none\n"
+        "Example: mll cost --month 2026-11"))
     @click.option("--month", default=None, help="YYYY-MM (UTC; default: this month)")
     @click.option("--json", "as_json", is_flag=True, help="print the summary as JSON")
     @click.pass_context
     def cost(ctx, month, as_json):
-        """[mll-cost] API usage this month by provider and key alias (from the local ledger), priced with your table."""
+        """[mll-cost] Show this month's API usage by provider and key alias, priced with your table.
+
+        The usage comes from the local ledger mll-cost keeps of every request mll sends (counts only, never
+        keys, URLs, prompts or replies); prices come from your own table (`mll cost init`)."""
         if ctx.invoked_subcommand is not None:
             return
         from . import ledger
@@ -56,9 +63,15 @@ def commands(plugin) -> list:
             if total >= cfg.warn_at_fraction * cfg.monthly_budget_usd:
                 click.secho(f"  warning: past {cfg.warn_at_fraction:.0%} of the monthly budget", fg="yellow")
 
-    @cost.command("init")
+    @cost.command("init", epilog=("\b\n"
+        "Reads: $MODELLENS_HOME/cost/ (whether the files exist)\n"
+        "Writes: $MODELLENS_HOME/cost/prices.yaml and config.yaml (0600), only when missing\n"
+        "Network: none\n"
+        "Example: mll cost init"))
     def init():
-        """[mll-cost] Write the price-table and settings templates (never overwrites; no prices included)."""
+        """[mll-cost] Write the price-table and settings templates for you to fill in.
+
+        Never overwrites a file; no prices are included (you add them)."""
         p = _paths()
         for path, text in ((p["prices"], prices.TEMPLATE), (p["config"], prices.CONFIG_TEMPLATE)):
             try:
@@ -73,9 +86,13 @@ def commands(plugin) -> list:
                 f.write(text)
             click.echo(f"  wrote {path}")
 
-    @cost.command("prices")
+    @cost.command("prices", epilog=("\b\n"
+        "Reads: $MODELLENS_HOME/cost/prices.yaml\n"
+        "Writes: nothing (creates the empty cost folder when it is missing)\n"
+        "Network: none\n"
+        "Example: mll cost prices"))
     def prices_cmd():
-        """[mll-cost] Show the price table's status."""
+        """[mll-cost] Show your price table: its date, source and every price row."""
         p = _paths()
         try:
             t = prices.load(p["prices"])

@@ -53,6 +53,59 @@ function fillSelect(sel, values, keep) {
 // command_tree() help text has its line breaks as visible "\\n" escapes (escape_control): shown as line breaks
 function helpText(t) { return String(t || "").split("\\n").join("\n"); }
 
+// 0.30.1 (core): every command's epilog starts with a block of four labelled lines, written
+// for click as a "\b" (no-rewrap) paragraph. command_tree() escapes it (escape_control: a line break is "\\n", the
+// marker "\\x08"): both are undone here for parsing only, the marker line dropped. Lines that start with exactly one
+// of the labels become rows; everything else stays text. No label line = null (the epilog is shown as before).
+const EFFECT_RE = /^(Reads|Writes|Network|Example): (\S.*)$/;
+function effectBlock(epilog) {
+  const text = String(epilog || "").split("\\n").join("\n").split("\\x08").join("\b");
+  const paras = text.split(/\n[ \t]*\n/);
+  const lines = paras[0].split("\n");
+  // only the leading \b block holds the labels (review m2); every later paragraph stays text as written
+  if (!lines.length || lines[0].trim() !== "\b") return null;
+  const rows = [], keep = [];
+  for (const ln of lines.slice(1)) {
+    if (ln.trim() === "") continue;
+    const m = EFFECT_RE.exec(ln.trim());
+    if (m) rows.push({ label: m[1], value: m[2].trim() }); else keep.push(ln.split("\b").join(""));
+  }
+  const rest = (keep.length ? [keep.join("\n")] : []).concat(paras.slice(1).filter((x) => x.trim() !== ""));
+  return rows.length ? { rows, rest: rest.join("\n\n") } : null;
+}
+
+// the block as a definition list; an Example in mono with a Copy button (h = el, or the tests' fake)
+function effectNodes(h, eb, copy) {
+  const kids = [];
+  for (const r of eb.rows) {
+    kids.push(h("dt", { text: r.label }));
+    kids.push(r.label === "Example"
+      ? h("dd", { class: "example" }, h("code", { text: r.value }), " ",
+          h("button", { type: "button", class: "tiny", title: "Copy this command line", text: "Copy",
+                        onclick: () => copy && copy(r.value) }))
+      : h("dd", { text: r.value }));
+  }
+  return h("dl", { class: "effects" }, ...kids);
+}
+
+function copyLine(t) {
+  const nav = root.navigator;
+  if (nav && nav.clipboard && typeof nav.clipboard.writeText === "function") nav.clipboard.writeText(String(t)).catch(() => {});
+}
+
+// 0.30.1 (H5): the group a command belongs to (its section name without the version) and that group's intro
+function formContext(groups, c) {
+  const g = (groups || []).find((x) => (x.commands || []).some((y) => y.label === c.label));
+  return { group: g ? sectionName(g.group) : "", about: g && typeof g.about === "string" ? g.about : "",
+           // the loader starts a plugin group's help with "[<plugin>] "; the page names the plugin once (finding)
+           groupHelp: typeof c.group_help === "string" ? c.group_help.replace(/^\[[^\]\s]+\] /, "") : "" };
+}
+
+// the intro under an open section's row in the tree (not a tree item: role none, never focused or selected)
+function navIntro(h, r) {
+  return h("li", { class: "nintro", role: "none", text: M.show(helpText(r.about), 300) });
+}
+
 // ---------------------------------------------------------------- Status (0.23.0: the old start page)
 // Its own full-width page at #/status (review M2: never inside the command layout, never writes the header badge, which
 // header.js paints). The /api/start reply comes through header.js's startShared: the splash's shared promise or one
@@ -154,7 +207,8 @@ function navSections(groups) {
         folds[w].cmds.push(c);
       } else items.push({ type: "cmd", cmd: c });
     }
-    return { name, key: "s:" + name, label: String(g.group || ""), count: (g.commands || []).length, items };
+    return { name, key: "s:" + name, label: String(g.group || ""), count: (g.commands || []).length, items,
+             about: typeof g.about === "string" ? g.about : "" };                                   // 0.30.1
   });
 }
 
@@ -168,7 +222,7 @@ function navTree(groups, closed, current) {
     const hasCur = current !== null && current !== undefined && s.items.some((it) =>
       it.type === "cmd" ? it.cmd.label === current : it.cmds.some((c) => c.label === current));
     const open = hasCur || !shut.has(s.key);
-    rows.push({ type: "section", key: s.key, label: s.label, section: s.name, depth: 0, open, count: s.count });
+    rows.push({ type: "section", key: s.key, label: s.label, section: s.name, depth: 0, open, count: s.count, about: s.about });
     if (!open) continue;
     for (const it of s.items) {
       if (it.type === "cmd") { leaf(it.cmd, 1, it.cmd.label, s.name); continue; }
@@ -255,8 +309,11 @@ function renderNav() {
   state.navRows = navTree(state.tree, state.navClosed, state.form ? state.form.label : null);
   if (state.navCursor >= state.navRows.length) state.navCursor = state.navRows.length - 1;
   clear(ul);
-  state.navRows.forEach((r, i) => ul.append(renderNavRow(el, r, i, {
-    cursor: i === state.navCursor, active: Boolean(state.form) && r.type === "cmd" && r.cmd.label === state.form.label })));
+  state.navRows.forEach((r, i) => {
+    ul.append(renderNavRow(el, r, i, {
+      cursor: i === state.navCursor, active: Boolean(state.form) && r.type === "cmd" && r.cmd.label === state.form.label }));
+    if (r.type === "section" && r.open && r.about) ul.append(navIntro(el, r));            // 0.30.1 (H5)
+  });
   if (state.navCursor >= 0) ul.setAttribute("aria-activedescendant", navRowId(state.navCursor));
   else ul.removeAttribute("aria-activedescendant");
 }
@@ -603,6 +660,9 @@ function showForm(c) {
   markActive();
   const main = clear($("main"));
   main.append(el("h2", {}, el("code", { text: "mll " + c.label })));
+  const ctx = formContext(state.tree, c);                                                   // 0.30.1 (H5)
+  if (ctx.about) main.append(el("p", { class: "part-of muted", text: "Part of " + ctx.group + ": " + helpText(ctx.about) }));
+  if (ctx.groupHelp) main.append(el("p", { class: "group-help muted", text: helpText(ctx.groupHelp) }));
   if (c.help) main.append(el("p", { class: "help", text: helpText(c.help) }));
   const box = el("div", { id: "fields" });
   for (const f of c.fields) {
@@ -615,7 +675,11 @@ function showForm(c) {
   box.addEventListener("input", formChanged);
   box.addEventListener("change", formChanged);
   main.append(box);
-  if (c.epilog) main.append(el("p", { class: "help", text: helpText(c.epilog) }));
+  const eb = effectBlock(c.epilog);                                                         // 0.30.1 (H5)
+  if (eb) {
+    main.append(effectNodes(el, eb, copyLine));
+    if (eb.rest) main.append(el("p", { class: "help", text: eb.rest }));
+  } else if (c.epilog) main.append(el("p", { class: "help", text: helpText(c.epilog) }));
   if (c.route === "run") main.append(el("div", { class: "actions" }, el("button", { class: "primary", type: "button", text: "Run", onclick: () => doRun(c) })));
   if (c.route === "plan") renderPlanActions(main, c);
   if (c.route === "remove") renderRemoveActions(main, c);
@@ -992,6 +1056,7 @@ M.advanced = { tree, navSetAll, navState, mount, showStatus, showPointer, showFo
                 keylessTable, removeTable, navTree, navKey, loadNavClosed, saveNavClosed, NAV_CLOSED_KEY, versionTitle,
                 versionRows, confirmState, planEntryNodes, errorNodes, keylessNodes, dryRunNodes, ackInputs,
                 typedCountInput, planBody, watchJob, collect, keylessThenPlan, keySet, sweepShown, SWEEP_ONLY, REMOVE_COLS, FS_O3,
-                keylessStyle, withSkip };                                                       // 0.21.3; 0.26.0 withSkip
+                keylessStyle, withSkip,                                                         // 0.21.3; 0.26.0 withSkip
+                effectBlock, effectNodes, formContext, navIntro };                              // 0.30.1
 if (typeof module !== "undefined") module.exports = M.advanced;
 })(typeof window !== "undefined" ? window : globalThis);

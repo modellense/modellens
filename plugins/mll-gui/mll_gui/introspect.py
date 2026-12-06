@@ -244,10 +244,17 @@ def form(cmd: dict, packs: bool) -> dict:
     return {**extra, "path": list(cmd["path"]), "label": " ".join(cmd["path"]), "help": cmd.get("help"),
             "epilog": cmd.get("epilog"), "plugin": cmd.get("plugin"), "sends_requests": bool(cmd.get("sends_requests")),
             "route": route_of(cmd), "excluded": why, "fields": fields,
-            "has_force": tuple(cmd["path"]) == REMOVE, "history_flag": None if why else history_flag(cmd)}
+            "has_force": tuple(cmd["path"]) == REMOVE, "history_flag": None if why else history_flag(cmd),
+            "group_help": _text(cmd.get("group_help"))}      # 0.30.1 (core): optional
+
+
+def _text(v):
+    """An optional help text from `command_tree()` (already escaped by the core): a string, else None (older core)."""
+    return v if isinstance(v, str) and v else None
 
 
 def forms(tree: list) -> list[dict]:
-    """[{group, commands: [form]}] in `mll --help` order."""
+    """[{group, about, commands: [form]}] in `mll --help` order (0.30.1: `about`, None from an older core)."""
     packs = _packs_loaded(tree)
-    return [{"group": g["group"], "commands": [form(c, packs) for c in g["commands"]]} for g in tree]
+    return [{"group": g["group"], "about": _text(g.get("about")), "commands": [form(c, packs) for c in g["commands"]]}
+            for g in tree]

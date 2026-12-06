@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.1.8] - 2026-12-06
+- Clearer command help.
+
 ## [0.1.7] - 2026-12-05
 - Small fix: busy reply timestamps.
 

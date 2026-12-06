@@ -554,6 +554,34 @@ def command_groups(group) -> list[tuple[str, list[tuple[str, click.Command, tupl
     return out
 
 
+CORE_ABOUT = ("ModelLens's own commands: find out what a model is (a local model folder or a model behind a chat "
+              "API), keep what was found in a local catalogue, and check, compare and export it.")
+ABOUT_MAX = 300
+
+
+def group_about(rows) -> str:
+    """v0.49.1: one plain paragraph about a help group for `plugin_api.command_tree`: CORE_ABOUT for the
+    core's rows, else the plugin distribution's metadata `Summary` (escaped, cut to ABOUT_MAX); "" when unknown."""
+    from importlib import metadata
+
+    from . import plugins
+    from .detectors.endpoint import escape_control
+    owners = {getattr(cmd, "mll_plugin", None) for _, cmd, _ in rows}
+    if owners in ({None}, set()):
+        return CORE_ABOUT
+    owner = next(iter(owners - {None}))
+    info = plugins.info_for(owner)
+    dist = getattr(info, "dist", None) if info is not None else None
+    if not dist:
+        return ""
+    try:
+        summary = metadata.metadata(dist).get("Summary") or ""
+    except Exception:       # a broken or missing distribution record: no intro, never a failure
+        return ""
+    summary = " ".join(str(summary).split())
+    return escape_control(summary[:ABOUT_MAX])     # cut first: the cut never splits an escape (review n1)
+
+
 def short_help(cmd, limit: int, drop: tuple = ()) -> str:
     """A command's one-line help, escaped; under its plugin's heading the leading `[<plugin>] ` is dropped."""
     from .detectors.endpoint import escape_control
@@ -666,11 +694,15 @@ def report_cleaning(lens) -> None:
         click.echo(CLEANING_SKIPPED, err=True)
 
 
-@main.command()
+@main.command(epilog=("\b\n"
+    "Reads: the file or folder you name (weight file headers, config, tokenizer and model card files)\n"
+    "Writes: one profile per model found, in the catalogue (the files themselves are never changed)\n"
+    "Network: none\n"
+    "Example: mll scan ~/models/Qwen2.5-0.5B-Instruct"))
 @click.argument("path")
 @click.pass_obj
 def scan(lens, path):
-    """Scan a file or folder for model artifacts."""
+    """Find the models in a file or folder and add each one to the catalogue."""
     ps = lens.scan(path)
     click.echo(f"{len(ps)} model(s) found")
     for err in getattr(lens, "last_scan_errors", []):
@@ -784,7 +816,15 @@ ROUTE_NONE = "  route: no hop answered with an error shape"
 ROUTE_NO_ANSWER = "  route: no route probe got an answer (429, 5xx or no reply); not measured"
 
 
-@main.command()
+@main.command(epilog=("\b\n"
+    "Reads: $MODELLENS_API_KEY; the catalogue (an earlier profile of the same target); known "
+    "endpoints (NAME); --targets FILE; --prompts sets\n"
+    "Writes: the endpoint profile in the catalogue (earlier values stay in its history); "
+    "--contribute: a bundle folder; at --intensity 2 or more: host details in hostinfo.sqlite\n"
+    "Network: the API at URL|NAME (your key is sent, except with --no-key or a known `auth: none` "
+    "endpoint); at --intensity 2 or more also DNS and public RDAP registries (no key)\n"
+    "Example: mll probe https://api.openai.com/v1 --model gpt-4o-mini\n"
+    "Example: mll probe openrouter --no-key --model meta-llama/llama-3.1-8b-instruct"))
 @click.argument("base_url", metavar="URL|NAME", required=False)
 @click.option("--model", help="model id to request")
 @click.option("--style", type=click.Choice(list(STYLES)))
@@ -828,7 +868,9 @@ ROUTE_NO_ANSWER = "  route: no route probe got an answer (429, 5xx or no reply);
 @click.pass_obj
 def probe(lens, base_url, model, style, no_key, auth_header, no_guardrails, guardrail_level, intensity, contribute,
           contributor, targets, parallel, host_interval, same_key, media_names, prompts, route_pref, verbose, quiet):
-    """Identify a model behind a chat API. Key from $MODELLENS_API_KEY.
+    """Find out which model and service answer behind a chat API, and store what was measured.
+
+    The API key comes from $MODELLENS_API_KEY and is never stored.
 
     URL|NAME: the API base URL, or a known endpoint name from `mll endpoints` (fills the base URL, --style and the
     default --auth-header). Or `--targets FILE` for several targets."""
@@ -1092,7 +1134,15 @@ def _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, l
     return dm.worst(r.code for r in rows)
 
 
-@main.command(epilog=MODEL_ID_HELP)
+@main.command(epilog=("\b\n"
+    "Reads: $MODELLENS_API_KEY; the profiles and their history in the catalogue\n"
+    "Writes: the new measurements and a history row per profile; --prune deletes history rows; "
+    "--history writes nothing\n"
+    "Network: each profile's endpoint (your key is sent unless the profile is stored as `auth: "
+    "none`); none with --history or --prune\n"
+    "Example: mll drift 3f2a9c1b\n"
+    "Example: mll drift --all --plan-only"
+    "\n\n") + (MODEL_ID_HELP))
 @click.argument("pid", metavar="[MODEL_ID]", required=False)
 @click.option("--intensity", type=click.IntRange(0, 9), default=None,
               help="service probes (default: the intensity of the profile's last service-probe run, else 0)")
@@ -1134,7 +1184,9 @@ def _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, l
 @click.pass_context
 def drift(ctx, pid, intensity, show_history, limit, as_json, auth_header, route_pref, all_profiles,
           provider, host_interval, parallel, same_key, repeat, jitter, prune, dry_run, yes, verbose, quiet):
-    """Has the deployment behind an endpoint profile changed? Re-measures the cheap signals (models listing, sampling
+    """Check whether the deployment behind an endpoint profile changed since it was last measured.
+
+    Re-measures the cheap signals (models listing, sampling
     check, service probes) and compares them with the previous ones. Exit status: 0 no drift, 3 drift, 4 the
     model id is no longer served, 1 error (also when nothing could be compared); a sweep (--all, --provider) exits with
     the worst of 1 > 4 > 3 > 0, 130 when interrupted."""
@@ -1390,13 +1442,19 @@ def _drift_prune(lens, pid, all_profiles, provider, keep, dry_run, yes, as_json)
     return done(130, "interrupted") if state["interrupted"] else done(0)
 
 
-@main.command()
+@main.command(epilog=("\b\n"
+    "Reads: the endpoint profiles in the catalogue (--provider: those linked to that provider)\n"
+    "Writes: nothing\n"
+    "Network: none\n"
+    "Example: mll triage --provider openrouter"))
 @click.option("--provider", default=None, metavar="NAME", help="only the profiles linked to this provider")
 @click.option("--json", "as_json", is_flag=True, help="one JSON document (rules, ranked rows, the count not listed)")
 @click.option("--rules", "show_rules", is_flag=True, help="print the ranking rules and exit")
 @click.pass_obj
 def triage(lens, provider, as_json, show_rules):
-    """Rank endpoint profiles by where to look first (no request): tier 1 exposures, tier 2 measured contradictions,
+    """Rank stored endpoint profiles by where to look first.
+
+    Tier 1 exposures, tier 2 measured contradictions,
     tier 3 claims; within a tier by confidence, then date, then ID. Evidence, not a verdict."""
     from . import triage as tm
     from .detectors.endpoint import escape_control as esc
@@ -1424,7 +1482,12 @@ def triage(lens, provider, as_json, show_rules):
         click.echo(f"  {_n(quiet, 'profile')} with nothing to rank (not listed)")
 
 
-@main.command()
+@main.command(epilog=("\b\n"
+    "Reads: the catalogue; the shipped watchlist.yaml and $MODELLENS_HOME/watchlist.yaml; free.sqlite "
+    "(read-only, when present)\n"
+    "Writes: nothing\n"
+    "Network: none\n"
+    "Example: mll watchlist --kind endpoint"))
 @click.option("--category", default=None, metavar="ID", help="only this category (see --rules)")
 @click.option("--kind", type=click.Choice(["file", "endpoint", "listing"]), default=None,
               help="only profiles of this kind, or only the free store's listing rows")
@@ -1432,7 +1495,9 @@ def triage(lens, provider, as_json, show_rules):
 @click.option("--rules", "show_rules", is_flag=True, help="print the rules (categories, tokens, reports, overlay) and exit")
 @click.pass_obj
 def watchlist(lens, category, kind, as_json, show_rules):
-    """List stored profiles by the written rules of watchlist.yaml (no request): names and card tags of cybersecurity or
+    """List stored models that match the written rules of watchlist.yaml.
+
+    Names and card tags of cybersecurity or
     abliterated models, weak guardrails measured, reported ids, resale indicators, weight edits. Each row says which rule
     matched, from what source and when. Evidence, not a verdict. Your additions: $MODELLENS_HOME/watchlist.yaml.
     Listed ids of the local free store (`mll free update`) are matched too: as listing rows, or on the stored profile
@@ -1511,13 +1576,18 @@ def watchlist(lens, category, kind, as_json, show_rules):
             click.echo(f"  {WARNING}")
 
 
-@main.group("endpoints", invoke_without_command=True)
+@main.group("endpoints", invoke_without_command=True, epilog=("\b\n"
+    "Reads: the shipped endpoints.yaml, $MODELLENS_HOME/endpoints.yaml, hostinfo.sqlite (MEASURED "
+    "column)\n"
+    "Writes: nothing\n"
+    "Network: none\n"
+    "Example: mll endpoints --json"))
 @click.option("--json", "as_json", is_flag=True, help="print the entries as JSON")
 @click.pass_context
 def endpoints_(ctx, as_json):
-    """List known endpoints: the names `mll probe NAME` takes (shipped, plus $MODELLENS_HOME/endpoints.yaml).
+    """List the known endpoints: the names `mll probe NAME` takes.
 
-    v0.42.0: `endpoints lookup` looks their hosts up (DNS, RDAP; MEASURED = registry countries of the address holders,
+    The shipped entries plus $MODELLENS_HOME/endpoints.yaml. `endpoints lookup` looks their hosts up (DNS, RDAP; MEASURED = registry countries of the address holders,
     not where the servers are) and `endpoints show` prints what is kept."""
     if ctx.invoked_subcommand is not None:
         if as_json:
@@ -1558,7 +1628,13 @@ def _hostinfo_errors(call):
         raise click.UsageError(escape_control(str(exc))) from None
 
 
-@endpoints_.command("lookup")
+@endpoints_.command("lookup", epilog=("\b\n"
+    "Reads: known endpoints; hostinfo.sqlite (answers from the last 7 days are reused)\n"
+    "Writes: hostinfo.sqlite in $MODELLENS_HOME\n"
+    "Network: DNS through the system resolver and public RDAP registries over HTTPS; no key, and "
+    "never the endpoint itself\n"
+    "Example: mll endpoints lookup openai mistral\n"
+    "Example: mll endpoints lookup --all --new"))
 @click.argument("targets", nargs=-1, metavar="NAME|URL...")
 @click.option("--all", "all_", is_flag=True, help="every known endpoint that is not local")
 @click.option("--refresh", is_flag=True, help="fetch the bootstrap files again and ask about addresses and domains "
@@ -1570,11 +1646,12 @@ def _hostinfo_errors(call):
 @click.option("--json", "as_json", is_flag=True, help="print the result as JSON")
 @progress_options
 def endpoints_lookup(targets, all_, refresh, max_requests, only_new, as_json, verbose, quiet):
-    """Look up the hosts of known endpoints (NAME) or URLs: DNS through the system resolver, then RDAP over HTTPS for
-    each public address and for the domain, at the registry the IANA bootstrap names. Keyless: no key, no base path and
+    """Look up who holds the hosts of known endpoints or URLs (DNS and public RDAP registries).
+
+    DNS through the system resolver, then RDAP over HTTPS for each public address and for the domain, at the registry the IANA bootstrap names. Keyless: no key, no base path and
     no model is sent, and the endpoint itself is never contacted. Kept in $MODELLENS_HOME/hostinfo.sqlite; an address
     or domain looked up in the last 7 days is not asked again. Country = the registry country of the address holder,
-    not where the servers are. v0.47.0: a run cut by --max-requests exits 0 and names the command that continues it
+    not where the servers are. A run cut by --max-requests exits 0 and names the command that continues it
     (`--new`); with --all, hosts never looked up come first.
 
     MODELLENS_RDAP_BOOTSTRAP_URL and MODELLENS_RESOLVER_OVERRIDE are for tests and trials only."""
@@ -1639,12 +1716,18 @@ def _show_rdap_ip(r: dict) -> str:
     return ", ".join(parts)
 
 
-@endpoints_.command("show")
+@endpoints_.command("show", epilog=("\b\n"
+    "Reads: known endpoints; hostinfo.sqlite\n"
+    "Writes: nothing\n"
+    "Network: none\n"
+    "Example: mll endpoints show openai"))
 @click.argument("target", metavar="NAME|URL")
 @click.option("--json", "as_json", is_flag=True, help="print the host details as JSON")
 def endpoints_show(target, as_json):
-    """What `endpoints lookup` kept for one endpoint (NAME) or URL: addresses, holder, network, registry country,
-    registry, domain registrar, dates and nameservers, and the measured region beside the listed one (no request)."""
+    """Show what `endpoints lookup` kept for one endpoint (NAME) or URL.
+
+    Addresses, holder, network, registry country, registry, domain registrar, dates and nameservers, and the
+    measured region beside the listed one. Sends no request."""
     from . import hostinfo
     from .detectors.endpoint import escape_control as esc
     targets, warnings = _hostinfo_errors(lambda: hostinfo.targets_for([target], False))
@@ -1701,10 +1784,16 @@ def endpoints_show(target, as_json):
         click.echo(f"  listed region {esc(region)}: {word}")
 
 
-@endpoints_.command("stats")
+@endpoints_.command("stats", epilog=("\b\n"
+    "Reads: known endpoints; hostinfo.sqlite\n"
+    "Writes: nothing\n"
+    "Network: none\n"
+    "Example: mll endpoints stats --json"))
 @click.option("--json", "as_json", is_flag=True, help="print the statistics as JSON")
 def endpoints_stats(as_json):
-    """v0.47.0: statistics over what `endpoints lookup` kept for the known endpoints (no request): registry countries,
+    """Statistics over the host details kept for the known endpoints.
+
+    Sends no request. Registry countries,
     holder cities, holders (hosting providers), origin ASNs, registries, registrars, listed vs measured region,
     infrastructure two or more endpoints share (addresses, networks, nameservers, holders) and role mailboxes."""
     from . import hostinfo
@@ -1766,11 +1855,15 @@ def provider_group():
     the router's served-by (claims), route hops (measurements). Nothing is merged automatically."""
 
 
-@provider_group.command("list")
+@provider_group.command("list", epilog=("\b\n"
+    "Reads: the catalogue (providers and their links)\n"
+    "Writes: nothing\n"
+    "Network: none\n"
+    "Example: mll provider list"))
 @click.option("--json", "as_json", is_flag=True, help="print the list as JSON")
 @click.pass_obj
 def provider_list(lens, as_json):
-    """List providers with their linked profiles and link sources."""
+    """List the providers with their linked profiles and where each link comes from."""
     from .detectors.endpoint import escape_control as esc
     doc = lens.provider_list()
     if as_json:
@@ -1783,12 +1876,16 @@ def provider_list(lens, as_json):
         click.echo(f"note: {doc['orphan_links']} link(s) to removed profiles ignored (left by an older mll's remove)")
 
 
-@provider_group.command("show")
+@provider_group.command("show", epilog=("\b\n"
+    "Reads: the catalogue (the provider, its links and the linked profiles)\n"
+    "Writes: nothing\n"
+    "Network: none\n"
+    "Example: mll provider show openrouter"))
 @click.argument("name")
 @click.option("--json", "as_json", is_flag=True, help="print the summary as JSON")
 @click.pass_obj
 def provider_show(lens, name, as_json):
-    """One provider: its profiles, hop positions, findings, drift states and link sources."""
+    """Show one provider: its profiles, findings, drift states and link sources."""
     from .detectors.endpoint import escape_control as esc
     doc = _provider_errors(lambda: lens.provider_show(name))
     if as_json:
@@ -1811,45 +1908,68 @@ def provider_show(lens, name, as_json):
                 click.echo(indicator_line(x, 6))
 
 
-@provider_group.command("link", epilog="MODEL_ID: the exact profile ID (no prefix: this changes stored data).")
+@provider_group.command("link", epilog=("\b\n"
+    "Reads: the catalogue\n"
+    "Writes: a user link in the catalogue\n"
+    "Network: none\n"
+    "Example: mll provider link together 3f2a9c1b04de"
+    "\n\n") + ("MODEL_ID: the exact profile ID (no prefix: this changes stored data)."))
 @click.argument("name")
 @click.argument("pid", metavar="MODEL_ID")
 @click.option("--hop", type=click.IntRange(0, 64), default=0, show_default=True,
               help="0 = the profile as a whole; N = route position N")
 @click.pass_obj
 def provider_link(lens, name, pid, hop):
-    """Link a provider to a profile yourself (the only authoritative link)."""
+    """Link a provider to a profile yourself (the only kind of link that is authoritative)."""
     _provider_errors(lambda: lens.provider_link(name, pid, hop))
     click.echo(f"linked {name} to {pid}" + (f" at hop {hop}" if hop else ""))
 
 
-@provider_group.command("unlink", epilog="MODEL_ID: the exact profile ID (no prefix: this changes stored data).")
+@provider_group.command("unlink", epilog=("\b\n"
+    "Reads: the catalogue\n"
+    "Writes: deletes your links of that provider to that profile\n"
+    "Network: none\n"
+    "Example: mll provider unlink together 3f2a9c1b04de"
+    "\n\n") + ("MODEL_ID: the exact profile ID (no prefix: this changes stored data)."))
 @click.argument("name")
 @click.argument("pid", metavar="MODEL_ID")
 @click.pass_obj
 def provider_unlink(lens, name, pid):
-    """Remove your own links of a provider to a profile (links from evidence follow the evidence)."""
+    """Remove your own links of a provider to a profile.
+
+    Links that come from evidence follow the evidence."""
     n = _provider_errors(lambda: lens.provider_unlink(name, pid))
     click.echo(f"removed {n} user link(s)")
 
 
-@provider_group.command("rename")
+@provider_group.command("rename", epilog=("\b\n"
+    "Reads: the catalogue\n"
+    "Writes: the provider's name and its links in the catalogue\n"
+    "Network: none\n"
+    "Example: mll provider rename Together together --merge"))
 @click.argument("old")
 @click.argument("new")
 @click.option("--merge", is_flag=True, help="NEW exists: move OLD's links onto it (explicit; never automatic)")
 @click.pass_obj
 def provider_rename(lens, old, new, merge):
-    """Rename a provider (exact names); onto an existing one only with --merge."""
+    """Rename a provider (exact names); onto an existing name only with --merge."""
     _provider_errors(lambda: lens.provider_rename(old, new, merge))
     click.echo(f"renamed {old} to {new}" + (" (merged)" if merge else ""))
 
 
 @main.group("route")
 def route_group():
-    """Route preferences for routers (OpenRouter-style `provider` objects)."""
+    """Choose how a router (OpenRouter style) may route a model's requests."""
 
 
-@route_group.command("suggest", epilog=MODEL_ID_HELP)
+@route_group.command("suggest", epilog=("\b\n"
+    "Reads: the profile and its stored data-policy listings in the catalogue; $MODELLENS_API_KEY with "
+    "--refresh\n"
+    "Writes: nothing; with --refresh the fetched data-policy listings on the profile\n"
+    "Network: only with --refresh: at most 3 GETs to the profile's endpoint (your key is sent); "
+    "otherwise none\n"
+    "Example: mll route suggest 3f2a9c1b"
+    "\n\n") + (MODEL_ID_HELP))
 @click.argument("pid", metavar="MODEL_ID")
 @click.option("--json", "as_json", is_flag=True, help="print the suggestions as JSON")
 @click.option("--refresh", is_flag=True, help="first send the data-policy GETs (at most 3, free, keyed) and store "
@@ -1857,7 +1977,9 @@ def route_group():
 @progress_options
 @click.pass_obj
 def route_suggest(lens, pid, as_json, refresh, verbose, quiet):
-    """Per provider serving the model: ZDR, safety retention, headquarters, datacenters, quantization, whether it
+    """List the providers that serve a model, their data policies and the --route-pref to use.
+
+    Per provider: ZDR, safety retention, headquarters, datacenters, quantization, whether it
     served last time, and the exact `--route-pref` command to use. Reads stored data (no request) unless --refresh.
     Never runs a command itself."""
     from .detectors.endpoint import escape_control as esc
@@ -1928,18 +2050,29 @@ def _refdata_errors(call):
 
 @main.group("refdata", epilog=REFDATA_EPILOG)
 def refdata_group():
-    """Reference data: creator prices and model facts from creators.yaml (ModelLens's own, each row citing the
-    creator's pricing page) and models.dev (MIT), kept in $MODELLENS_HOME/refdata.sqlite (a snapshot ships with mll).
-    Only `refdata update` sends a request: one GET to models.dev, without any credential."""
+    """Reference prices and model facts to compare endpoint profiles with.
+
+    Sources: creators.yaml (ModelLens's own, each row citing the creator's pricing page) and models.dev (MIT), kept in $MODELLENS_HOME/refdata.sqlite (a snapshot ships with mll).
+    Only `refdata update` sends a request: one GET to models.dev, without any credential (a plugin's
+    source may add its own host and key)."""
 
 
-@refdata_group.command("update", epilog=REFDATA_EPILOG)
+@refdata_group.command("update", epilog=("\b\n"
+    "Reads: the shipped creators.yaml; refdata.sqlite; the endpoint profiles in the catalogue\n"
+    "Writes: refdata.sqlite in $MODELLENS_HOME; changed reference evidence on endpoint profiles "
+    "(history rows)\n"
+    "Network: one GET to models.dev (no key); a plugin's source sends to its own host, with its own "
+    "key when it has one\n"
+    "Example: mll refdata update --source models.dev"
+    "\n\n") + (REFDATA_EPILOG))
 @click.option("--source", default=None, metavar="NAME", help="update this source only (creators, models.dev, or a "
                                                              "plugin's source)")
 @progress_options
 @click.pass_obj
 def refdata_update(lens, source, verbose, quiet):
-    """Read every reference source (creators.yaml locally; models.dev with one GET, no credential, no redirect, at most
+    """Fetch the reference sources again and re-apply them to stored endpoint profiles.
+
+    Reads every reference source (creators.yaml locally; models.dev with one GET, no credential, no redirect, at most
     32 MiB), validate it, store what changed, then re-apply the reference evidence to stored endpoint profiles. A
     source that fails keeps its last good rows (`refdata status` shows why)."""
     from .detectors.endpoint import escape_control as esc
@@ -1987,11 +2120,18 @@ def _attribution_lines(v, names) -> list[str]:
     return out
 
 
-@refdata_group.command("status", epilog=REFDATA_EPILOG)
+@refdata_group.command("status", epilog=("\b\n"
+    "Reads: refdata.sqlite (never created)\n"
+    "Writes: nothing\n"
+    "Network: none\n"
+    "Example: mll refdata status"
+    "\n\n") + (REFDATA_EPILOG))
 @click.option("--json", "as_json", is_flag=True, help="print the status as JSON")
 def refdata_status(as_json):
-    """Per source: licence, redistributable (the source's declaration), last good update and last try, note, rows,
-    and whether its data is older than 60 days. Reads only (never creates refdata.sqlite)."""
+    """Show each reference source's state: licence, last update, rows and age.
+
+    Per source: redistributable (the source's declaration), last good update and last try, note, and
+    whether its data is older than 60 days. Reads only (never creates refdata.sqlite)."""
     from datetime import date
 
     from . import refdata as rd
@@ -2078,13 +2218,19 @@ def _label(v, src: str, kind: str, default: str, **values) -> str:
     return esc(text)
 
 
-@refdata_group.command("show", epilog=MODEL_ID_HELP)
+@refdata_group.command("show", epilog=("\b\n"
+    "Reads: the catalogue (MODEL_ID); refdata.sqlite, else the snapshot shipped with mll\n"
+    "Writes: nothing\n"
+    "Network: none\n"
+    "Example: mll refdata show gpt-4o-mini"
+    "\n\n") + (MODEL_ID_HELP))
 @click.argument("target", metavar="MODEL_ID|NAME")
 @click.option("--json", "as_json", is_flag=True, help="print the reference data as JSON")
 @click.pass_obj
 def refdata_show(lens, target, as_json):
-    """The reference data for a profile (MODEL_ID: its match, as it is applied) or a model name (NAME: normalised
-    lookup): facts and prices, each with its source and date, conflict notes, candidates when unmatched, and one
+    """Show the reference facts and prices for a profile or a model name.
+
+    MODEL_ID: its match, as it is applied; NAME: a normalised lookup. Sends no request. Shows facts and prices, each with its source and date, conflict notes, candidates when unmatched, and one
     attribution line per source shown."""
     from .detectors.endpoint import escape_control as esc
     from .refdata import match as rm
@@ -2155,10 +2301,17 @@ def refdata_show(lens, target, as_json):
         click.echo(ln)
 
 
-@refdata_group.command("diff", epilog=REFDATA_EPILOG)
+@refdata_group.command("diff", epilog=("\b\n"
+    "Reads: refdata.sqlite\n"
+    "Writes: nothing\n"
+    "Network: none\n"
+    "Example: mll refdata diff"
+    "\n\n") + (REFDATA_EPILOG))
 @click.option("--json", "as_json", is_flag=True, help="print the changes as JSON")
 def refdata_diff(as_json):
-    """The last update's added, changed and removed reference models per source (with the changed prices' history)."""
+    """Show what the last reference update added, changed and removed, per source.
+
+    With the changed prices' history. Sends no request."""
     from .detectors.endpoint import escape_control as esc
     from .refdata import store as rs
     rows = _refdata_errors(rs.last_updates)
@@ -2181,18 +2334,30 @@ def refdata_diff(as_json):
             click.echo(f"  {esc(rid)} price history (newest first): {line}")
 
 
-@refdata_group.command("map", epilog="MODEL_ID: the exact profile ID (no prefix: this changes stored data).")
+@refdata_group.command("map", epilog=("\b\n"
+    "Reads: the profile in the catalogue; refdata.sqlite\n"
+    "Writes: the mapping in refdata.sqlite; the profile's reference evidence in the catalogue\n"
+    "Network: none\n"
+    "Example: mll refdata map 3f2a9c1b04de openai/gpt-4o-mini"
+    "\n\n") + ("MODEL_ID: the exact profile ID (no prefix: this changes stored data)."))
 @click.argument("pid", metavar="MODEL_ID")
 @click.argument("ref_id", metavar="REF_ID")
 @click.pass_obj
 def refdata_map(lens, pid, ref_id):
-    """Map a profile to a reference model yourself (authoritative over the name match); REF_ID must exist (see
-    `refdata show NAME`). Re-applies the reference evidence to that profile."""
+    """Map a profile to a reference model yourself; your mapping wins over the name match.
+
+    REF_ID must exist (see `refdata show NAME`). Re-applies the reference evidence to that profile."""
     doc = _refdata_errors(lambda: lens.refdata_map(pid, ref_id))
     click.echo(f"mapped {doc['id']} to {ref_id}" + ("" if doc["saved"] else " (reference evidence unchanged)"))
 
 
-@refdata_group.command("unmap", epilog="MODEL_ID: the exact profile ID (no prefix: this changes stored data).")
+@refdata_group.command("unmap", epilog=("\b\n"
+    "Reads: the profile in the catalogue; refdata.sqlite\n"
+    "Writes: removes the mapping from refdata.sqlite; the profile's reference evidence in the "
+    "catalogue\n"
+    "Network: none\n"
+    "Example: mll refdata unmap 3f2a9c1b04de"
+    "\n\n") + ("MODEL_ID: the exact profile ID (no prefix: this changes stored data)."))
 @click.argument("pid", metavar="MODEL_ID")
 @click.pass_obj
 def refdata_unmap(lens, pid):
@@ -2253,7 +2418,12 @@ def import_group():
     """Import scan data from other tools into profiles (local, no request): aimap."""
 
 
-@import_group.command("aimap", epilog=IMPORT_EPILOG)
+@import_group.command("aimap", epilog=("\b\n"
+    "Reads: the export FILEs you give; the catalogue\n"
+    "Writes: one endpoint profile per (endpoint, model) in the catalogue; nothing with --dry-run\n"
+    "Network: none\n"
+    "Example: mll import aimap endpoints.jsonl --dry-run"
+    "\n\n") + (IMPORT_EPILOG))
 @click.argument("files", nargs=-1, required=True, type=click.Path(dir_okay=False), metavar="FILE...")
 @click.option("--dry-run", is_flag=True, help="show what would be imported; write nothing")
 @click.option("--max", "max_profiles", type=click.IntRange(1, 100_000), default=10_000, show_default=True,
@@ -2261,8 +2431,9 @@ def import_group():
 @click.option("--json", "as_json", is_flag=True, help="one JSON document")
 @click.pass_obj
 def import_aimap(lens, files, dry_run, max_profiles, as_json):
-    """AIMap endpoint exports (GET /api/endpoints pages, one endpoint document, mongoexport JSON Lines or --jsonArray)
-    → one endpoint profile per (endpoint, model) of the LLM servers (ollama, openai_compat, huggingface,
+    """Turn AIMap endpoint exports (files you hold) into endpoint profiles.
+
+    Takes GET /api/endpoints pages, one endpoint document, mongoexport JSON Lines or --jsonArray; makes one endpoint profile per (endpoint, model) of the LLM servers (ollama, openai_compat, huggingface,
     textgen_webui, or any record naming a model). Every file is checked before anything is written; re-importing
     the same data changes nothing; an older scan never replaces a newer one."""
     from . import aimap
@@ -2292,10 +2463,17 @@ def prompts_group():
     """Your own probe prompt sets (no request, no plan): list, show, new, import, check, remove."""
 
 
-@prompts_group.command("list", epilog=PROMPTS_EPILOG)
+@prompts_group.command("list", epilog=("\b\n"
+    "Reads: $MODELLENS_HOME/prompts/\n"
+    "Writes: nothing\n"
+    "Network: none\n"
+    "Example: mll prompts list"
+    "\n\n") + (PROMPTS_EPILOG))
 @click.option("--json", "as_json", is_flag=True, help="one JSON document")
 def prompts_list(as_json):
-    """The prompt sets in the home: name, probes, size, description (a set that fails its checks is named apart)."""
+    """List your prompt sets: name, probes, size and description.
+
+    A set that fails its checks is named apart."""
     from . import prompt_sets as ps
     from .detectors.endpoint import escape_control as esc
     good, warn = _prompt_errors(ps.summaries)
@@ -2311,11 +2489,16 @@ def prompts_list(as_json):
         click.secho(f"warning: {esc(w)} (not usable)", fg="yellow", err=True)
 
 
-@prompts_group.command("show", epilog=PROMPTS_EPILOG)
+@prompts_group.command("show", epilog=("\b\n"
+    "Reads: $MODELLENS_HOME/prompts/NAME.yaml\n"
+    "Writes: nothing\n"
+    "Network: none\n"
+    "Example: mll prompts show mytests"
+    "\n\n") + (PROMPTS_EPILOG))
 @click.argument("name")
 @click.option("--json", "as_json", is_flag=True, help="one JSON document")
 def prompts_show(name, as_json):
-    """One prompt set in full (its prompts, max_tokens and notes)."""
+    """Show one prompt set in full: its prompts, max_tokens and notes."""
     from . import prompt_sets as ps
     from .detectors.endpoint import escape_control as esc
     s = _prompt_errors(lambda: ps.load(name))
@@ -2331,21 +2514,35 @@ def prompts_show(name, as_json):
             click.echo(f"    {esc(line)}")
 
 
-@prompts_group.command("new", epilog=PROMPTS_EPILOG)
+@prompts_group.command("new", epilog=("\b\n"
+    "Reads: $MODELLENS_HOME/prompts/\n"
+    "Writes: $MODELLENS_HOME/prompts/NAME.yaml (0600)\n"
+    "Network: none\n"
+    "Example: mll prompts new mytests"
+    "\n\n") + (PROMPTS_EPILOG))
 @click.argument("name")
 def prompts_new(name):
-    """Write a commented template set NAME (one example probe) to edit; an existing NAME is refused."""
+    """Write a commented template prompt set NAME (one example probe) for you to edit.
+
+    An existing NAME is refused."""
     from . import prompt_sets as ps
     path = _prompt_errors(lambda: ps.write(name, None, replace=False, text=ps.TEMPLATE.format(name=ps.check_name(name))))
     click.echo(f"prompt set {name}: template written to {path} (edit it, then `mll prompts check {name}`)")
 
 
-@prompts_group.command("import", epilog=PROMPTS_EPILOG)
+@prompts_group.command("import", epilog=("\b\n"
+    "Reads: FILE; $MODELLENS_HOME/prompts/\n"
+    "Writes: $MODELLENS_HOME/prompts/NAME.yaml (0600)\n"
+    "Network: none\n"
+    "Example: mll prompts import mytests ./mytests.yaml"
+    "\n\n") + (PROMPTS_EPILOG))
 @click.argument("name")
 @click.argument("file", type=click.Path(dir_okay=False))
 @click.option("--replace", is_flag=True, help="replace an existing set of that name")
 def prompts_import(name, file, replace):
-    """Check FILE (YAML or JSON) and store it as set NAME (0600; an existing NAME only with --replace)."""
+    """Check FILE (YAML or JSON) and store it as prompt set NAME.
+
+    Stored 0600; an existing NAME is replaced only with --replace."""
     from pathlib import Path
     from . import prompt_sets as ps
     s = _prompt_errors(lambda: ps.load_file(Path(file), name))
@@ -2356,11 +2553,18 @@ def prompts_import(name, file, replace):
     click.echo(f"prompt set {name}: {_n(len(s.probes), 'probe')}, sha256 {s.sha256} ({'replaced' if replace else 'stored'})")
 
 
-@prompts_group.command("check", epilog=PROMPTS_EPILOG)
+@prompts_group.command("check", epilog=("\b\n"
+    "Reads: FILE, or $MODELLENS_HOME/prompts/NAME.yaml\n"
+    "Writes: nothing\n"
+    "Network: none\n"
+    "Example: mll prompts check ./mytests.yaml"
+    "\n\n") + (PROMPTS_EPILOG))
 @click.argument("target")
 @click.option("--json", "as_json", is_flag=True, help="one JSON document")
 def prompts_check(target, as_json):
-    """Check a set: an existing FILE path wins over a set NAME (as a path wins over a model ID prefix)."""
+    """Check a prompt set file or a stored set; nothing is stored.
+
+    An existing FILE path wins over a set NAME (as a path wins over a model ID prefix)."""
     from pathlib import Path
     from . import prompt_sets as ps
     p = Path(target)
@@ -2376,11 +2580,18 @@ def prompts_check(target, as_json):
         click.echo(f"ok: {_n(len(s.probes), 'probe')}, {s.size} of {ps.MAX_SET_BYTES} bytes, sha256 {s.sha256}")
 
 
-@prompts_group.command("remove", epilog=PROMPTS_EPILOG)
+@prompts_group.command("remove", epilog=("\b\n"
+    "Reads: $MODELLENS_HOME/prompts/\n"
+    "Writes: deletes $MODELLENS_HOME/prompts/NAME.yaml\n"
+    "Network: none\n"
+    "Example: mll prompts remove mytests --yes"
+    "\n\n") + (PROMPTS_EPILOG))
 @click.argument("name")
 @click.option("--yes", is_flag=True, help="do not ask")
 def prompts_remove(name, yes):
-    """Delete set NAME (asked on a terminal, else --yes). Stored answers of earlier probes stay in their profiles."""
+    """Delete prompt set NAME (asked on a terminal, else --yes).
+
+    Stored answers of earlier probes stay in their profiles."""
     from . import prompt_sets as ps
     _prompt_errors(lambda: ps.path_of(name))
     if not yes:
@@ -2395,20 +2606,30 @@ def prompts_remove(name, yes):
 
 @main.group("free", epilog=FREE_EPILOG)
 def free_group():
-    """Free models across providers: what the openrouter, hf-router, deepinfra and sambanova listings mark as free
-    (keyless GETs) and the documented free tiers of ModelLens's tiers.yaml, kept in $MODELLENS_HOME/free.sqlite.
+    """Find models that providers list as free to use, and check that they answer.
+
+    What the openrouter, hf-router, deepinfra and sambanova listings mark as free (keyless GETs) and the documented free tiers of ModelLens's tiers.yaml, kept in $MODELLENS_HOME/free.sqlite.
 
     MODELLENS_FREE_OPENROUTER_URL, _HF_ROUTER_URL, _DEEPINFRA_URL and _SAMBANOVA_URL are for tests and trials only: http(s)
     to a loopback host (127.0.0.1, ::1, localhost); any other value refuses `free update` and `free check` (nothing sent)."""
 
 
-@free_group.command("update", epilog=FREE_EPILOG)
+@free_group.command("update", epilog=("\b\n"
+    "Reads: the shipped tiers.yaml; free.sqlite; the endpoint profiles in the catalogue (to link "
+    "offers)\n"
+    "Writes: free.sqlite in $MODELLENS_HOME; free links on stored endpoint profiles (history rows)\n"
+    "Network: keyless GETs to openrouter.ai, router.huggingface.co, api.deepinfra.com and "
+    "api.sambanova.ai (no key; openrouter up to about 250 more for its free models' endpoint lists)\n"
+    "Example: mll free update --source openrouter"
+    "\n\n") + (FREE_EPILOG))
 @click.option("--source", default=None, metavar="NAME", help="update this source only (openrouter, hf-router, "
                                                              "deepinfra, sambanova, tiers)")
 @progress_options
 @click.pass_obj
 def free_update(lens, source, verbose, quiet):
-    """Read every free source: one keyless GET of each listing (no credential, no redirect, no retry, at most 32 MiB);
+    """Fetch the free-model listings again (no key) and store what they mark as free.
+
+    One keyless GET of each listing (no credential, no redirect, no retry, at most 32 MiB);
     openrouter also reads its providers list and the endpoint list of every `:free` model (at most 250). A source that
     fails keeps its last good rows (`free status` shows why). Never runs on a schedule."""
     from .detectors.endpoint import escape_control as esc
@@ -2445,14 +2666,21 @@ def _free_row_line(o: dict) -> str:
             f"checked {esc(str(o.get('last_checked') or '?')[:10])}{gone}{stale}")
 
 
-@free_group.command("list", epilog=FREE_EPILOG)
+@free_group.command("list", epilog=("\b\n"
+    "Reads: free.sqlite (never created)\n"
+    "Writes: nothing\n"
+    "Network: none\n"
+    "Example: mll free list --source openrouter"
+    "\n\n") + (FREE_EPILOG))
 @click.option("--provider", default=None, metavar="NAME", help="only this upstream provider")
 @click.option("--source", default=None, metavar="NAME", help="only this source")
 @click.option("--all", "all_", is_flag=True, help="also rows a later read no longer listed (gone)")
 @click.option("--json", "as_json", is_flag=True, help="print the rows as JSON")
 def free_list(provider, source, all_, as_json):
-    """The current free offers, one line each (model, source, provider, basis, context, last checked), sorted by source
-    then model; one attribution line per source. Reads only (no request, never creates free.sqlite)."""
+    """List the current free offers, one line each.
+
+    Model, source, provider, basis, context and last check, sorted by source then model; one attribution line
+    per source. Reads only (no request, never creates free.sqlite)."""
     from .free import views
     doc = _free_errors(lambda: views.list_doc(provider, source, all_))
     if as_json:
@@ -2468,14 +2696,21 @@ def free_list(provider, source, all_, as_json):
     click.echo(doc["note"])
 
 
-@free_group.command("show", epilog="MODEL: the provider's model id, matched exactly (not a profile ID).\n\n"
-                                   + FREE_EPILOG)
+@free_group.command("show", epilog=("\b\n"
+    "Reads: free.sqlite\n"
+    "Writes: nothing\n"
+    "Network: none\n"
+    "Example: mll free show meta-llama/llama-3.3-70b-instruct:free"
+    "\n\n") + ("MODEL: the provider's model id, matched exactly (not a profile ID).\n\n"
+                                   + FREE_EPILOG))
 @click.argument("model", metavar="MODEL")
 @click.option("--source", default=None, metavar="NAME", help="only this source")
 @click.option("--json", "as_json", is_flag=True, help="print the offers as JSON")
 def free_show(model, source, as_json):
-    """Every stored row of one provider model id (exact): dates, limits, data policy, the last usability check, then
-    the exact `mll probe` command (printed, never run). Reads only."""
+    """Show every stored row of one provider model id, and the probe command for it.
+
+    Dates, limits, data policy, the last usability check, then the exact `mll probe` command (printed,
+    never run). Reads only."""
     from .detectors.endpoint import escape_control as esc
     from .free import views
     doc = _free_errors(lambda: views.show_doc(model, source))
@@ -2522,11 +2757,18 @@ def _free_stale_days() -> int:
     return STALE_DAYS
 
 
-@free_group.command("status", epilog=FREE_EPILOG)
+@free_group.command("status", epilog=("\b\n"
+    "Reads: free.sqlite\n"
+    "Writes: nothing\n"
+    "Network: none\n"
+    "Example: mll free status"
+    "\n\n") + (FREE_EPILOG))
 @click.option("--json", "as_json", is_flag=True, help="print the status as JSON")
 def free_status(as_json):
-    """Per source: last good update and last try, current and gone offers, requests of the last update, note, and
-    `redistributable` (the source's declaration). Reads only."""
+    """Show each free source's state: last update, offers, requests and note.
+
+    Per source: last good update and last try, current and gone offers, requests of the last update, note,
+    and `redistributable` (the source's declaration). Reads only."""
     from .detectors.endpoint import escape_control as esc
     from .free import views
     doc = _free_errors(views.status_doc)
@@ -2542,16 +2784,23 @@ def free_status(as_json):
             click.echo(f"    note: {esc(str(r['note']))}")
 
 
-@free_group.command("check", epilog="MODEL: the provider's model id, matched exactly (not a profile ID). One check of "
+@free_group.command("check", epilog=("\b\n"
+    "Reads: $MODELLENS_API_KEY; free.sqlite\n"
+    "Writes: the result (`usable`) per offer in free.sqlite; never the reply text\n"
+    "Network: the endpoint of each offer's source, at most 5 requests (your key is sent there only)\n"
+    "Example: mll free check meta-llama/llama-3.3-70b-instruct:free"
+    "\n\n") + ("MODEL: the provider's model id, matched exactly (not a profile ID). One check of "
                                     "an openrouter `:free` model uses one of its 50 free requests a day (under 10 "
-                                    "purchased credits).\n\n" + FREE_EPILOG)
+                                    "purchased credits).\n\n" + FREE_EPILOG))
 @click.argument("model", metavar="MODEL")
 @click.option("--source", default=None, metavar="NAME", help="only this source's offers")
 @click.option("--provider", default=None, metavar="NAME", help="only this upstream provider's offer")
 @progress_options
 @click.pass_obj
 def free_check(lens, model, source, provider, verbose, quiet):
-    """Send one keyed, minimal chat request per current offer of MODEL ("Reply with MLL.", max_tokens 1, no retry, no
+    """Check that a free model answers: one tiny keyed request per offer of MODEL.
+
+    Sends one keyed, minimal chat request per current offer of MODEL ("Reply with MLL.", max_tokens 1, no retry, no
     redirect; at most 5) to the endpoint of the offer's source, and store whether it answered (`usable`: answered, 402,
     429, 401, not_found (HTTP 404: listed but not served; run `free update`) or error, with its date). The key ($MODELLENS_API_KEY) goes only to that endpoint; the reply text is never
     stored. Never part of `free update`, a probe or anything automatic."""
@@ -2576,11 +2825,15 @@ def free_check(lens, model, source, provider, verbose, quiet):
     click.echo(f"free check: {_n(doc['requests'], 'request')} sent")
 
 
-@main.command("list")
+@main.command("list", epilog=("\b\n"
+    "Reads: the catalogue\n"
+    "Writes: nothing\n"
+    "Network: none\n"
+    "Example: mll list --family llama"))
 @click.option("--family", help="only this family, e.g. llama, qwen, gpt")
 @click.pass_obj
 def list_(lens, family):
-    """List catalogued models (newest first), optionally by family.
+    """List the models in the catalogue (newest first), optionally by family.
 
     Remove entries with `mll remove MODEL_ID` (see `mll remove --help`)."""
     for r in lens.store.list(family):
@@ -2721,7 +2974,14 @@ def _sigint_flag(state: dict):
         signal.signal(signal.SIGINT, old if old is not None else signal.SIG_DFL)
 
 
-@main.command("remove", epilog=MODEL_ID_HELP)
+@main.command("remove", epilog=("\b\n"
+    "Reads: the catalogue\n"
+    "Writes: deletes those rows from the catalogue (nothing with --dry-run); files on disk are never "
+    "touched\n"
+    "Network: none\n"
+    "Example: mll remove 3f2a9c1b --dry-run\n"
+    "Example: mll remove --family llama --yes"
+    "\n\n") + (MODEL_ID_HELP))
 @click.argument("model_ids", nargs=-1, metavar="[MODEL_ID]...")
 @click.option("--family", default=None, help="remove every profile of this family (exact match, as `list --family`)")
 @click.option("--kind", type=click.Choice(["file", "endpoint"]), default=None, help="remove every profile of this kind")
@@ -2733,7 +2993,7 @@ def _sigint_flag(state: dict):
               "(a backup as sensitive as the catalog); the summary goes to stderr")
 @click.pass_obj
 def remove(lens, model_ids, family, kind, dry_run, yes, force, as_json):
-    """Remove catalogue entries: profiles with their history, eval runs and jobs.
+    """Remove models from the catalogue: profiles with their history, eval runs and jobs.
 
     Name the profiles (MODEL_ID...) or select them with --family/--kind, never both. A summary is printed first and
     the removal is confirmed (or --yes). A lineage parent with children is refused unless --force; a profile a live
@@ -3165,7 +3425,13 @@ def _rendered(fn) -> str:
     return buf.getvalue()
 
 
-@main.command(epilog=MODEL_ID_HELP)
+@main.command(epilog=("\b\n"
+    "Reads: the catalogue\n"
+    "Writes: nothing (with -o FILE: that file only)\n"
+    "Network: none\n"
+    "Example: mll show 3f2a9c1b --evidence\n"
+    "Example: mll show 3f2a9c1b --format json -o profile.json"
+    "\n\n") + (MODEL_ID_HELP))
 @click.argument("pid", metavar="MODEL_ID")
 @click.option("--evidence", is_flag=True, help="also list each piece of evidence with its source")
 @click.option("--format", "fmt", cls=FormatOption, default="text", metavar="NAME")
@@ -3175,7 +3441,7 @@ def _rendered(fn) -> str:
 @click.option("--overwrite", is_flag=True, help="with -o: replace an existing regular file")
 @click.pass_obj
 def show(lens, pid, evidence, fmt, o, overwrite):
-    """Show a model's profile; --evidence adds every observation and its source.
+    """Show what is stored about a model; --evidence adds every observation and its source.
 
     --format json prints the stored profile as REST `GET /models/{model_id}?full=1` gives it (with its warning); a plugin may add formats
     (e.g. cyclonedx, stix). An export is local: nothing is sent and nothing is written but the -o file."""
@@ -3212,8 +3478,13 @@ def show(lens, pid, evidence, fmt, o, overwrite):
         raise SystemExit(130) from None
 
 
-@main.command(epilog=MODEL_ID_HELP + "\n\nTo measure again, probe the endpoint again (`mll probe URL --model M`) or "
-                    "run `mll drift MODEL_ID`; that is where guardrail levels, auth headers and route preferences go.")
+@main.command(epilog=("\b\n"
+    "Reads: the catalogue\n"
+    "Writes: your correction on the profile (with a history row); nothing when nothing changed\n"
+    "Network: none\n"
+    "Example: mll refine 3f2a9c1b --set identity.family=llama"
+    "\n\n") + (MODEL_ID_HELP + "\n\nTo measure again, probe the endpoint again (`mll probe URL --model M`) or "
+                    "run `mll drift MODEL_ID`; that is where guardrail levels, auth headers and route preferences go."))
 @click.argument("pid", metavar="MODEL_ID")
 @click.option("--set", "sets", multiple=True, metavar="FIELD=VALUE",
               help="correct a field (repeatable), e.g. identity.version=3.1; a JSON value is read as JSON "
@@ -3225,8 +3496,9 @@ def show(lens, pid, evidence, fmt, o, overwrite):
 @click.option("--json", "as_json", is_flag=True, help="print the profile and what changed as one JSON document")
 @click.pass_obj
 def refine(lens, pid, sets, unsets, as_json):
-    """Correct what is stored about a model: your value outranks measured and claimed evidence (which is kept).
-    Local: sends no request. Without --set/--unset it rebuilds the derived fields and prints the profile."""
+    """Correct what is stored about a model; your value outranks measured and claimed evidence.
+
+    Measured and claimed evidence is kept. Local: sends no request. Without --set/--unset it rebuilds the derived fields and prints the profile."""
     corr = {}
     for s in sets:
         k, eq, v = s.partition("=")
@@ -3257,7 +3529,12 @@ def refine(lens, pid, sets, unsets, as_json):
     click.echo("; ".join(done) if done else "no change (derived fields rebuilt)")
 
 
-@main.command(epilog=MODEL_ID_HELP)
+@main.command(epilog=("\b\n"
+    "Reads: the model's weight files (a profile's folder, or PATH)\n"
+    "Writes: the anomaly count on the model's profile when it is in the catalogue\n"
+    "Network: none\n"
+    "Example: mll inspect ~/models/Qwen2.5-0.5B-Instruct"
+    "\n\n") + (MODEL_ID_HELP))
 @click.argument("target", metavar="MODEL_ID|PATH")
 @click.option("--no-spectral", is_flag=True, help="skip spectral norm / stable rank (faster on big models)")
 @click.option("--json", "as_json", is_flag=True, help="print the full report as JSON")
@@ -3265,7 +3542,9 @@ def refine(lens, pid, sets, unsets, as_json):
 @click.option("--all", "show_all", is_flag=True, help="list every anomaly instead of grouping repeats")
 @click.pass_obj
 def inspect(lens, target, no_spectral, as_json, top, show_all):
-    """Weight statistics and anomalies for a model (profile id or path)."""
+    """Show the weight statistics of a model and anything unusual in them.
+
+    The model is a profile ID or a path."""
     from . import anomalies
     rep = lens.inspect(resolve_model_id(lens, target, path_ok=True), spectral=not no_spectral)
     if as_json:          # v0.13.0: `summary` and `meanings` added; every other key as before
@@ -3292,14 +3571,23 @@ def inspect(lens, target, no_spectral, as_json, top, show_all):
         click.secho("\nno anomalies", fg="green")
 
 
-@main.command(epilog=MODEL_ID_HELP)
+@main.command(epilog=("\b\n"
+    "Reads: both models' weight files\n"
+    "Writes: the result on the child's profile when B is A's lineage child (or with --parent); "
+    "otherwise nothing\n"
+    "Network: none\n"
+    "Example: mll diff 3f2a9c1b --parent\n"
+    "Example: mll diff ./base-model ./tuned-model"
+    "\n\n") + (MODEL_ID_HELP))
 @click.argument("a", metavar="MODEL_ID|PATH")
 @click.argument("b", required=False, metavar="[MODEL_ID|PATH]")
 @click.option("--parent", is_flag=True, help="diff model A against its lineage parent")
 @click.option("--json", "as_json", is_flag=True, help="print the full per-tensor report as JSON")
 @click.pass_obj
 def diff(lens, a, b, parent, as_json):
-    """What changed between two models (ids or paths), where, and what kind of change it is."""
+    """Compare the weights of two models: what changed, where, and what kind of change it is.
+
+    Each model is a profile ID or a path."""
     a = resolve_model_id(lens, a, path_ok=not parent)       # both before anything is read
     b = resolve_model_id(lens, b, path_ok=True) if b is not None and not parent else b   # --parent never reads B
     res = lens.diff(a, b, parent=parent)
@@ -3329,7 +3617,13 @@ def diff(lens, a, b, parent, as_json):
                    f"rel {t['relative_change']:.2e}{extra}")
 
 
-@main.command(epilog=MODEL_ID_HELP)
+@main.command(epilog=("\b\n"
+    "Reads: the profile; the suite (built-in or a JSONL file); $MODELLENS_API_KEY for an endpoint\n"
+    "Writes: the evaluation run in the catalogue\n"
+    "Network: none for a local model folder; otherwise the profile's endpoint, one request per item "
+    "(your key is sent)\n"
+    "Example: mll evaluate 3f2a9c1b --suite arith-smoke --limit 20"
+    "\n\n") + (MODEL_ID_HELP))
 @click.argument("target", metavar="MODEL_ID")
 @click.option("--suite", default="arith-smoke", show_default=True, help="built-in suite name or JSONL path")
 @click.option("--max-tokens", default=512, show_default=True)
@@ -3340,7 +3634,7 @@ def diff(lens, a, b, parent, as_json):
 @route_pref_option
 @click.pass_obj
 def evaluate(lens, target, suite, max_tokens, temperature, system, limit, guardrails, route_pref):
-    """Score a model on an eval suite: accuracy, truncation and repetition."""
+    """Score a model on an evaluation suite: accuracy, truncation and repetition."""
     pid = resolve_model_id(lens, target)
     run = route_pref_errors(lambda: lens.evaluate(pid, suite, max_tokens, temperature, system, limit, guardrails,
                                                   route_pref=list(route_pref) or None))
@@ -3485,7 +3779,15 @@ def _chat_loop(sess, label: str) -> int:
                            "(and the conversation)", err=True)
 
 
-@main.command(epilog=MODEL_ID_HELP)
+@main.command(epilog=("\b\n"
+    "Reads: the profile; $MODELLENS_API_KEY; --attach files; --history FILE; -m TEXT, --stdin or "
+    "--message-file\n"
+    "Writes: the transcript in $MODELLENS_HOME/chat/ (or --outfile; none with --no-log); audio "
+    "replies in --out-dir; nothing in the catalogue\n"
+    "Network: none for a local model folder; otherwise the profile's endpoint (your key is sent "
+    "unless --no-key)\n"
+    "Example: mll chat 3f2a9c1b -m \"Which model are you?\""
+    "\n\n") + (MODEL_ID_HELP))
 @click.argument("pid", metavar="MODEL_ID")
 @click.option("-m", "--message", "message", default=None, metavar="TEXT",
               help="one turn: send TEXT, print the reply and exit")
@@ -3616,10 +3918,14 @@ def chat(lens, pid, message, from_stdin, message_file, system, max_tokens, tempe
     return code
 
 
-@main.command("check-data")
+@main.command("check-data", epilog=("\b\n"
+    "Reads: the dataset file\n"
+    "Writes: nothing\n"
+    "Network: none\n"
+    "Example: mll check-data train.jsonl"))
 @click.argument("path")
 def check_data(path):
-    """Validate a fine-tuning dataset (JSONL) without training."""
+    """Check a fine-tuning dataset (JSONL) for problems, without training."""
     from . import train_data
     _, rep = train_data.load(path)
     click.echo(json.dumps(rep.as_dict(), indent=2))
@@ -3634,9 +3940,13 @@ def _doctor_wrap(text: str, indent: int = 7, width: int = 80) -> list[str]:
                          break_long_words=False, break_on_hyphens=False)
 
 
-@main.command()
+@main.command(epilog=("\b\n"
+    "Reads: the installed packages and plugins; your overlay files in $MODELLENS_HOME\n"
+    "Writes: nothing\n"
+    "Network: none\n"
+    "Example: mll doctor"))
 def doctor():
-    """Show which dependencies and plugins work here."""
+    """Show which optional dependencies and plugins work on this machine."""
     from . import deps
     from .detectors.endpoint import escape_control as esc
     click.echo("Dependencies:")               # v0.19.1: a header, versions, what each is for, what a missing one stops
@@ -3689,12 +3999,18 @@ def doctor():
                    + ("(ignored: does not validate)" if n is None else f"({n} path{'' if n == 1 else 's'} added)"))
 
 
-@main.command("shell")
+@main.command("shell", epilog=("\b\n"
+    "Reads: the catalogue; -r FILE; the shell history\n"
+    "Writes: the shell history ($MODELLENS_HISTORY, else $MODELLENS_HOME/history; secrets redacted), "
+    "and whatever the commands you run write\n"
+    "Network: whatever the commands you run send (each command's help says what)\n"
+    "Example: mll shell\n"
+    "Example: mll shell -r checks.mll"))
 @click.option("-r", "resource", metavar="FILE", help="run the commands in FILE (one per line, '#' comments) and exit; "
               "'-' reads stdin")
 @click.pass_obj
 def shell_(lens, resource):
-    """Interactive shell: `use` a model, then run commands against it (Tab completes)."""
+    """An interactive shell: `use` a model, then run commands against it (Tab completes)."""
     import sys
 
     from . import shell as sh
@@ -3708,12 +4024,17 @@ def shell_(lens, resource):
     raise SystemExit(code)
 
 
-@main.command()
+@main.command(epilog=("\b\n"
+    "Reads: the catalogue\n"
+    "Writes: what the API calls ask for (profiles, evaluation runs, removals)\n"
+    "Network: listens on --host:--port; its probe, evaluate and drift calls send requests to "
+    "endpoints (the key from the request or $MODELLENS_API_KEY)\n"
+    "Example: mll serve --port 8000"))
 @click.option("--host", default="127.0.0.1")
 @click.option("--port", default=8000, type=int)
 @click.pass_obj
 def serve(lens, host, port):
-    """Run the REST API."""
+    """Run the ModelLens REST API on this machine (default 127.0.0.1:8000)."""
     import uvicorn
 
     from .api import create_app

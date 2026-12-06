@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.1.10] - 2026-12-06
+- Clearer command help.
+
 ## [0.1.9] - 2026-12-05
 - Prices and estimates for the new API styles.
 
