@@ -10,7 +10,7 @@ requires-python = ">=3.10"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Filip Palian", email = "fp@pwn.au" }]
-dependencies = ["modellens>=0.47.0"]
+dependencies = ["modellens>=0.50.0"]
 
 [project.entry-points."modellens.plugins"]
 gui = "mll_gui:plugin"

@@ -2,6 +2,9 @@
 
 All notable changes to ModelLens (core) are listed here. Plugins keep their own changelogs under `plugins/`.
 
+## [0.50.0] - 2026-12-07
+- `mll show` opens with two summary lines, who answers behind an endpoint and whether it is open, with their reasons.
+
 ## [0.49.1] - 2026-12-06
 - Every command's help says in plain words what it does, what it reads, writes and sends, with an example.
 

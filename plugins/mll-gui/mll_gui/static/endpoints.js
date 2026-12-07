@@ -998,6 +998,52 @@
         reply && reply.reason === "not looked up" ? h("span", { class: "muted small", text: "region and service check after " + FETCH }) : null));
   }
 
+  // 0.31.0: the "answering" and "exposure" lines (core `plugin_api.profile_verdicts`, scrubbed and cut by
+  // the core) at the top of Overview and of the Map panel's Info tab, each with a Why disclosure. Evidence, not a verdict;
+  // `differs` carries the word in a --badge-warn chip, never colour alone. The texts follow `mll show` (cli.answering_text).
+  const VERDICT_SUFFIX = "(evidence, not a verdict)";
+  function isObj(v) { return v !== null && typeof v === "object" && !Array.isArray(v); }
+  function answeringText(a) {
+    const parts = [];
+    if (str(a.asked)) parts.push("asked " + M.show(a.asked, 60));
+    if (str(a.reply)) parts.push("replies say " + M.show(a.reply, 60) + (typeof a.mixed === "number" ? " (" + a.mixed + " models)" : ""));
+    const t = isObj(a.tokenizer) ? a.tokenizer : null;
+    if (t && str(t.tokenizer)) parts.push("tokenizer " + M.show(t.tokenizer, 60));
+    else if (t && arr(t.families).length) parts.push("tokenizer families " + M.show(arr(t.families).join(", "), 60));
+    else if (t && str(t.check)) parts.push("tokenizer " + M.show(t.check, 60));
+    if (str(a.self_report)) parts.push("self-report " + M.show(a.self_report, 60) + " (weak)");
+    return parts.join(" · ");
+  }
+  function whyText(w) {
+    const c = typeof w.confidence === "number" && isFinite(w.confidence) ? w.confidence.toFixed(2) : "?";
+    return M.show(w.field, 80) + " = " + M.show(w.value, 60) + " [" + M.show(w.source, 80) + ", " + c + "]";
+  }
+  function verdictModel(v) {
+    if (!isObj(v)) return [];
+    const out = [];
+    for (const [kind, head] of [["answering", "Answering"], ["exposure", "Exposure"]]) {
+      const d = v[kind];
+      if (!isObj(d) || !str(d.label)) continue;
+      out.push({ kind, head, text: kind === "answering" ? answeringText(d) : M.show(d.label, 200),
+                 label: kind === "answering" ? M.show(d.label, 80) : "", warn: kind === "answering" && d.state === "differs",
+                 why: arr(d.why).filter(isObj).slice(0, 3).map(whyText), would: M.show(d.would_change, 400) });
+    }
+    return out;
+  }
+  function verdictLines(h, v) {
+    const rows = verdictModel(v);
+    if (!rows.length) return null;
+    return h("div", { class: "verdicts" }, rows.map((r) => h("div", { class: "verdict-line verdict-" + r.kind },
+      h("span", { class: "loc-label", text: r.head }),
+      h("span", { class: "verdict-text", text: r.text }),
+      r.label ? (r.warn ? h("span", { class: "chip badge-warn verdict-state", text: r.label })
+                        : h("span", { class: "verdict-state", text: "— " + r.label })) : null,
+      h("span", { class: "muted small", text: VERDICT_SUFFIX }),
+      h("details", { class: "verdict-why" }, h("summary", { text: "Why" }),
+        r.why.length ? h("ul", {}, r.why.map((t) => h("li", { text: t }))) : null,
+        h("p", { class: "muted small", text: r.would })))));
+  }
+
   const out = { lookupValues, runLookup, hostFacts, hostBlock, hostLine, hostLineNodes, endpointRows, renderEndpoints, measuredText,
                 renderCards, hostSections, hostPane, shortUrl, typedTarget, loadEndpointsView: loadView, saveEndpointsView: saveView,
                 flag, countryName, ccText, endpointHaystack: haystack, statsSections, renderStats, ENDPOINT_STATS_KEY: STATS_KEY,
@@ -1005,7 +1051,7 @@
                 ENDPOINT_FETCH_TITLE: FETCH_TITLE, ENDPOINT_STATS_TABLE_KEY: TABLE_KEY,
                 ENDPOINTS_VIEW_KEY: VIEW_KEY,
                 ENDPOINT_COLS: COLS, ENDPOINT_MAX_ROWS: MAX_ROWS, HOST_NOTE: NOTE,
-                urlParts, endpointChips, endpointBadges, locationLine };
+                urlParts, endpointChips, endpointBadges, locationLine, verdictModel, verdictLines, VERDICT_SUFFIX };
   Object.assign(M, out);
   M.endpointsView = { mount, load, lookupTyped, showPane };
   if (typeof module !== "undefined") module.exports = out;

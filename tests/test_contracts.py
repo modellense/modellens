@@ -121,7 +121,8 @@ PLUGIN_API_V2_ADDED = ["SUPPORTED_APIS", "RequestPlan", "PlannedStage", "Request
                        "KEYLESS_AUTH_NOT_LEARNED",   # v0.47.1
                        "prompt_set_names",   # v0.44.0
                        "endpoint_kind",   # v0.44.2
-                       "passive_record", "usage_fields", "key_alias"]   # v0.45.0
+                       "passive_record", "usage_fields", "key_alias",   # v0.45.0
+                       "profile_verdicts"]   # v0.50.0 (review m2)
 
 
 def test_plugin_api_surface_is_stable():

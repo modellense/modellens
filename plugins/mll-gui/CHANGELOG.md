@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-07
+- Overview and the Map Info tab show who answers and whether the endpoint is open, with a Why list.
+
 ## [0.30.1] - 2026-12-06
 - The Commands page shows group intros and each command's reads, writes, network use and example.
 

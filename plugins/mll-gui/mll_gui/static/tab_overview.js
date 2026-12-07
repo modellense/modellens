@@ -261,6 +261,8 @@
       if (!M.locationLine) return;
       M.clear(line).append(M.locationLine(M.el, { model: m, row, host: reply, home, ctx, onRefresh: () => fillHost(),
         onHost: hb ? () => hb.scrollIntoView({ block: "start", behavior: "smooth" }) : null }));
+      const vl = M.verdictLines ? M.verdictLines(M.el, m.verdicts) : null;     // 0.31.0: answering, exposure
+      if (vl) line.append(vl);
     };
     box.append(line, node);
     let fillHost = async () => {};

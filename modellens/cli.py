@@ -395,7 +395,7 @@ LINEAGE_LINKS = ("parent", "base_profile")
 _ID_RE = re.compile(r"[0-9a-f]{12}")
 
 
-def _print_profile(p, lookup=None, *, show: bool = False):
+def _print_profile(p, lookup=None, *, show: bool = False, evidence: bool = False):
     """`lookup(id)` (v0.22.0, `show`/`refine`): a lineage parent/base that no longer exists is marked `(removed)`.
     `show` (v0.43.0): `mll show`'s text only: the replies line under the identity block and the token_fingerprint note
     (probe and refine output keep their bytes)."""
@@ -403,6 +403,8 @@ def _print_profile(p, lookup=None, *, show: bool = False):
     from .detectors.endpoint import strip_location
     loc = strip_location(p.target.location) if p.target.kind == "endpoint" else p.target.location   # v0.43.3 (m6)
     click.secho(f"\n[{p.id}] {p.target.kind}: {loc}", bold=True)
+    if show:                                # v0.50.0 (review m4): `mll show` only, under the header
+        _print_verdicts(p, evidence)
     summary = p.summary()
     if "exposure" in summary:              # v0.28.0: exposure findings right after the security section
         order = [s for s in summary if s != "exposure"]
@@ -441,6 +443,56 @@ def _print_profile(p, lookup=None, *, show: bool = False):
     if replies is not None:
         click.echo(replies)
     _print_custom(p)
+
+
+VERDICT_SUFFIX = "(evidence, not a verdict)"
+
+
+def answering_text(a: dict) -> str:
+    """v0.50.0: the answering line's text after `answering: ` (escaped, values cut to 60)."""
+    from .detectors.endpoint import escape_control
+
+    def v(x) -> str:
+        return escape_control(str(x))[:60]
+    parts = []
+    if a.get("asked"):
+        parts.append(f"asked {v(a['asked'])}")
+    if a.get("reply"):
+        mixed = f" ({a['mixed']} models)" if isinstance(a.get("mixed"), int) else ""
+        parts.append(f"replies say {v(a['reply'])}{mixed}")
+    t = a.get("tokenizer")
+    if isinstance(t, dict):
+        if t.get("tokenizer"):
+            parts.append(f"tokenizer {v(t['tokenizer'])}")
+        elif t.get("families"):
+            parts.append(f"tokenizer families {v(', '.join(map(str, t['families'])))}")
+        elif t.get("check"):
+            parts.append(f"tokenizer {v(t['check'])}")
+    if a.get("self_report"):
+        parts.append(f"self-report {v(a['self_report'])} (weak)")
+    return f"{' · '.join(parts)} — {a.get('label')} {VERDICT_SUFFIX}"
+
+
+def _print_verdicts(p, evidence: bool) -> None:
+    """v0.50.0: the answering and exposure lines (each only when `verdict` returns one); `--evidence` adds
+    up to 3 `why:` lines and the `would change:` sentence under each. `differs` in yellow (a TTY only)."""
+    from . import verdict
+    from .detectors.endpoint import escape_control as esc
+    a, x = verdict.answering(p), verdict.exposure(p)
+    for label, d, text in (("answering", a, answering_text(a) if a else ""),
+                           ("exposure", x, f"{x['label']} {VERDICT_SUFFIX}" if x else "")):
+        if not d:
+            continue
+        line = f"  {label}: {text}"
+        if label == "answering" and d.get("state") == "differs":
+            click.secho(line, fg="yellow")
+        else:
+            click.echo(line)
+        if evidence:
+            for w in d.get("why") or []:
+                click.echo(f"    why: {esc(str(w.get('field')))} = {esc(str(w.get('value')))[:60]} "
+                           f"[{esc(str(w.get('source')))}, {w.get('confidence', 0):.2f}]")
+            click.echo(f"    would change: {d.get('would_change')}")
 
 
 def _print_custom(p) -> None:
@@ -3378,7 +3430,7 @@ def write_export(target: str, data: bytes, overwrite: bool, db_path: str | None 
 
 def _show_text(lens, p, evidence: bool) -> None:
     """`show`'s text, printed with click (unchanged since v0.23.1: golden tests/golden/show-text-v0.23.1.json)."""
-    _print_profile(p, lens.store.get, show=True)
+    _print_profile(p, lens.store.get, show=True, evidence=evidence)
     _print_listing(p)
     _print_listing_paths(p)             # v0.41.0: nothing for a profile without listing paths
     _print_discrepancies(p)

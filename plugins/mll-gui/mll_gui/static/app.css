@@ -889,6 +889,16 @@ td.grouped, .grouped { color: var(--fg); }
 .loc-line.compact { padding: 4px var(--s2); gap: 4px; }
 .loc-line.compact .loc-url { font-size: var(--fs-sm); }
 .loc-line .fs-pane { flex-basis: 100%; }
+/* 0.31.0: the answering and exposure lines under the location line, each with a Why disclosure */
+.verdicts { display: flex; flex-direction: column; gap: 4px; margin: 0 0 var(--s3); padding: var(--s2) var(--s3);
+            border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.verdict-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--s2); min-width: 0; }
+.verdict-line .loc-label { font-size: var(--fs-sm); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.verdict-line .verdict-text { overflow-wrap: anywhere; }
+.verdict-line .chip.badge-warn { font-weight: 600; border-color: var(--badge-warn); color: var(--badge-warn); }
+.verdict-line .verdict-why { flex-basis: 100%; font-size: var(--fs-sm); }
+.verdict-line .verdict-why ul { margin: 4px 0; padding-left: 1.4em; }
+.verdict-line .verdict-why li { overflow-wrap: anywhere; font-family: var(--font-mono); }
 /* 0.28.0: a field's evidence under its name */
 details.fx-ev { display: inline-block; max-width: 100%; }
 details.fx-ev > summary { cursor: pointer; }

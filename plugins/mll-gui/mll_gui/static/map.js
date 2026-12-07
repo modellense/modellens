@@ -1538,6 +1538,8 @@
       if (S.sel !== id || !M.locationLine) return;
       M.clear(locBox).append(M.locationLine(el, { model: Object.assign({}, m, full || {}), row: m, host: reply, compact: true,
         home: S.ctx && S.ctx.home ? S.ctx.home() : "", ctx: inspCtx(), onRefresh: () => fillLoc() }));
+      const vl = full && M.verdictLines ? M.verdictLines(el, full.verdicts) : null;     // 0.31.0
+      if (vl) locBox.append(vl);
     };
     const fillLoc = async () => {
       const [d, r] = await Promise.all([fullModel(m), m.kind === "endpoint" ? M.api("GET", "/api/model/" + id + "/host") : null]);

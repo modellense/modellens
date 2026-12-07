@@ -66,7 +66,8 @@ __all__ = ["PLUGIN_API", "deps", "forensics", "paths", "procs", "quantformat", "
            "KEYLESS_AUTH_NOT_LEARNED",                        # v0.47.1
            "prompt_set_names",   # v0.44.0
            "endpoint_kind",      # v0.44.2
-           "passive_record", "usage_fields", "key_alias"]   # v0.45.0
+           "passive_record", "usage_fields", "key_alias",   # v0.45.0
+           "profile_verdicts"]   # v0.50.0
 
 # v0.41.1: the chat media limits (read-only copies of `media`'s; one source)
 from .media import KINDS as MEDIA_KINDS  # noqa: E402
@@ -201,6 +202,14 @@ def endpoint_stats_status() -> dict:
     except Exception:  # noqa: BLE001 — a reader for plugins: never an exception
         return {"doc": None, "unreadable": False}
     return {"doc": doc, "unreadable": unreadable}
+
+
+def profile_verdicts(profile) -> dict:
+    """v0.50.0 (api 2 addition, read-only): {"answering": ..., "exposure": ...}, the two summaries
+    `mll show` prints at the top of a profile (`modellens.verdict`), as plain JSON (scrubbed, cut, not escaped); each
+    None when nothing about it is stored. Evidence, not a verdict. Never raises; reads no store."""
+    from . import verdict
+    return {"answering": verdict.answering(profile), "exposure": verdict.exposure(profile)}
 
 
 def endpoint_kind(name: str) -> str | None:

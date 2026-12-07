@@ -601,7 +601,8 @@ def test_a11_plugin_api_gains_exactly_exporter_and_export_context():
                                                    "KEYLESS_AUTH_NOT_LEARNED",   # + v0.47.1
                                                    "prompt_set_names",   # + v0.44.0
                                                    "endpoint_kind",   # + v0.44.2
-                                                   "passive_record", "usage_fields", "key_alias"}   # + v0.45.0
+                                                   "passive_record", "usage_fields", "key_alias",   # + v0.45.0
+                                                   "profile_verdicts"}   # + v0.50.0
     assert V0231_ALL <= set(plugin_api.__all__)
     assert plugin_api.PLUGIN_API == 2 and plugin_api.SUPPORTED_APIS == (1, 2)
     assert plugin_api.Exporter is hooks.Exporter and plugin_api.ExportContext is hooks.ExportContext

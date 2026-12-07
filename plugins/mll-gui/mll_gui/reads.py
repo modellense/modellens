@@ -237,6 +237,19 @@ def display_label(p) -> str | None:
     return PUBLIC_LISTING if p.get("deployment.auth") == PUBLIC_LISTING else None
 
 
+def _verdicts(p) -> dict:
+    """0.31.0: `{"verdicts": {"answering", "exposure"}}` through `plugin_api.profile_verdicts` (core
+    0.50.0, read-only, never raises); `{}` on an older core without it (capability check, no version string)."""
+    fn = getattr(plugin_api, "profile_verdicts", None)
+    if fn is None:
+        return {}
+    try:
+        v = fn(p)
+    except Exception:  # noqa: BLE001 — a summary for display: never a failed model read
+        return {}
+    return {"verdicts": v} if isinstance(v, dict) else {}
+
+
 # ---------------------------------------------------------------- 0.2.0: the workbench's reads
 ID_RE = re.compile(r"^[0-9a-f]{12}$")
 MAX_EVIDENCE = 500
@@ -551,7 +564,8 @@ class Workbench:
                             "status": p.get("lineage.status"), "modifier": p.get("lineage.modifier"),
                             "children": [{"model_id": c["id"], "field": c["field"]} for c in children]},
                 "evidence_count": len(p.evidence),
-                **({"display_label": lab} if (lab := display_label(p)) else {})}
+                **({"display_label": lab} if (lab := display_label(p)) else {}),
+                **_verdicts(p)}
 
     def evidence(self, pid: str, offset=None, limit=None) -> dict:
         o, n = page_args(offset, limit, default=200, hi=MAX_EVIDENCE)
