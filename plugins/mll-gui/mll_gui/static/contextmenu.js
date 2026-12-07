@@ -13,7 +13,7 @@
   // 0.12.0: the per-model command list the menus and the map's side panel use (was tab_actions.js, whose tab is gone)
   // [label, command path, values builder, kinds]
   const ACTIONS = [
-    ["Re-probe", ["probe"], (m) => ({ base_url: m.location, model: m.model_hint, style: m.api_style }), ["endpoint"]],
+    ["Probe", ["probe"], (m) => ({ base_url: m.location, model: m.model_hint, style: m.api_style }), ["endpoint"]],
     ["Evaluate", ["evaluate"], (m) => ({ target: m.model_id }), ["endpoint", "file"]],
     ["Run drift", ["drift"], (m) => ({ pid: m.model_id }), ["endpoint"]],
     ["Inspect (form)", ["inspect"], (m) => ({ target: m.model_id }), ["file"]],
@@ -21,10 +21,10 @@
     ["Remove from the catalogue (dry run first)", ["remove"], (m) => ({ model_ids: [m.model_id] }), ["endpoint", "file"]],
   ];
 
-  // 0.19.0: "Re-probe with prompts…" opens New → Endpoint → Guided at the custom-prompts step, filled
+  // 0.19.0: "Probe with prompts…" opens New → Endpoint → Guided at the custom-prompts step, filled
   // from the stored profile (target, model, style, auth header, guardrail level, the last prompt set); nothing is sent
   // from the menu: the wizard's Plan is the form's plan → confirm
-  const GUIDED = ["Re-probe with prompts…", ["probe"], ["endpoint"]];
+  const GUIDED = ["Probe with prompts…", ["probe"], ["endpoint"]];
   async function openGuided(m) {
     const r = await M.api("GET", "/api/model/" + m.model_id);
     if (r.status !== 200 || !M.wizard || !M.newAnalysis) return null;
@@ -177,10 +177,10 @@
     const sel = o.sel && o.sel !== id ? o.sel : null;
     const actions = ACTIONS.filter((a) => a[3].includes(m.kind));
     const LABELS = { show: ["Show", "Runs mll show for this model in the console"],
-                     probe: ["Plan a re-probe", "Puts the probe plan in the console; nothing is sent until you press Run there"],
+                     probe: ["Plan a probe", "Puts the probe plan in the console; nothing is sent until you press Run there"],
                      drift: ["Plan a drift check", "Puts the drift plan in the console; nothing is sent until you press Run there"],
                      evaluate: ["Plan an evaluation", "Puts the evaluate plan in the console; nothing is sent until you press Run there"] };
-    const SHORT = { show: "Show", probe: "Re-probe", drift: "Drift", evaluate: "Evaluate" };
+    const SHORT = { show: "Show", probe: "Probe", drift: "Drift", evaluate: "Evaluate" };
     const form = (a) => ({ label: (LABELS[a[1][0]] || [a[0]])[0], cmd: a[1][0], short: SHORT[a[1][0]], hint: a[1][0] === "show" ? undefined : "plan",
                            run: () => runInConsole(m, a[1], a[2]), title: (LABELS[a[1][0]] || [, ""])[1] });
     return {
@@ -192,6 +192,10 @@
       guided: GUIDED[2].includes(m.kind) ? [{ label: GUIDED[0], cmd: "guided",
         title: "Opens the guided probe at its custom-prompts step with this profile's settings; nothing is sent until you plan and press Run",
         run: () => openGuided(m) }] : [],
+      // 0.34.1: Chat right after Evaluate in the map panel's action row only (actionRow);
+      // not a forms item, so the menus keep "Open Chat"; it only opens the Chat tab (no request, no plan)
+      chat: tabs.some((t) => t.id === "chat") ? [{ label: "Chat", cmd: "chat", run: go("chat"),
+        title: "Opens the Chat tab; nothing is sent until you send a message there" }] : [],
       more: [{ label: "Commands…", title: "Opens Commands: every command's full form", run: () => { location.hash = "#/commands"; } }],
       remove: actions.filter((a) => a[1][0] === "remove").map((a) => ({ label: "Remove from the catalogue…", danger: true, hint: "dry run",
         title: "Puts the removal dry run in the console; nothing is removed until you press Remove there", run: () => runInConsole(m, a[1], a[2]) })),

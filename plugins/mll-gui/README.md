@@ -90,14 +90,14 @@ interactive shell.
   Bubbles collapse and can be dragged (pins are kept per browser, Unpin in their menu); search, filters (kind, flagged,
   special), a minimap and keys. Labels and badges are text only.
 - **Side panel:** docked and resizable; the selected model's actions and its Info, Overview, Evidence, History and Evals
-  tabs. With a model selected, `s` runs `mll show` in the console, `d` and `r` put a drift or re-probe plan there, Enter
+  tabs. With a model selected, `s` runs `mll show` in the console, `d` and `r` put a drift or probe plan there, Enter
   opens the workbench. A waiting plan shows as a strip with **Show plan** and **Discard** only: confirming is done
   on the plan's console entry, as everywhere else.
 - **After a save** (a correction, a probe, a removal) the map updates in place and keeps its view, pins, collapsed
   bubbles and selection; it is drawn again only when models are added or removed or a model's place in the layout
   changes (its group, special set, parent or filter membership).
 - **Context menus** on map nodes, bubbles, the background, a multi-selection and catalogue rows (right click, Shift-F10
-  or the menu key; ↑/↓, Enter, Esc): **Show** runs in the console; **Re-probe**, **Drift** and **Evaluate** put their plan
+  or the menu key; ↑/↓, Enter, Esc): **Show** runs in the console; **Probe**, **Drift** and **Evaluate** put their plan
   in the console with **Confirm and run** / **Discard** at the top of that entry; **Remove** puts its dry run there;
   "Advanced…" opens the form. Nothing is sent from a menu.
 - **Inline corrections** in Overview: ✎ edits a field (one line only) and saves it as `mll refine MODEL_ID --set
@@ -163,7 +163,7 @@ requests through it with its own key.
   step says why it matters. The wizard only fills the probe form's values: its Plan is the form's (the keyless check →
   plan → Confirm and run in the console). A set is refused with `--no-key` (custom prompts are keyed chat requests) and
   in New → List (`--targets`).
-- **Re-probe with prompts…** in the Map and catalogue context menus (endpoints) opens Guided at the custom-prompts step
+- **Probe with prompts…** in the Map and catalogue context menus (endpoints) opens Guided at the custom-prompts step
   with the profile's target, model, API style, auth header, guardrail level and last prompt set filled in; nothing is
   sent from the menu.
 - In Advanced, `probe --prompts` is a pick-list of the stored sets (`plugin_api.prompt_set_names()`, names only).
@@ -226,7 +226,7 @@ click, Enter or Space opens the tab, and each tab has its own link).
   `watchlist`, no model ID) and kept while no profile in the catalogue changed; **Refresh** runs it again, and while
   another analysis holds the slot the stored list is shown with its age. Filter by category and kind. Each row shows the
   model (a link to its workspace), kind, categories, confidence, date, a **Why** cell with one line per matched rule
-  (`category/signal: text [source]`); re-check behaviour with Re-probe from its context menu (plan → confirm).
+  (`category/signal: text [source]`); re-check behaviour with Probe from its context menu (plan → confirm).
   The **Rules** panel renders the rules in force: categories with their signals, tokens and thresholds, the reports
   (publisher, date, URL as text, model ids; URLs are never links) and the overlay's path and state.
 - **What it does not claim.** The list is evidence, not a verdict: a name that contains a watched token, a card tag, a

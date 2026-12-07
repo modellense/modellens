@@ -4,7 +4,7 @@
 // the analysis slot (kind watchlist, no model ID), whose cached document is stamped with the catalogue's version: the
 // view asks for it on mount (refresh false: served from the cache while no profile changed) and re-runs it on Refresh.
 // Evidence, not a verdict: every row says which rule matched, from what source and when; nothing is sent (re-checking
-// behaviour is Re-probe in the map's side panel). Report URLs are shown as text, never as links. Every
+// behaviour is Probe in the map's side panel). Report URLs are shown as text, never as links. Every
 // element through `h`/`el` and textContent; links only #/model/<id> and #/models/map/<id> (0.25.0; was #/map/<id>).
 // 0.11.0: rows of kind `listing` (offers of the local free store, `id` null) get no link; their
 // "Probe this" opens the Advanced probe form with free.js's `probeValues` (plan → confirm), never a run. The cached
@@ -13,7 +13,7 @@
 (function (root) {
   const M = root.MLL = root.MLL || {};
   const INTRO = "Evidence, not a verdict: each row says which rule matched, from what source and when. Nothing is sent; " +
-                "re-check behaviour with Re-probe in the map's side panel (plan → confirm). Listing rows are ids the " +
+                "re-check behaviour with Probe in the map's side panel (plan → confirm). Listing rows are ids the " +
                 "local free store lists (as of its last `free update`); free tiers change.";
   const KINDS = ["file", "endpoint", "listing"];
 
@@ -74,7 +74,7 @@
         const nameAttrs = dn.label ? { class: "name-label", title: M.NAME_LABEL_TITLE } : {};
         const action = listing
           ? (listingProbe(r) ? h("button", { type: "button", "data-probe": String(i), text: "Probe this" }) : null)
-          : (id ? h("a", { href: "#/models/map/" + id, text: "On the map", title: "Re-probe from the side panel (plan → confirm)" }) : null);
+          : (id ? h("a", { href: "#/models/map/" + id, text: "On the map", title: "Probe from the side panel (plan → confirm)" }) : null);
         return h("tr", {},
           listing ? h("td", {}, h("div", { text: name }), h("div", { class: "muted small", text: listingLine(r) }))
                   : h("td", {}, id ? h("a", Object.assign({ href: "#/model/" + id, text: name }, nameAttrs)) : name),

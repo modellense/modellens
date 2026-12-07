@@ -484,7 +484,7 @@
     nodeMulti: [[["⇧", "click"], "add to or remove from the selection"], [["right-click"], "selection menu"], [["click"], "inspect only this one"], [["dbl-click"], "open"]],
     label: [[["click"], "collapse this bubble"], [["right-click"], "select / copy its models"], [["dbl-click"], "the bubble zooms to it"]],
     cnode: [[["click"], "expand"], [["drag"], "move it (remembered)"], [["right-click"], "menu / unpin"], [["⇧", "drag"], "lasso takes all its models"]],
-    one: [[["s"], "show"], [["d"], "/ r plan drift / re-probe"], [["Enter"], "workspace"], [["←↑→↓"], "next model"], [["⇧", "click"], "compare"], [["x"], "collapse its bubble"], [["⇧", "X"], "its cluster"], [["i"], "its cluster's facts"], [["Esc"], "clear"]],
+    one: [[["s"], "show"], [["d"], "/ r plan drift / probe"], [["Enter"], "workspace"], [["←↑→↓"], "next model"], [["⇧", "click"], "compare"], [["x"], "collapse its bubble"], [["⇧", "X"], "its cluster"], [["i"], "its cluster's facts"], [["Esc"], "clear"]],
     onePinned: [[["u"], "unpin it"], [["s"], "show"], [["Enter"], "workspace"], [["←↑→↓"], "next model"], [["⇧", "click"], "compare"], [["x"], "collapse its bubble"], [["Esc"], "clear"]],
     two: [[["Compare"], "the pair"], [["⇧", "click"], "swap the second model"], [["Esc"], "clear"]],
     multi: [[["⇧", "click"], "add / remove"], [["⌘", "⇧", "drag"], "lasso more"], [["Probe"], "/ Drift put a plan in the console"], [["Esc"], "clear"]],
@@ -510,7 +510,7 @@
     ["Several", [[["⇧", "drag"], "lasso on the background"], [["⌘", "⇧", "drag"], "lasso adds to the selection"], [["⇧", "click"], "add / remove one"], [["Copy IDs"], "all selected IDs"]]],
     ["Clusters", [[["g"], "next grouping"], [["x"], "collapse the selected model's bubble"], [["⇧", "X"], "collapse its whole cluster"], [["click a label"], "collapse / expand"], [["within"], "sub-bubbles by a second grouping"]]],
     ["Find and filter", [[["/"], "find a model"], [["Enter"], "fly to the first match"], [["Badges only"], "models with a badge"], [["Special only"], "free, no-key, watchlist (the catalogue's Special filter)"], [["Lineage"], "show / hide arrows"]]],
-    ["Selected model", [[["s"], "mll show in the console"], [["d"], "drift plan in the console (Run sends it)"], [["r"], "re-probe plan in the console"], [["Enter"], "open its workspace (List)"], [["drag the panel edge"], "resize the side panel (←/→ on its edge)"]]],
+    ["Selected model", [[["s"], "mll show in the console"], [["d"], "drift plan in the console (Run sends it)"], [["r"], "probe plan in the console"], [["Enter"], "open its workspace (List)"], [["drag the panel edge"], "resize the side panel (←/→ on its edge)"]]],
     ["Layout", [[["drag a model"], "pin it (remembered per grouping)"], [["drag a collapsed bubble"], "move it (remembered; Unpin in its menu)"], [["u"], "unpin the selected model (or Unpin in the panel)"], [["Re-layout"], "forget pins, expand everything"]]],
   ];
 
@@ -615,7 +615,7 @@
         el("button", { type: "button", class: "icon tiny", "aria-label": "Close", title: "Close (? or Esc)", text: "✕", onclick: () => toggleHelp(false) })),
       el("div", { class: "help-cols" }, KEYS.map(([title, rows]) => el("section", {}, el("h4", { text: title }),
         el("dl", {}, rows.flatMap(([keys, what]) => [el("dt", {}, keyNodes(keys)), el("dd", { text: what })]))))),
-      el("p", { class: "muted small", text: "⌘ is Ctrl outside macOS. Keys work while the map has focus (click it once). Nothing on the map sends a request by itself: Show runs in the console, Re-probe, Drift and Evaluate put their plan there (Run sends it); correct a field with ✎ in the Overview tab." }));
+      el("p", { class: "muted small", text: "⌘ is Ctrl outside macOS. Keys work while the map has focus (click it once). Nothing on the map sends a request by itself: Show runs in the console, Probe, Drift and Evaluate put their plan there (Run sends it), Chat opens the Chat tab; correct a field with ✎ in the Overview tab." }));
     // 0.18.0: the cluster hover card: a dwell element whose CSS animation end shows it (no timers),
     // a leader line in screen pixels, and the card itself; none of them takes the pointer
     const dwell = el("span", { class: "map-dwell", "aria-hidden": "true" });
@@ -1421,6 +1421,7 @@
     const btn = (it, cls) => el("button", { type: "button", class: cls || "", title: it.title, text: it.short || it.label,
                                            onclick: () => it.run() });
     return el("div", { class: "insp-run" }, s.forms.map((it) => btn(it, it.label === "Show" ? "primary" : "")),
+      (s.chat || []).map((it) => btn(it)),                   // 0.34.1: Chat right after Evaluate (was "Chat ↗" next to Focus)
       s.more.map((it) => btn(it, "linkish")),
       s.remove.map((it) => btn(Object.assign({}, it, { label: "Remove…" }), "danger")));
   }
@@ -1550,8 +1551,7 @@
     fillLoc();
     body.append(locBox, facts, extra,
       el("div", { class: "insp-actions" },
-        el("button", { type: "button", text: "Focus", title: "Zoom to this model and its lineage", onclick: () => { const nb = neighbourhood(id); zoomTo(S.lay.nodes.filter((n) => nb.ids.has(n.id))); } }),
-        el("button", { type: "button", text: "Chat ↗", title: "The workspace's Chat tab", onclick: go("chat") })),
+        el("button", { type: "button", text: "Focus", title: "Zoom to this model and its lineage", onclick: () => { const nb = neighbourhood(id); zoomTo(S.lay.nodes.filter((n) => nb.ids.has(n.id))); } })),
       second ? el("div", { class: "insp-compare" }, el("span", { class: "muted", text: "second: " + M.show(M.displayName(second, second.model_id).text, 50) }),
                   el("button", { type: "button", class: "primary", text: "Compare", onclick: () => { location.hash = M.compareHash(id, second.model_id); } }))
              : el("p", { class: "muted small", text: "Shift-click another model to compare." }));
@@ -1583,7 +1583,7 @@
       extra.textContent = bits.join(" · ");
     });
   }
-  // s / d / r on the map: the selected model's Show, drift plan, re-probe plan (same items as the menu)
+  // s / d / r on the map: the selected model's Show, drift plan, probe plan (same items as the menu)
   function runKey(k) {
     const m = S.sel && S.models.find((x) => x.model_id === S.sel); if (!m || !M.ctxMenu) return false;
     const cmd = Object.keys(ACTION_KEYS).find((c) => ACTION_KEYS[c] === k); if (!cmd) return false;
@@ -1983,7 +1983,7 @@
   const out = { HINTS, KEYS, hintKey, inPolygon, lassoIds, GROUPS, BADGES, badgesOf, SPECIALS, specialsOf, hostOf, orgOf, splitCluster, packCircles, SPLIT_AT, spiral, lineageOrder, layout, bounds, fitView, nearestInDirection,
                 matchesQ, clusterMatches, collapseKeys, zoomFocus, labelScale, labelStep, nextNames, clampShift, nextSticky, clusterStats, clusterSummary, freeSide, mapChange, labelSmall, liftTarget,
                 inspBounds, overflowOf, fitWidth, fitToggle, gripKey, autofitOn, autoFitWidth, overflowing, AUTOFIT_KEY, LABEL_PX, CNAME_PX, LIFT_MIN_PX, LIFT_PX };
-  M.map = Object.assign({ mount, unmount, update, isMounted, focusNode, select: (id) => select(id), hover: (id, lift) => hover(id, lift), catHover: (id) => catHover(id), state: S }, out);
+  M.map = Object.assign({ actionRow, mount, unmount, update, isMounted, focusNode, select: (id) => select(id), hover: (id, lift) => hover(id, lift), catHover: (id) => catHover(id), state: S }, out);
   M.mapChange = mapChange;
   if (typeof module !== "undefined") module.exports = out;
 })(typeof window !== "undefined" ? window : globalThis);

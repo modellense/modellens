@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.34.1] - 2026-12-07
+- The Map side panel puts Chat right after Evaluate, and Re-probe is called Probe.
+
 ## [0.34.0] - 2026-12-07
 - When the GUI process stops, the page dims and waits for it to start again, then reloads.
 

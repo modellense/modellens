@@ -99,7 +99,7 @@ test("re-probe with prompts: the menu item (endpoints only) reads the profile an
   M.api = async (method, p) => { calls.push([method, p]); return p === "/api/model/" + PROFILE.model_id ? { status: 200, data: PROFILE } : { status: 404, data: {} }; };
   try {
     const items = M.ctxMenu.modelItems({ model_id: PROFILE.model_id, kind: "endpoint", location: PROFILE.location }, { ctx: {}, sel: null, modify: false });
-    assert.deepStrictEqual(items.guided.map((x) => x.label), ["Re-probe with prompts…"]);
+    assert.deepStrictEqual(items.guided.map((x) => x.label), ["Probe with prompts…"]);
     assert.deepStrictEqual(items.forms.map((x) => x.cmd), ["show", "probe", "drift", "evaluate"]);   // the plan-first items unchanged
     const pre = await items.guided[0].run();
     assert.deepStrictEqual(calls, [["GET", "/api/model/" + PROFILE.model_id]]);

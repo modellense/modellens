@@ -3,7 +3,7 @@
 // mll-gui 0.19.0: the guided probe ("Guided" in New → Endpoint). Steps Target →
 // Credentials → Depth → Custom prompts → Review → Plan; each step explains itself and says why it matters. The wizard
 // only fills the existing probe form's values (newanalysis.endpointValues): its Plan is the form's Plan (the keyless
-// check → /api/plan → Confirm, newanalysis.js), nothing else is sent. "Re-probe with prompts…" (contextmenu.js) opens it
+// check → /api/plan → Confirm, newanalysis.js), nothing else is sent. "Probe with prompts…" (contextmenu.js) opens it
 // at the prompt step with a profile's target, model and stored settings filled in. Elements only through el().
 "use strict";
 (function (root) {
@@ -115,7 +115,7 @@
             ["Custom prompts", f.prompts ? "prompt set " + f.prompts + " (each probe one chat request)" : "none"]];
   }
 
-  // "Re-probe with prompts…": a profile (GET /api/model/<id>) → the wizard at the prompt step with its stored settings
+  // "Probe with prompts…": a profile (GET /api/model/<id>) → the wizard at the prompt step with its stored settings
   function prefillFromProfile(m) {
     const fields = {};
     for (const f of (m && m.fields) || []) fields[f.field] = f.value;

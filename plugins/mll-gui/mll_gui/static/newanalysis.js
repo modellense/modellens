@@ -370,7 +370,7 @@
     if (ns.container) render(ns.container);
   }
 
-  // "Re-probe with prompts…" (contextmenu.js): the wizard at the prompt step, filled from the profile; New is mounted
+  // "Probe with prompts…" (contextmenu.js): the wizard at the prompt step, filled from the profile; New is mounted
   // (or re-routed) next
   function openGuided(pre) {
     ns.pending = pre;
