@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-07
+- A list of bare URLs plans in New analysis, and a bad line is named in plain words.
+
 ## [0.32.0] - 2026-12-07
 - Plainer warnings, a ticked warning runs from the same button, and the Models list sorts by date.
 

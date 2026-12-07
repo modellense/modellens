@@ -1085,6 +1085,12 @@ def imported_only(p) -> bool:
         all(e.source.startswith(IMPORTED_ONLY_SOURCES) for e in p.evidence)
 
 
+def keyless_only(p) -> bool:
+    """v0.52.0 (plan U): a profile that holds only keyless recon (`deployment.recon` = keyless, kept only
+    while no keyed stage ran) and is not stored `auth: none`: no key was ever sent there, so a sweep never starts to."""
+    return p.get("deployment.recon") == "keyless" and not auth_none(p)
+
+
 def sweep_targets(lens, provider: str | None = None) -> list[str]:
     """Every endpoint profile (or every one linked to `provider` via provider_links), sorted by ID."""
     if provider is None:

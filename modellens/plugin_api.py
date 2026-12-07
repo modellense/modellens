@@ -84,6 +84,26 @@ def media_sniff(data: bytes) -> dict | None:
     return None if got is None else {"kind": got[0], "type": got[1], "ext": "." + got[2]}
 
 
+def targets_check(text: str) -> dict:
+    """v0.52.0 (api 2 addition, read-only, never raises): a `mll probe --targets` text checked exactly as the
+    CLI parses it (`service.parse_targets`, the CLI's limits): `{"ok": bool, "line": int | None, "problem": str | None,
+    "targets": [{"line", "target", "model", "keyless"}]}`. `problem` carries no "line N:" prefix (`line` names it; None
+    for a whole-file problem such as the size or no targets). A line without MODEL is the keyless check of its host."""
+    import re
+    from . import cli, service
+    from .detectors import endpoint as ep
+    if not isinstance(text, str):
+        return {"ok": False, "line": None, "problem": "the targets list is not text", "targets": []}
+    try:
+        rows = service.parse_targets(text.encode("utf-8"), cli.TARGETS_MAX, cli.TARGETS_BYTES)
+    except Exception as exc:  # noqa: BLE001 — every refusal is a result, never raised
+        msg = ep.escape_control(str(exc))[:300]
+        m = re.match(r"line (\d+): (.*)", msg, re.S)
+        return {"ok": False, "line": int(m.group(1)) if m else None, "problem": m.group(2) if m else msg, "targets": []}
+    return {"ok": True, "line": None, "problem": None,
+            "targets": [{"line": n, "target": t, "model": m, "keyless": m is None} for n, t, m in rows]}
+
+
 def core_version() -> str:
     """v0.25.0: the core's version (`modellens.__version__`). A function, so a plugin
     can test for it with `getattr(plugin_api, "core_version", None)` and degrade on an older core."""

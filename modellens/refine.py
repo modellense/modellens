@@ -40,6 +40,7 @@ LATEST_WINS = ("forensics.", "eval.", "behavior.", "security.", "analysis.",
                # v0.31.0: reference data and the price check, replaced on every apply/rebuild
                "deployment.reference_model", "deployment.reference_price", "deployment.price_ratio",
                "deployment.timing",            # v0.32.0: the latest run's speed, not a vote
+               "deployment.tls",               # v0.52.0: the latest probe's TLS certificate details
                "deployment.free_offer",        # v0.33.0: the free link, replaced whole on every apply
                "deployment.media_support",     # v0.39.0: one merged item per media run, not a vote
                "deployment.listing_paths",     # v0.41.0: per auth part, the latest run that sent it
@@ -126,7 +127,8 @@ LISTING_PATHS_KEY = "catalogue:paths:key"
 LISTING_PATHS_NONE = "catalogue:paths:none"
 REPLY_MODELS = "deployment.reply_models"     # v0.43.0: measured by a probe; refine --set/--unset exit 2
 EXTERNAL_SCAN = "deployment.external_scan"   # v0.49.0: imported only (`mll import aimap`); no user correction
-MEASURED_ONLY = (LISTING_PATHS, REPLY_MODELS, EXTERNAL_SCAN)
+TLS = "deployment.tls"                       # v0.52.0 (T4): measured from the handshake; refine exits 2
+MEASURED_ONLY = (LISTING_PATHS, REPLY_MODELS, EXTERNAL_SCAN, TLS)
 MEASURED_ONLY_PREFIXES = ("custom.",)       # v0.44.0: answers to the user's prompt sets
 REPLY_IDS_NAMED = 5                          # model ids named in the routing indicator's text
 INDICATOR_KINDS = ("passthrough", "listing_contradiction", "price_below_reference", "routing", "exposure")

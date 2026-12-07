@@ -113,12 +113,12 @@ def test_at5_two_host_refusal_reads_as_the_gui(served, tmp_path):
     assert code == 2 and "--same-key-all-hosts" in err and err.count("\n") >= 3, err
     rec.on(lambda a: "--plan-only" in a and list_capture(a), code=2, out="", err=err)
     st, doc = plan_list(c, text=TWO_HOSTS, values={})
-    assert st == 422, doc
-    shown = doc["stderr"]
+    # 0.33.0: a CLI refusal on the list is a plain 400 "Line N: …", without the usage text
+    assert st == 400, doc
+    shown = doc["error"]
     assert shown.count(GUI_TAIL) == 1, shown
-    assert "--same-key-all-hosts" not in shown and "use one file per host" not in shown
-    assert any(ln.startswith("Error: --targets line 2: the key would go to a second host") and ln.endswith(GUI_TAIL)
-               for ln in shown.split("\n"))
+    assert "--same-key-all-hosts" not in shown and "use one file per host" not in shown and "Usage:" not in shown
+    assert shown.startswith("Line 2: the key would go to a second host") and shown.endswith(GUI_TAIL)
     assert targets_files(rec) == []
 
 

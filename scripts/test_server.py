@@ -122,6 +122,7 @@ Backends
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import socket
 import sys
@@ -1014,6 +1015,10 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--device", choices=["auto", "cpu", "mps"], default="auto",
                     help="hf: cpu for regenerable calibration runs")
     ap.add_argument("--overhead-jitter", type=int, default=0, help="stub: add a random -N..N to every prompt count")
+    ap.add_argument("--tls-cert", default=None, help="stub: serve TLS with this PEM certificate (v0.52.0; with --tls-key)")
+    ap.add_argument("--tls-key", default=None, help="stub: the PEM key for --tls-cert")
+    ap.add_argument("--count-file", default=None, help="stub: keep {connections, requests} accepted so far in this JSON "
+                    "file (v0.52.0: the TLS trial checks one connection per request)")
     return ap
 
 
@@ -1884,10 +1889,41 @@ def main() -> None:
         app = make_hf_app(a.max_requests or 2000, [r for r in a.models.split(",") if r], a.seed, a.device)
     if not 0 <= a.port <= 65535:
         sys.exit("--port must be 0-65535")
+    if bool(a.tls_cert) != bool(a.tls_key):
+        sys.exit("--tls-cert and --tls-key go together")
+    kw: dict = {}
+    if a.tls_cert:
+        kw.update(ssl_certfile=a.tls_cert, ssl_keyfile=a.tls_key)
+    if a.count_file:
+        app, kw["http"] = _counted(app, a.count_file)
     sock = bind_socket(a.port)
     print(f"PORT {sock.getsockname()[1]}", flush=True)
-    server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
+    server = uvicorn.Server(uvicorn.Config(app, log_level="warning", **kw))
     server.run(sockets=[sock])
+
+
+def _counted(app, path: str):
+    """v0.52.0: an ASGI wrapper counting requests and an h11 protocol counting accepted connections; both write
+    {connections, requests} to `path` after each event (one process, the event loop's thread: no lock needed)."""
+    from uvicorn.protocols.http.h11_impl import H11Protocol
+    counts = {"connections": 0, "requests": 0}
+
+    def write():
+        Path(path).write_text(json.dumps(counts))
+
+    class Counting(H11Protocol):
+        def connection_made(self, transport):
+            counts["connections"] += 1
+            write()
+            super().connection_made(transport)
+
+    async def wrapped(scope, receive, send):
+        if scope.get("type") == "http":
+            counts["requests"] += 1
+            write()
+        await app(scope, receive, send)
+    write()
+    return wrapped, Counting
 
 
 if __name__ == "__main__":

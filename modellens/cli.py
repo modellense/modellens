@@ -70,6 +70,7 @@ SKIP_IN_TABLE = {("guardrails", "discrepancies"),   # v0.14.0: printed in their 
                  # v0.31.0: reference data and the price check have one place, their own block (`show`)
                  ("deployment", "reference_model"), ("deployment", "reference_price"), ("deployment", "price_ratio"),
                  ("deployment", "timing"),                 # v0.32.0: one line of its own (`show`)
+                 ("deployment", "tls"),                    # v0.52.0: one line of its own (`show`)
                  ("deployment", "free_offer"),             # v0.33.0: one line of its own (`show`)
                  ("deployment", "reply_models")}           # v0.43.0: one line under the identity block
 INDICATOR_HEADING = "  Indicators (evidence, not a verdict):"
@@ -1131,14 +1132,30 @@ def _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, l
     for w in warns:
         click.echo(f"warning: {escape_control(w)}", err=True)
     preps = []
+    url_only = [n for n, _, mdl in lines if mdl is None]
+    if url_only and not no_key:                   # v0.52.0: key-only options skip those lines
+        keyed_opts = [o for o, on in (("--guardrail-level", level not in (0, None) and level != 1),
+                                      ("--auth-header", auth_header is not None),
+                                      ("--route-pref", bool(route_pref))) if on]
+        if keyed_opts:
+            click.echo(f"note: {', '.join(keyed_opts)} appl{'ies' if len(keyed_opts) == 1 else 'y'} to lines with a MODEL only; {_n(len(url_only), 'line')} "
+                       f"without one {'runs' if len(url_only) == 1 else 'run'} the keyless check", err=True)
     for n, target, mdl in lines:                  # every per-target step, refused naming the line
+        # v0.52.0: a line without MODEL = the keyless check; key-only options skip only those lines, and a
+        # global --no-key keeps 0.51.0's handling of every option
+        skip = mdl is None and not no_key
         try:
-            preps.append(lens.prepare_probe(target, mdl, style, guardrails=level != 0, guardrail_level=level, intensity=intensity, no_key=no_key,
-                                            auth_header=auth_header, route_pref=list(route_pref) or None,
-                                            names=True, note=lambda s, n=n: click.echo(f"line {n}: {s}", err=True),
-                                            lpaths=lpaths))
+            prep = lens.prepare_probe(target, mdl, style, guardrails=level != 0 and not skip,
+                                      guardrail_level=None if skip else level, intensity=intensity,
+                                      no_key=no_key or skip, auth_header=None if skip else auth_header,
+                                      route_pref=None if skip else (list(route_pref) or None),
+                                      names=True, note=lambda s, n=n: click.echo(f"line {n}: {s}", err=True),
+                                      lpaths=lpaths)
         except Exception as exc:  # noqa: BLE001 — any preparation refusal is a usage error naming its line
             raise click.UsageError(f"--targets line {n}: {escape_control(str(exc))[:300]}") from None
+        if mdl is None and not no_key:            # the plan says why no key goes there
+            prep.keyless_reason = f"keyless check: no MODEL on line {n}"
+        preps.append(prep)
     seen: dict = {}
     for (n, _, _), p in zip(lines, preps):        # one profile per target
         k = (location_key(p.base_url) or p.base_url, p.model)   # 0.43.6 (E1): one target in two spellings too
@@ -1148,12 +1165,14 @@ def _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, l
             env_key = [os.environ.get("MODELLENS_API_KEY")]
             raise click.UsageError(f"--targets lines {seen[k]} and {n} name the same target "
                                    f"({escape_control(scrub(shown_target(p.base_url), env_key))[:120]} "
-                                   f"{escape_control(scrub(str(p.model), env_key))[:80]})")
+                                   f"{escape_control(scrub(str(p.model), env_key))[:80] if p.model else '(keyless check)'})")
         seen[k] = n
     key = os.environ.get("MODELLENS_API_KEY")
     if key and not no_key and not same_key:       # credential origin = scheme, host, port
         origins: dict = {}
         for (n, _, _), p in zip(lines, preps):
+            if p.no_key:                          # v0.52.0: a keyless line sends no key at all
+                continue
             if p.auth_header == NO_AUTH:          # v0.43.0 (review M5): a NAME of a remote auth: none endpoint
                 continue                          # gets no key, so it is no second credential origin
             origins.setdefault(HostPacer.host_key(p.base_url), n)
@@ -1400,6 +1419,11 @@ def _drift_sweep(lens, provider, intensity, as_json, auth_header, route_pref, re
         pids = [p for p in pids if p not in set(imported)]
         click.echo(f"note: {_n(len(imported), 'imported profile')} not measured: skipped (probe one first), e.g. "
                    f"{imported[0]}", err=True)
+    keyless = [p for p in pids if (pr := lens.store.get(p)) is not None and dm.keyless_only(pr)]
+    if keyless:                               # v0.52.0 (plan U): a sweep never sends the key to them
+        pids = [p for p in pids if p not in set(keyless)]
+        click.echo(f"note: {_n(len(keyless), 'keyless-only profile')} not swept: probe one with a MODEL first, e.g. "
+                   f"{keyless[0]}", err=True)
     if pids and os.environ.get("MODELLENS_API_KEY") and not same_key:
         origins = sweep_key_hosts(lens, pids, auth_header)
         if len(origins) > 1:
@@ -3456,6 +3480,9 @@ def _show_text(lens, p, evidence: bool) -> None:
     _print_reference(p)                 # v0.31.0: nothing for a profile without a reference model
     if (tl := _timing_line(p)) is not None:     # v0.32.0: nothing for a profile without timing
         click.echo(tl)
+    from . import tlsinfo
+    for ln in tlsinfo.line(p.get("deployment.tls"), evidence):    # v0.52.0: nothing for a profile without it
+        click.echo(ln)
     if (fl := _free_line(p)) is not None:       # v0.33.0: nothing for a profile without a free link
         click.echo(fl)
     if p.target.kind == "endpoint":             # v0.48.0 (D3, D9, m7): nothing for openai/anthropic profiles

@@ -178,7 +178,7 @@ def test_at3_over_60_kib_is_413(served):
 def test_at3_user_info_400_before_the_file(served, line):
     app, rec, c = served
     st, doc = plan_list(c, text="http://127.0.0.1:9/v1 m\n" + line + "\n")
-    assert st == 400 and doc["error"].startswith("line 2:")
+    assert st == 400 and doc["error"].startswith("Line 2:")
     assert "pw" not in doc["error"] and "tok" not in doc["error"]
     assert rec.captures == [] and targets_files(rec) == []
 

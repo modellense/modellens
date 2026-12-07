@@ -28,6 +28,8 @@ ROUTE_NAMES = {"run": "/api/run", "plan": "/api/plan", "remove": "/api/remove/dr
 # 0.7.0 ("List", review B1/M1): a targets list for `probe`, only as /api/plan's `targets_text`. The text fits
 # MAX_BODY as JSON (core's own 64 KiB limit is not reached); `targets` itself stays refused as a client value
 TARGETS_MAX = 60 * 1024
+# 0.33.0: the CLI's `--targets` refusals, turned into "Line N: <problem>" without the usage text
+_TARGETS_ERR = re.compile(r"Error: --targets:? (lines? [0-9]{1,6}(?: and [0-9]{1,6})?)(:?) ([^\n]{1,400})")
 LIST_ONLY = ("parallel", "host_interval")           # accepted only together with targets_text
 LIST_REFUSED = ("base_url", "model", "contribute", "contributor",       # core's P3 set and the single-target fields
                 "prompts")                         # 0.19.0: core refuses --prompts with --targets
@@ -242,6 +244,39 @@ def origin_of(cred: dict) -> str | None:
     if not isinstance(cred, dict) or cred.get("sent") is not True:
         return None
     return f"{cred.get('scheme')}://{cred.get('host')}:{cred.get('port')}{cred.get('path_prefix') or ''}"
+
+
+def targets_refusal(stderr: str) -> str | None:
+    """0.33.0: `Error: --targets line 3: …` / `--targets: line 3: …` / `--targets lines 2 and 5 name …`
+    from a plan capture → "Line 3: …" / "Lines 2 and 5 name …" (the click usage lines dropped); None for anything else."""
+    for ln in str(stderr or "").splitlines():
+        m = _TARGETS_ERR.match(ln.strip())
+        if m:
+            where, colon, rest = m.groups()
+            return where[:1].upper() + where[1:] + colon + " " + rest
+    return None
+
+
+def key_hosts(doc: dict) -> dict:
+    """0.33.0: which hosts of a list plan get the key (`key_hosts`, distinct origins in plan order) and
+    how many parts send none (`keyless_parts`); a part whose credentials are unknown counts as keyed (F4)."""
+    hosts: list[str] = []
+    keyless = 0
+    for t in (doc.get("targets") if isinstance(doc, dict) else None) or []:
+        if not isinstance(t, dict):
+            continue
+        cred = t.get("credentials")
+        if isinstance(cred, dict) and cred.get("sent") is False:
+            keyless += 1
+            continue
+        if creds_unknown(cred) or not isinstance(cred, dict):
+            o = f"an unknown origin ({t.get('host_class') or 'unknown'})"
+        else:
+            o = f"{cred.get('scheme')}://{cred.get('host')}:{cred.get('port')}"
+        o = clean_text(str(o), ())[:200]
+        if o not in hosts:
+            hosts.append(o)
+    return {"key_hosts": hosts, "keyless_parts": keyless}
 
 
 def creds_unknown(cred) -> bool:
@@ -665,10 +700,10 @@ class Flows:
         if "\x00" in text:
             raise Refusal(400, "the targets list holds a NUL character")
         if not any(ln.strip() and not ln.lstrip().startswith("#") for ln in text.splitlines()):
-            raise Refusal(400, "the targets list is empty: one `URL|NAME MODEL` per line")
-        for i, ln in enumerate(text.splitlines(), 1):
+            raise Refusal(400, "the targets list is empty: one `URL|NAME` or `URL|NAME MODEL` per line")
+        for i, ln in enumerate(text.split("\n"), 1):     # 0.33.0: lines counted as core counts them
             if USERINFO.search(ln):
-                raise Refusal(400, f"line {i}: a URL with user info (user:password@) is not taken; the key comes "
+                raise Refusal(400, f"Line {i}: a URL with user info (user:password@) is not taken; the key comes "
                                    "from MODELLENS_API_KEY")
         return text
 
@@ -678,6 +713,7 @@ class Flows:
         if body.get("keyless_check") not in (None, False) or body.get("check") not in (None, ""):
             raise Refusal(400, "a targets list has no keyless check: untick it")
         text = self._check_targets_text(body.get("targets_text"))
+        self._check_targets_lines(text)
         values = self._values(body)
         cmd = self._command({"path": ["probe"],
                              "values": {k: v for k, v in values.items() if k not in LIST_ONLY}}, "plan")
@@ -693,9 +729,12 @@ class Flows:
                 raise Refusal(400, str(exc)) from None
             doc, cap = self._plan_capture(cmd, b)
             if doc is None:
+                plain = targets_refusal(self._stderr(cap))
+                if plain:
+                    raise Refusal(400, plain, exit=cap.code)
                 raise self._no_document(cap)
             common = {"plan": doc, "cmdline": argv.cmdline(b.args()),
-                      "cost": cost_text(doc), "stderr": self._stderr(cap), "stored_auth": {}}
+                      "cost": cost_text(doc), "stderr": self._stderr(cap), "stored_auth": {}, **key_hosts(doc)}
             if cap.code != 0:
                 if doc.get("refused"):
                     raise Refusal(409, "refused at plan time; nothing was sent", refused=doc["refused"],
@@ -711,6 +750,20 @@ class Flows:
         finally:
             if owned:
                 self._remove_file(path)
+
+    @staticmethod
+    def _check_targets_lines(text: str) -> None:
+        """0.33.0: the core's own parse of the list before any file or subprocess, so a bad line is
+        named in plain words ("Line 3: …"), never as CLI usage text. Capability check: an older core has no
+        `targets_check`, and the CLI's refusal is mapped afterwards (`targets_refusal`)."""
+        check = getattr(plugin_api, "targets_check", None)
+        if check is None:
+            return
+        res = check(text)
+        if isinstance(res, dict) and not res.get("ok"):
+            problem = str(res.get("problem") or "the list could not be read")[:300]
+            line = res.get("line")
+            raise Refusal(400, f"Line {line}: {problem}" if isinstance(line, int) else problem[:1].upper() + problem[1:])
 
     def _known_origins(self) -> set:
         eps, _ = self._endpoints()

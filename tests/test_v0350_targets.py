@@ -222,8 +222,7 @@ BIG = "\n".join(f"http://127.0.0.1:1/v1 m{i}" for i in range(257))
 @pytest.mark.parametrize("content, extra, text", [
     ([f"{H1} {M1}", f"{H1} {M1}"], [], "lines 1 and 2 name the same target"),
     (["openrouter m", "https://openrouter.ai/api/v1 m"], [], "lines 1 and 2 name the same target"),
-    ([f"{H1} {M1}", H2], [], "line 2: missing MODEL"),
-    ([f"{H1} {M1} extra"], [], "line 1: expected `URL|NAME MODEL`"),
+    ([f"{H1} {M1} extra"], [], "line 1: expected `URL|NAME` or `URL|NAME MODEL`, got 3 fields"),
     (BIG, [], "more than 256 targets"),
     ("#" * (64 * 1024 + 1), [], "larger than 64 KiB"),
     (b"http://127.0.0.1:1/v1 m\n\xff\xfe x\n", [], "line 2: not UTF-8"),

@@ -25,6 +25,7 @@ SECRET_KEYS = ("api_key", "token", "password", "secret")
 # evidence that a rescan of the same files cannot reproduce, so it is kept
 KEEP_ON_RESCAN = ("user", "forensics:", "eval:", "gate:", "modellens:",
                   "aimap:")      # v0.49.0: imported scan data stays until the next import replaces it
+TLS_SOURCE = "measure:tls"                           # v0.52.0: tlsinfo.SOURCE
 CUSTOM_PREFIX = "probe:custom:"                      # v0.44.0: prompt_sets.SOURCE_PREFIX
 MAX_EXPOSURE, EXPOSURE_CHARS = 200, 300            # v0.28.0: exposure findings per source, characters per finding
 _CAMPAIGN_CHARS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789-")
@@ -79,6 +80,7 @@ class ProbePrep:
     lpaths: tuple | None = None        # v0.41.0: the command's listing paths, read once
     host: str | None = None            # v0.42.0: the host whose details the last stage looks up (intensity >= 2)
     custom: Any = None                 # v0.44.0: the user's prompt set (`prompt_sets.PromptSet`), read once
+    keyless_reason: str | None = None  # v0.52.0 (U): "keyless check: no MODEL on line N" (a URL-only line)
 
     @property
     def key(self) -> str | None:
@@ -112,15 +114,16 @@ class ProbeRow:
                  if isinstance(self.requests_sent, int) else "")
         tail = f": {clean(self.reason)[:120]}" if self.reason else ""
         return (f"{self.index}/{self.total}  {self.pid or '-'}  {self.status}  {clean(shown_target(self.target))[:120]}"
-                f"  {clean(self.model or '-')[:80]}{calls}{tail}")
+                f"  {clean(self.model)[:80] if self.model else '(keyless check)'}{calls}{tail}")    # v0.52.0 (U2)
 
     def as_dict(self) -> dict:
         return dict(self.__dict__)
 
 
-def parse_targets(data: bytes, max_targets: int, max_bytes: int) -> list[tuple[int, str, str]]:
-    """v0.35.0: a `--targets` file: UTF-8, at most `max_bytes`; one `URL|NAME MODEL` per line (MODEL
-    required), `#` comment lines and blank lines ignored; at most `max_targets` targets. Returns (line number, target,
+def parse_targets(data: bytes, max_targets: int, max_bytes: int) -> list[tuple[int, str, str | None]]:
+    """v0.35.0: a `--targets` file: UTF-8, at most `max_bytes`; one `URL|NAME MODEL` per line, `#` comment
+    lines and blank lines ignored; at most `max_targets` targets. v0.52.0: a line without MODEL gives model
+    None (the keyless check of that host: never the key, never a listing-picked model). Returns (line number, target,
     model); ValueError naming the line otherwise."""
     if len(data) > max_bytes:
         raise ValueError(f"the file is larger than {max_bytes // 1024} KiB")
@@ -129,16 +132,19 @@ def parse_targets(data: bytes, max_targets: int, max_bytes: int) -> list[tuple[i
     except UnicodeDecodeError as exc:
         line = data[:exc.start].count(b"\n") + 1
         raise ValueError(f"line {line}: not UTF-8") from None
+    import re
+    import unicodedata
     out = []
     for n, raw in enumerate(text.split("\n"), 1):
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
-        parts = line.split()
-        if len(parts) == 1:
-            raise ValueError(f"line {n}: missing MODEL (each line is `URL|NAME MODEL`)")
-        if len(parts) != 2:
-            raise ValueError(f"line {n}: expected `URL|NAME MODEL`, got {len(parts)} fields")
+        odd = next((c for c in line if c not in " \t" and (unicodedata.category(c)[0] in "CZ")), None)
+        if odd is not None:                     # U re-check: CR, U+2028, NBSP, VT … never inside a line
+            raise ValueError(f"line {n}: holds the character U+{ord(odd):04X}; separate the fields with spaces or tabs")
+        parts = [x for x in re.split(r"[ \t]+", line) if x]   # fields split on spaces and tabs only
+        if len(parts) > 2:                      # v0.52.0: `URL|NAME` alone is the keyless check of that host
+            raise ValueError(f"line {n}: expected `URL|NAME` or `URL|NAME MODEL`, got {len(parts)} fields")
         if (what := ep.url_credential_problem(parts[0])) is not None:      # v0.43.3
             raise ep.CredentialURLError(f"line {n}: {ep.url_problem_text(what)}")
         if "://" in parts[0]:                   # v0.35.1 (C1): an invalid port is refused here, before any plan
@@ -147,7 +153,7 @@ def parse_targets(data: bytes, max_targets: int, max_bytes: int) -> list[tuple[i
                 urlsplit(parts[0]).port
             except ValueError:
                 raise ValueError(f"line {n}: the port is not a number from 0 to 65535") from None
-        out.append((n, parts[0], parts[1]))
+        out.append((n, parts[0], parts[1] if len(parts) == 2 else None))
         if len(out) > max_targets:
             raise ValueError(f"line {n}: more than {max_targets} targets")
     if not out:
@@ -398,10 +404,13 @@ class ModelLens:
             if existing.target.location != target.location:   # 0.43.5 (R1, review m2): the stored spelling stays
                 target = target.model_copy(update={"location": existing.target.location})
             new_custom = {e.source for e in evidence if e.source.startswith(CUSTOM_PREFIX)}
+            new_tls = any(e.source == TLS_SOURCE for e in evidence)
             kept = [e for e in existing.evidence if e.source.startswith(KEEP_ON_RESCAN) or (keep and keep(e))
                     or e.field.startswith("exposure.")        # v0.28.0: exposure findings survive every rescan
                     # v0.44.0: a set's answers stay until a run that sent the whole set replaces them
                     or (e.source.startswith(CUSTOM_PREFIX) and e.source not in new_custom)
+                    # v0.52.0: TLS details stay until a probe that kept facts replaces them
+                    or (e.source == TLS_SOURCE and not new_tls)
                     or e.source == INDICATORS_SOURCE]         # v0.29.0: lends its first-seen dates to the rebuild
             merged = kept + list(evidence)
             merged = scope(merged) if scope else merged
@@ -1067,7 +1076,7 @@ class ModelLens:
         """The probe's request plan (part i of n of one guarded command); main thread."""
         if prep.no_key:
             return hooks.make_plan("probe", prep.base_url, prep.style, prep.model, None, prep.stages, part,
-                                   listed_price=prep.listed_price, no_key=True)
+                                   listed_price=prep.listed_price, no_key=prep.keyless_reason or True)
         return hooks.make_plan("probe", prep.base_url, prep.style, prep.model, prep.key, prep.stages, part,
                                listed_price=prep.listed_price, auth_header=prep.auth_header,
                                route_pref=prep.pref["provider"] if prep.pref else None)

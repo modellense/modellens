@@ -56,10 +56,22 @@
     return M.advanced.withSkip(body, skip === true, expect);   // 0.26.0; 0.32.0: expect_plan with it
   }
 
+  // 0.33.0: the list plan's title says which hosts get the key and how many lines send none
+  function listTitle(d) {
+    const base = "Plan: mll probe --targets (list)";
+    const hosts = d && Array.isArray(d.key_hosts) ? d.key_hosts.map((h) => M.show(h, 120)) : null;
+    const none = d && Number.isInteger(d.keyless_parts) ? d.keyless_parts : 0;
+    if (!hosts) return base;
+    const parts = [];
+    if (hosts.length) parts.push("the key goes to " + hosts.slice(0, 3).join(", ") + (hosts.length > 3 ? " and " + (hosts.length - 3) + " more" : ""));
+    if (none) parts.push(none + (none === 1 ? " line sends" : " lines send") + " no key (keyless check)");
+    return parts.length ? base + ": " + parts.join("; ") : base;
+  }
+
   // a list over the cap is refused here too (the server answers 413)
   function listProblem(text) {
     const n = targetsBytes(text);
-    if (!String(text || "").trim()) return "paste or import a list: one `URL|NAME MODEL` per line";
+    if (!String(text || "").trim()) return "paste or import a list: one `URL|NAME` or `URL|NAME MODEL` per line";
     if (n > TARGETS_MAX) return "the list is " + n + " bytes; at most " + TARGETS_MAX + " (60 KiB)";
     return null;
   }
@@ -255,7 +267,7 @@
     updateConfirm();
     let r;
     try { r = await M.api("POST", "/api/plan", listPlanBody(f, acks, skip === true, expect)); } finally { ns.busy = null; updateConfirm(); }
-    planReply(r, "Plan: mll probe --targets (list)", planList);
+    planReply(r, listTitle(r.data), planList);
   }
 
   async function doConfirm() {
@@ -321,15 +333,15 @@
     if (mode === "list") {
       const sp = ns.specs || listSpecs([]);
       return el("div", {},
-        field("new-targets", "Targets (one `URL|NAME MODEL` per line) *",
-              el("textarea", { id: "new-targets", rows: "8", placeholder: "URL|NAME MODEL, one per line" }),
-              "at most 60 KiB; a URL with user:password@ is refused. One key goes to one host only (--same-key-all-hosts is not offered)."),
+        field("new-targets", "Targets (one `URL|NAME [MODEL]` per line) *",
+              el("textarea", { id: "new-targets", rows: "8", placeholder: "URL|NAME MODEL, one per line\nURL|NAME alone = the keyless check of that host\n# comments and blank lines are skipped" }),
+              "at most 60 KiB; blank lines and # comments are skipped; a URL with user:password@ is refused. A line without MODEL is the keyless check of its host: no credential is sent to it. One key goes to one host only (--same-key-all-hosts is not offered)."),
         field("new-file", "Import a file (read in this page)", el("input", { type: "file", id: "new-file", accept: ".txt,text/plain", onchange: importFile })),
         switchField("new-nokey", "--no-key (send no credential)"),
         field("new-parallel-range", "--parallel N", W().sliderNode(el, "new-parallel", sp.parallel, "--parallel")),
         field("new-interval-range", "--host-interval S", W().sliderNode(el, "new-interval", sp.host_interval, "--host-interval"),
               "0–10 s on the slider; the box takes an exact value. Untouched = the command's default (nothing sent)."),
-        el("p", { class: "muted small", text: "No keyless check for a list: each distinct host a key would reach needs its own tick." }),
+        el("p", { class: "muted small", text: "Lines with a MODEL send the key; each distinct host it would reach needs its own tick. Lines without one send no key." }),
         el("div", { class: "actions" }, el("button", { type: "button", class: "primary", id: "new-confirm", text: "Plan", onclick: press })));
     }
     const guide = el("div", { class: "field" }, el("label", { class: "sw-row" },
@@ -403,7 +415,7 @@
 
   if (M.onConsoleChange) M.onConsoleChange(() => { if (HAS_DOM) updateConfirm(); });
 
-  M.newAnalysis = { TARGETS_MAX, MODES, endpointValues, endpointPlanBody, keylessBody, localBody, listPlanBody, listProblem,
+  M.newAnalysis = { TARGETS_MAX, MODES, endpointValues, endpointPlanBody, keylessBody, localBody, listPlanBody, listProblem, listTitle,
                     targetsBytes, mount, needsCheck, planHint, targetHost, endpointFlow, listSpecs, NOKEY_HINT, openGuided,
                     guidedState: () => ({ guided: ns.guided, pending: ns.pending, mode: ns.mode }) };
   if (typeof module !== "undefined") module.exports = M.newAnalysis;

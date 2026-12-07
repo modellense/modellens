@@ -375,10 +375,22 @@ def test_18_requests_transport_does_not_follow_redirects_itself(monkeypatch):
 
         def close(self):
             pass
-    import requests
-    monkeypatch.setattr(requests, "request", lambda *a, **kw: seen.update(kw) or R())
+    monkeypatch.setattr(ep, "_session", lambda: _Sess(lambda *a, **kw: seen.update(kw) or R()))   # v0.52.0 (M3)
     status, headers, data = ep.requests_transport("GET", "http://127.0.0.1:1/v1/models", {}, None)
-    assert seen["allow_redirects"] is False and status == 307 and headers["location"] == "http://elsewhere/"
+    assert seen["allow_redirects"] is False and status == 307
+    assert seen["auth"] is ep._no_netrc and seen["timeout"] == 90 and seen["stream"] is True and "verify" not in seen and headers["location"] == "http://elsewhere/"
+
+
+class _Sess:
+    """v0.52.0: a stand-in for the session `endpoint._session` returns."""
+    def __init__(self, fn):
+        self.request = fn
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
 
 
 def test_m8_non_json_text_kept_to_64k(monkeypatch):
@@ -391,8 +403,7 @@ def test_m8_non_json_text_kept_to_64k(monkeypatch):
 
         def close(self):
             pass
-    import requests
-    monkeypatch.setattr(requests, "request", lambda *a, **kw: R())
+    monkeypatch.setattr(ep, "_session", lambda: _Sess(lambda *a, **kw: R()))                    # v0.52.0 (M3)
     assert len(ep.requests_transport("GET", "http://h/v1/x", {}, None)[2]["_text"]) == 65536
 
 

@@ -2,6 +2,9 @@
 
 All notable changes to ModelLens (core) are listed here. Plugins keep their own changelogs under `plugins/`.
 
+## [0.52.0] - 2026-12-07
+- `mll probe` keeps TLS certificate details from its own connections, and a `--targets` line without a model checks that host without a key.
+
 ## [0.51.0] - 2026-12-07
 - `mll drift` marks each change major or minor, and `--fail-on major` exits 0 when every change is minor.
 

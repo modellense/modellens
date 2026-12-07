@@ -23,6 +23,7 @@ import yaml
 from .. import families
 from .. import hooks
 from .. import signatures as sig
+from .. import tlsinfo
 from ..progress import Progress, usage_of
 from ..secrets import scrub
 from ..schemas import Evidence
@@ -311,14 +312,39 @@ def requests_transport(method: str, url: str, headers: dict, body: dict | None, 
     307). ChatClient._http decides which redirects to follow. v0.21.0: the body is streamed and at most
     MAX_LISTING_BYTES decoded bytes are read (a gzip body counts after decoding, so a compression bomb stops at the cap).
     v0.31.0: `max_bytes`, per call (ChatClient passes it only when a caller asks; refdata: 32 MiB)."""
-    import requests  # local import keeps the module importable without network libs
-    r = requests.request(method, url, headers=headers, json=body, timeout=90, allow_redirects=False, stream=True,
-                         auth=_no_netrc)
-    try:
-        raw, cut = read_capped(r.raw.stream(READ_CHUNK, decode_content=True), max_bytes)
-    finally:
-        r.close()
+    from .. import tlsinfo
+    tlsinfo.clear()                  # v0.52.0 (T1): the facts of this call's own connection only
+    with _session() as s:            # v0.52.0: one short-lived session per call (one connection, as before)
+        r = s.request(method, url, headers=headers, json=body, timeout=90, allow_redirects=False, stream=True,
+                      auth=_no_netrc)
+        try:
+            raw, cut = read_capped(r.raw.stream(READ_CHUNK, decode_content=True), max_bytes)
+        finally:
+            r.close()
     return r.status_code, {k.lower(): v for k, v in r.headers.items()}, parse_body(raw, cut)
+
+
+def _session():
+    """v0.52.0: the one seam tests patch: a requests Session whose https adapter records TLS facts
+    (`tlsinfo`); verification, proxies and the CA bundle from the environment as requests handles them."""
+    from .. import tlsinfo
+    return tlsinfo.session()
+
+
+def _tls_host(h: str) -> str:
+    """v0.52.0: one spelling for comparing hosts: no trailing dot, lower case, IDNA (urllib3 drops the
+    dot and requests sends punycode)."""
+    h = h.rstrip(".").lower()
+    try:
+        return h.encode("idna").decode("ascii")
+    except (UnicodeError, ValueError):
+        return h
+
+
+def last_tls() -> dict | None:
+    """v0.52.0: the TLS facts of the last connection this thread opened since the last transport call, or None."""
+    from .. import tlsinfo
+    return tlsinfo.last()
 
 
 class AuthRejected(RuntimeError):
@@ -1019,6 +1045,8 @@ class ChatClient:
     # v0.32.0: {ms, output_tokens, note} of each timed chat reply (`_counted` only), in memory only; `clock`
     # None = the module's CLOCK, looked up at call time (tests drive time without sleeping)
     timings: list[dict] = field(default_factory=list)
+    tls: dict | None = None          # v0.52.0 (T3): the first TLS facts of a call to the base origin
+    tls_seen: set = field(default_factory=set)   # v0.52.0: distinct leaf sha256 values this run
     clock: Any = None
     # v0.34.0: a sweep's `ListingShare`; the first keyed GET of a /models page per exact
     # URL + headers is sent, later clients of the same group get its reply as if they had read it. None = no sharing
@@ -1134,12 +1162,14 @@ class ChatClient:
                 self.http_requests += 1
                 self.redirect_hops += 1 if hops else 0
                 c0 = clock() if timed else 0.0
+                tlsinfo.clear()                # v0.52.0: never another call's facts
                 if max_bytes is None:         # v0.31.0 (M1a): the transport's own default (8 MiB), as before
                     status, headers, data = self.transport(method, url, self._headers(auth), body)
                 else:
                     status, headers, data = self.transport(method, url, self._headers(auth), body,
                                                            max_bytes=max_bytes)
                 spent += (clock() - c0) if timed else 0.0
+                self._keep_tls(url)
                 self._dispatch(method, path, status, data, body, None, headers)
                 nxt = self._redirect(url, status, headers) if follow and hops < MAX_REDIRECTS else None
                 if nxt is None:
@@ -1160,6 +1190,26 @@ class ChatClient:
                                  "headers": {str(k).lower(): str(v) for k, v in (headers or {}).items()},
                                  "text": canonical_text(data)})
         return status, headers, data
+
+    def _keep_tls(self, url: str) -> None:
+        """v0.52.0 (T3): keep the facts of this call's connection when it went to the base URL's scheme,
+        host and port over https; the first kept value wins, every distinct leaf is counted."""
+        f = tlsinfo.last()
+        if not isinstance(f, dict):
+            return
+        try:
+            u, b = urlsplit(url), urlsplit(self._url(""))
+            same = (u.scheme == b.scheme == "https" == f.get("scheme") and u.hostname and b.hostname
+                    and _tls_host(u.hostname) == _tls_host(b.hostname) == _tls_host(str(f.get("host") or ""))
+                    and (u.port or 443) == (b.port or 443) == (f.get("port") or 443))
+        except ValueError:
+            return
+        if not same:
+            return
+        if f.get("sha256"):
+            self.tls_seen.add(f["sha256"])
+        if self.tls is None:
+            self.tls = dict(f)
 
     def _timed(self, method: str, path: str, status: int | None, data: Any, hops: int, ms: float,
                note: str | None) -> None:
@@ -2939,6 +2989,12 @@ def detect_endpoint(base_url: str, model: str | None = None, api_style: str | No
     from datetime import datetime, timezone
     ev.append(timing.evidence(client.timings, datetime.now(timezone.utc).isoformat()))
     ev += reply_models_evidence(client.reply_models)      # v0.43.0: what the replies reported
+    if client.tls is not None:              # v0.52.0 (T4): only when this run kept facts (M2: else the stored one stays)
+        tv = dict(client.tls)
+        others = len(client.tls_seen - {tv.get("sha256")})
+        if others:
+            tv["others"] = others
+        ev.append(tlsinfo.evidence(tv, datetime.now(timezone.utc).isoformat()))
     if client.retries:                      # v0.43.0: stderr summary only, never stored
         details["retries"] = {"count": client.retries, "waited_s": round(client.retry_waited, 3)}
     # v0.43.2 (A6, review M3): every transport call of this client (the keyed `GET /models`, service probes, data
