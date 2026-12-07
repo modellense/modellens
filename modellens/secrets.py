@@ -191,6 +191,34 @@ def _sha(s: str) -> str:
     return hashlib.sha256(s.encode("utf-8")).hexdigest()
 
 
+def scrub_keys_tree(value, keys: Iterable[str | None]):
+    """v0.52.1: every string in a JSON-like value (dict keys too) through `scrub` with the key in use."""
+    if isinstance(value, str):
+        return scrub(value, keys)
+    if isinstance(value, list):
+        return [scrub_keys_tree(v, keys) for v in value]
+    if isinstance(value, tuple):
+        return tuple(scrub_keys_tree(v, keys) for v in value)
+    if isinstance(value, dict):
+        return {scrub(k, keys) if isinstance(k, str) else k: scrub_keys_tree(v, keys) for k, v in value.items()}
+    return value
+
+
+def scrub_evidence(evidence, keys: Iterable[str | None]):
+    """v0.52.1: measured evidence with every reply-derived string (value, note) scrubbed of the key in use
+    before anything stores it (a served id, listing id or header that echoes the key). None stays None."""
+    if evidence is None:
+        return None
+    keys = [k for k in keys if k]
+    if not keys:
+        return evidence
+    out = []
+    for e in evidence:
+        v, n = scrub_keys_tree(e.value, keys), scrub(e.note, keys) if isinstance(e.note, str) else e.note
+        out.append(e if (v == e.value and n == e.note) else e.model_copy(update={"value": v, "note": n}))
+    return out
+
+
 def scrub_tree(value, extras: tuple | None = None):
     """Every string in a JSON-like value (dict keys too), scrubbed with the registered secrets."""
     extras = registered() if extras is None else extras

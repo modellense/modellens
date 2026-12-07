@@ -484,7 +484,18 @@ def _print_plan(prog, prep: Prepared) -> None:
 def measure(lens, prep: Prepared, *, transport=None, progress=None, prog=None, measured_at: str | None = None,
             listing_share=None) -> Measurement:
     """One run's requests; call it inside the guarded scope of the command (`hooks.command` or `command_parts`). Never
-    stores anything (v0.30.0)."""
+    stores anything (v0.30.0). v0.52.1: every stage's evidence comes back scrubbed of the key
+    in use (a served id, listing id or header that echoes it never reaches the comparison, the profile or history)."""
+    from .secrets import scrub_evidence
+    m = _measure(lens, prep, transport=transport, progress=progress, prog=prog, measured_at=measured_at,
+                 listing_share=listing_share)
+    keys = [prep.key, os.environ.get("MODELLENS_API_KEY")]
+    m.now = {k: scrub_evidence(v, keys) if isinstance(v, list) else v for k, v in m.now.items()}
+    return m
+
+
+def _measure(lens, prep: Prepared, *, transport=None, progress=None, prog=None, measured_at: str | None = None,
+             listing_share=None) -> Measurement:
     from . import routing
     from . import service_probes as sp
     from .progress import Progress
@@ -1088,7 +1099,12 @@ def imported_only(p) -> bool:
 def keyless_only(p) -> bool:
     """v0.52.0 (plan U): a profile that holds only keyless recon (`deployment.recon` = keyless, kept only
     while no keyed stage ran) and is not stored `auth: none`: no key was ever sent there, so a sweep never starts to."""
-    return p.get("deployment.recon") == "keyless" and not auth_none(p)
+    return ep.keyless_profile(p)          # v0.52.1: one rule, in endpoint
+
+
+# v0.52.1: the one text for `drift MODEL_ID`'s refusal and the sweep's skip note
+KEYLESS_PROBE_FIRST = "probe its URL with a MODEL (and MODELLENS_API_KEY set if it needs a key) first"
+KEYLESS_DRIFT_REFUSAL = f"{ep.KEYLESS_PROFILE_REASON}: nothing sent; {KEYLESS_PROBE_FIRST}"
 
 
 def sweep_targets(lens, provider: str | None = None) -> list[str]:

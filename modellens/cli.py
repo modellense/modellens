@@ -1316,8 +1316,10 @@ def drift(ctx, pid, intensity, show_history, limit, as_json, auth_header, route_
         for c in rows:
             click.echo(f"  {c['at']}  {c['signal']}: {escape_control(str(c['from']))} -> {escape_control(str(c['to']))}")
         return
+    prof = lens.store.get(pid)
+    if prof is not None and dm.keyless_only(prof):    # v0.52.1: as a sweep, before any plan or request
+        raise click.UsageError(dm.KEYLESS_DRIFT_REFUSAL)
     if auth_header is not None:               # v0.43.2 (A1): never silently ignored on an `auth: none` profile
-        prof = lens.store.get(pid)
         if prof is not None and dm.auth_none(prof):
             raise click.UsageError(dm.auth_none_refusal(prof))
     prog = progress_for(verbose, quiet)
@@ -1380,8 +1382,9 @@ def _sweep_pids(lens, provider):
     try:
         return dm.sweep_targets(lens, provider)
     except KeyError:
-        raise click.ClickException(f"no provider {escape_control(str(provider))[:70]} (see `mll provider list`)") \
-            from None
+        from .secrets import scrub              # v0.52.1: a name that is the key is never echoed
+        shown = escape_control(scrub(str(provider), [os.environ.get("MODELLENS_API_KEY")]))[:70]
+        raise click.ClickException(f"no provider {shown} (see `mll provider list`)") from None
 
 
 def sweep_key_hosts(lens, pids, auth_header=None) -> dict:
@@ -1422,8 +1425,8 @@ def _drift_sweep(lens, provider, intensity, as_json, auth_header, route_pref, re
     keyless = [p for p in pids if (pr := lens.store.get(p)) is not None and dm.keyless_only(pr)]
     if keyless:                               # v0.52.0 (plan U): a sweep never sends the key to them
         pids = [p for p in pids if p not in set(keyless)]
-        click.echo(f"note: {_n(len(keyless), 'keyless-only profile')} not swept: probe one with a MODEL first, e.g. "
-                   f"{keyless[0]}", err=True)
+        click.echo(f"note: {_n(len(keyless), 'keyless-only profile')} not swept (first probed without a key): "
+                   f"{dm.KEYLESS_PROBE_FIRST}, e.g. {keyless[0]}", err=True)
     if pids and os.environ.get("MODELLENS_API_KEY") and not same_key:
         origins = sweep_key_hosts(lens, pids, auth_header)
         if len(origins) > 1:

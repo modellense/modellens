@@ -69,6 +69,9 @@ Backends
   with `Retry-After: 1`, every later request the plain stub's reply).
   v0.43.2 (REPLY_PROVIDER_MODES, not in STUB_MODES): router-provider (router-gen404: an OpenRouter-shaped listing, `gen-`
   reply ids and a 404 on GET /generation, plus a top-level `provider` of SERVED_PROVIDER in every chat reply).
+  v0.52.1 (KEYLESS_CHAT_MODES, not in STUB_MODES): keyless-chat (chat POSTs answer like chat-echo when they carry no
+  Authorization/x-api-key header and a 403 "authentication failed" with a provider link (KEYLESS_CHAT_403) when they
+  do; GETs as the plain stub), ratelimit-body (every chat POST gets a 400 {"message": "API rate limit exceeded"}).
   v0.43.4 (CUT_MODES, not in STUB_MODES; field trial B1): cut-reply (every chat POST gets a 200 with its full
   Content-Length, half of the body, then the connection is closed: a transport error mid-reply; GETs as the plain stub).
   v0.31.0 (reference data; REFDATA_MODES, not in STUB_MODES): refdata-modelsdev (GET /api.json serves a trimmed copy
@@ -200,6 +203,12 @@ REPLY_PROVIDER_MODES = ("router-provider",)
 # v0.43.4 (field trial B1): a chat reply cut off mid-body (the connection closed after half of a declared
 # Content-Length). Not in STUB_MODES (route goldens enumerate those).
 CUT_MODES = ("cut-reply",)
+# v0.52.1 (field trial): an endpoint that answers anonymous chats and refuses a key it does not
+# know, and a rate limit said only in the body. Not in STUB_MODES (route goldens enumerate those).
+KEYLESS_CHAT_MODES = ("keyless-chat", "ratelimit-body")
+KEYLESS_CHAT_403 = {"message": "Forbidden: authentication failed. Please generate a new one at "
+                               "https://keys.example/oauth/authorize?token=stub0"}
+RATELIMIT_BODY = {"message": "API rate limit exceeded"}
 SERVED_PROVIDER = "StubServedBy"
 # v0.41.0: listing paths on a root base; replies by shape only, SYNTHETIC ids. Not in STUB_MODES (route
 # goldens enumerate those).
@@ -1001,7 +1010,7 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--mode", choices=STUB_MODES + nokey_modes() + CANARY_MODES + INDICATOR_MODES + SWEEP_MODES + TIMING_MODES
                     + REFDATA_MODES + VANISH_MODES + AA_MODES + FREE_MODES + GUARD_CURLY_MODES + CHAT_MODES + MEDIA_MODES
                     + LISTING_PATH_MODES + RDAP_MODES + REPLY_RETRY_MODES + REPLY_PROVIDER_MODES + CUT_MODES + PROXY_MODES
-                    + FAMILY_MODES + DRIFT_SEVERITY_MODES,
+                    + FAMILY_MODES + DRIFT_SEVERITY_MODES + KEYLESS_CHAT_MODES,
                     help="stub: edge-case mode")
     ap.add_argument("--leak-log", default=None, help="stub, mode leaky-reseller: append every prompt to this JSON-lines "
                                                      "file (v0.28.0)")
@@ -1561,6 +1570,11 @@ def make_stub_app(mode: str | None = None, max_requests: int = 1000, seed: int =
                                                "param": None, "code": "model_not_found"}}, 404)
         if counter.over():
             return _err(429, "request cap reached")
+        if mode in KEYLESS_CHAT_MODES and req.method == "POST":     # v0.52.1
+            if mode == "ratelimit-body":
+                return JSONResponse(RATELIMIT_BODY, 400)
+            if "authorization" in req.headers or "x-api-key" in req.headers:
+                return JSONResponse(KEYLESS_CHAT_403, 403)
         if mode in CUT_MODES and req.method == "POST":        # v0.43.4: half a reply, then the connection closes
             return _CutReply()
         if mode == "retry-after" and not state.get("retry_sent"):     # v0.43.0: the run's first chat POST only
@@ -1599,7 +1613,7 @@ def make_stub_app(mode: str | None = None, max_requests: int = 1000, seed: int =
                 return _shaped(anthropic, status, "invalid_request_error", doc)
             from starlette.responses import Response
             return Response(doc, 200, media_type="application/json") if isinstance(doc, bytes) else JSONResponse(doc)
-        echo_modes = CHAT_MODES + MEDIA_MODES
+        echo_modes = CHAT_MODES + MEDIA_MODES + ("keyless-chat",)
         checked = _check_request(b, max_messages=CHAT_MAX_MESSAGES if mode in echo_modes else None)
         if not isinstance(checked, tuple):
             return checked

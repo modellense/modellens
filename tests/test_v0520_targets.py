@@ -130,7 +130,7 @@ def test_U4_drift_all_skips_keyless_only_profiles(tmp_path, monkeypatch):
     f.log.clear()
     r = run(tmp_path, ["drift", "--all", "--plan-only"], monkeypatch, f, env={"MODELLENS_API_KEY": KEY})
     assert r.exit_code == 0, r.output
-    assert "note: 1 keyless-only profile not swept: probe one with a MODEL first" in r.output
+    assert "note: 1 keyless-only profile not swept (first probed without a key): probe its URL with a MODEL" in r.output
     assert profs[H2].id in r.output and f.log == []
     assert sum(ln.startswith("credentials:") for ln in r.output.splitlines()) == 1
 

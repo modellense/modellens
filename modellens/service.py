@@ -1089,17 +1089,22 @@ class ModelLens:
         if prep.no_key:
             return ep.detect_keyless(prep.base_url, prep.model, prep.style, transport, progress=progress,
                                      intensity=prep.intensity, plan_shown=plan_shown, lpaths=prep.lpaths)
-        return ep.detect_endpoint(prep.base_url, prep.model, prep.api_style, prep.api_key, prep.guardrails, transport,
-                                  progress=progress, intensity=prep.intensity,
-                                  guardrail_level=prep.level, auth_header=prep.auth_header, route_pref=prep.pref,
-                                  plan_shown=plan_shown, media=prep.media, lpaths=prep.lpaths, custom=prep.custom)
+        from .secrets import scrub_evidence
+        ev, details = ep.detect_endpoint(prep.base_url, prep.model, prep.api_style, prep.api_key, prep.guardrails,
+                                         transport, progress=progress, intensity=prep.intensity,
+                                         guardrail_level=prep.level, auth_header=prep.auth_header, route_pref=prep.pref,
+                                         plan_shown=plan_shown, media=prep.media, lpaths=prep.lpaths, custom=prep.custom)
+        # v0.52.1: a served id or header that echoes the key is never stored
+        return scrub_evidence(ev, [prep.key, prep.api_key, os.environ.get("MODELLENS_API_KEY")]), details
 
     def _store_rejected(self, prep: "ProbePrep", exc: ep.AuthRejected) -> None:
         """v0.21.0: keep what was learned before a 401/403; sets `exc.profile_id`."""
         note = exc.stop_note                # v0.41.0 (M2): ChatNotFound says no chat API answered at this base
         tgt = Target(kind="endpoint", location=prep.base_url, model_hint=exc.details.get("model"),
                      api_style=exc.details.get("api_style") or prep.style)
-        ev = [e.model_copy(update={"note": f"{e.note}; {note}" if e.note else note}) for e in exc.evidence]
+        from .secrets import scrub_evidence     # v0.52.1
+        ev = [e.model_copy(update={"note": f"{e.note}; {note}" if e.note else note}) for e in
+              scrub_evidence(exc.evidence, [prep.key, prep.api_key, os.environ.get("MODELLENS_API_KEY")])]
         exc.profile_id = self._store_partial(tgt, ev, exc.details.get("keyless")).id
 
     def _store_not_served(self, prep: "ProbePrep", exc: ep.ModelNotServed):
@@ -1418,7 +1423,7 @@ class ModelLens:
                           temperature_ok=temperature_ok, progress=progress, route_pref=route_pref)
         if not c.model:
             models = c.list_models()
-            c.model = models[0] if models else None
+            c.model = ep.first_model(models, c.api_style, c.api_key) if models else None   # 0.52.1 (review M1, m1)
         return c
 
 
@@ -1793,7 +1798,9 @@ class ModelLens:
             from . import routing
             eff = routing.effective(route_pref, p)          # v0.27.0: the explicit choice, else the stored one
             return EndpointEvaluator(p.target.location, p.target.model_hint, p.target.api_style, transport=transport,
-                                     temperature_ok=known, auth_header=ep.stored_auth_header(p),
+                                     temperature_ok=known,
+                                     # v0.52.1: evaluate and mll-modify compare get no key either
+                                     auth_header=ep.NO_AUTH if ep.keyless_profile(p) else ep.stored_auth_header(p),
                                      route_pref=eff if eff else "none", retry_budget=retry_budget)
         loc = Path(p.target.location)
         if not (loc.is_dir() and (loc / "config.json").exists()):

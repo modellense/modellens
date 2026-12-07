@@ -493,11 +493,27 @@ def stored_auth_header(profile: Any) -> str | None:
     return v if v in AUTH_HEADERS or v == NO_AUTH else None
 
 
+KEYLESS_PROFILE_REASON = "this profile was first probed without a key"      # v0.52.1
+
+
+def keyless_profile(profile: Any) -> bool:
+    """v0.52.1: a stored profile whose recon is keyless (`deployment.recon` = keyless, kept while no keyed
+    probe stage ran) and that is not stored `auth: none` (its own rule and reason). No command acting on such a stored
+    profile sends the key (chat, evaluate, compare, route suggest, canary); probing its URL with the
+    key set is how a key is added. `drift.keyless_only` is this rule."""
+    if profile is None:
+        return False
+    return profile.get("deployment.recon") == "keyless" and stored_auth_header(profile) != NO_AUTH
+
+
 def effective_auth_header(style: str, auth_header: str | None = None, profile: Any = None) -> str | None:
     """v0.23.0: the header choice a keyed client gets, factored out of `client_for` (the plan's credential
     origin uses the same rule): the explicit one, else the profile's stored choice; None = the style's default. An
     OpenAI-style endpoint always gets Bearer (None). v0.43.0: NO_AUTH (passed by a NAME probe of a remote `auth: none`
-    endpoint, or stored on its profile) wins over everything, in both styles: no key is sent."""
+    endpoint, or stored on its profile) wins over everything, in both styles: no key is sent. v0.52.1: a keyless profile (`keyless_profile`) is checked first, before the families and any explicit header:
+    NO_AUTH."""
+    if keyless_profile(profile):
+        return NO_AUTH
     stored = stored_auth_header(profile)
     if (fam := families.get(style)) is not None:
         # v0.48.0 (R3, review M3): ollama/tgi/llamacpp send no key unless bearer is asked for (typed, or stored by such
@@ -737,6 +753,8 @@ def credential_origin(base_url: str, style: str, api_key: str | None, *, auth_he
     never part of it."""
     if no_key:      # v0.31.0: a string names why no credential is sent (reference data); True is --no-key
         return {"sent": False, "reason": no_key if isinstance(no_key, str) else "--no-key"}
+    if keyless_profile(profile):    # v0.52.1: before the family, auth: none and no-key reasons
+        return {"sent": False, "reason": KEYLESS_PROFILE_REASON}
     if (fam := families.get(style)) is not None:
         # v0.48.1 (backlog 198): the family's own rule decides, the stored `none` every ollama/tgi/llamacpp profile
         # keeps included, and an explicit --auth-header bearer over it is what the client sends (client_for)
@@ -1838,15 +1856,20 @@ def listing_only(client: ChatClient) -> list[Evidence]:
             ev.append(E("deployment.available_models_capped", client.models_capped, 0.9, "endpoint:GET /models",
                         f"sanity cap of {MAX_MODELS} model ids"))
         if not client.model:
-            client.model = first_model(models, client.api_style)
+            client.model = first_model(models, client.api_style, client.api_key)
     return ev
 
 
-def first_model(models: list[str], style: str | None) -> str | None:
+def first_model(models: list[str], style: str | None, key: str | None = None) -> str | None:
     """v0.48.1 (backlog 199): the first listed id the style can put in its requests (a family's `check_model`); a
-    refused id is skipped, never raised mid-run. OpenAI and Anthropic style take the first, as before."""
+    refused id is skipped, never raised mid-run. OpenAI and Anthropic style take the first, as before.
+    v0.52.1: an id that `secrets.scrub` changes (with the key in use) is skipped: it would become the
+    stored `target.model_hint` raw."""
+    from ..secrets import scrub
     fam = families.get(style)
     for m in models:
+        if not isinstance(m, str) or scrub(m, [key] if key else []) != m:
+            continue
         if fam is None:
             return m
         try:

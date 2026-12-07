@@ -42,6 +42,12 @@ MODEL_ID_RE = re.compile(r"[0-9a-f]{12}")
 STAGE = "chat"
 NO_CHAT_REPLY = "no chat reply recorded for this profile; run `mll probe` first"
 LOCAL_NEEDS_HF = "local chat needs a Hugging Face model folder (config.json + weights)"
+# v0.52.1: an error turn's line. Every http(s):// run of a provider message becomes its host (+ "/…" when
+# anything followed), so no link or query token is echoed; linear (two adjacent classes, no nesting; 8 MiB timing test)
+URL_RUN_RE = re.compile(r"https?://([^\s/?#\"'<>]*)([^\s\"'<>]*)", re.IGNORECASE)
+RATE_LIMIT_RE = re.compile(r"rate[ -]?limit", re.IGNORECASE)
+ERROR_CUT = 200
+NEEDS_KEY_HINT = "probe its URL with MODELLENS_API_KEY set to use one"
 
 
 class ChatRefused(Exception):
@@ -300,6 +306,37 @@ def _now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
+# ---------------------------------------------------------------- error lines (v0.52.1)
+def reduce_urls(text: str) -> str:
+    """Every http(s):// run reduced to its host (user info dropped, port kept), "/…" when a path/query followed."""
+    def one(m: re.Match) -> str:
+        return m.group(1).rsplit("@", 1)[-1] + ("/…" if m.group(2) else "")
+    return URL_RUN_RE.sub(one, text)
+
+
+def error_line(status: int, raw: Any, headers: Any, host: str, key_sent: bool, keys) -> str:
+    """The screen (and log) line of a failed chat reply. Order: scrub whole → reduce URLs → escape →
+    cut. A 429, or a 4xx/5xx whose message says "rate limit", is a rate limit (+ a valid Retry-After); a 401/403 says
+    whether the key was refused or none was sent (`key_sent` = the client's own key after K1); otherwise `HTTP N`."""
+    from .detectors import endpoint as ep
+    from .secrets import scrub
+    msg = scrub(ep.error_message(raw) or "", list(keys))
+    rate = status == 429 or (status >= 400 and RATE_LIMIT_RE.search(msg) is not None)
+    msg = ep.escape_control(reduce_urls(msg))[:ERROR_CUT]
+    h = ep.escape_control(scrub(str(host or ""), list(keys)))[:120]
+    if rate:
+        head = f"Rate limited by {h} (HTTP {status}): try again later"
+        secs = ep.retry_after_seconds(headers)
+        if secs is not None:
+            head += f" (Retry-After: {int(round(secs))} s)"
+    elif status in (401, 403):
+        head = (f"{h} refused the key (HTTP {status})" if key_sent else
+                f"{h} needs a key (HTTP {status}): {NEEDS_KEY_HINT}")
+    else:
+        head = f"HTTP {status}"
+    return head + (f": {msg}" if msg else "")
+
+
 # ---------------------------------------------------------------- engines
 @dataclass
 class Reply:
@@ -323,10 +360,14 @@ class EndpointEngine:
         r = self.client.converse(messages, system=system, max_tokens=self.max_tokens, temperature=self.temperature,
                                  attachments=attachments, audio_voice=self.voice)
         if (r.status >= 400 and not r.blocked) or 300 <= r.status < 400:
-            from .secrets import scrub              # scrub whole (the key in use), escape, then cut
+            from urllib.parse import urlsplit       # scrub whole (the key in use), escape, then cut
             keys = [self.client.api_key, os.environ.get("MODELLENS_API_KEY")]
-            msg = ep.escape_control(scrub(ep.error_message(r.raw) or "", keys))[:200]
-            return Reply(False, status=r.status, error=f"HTTP {r.status}" + (f": {msg}" if msg else ""))
+            try:
+                host = urlsplit(self.client.base_url).hostname or ""
+            except ValueError:
+                host = ""
+            return Reply(False, status=r.status, error=error_line(r.status, r.raw, r.headers, host,
+                                                                  bool(self.client.api_key), keys))
         if ep.truncated(r.raw):                     # v0.39.0: a cut reply is an error turn, never empty text
             cap = media.AUDIO_TRANSPORT_MAX if self.voice is not None else ep.MAX_LISTING_BYTES
             return Reply(False, status=r.status, error=f"HTTP {r.status}: the reply is over the {cap}-byte read cap; "

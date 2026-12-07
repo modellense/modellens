@@ -2,6 +2,9 @@
 
 All notable changes to ModelLens (core) are listed here. Plugins keep their own changelogs under `plugins/`.
 
+## [0.52.1] - 2026-12-07
+- A model first probed without a key gets no key from chat or other commands, and chat errors say plainly what went wrong.
+
 ## [0.52.0] - 2026-12-07
 - `mll probe` keeps TLS certificate details from its own connections, and a `--targets` line without a model checks that host without a key.
 
