@@ -10,3 +10,4 @@ build/
 tests/fixtures/fld/runs/
 .DS_Store
 node_modules/
+uv.lock
