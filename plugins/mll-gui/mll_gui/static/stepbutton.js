@@ -20,24 +20,25 @@
 
   // deps: {api, consoleEntry, consoleState, watchJob, adv (advanced.js exports), el, planFirst()}; o: the page's options
   function makeFlow(kind, o, deps) {
-    const f = { kind, token: null, entry: null, doc: null, count: 0, warnings: [], ticks: [], refused: false, armed: false,
+    const f = { kind, token: null, entry: null, doc: null, digest: null, count: 0, warnings: [], ticks: [], refused: false, armed: false,
                 pending: null, job: null, check: null, whole: false, typed: "", msg: "", msgCls: "", gen: 0 };
     const changed = () => { if (o.onChange) o.onChange(); };
     const say = (t, cls) => { f.msg = t || ""; f.msgCls = cls || ""; changed(); };
-    const reset = () => { f.token = null; f.entry = null; f.doc = null; f.count = 0; f.armed = false; f.refused = false; f.whole = false; f.typed = ""; };
+    const reset = () => { f.token = null; f.entry = null; f.doc = null; f.digest = null; f.count = 0; f.armed = false; f.refused = false; f.whole = false; f.typed = ""; };
     const A = deps.adv;
 
     function input() {
       const cs = deps.consoleState ? deps.consoleState() : null;
       const e = cs && cs.entries ? cs.entries.find((x) => x.id === f.entry) : null;
-      const shown = kind === "step" ? Boolean(f.token) : Boolean(A.confirmState(f.token, cs, f.entry).enabled);
+      // 0.32.0: a plan that stopped on warnings has no token; its console entry counts as shown the same way
+      const shown = kind === "step" ? Boolean(f.token) : Boolean(A.confirmState(f.token || (f.digest ? "ticks" : null), cs, f.entry).enabled);
       const needTyped = (kind === "remove" && f.whole) || Boolean(kind === "step" && o.typedCount && f.token);
       const want = kind === "step" && o.typedCount ? String(o.typedCount()) : String(f.count);
       return { kind, labels: kind === "step" ? labelsOf(o) : null, running: typeof f.job === "string" && f.pending !== "keyless",
                pending: f.pending === "keyless" && typeof f.job !== "string" ? "keyless-wait" : f.pending,
-               warnings: f.token ? [] : f.warnings, ticked: f.ticks.filter((id) => f.warnings.some((w) => w.id === id)).length,
+               warnings: f.token ? [] : f.warnings, ticked: M.tickedCount(f.warnings, f.ticks),
                refused: f.refused, token: f.token, stale: Boolean(e && e.stale), shown, armed: f.armed,
-               planFirst: deps.planFirst ? deps.planFirst() !== false : true, canSkip: kind === "plan", doc: f.doc, count: f.count,
+               planFirst: deps.planFirst ? deps.planFirst() !== false : true, canSkip: kind === "plan", doc: f.doc, digest: f.digest, count: f.count,
                typedNeeded: needTyped, typedOk: needTyped && f.typed.trim() === want };
     }
 
@@ -73,7 +74,7 @@
     }
 
     // ---------------------------------------------------------------- plan
-    async function plan(skip) {
+    async function plan(skip, expect) {
       const values = o.values();
       if (!values) return { done: "none" };
       const acks = f.warnings.length ? f.ticks.slice() : [];
@@ -88,7 +89,7 @@
           const need = values.no_key !== true && keySet !== false && A.keylessStyle(values.style);
           if (need && !f.check) { f.pending = "keyless"; say("keyless check (no credentials): see the console"); }
           const watch = (id, cmdline, title) => { f.job = id; changed(); return deps.watchJob(id, cmdline, title); };
-          const res = await A.keylessThenPlan(values, need, (check) => A.withSkip(A.planBody(cmd, values, acks, need, check), skip),
+          const res = await A.keylessThenPlan(values, need, (check) => A.withSkip(A.planBody(cmd, values, acks, need, check), skip, expect),
             { api: deps.api, watchJob: watch, keylessResult: (started, kres) => deps.consoleEntry({ kind: "keyless", badge: kres.ok ? "ok" : "failed",
                 title: "Keyless check result: " + M.show(started.location, 200), node: A.keylessNodes(deps.el, kres), cmdline: started.cmdline || "" }) },
             f.check);
@@ -97,7 +98,7 @@
           f.check = res.check;
           r = res.plan;
         } else {
-          r = await deps.api("POST", "/api/plan", A.withSkip(A.planBody(cmd, values, acks), skip));
+          r = await deps.api("POST", "/api/plan", A.withSkip(A.planBody(cmd, values, acks), skip, expect));
         }
       } finally { f.pending = null; f.job = null; changed(); }
       if (gen !== f.gen) { changed(); return { done: "stale" }; }      // the form changed meanwhile
@@ -106,9 +107,10 @@
       if (warnings.length) { f.warnings = warnings; f.ticks = []; }
       if (r.status !== 200) {
         if (warnings.length && d.plan) {
-          const e = deps.consoleEntry({ kind: "plan", title: "Plan: " + label + " (warnings to tick)", badge: "plan", node: A.planEntryNodes(deps.el, d), cmdline: d.cmdline || "" });
-          f.entry = e.id;
-          say("tick each warning, then press Plan (the plan is in the console)");
+          const e = deps.consoleEntry({ kind: "plan", title: "Plan: " + label + (warnings.length === 1 ? " (a warning to tick)" : " (warnings to tick)"), badge: "plan", node: A.planEntryNodes(deps.el, d), cmdline: d.cmdline || "" });
+          // 0.32.0: the plan the ticks are for; the button runs it once every warning is ticked
+          f.entry = e.id; f.doc = d.plan; f.digest = typeof d.plan_digest === "string" ? d.plan_digest : null;
+          say(M.tickHint(warnings.length, deps.planFirst ? deps.planFirst() !== false : true));
           return { done: "warnings" };
         }
         refused(r, "Plan refused: " + label);
@@ -185,7 +187,7 @@
       return { done: "second" };
     }
 
-    const acts = kind === "plan" ? { plan: () => plan(false), skip: () => plan(true), run }
+    const acts = kind === "plan" ? { plan: () => plan(false), skip: (st) => plan(true, st && st.expect ? f.digest : null), run }
       : kind === "remove" ? { plan: dryRun, run: remove } : { plan: first, run: second };
 
     function state() { return M.runButton.state(input()); }
@@ -195,9 +197,9 @@
       if (st.action === "stop") { if (typeof f.job === "string" && deps.stopJob) deps.stopJob(f.job); return Promise.resolve({ done: "stop" }); }
       if (st.action === "show") { if (deps.show) deps.show(f.entry); return Promise.resolve({ done: "show" }); }
       const a = acts[st.action];
-      return a ? a() : Promise.resolve({ done: "none" });
+      return a ? a(st) : Promise.resolve({ done: "none" });
     }
-    function tick(ids) { f.ticks = Array.from(new Set(ids || [])); changed(); }
+    function tick(ids) { f.ticks = Array.from(new Set(ids || [])); f.armed = false; changed(); }   // 0.32.0 (review m4): re-arm
     function type(text) { f.typed = String(text === undefined || text === null ? "" : text); changed(); }
     function arm() { f.armed = true; changed(); }
 
@@ -238,17 +240,17 @@
       if (o.name) btn.setAttribute("aria-label", o.name + ": " + (btn.firstChild ? btn.firstChild.textContent : ""));
       msg.textContent = f.msg; msg.className = "status small step-msg" + (f.msgCls ? " " + f.msgCls : "");
       const ws = f.token ? [] : f.warnings;
-      const key = ws.map((w) => w.id).join("\n");
+      const key = ws.map((w) => M.ackId(w)).join("\n");
       if (key !== ackKey) {                       // redraw the ticks only when the warnings change (keeps focus)
         ackKey = key;
         M.clear(acks);
         acks.hidden = !ws.length;
         if (ws.length) {
-          acks.append(el("p", { class: "small", text: "Tick each warning, then press Plan:" }));
+          acks.append(el("p", { class: "small", text: M.tickHeading(ws.length) }));
           for (const w of ws) {
-            const box = el("input", { type: "checkbox", class: "step-ack", "data-id": w.id });
+            const box = el("input", { type: "checkbox", class: "step-ack", "data-id": M.ackId(w) });
             box.addEventListener("change", () => flow.tick(Array.from(acks.querySelectorAll("input.step-ack")).filter((x) => x.checked).map((x) => x.getAttribute("data-id"))));
-            acks.append(el("label", { class: "small pc-ack" }, box, " " + M.show(w.id + ": " + w.text, 600)));
+            acks.append(el("label", { class: "small pc-ack" }, box, " " + M.warningText(w, 600)));
           }
         }
       }

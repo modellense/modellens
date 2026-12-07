@@ -39,19 +39,21 @@
   }
 
   // ---------------------------------------------------------------- the request a parsed line makes (DOM-free)
-  function shellRequest(parsed, acks) {
+  function shellRequest(parsed, acks, expect) {
     if (parsed.route === "remove") return { url: "/api/remove/dry-run", body: { values: parsed.values } };
     if (parsed.route === "plan") {
       // the Advanced body; a probe has its keyless check unticked here (the Advanced form or New analysis has it)
       const c = { path: parsed.path, label: parsed.path.join(" ") };
-      return { url: "/api/plan", body: M.advanced.planBody(c, parsed.values, acks || [], false, null) };
+      const body = M.advanced.planBody(c, parsed.values, acks || [], false, null);
+      // 0.32.0: after ticking, the plan the person saw runs (expect_plan); never a skip without it
+      return { url: "/api/plan", body: typeof expect === "string" && expect ? M.advanced.withSkip(body, true, expect) : body };
     }
     return { url: "/api/run", body: { path: parsed.path, values: parsed.values } };
   }
 
   // 0.26.0: doc/count/armed/job feed the one button (runbutton.js); a typed line or a menu never skips the plan
   function newShell() { return { token: null, entry: null, kind: null, parsed: null, warnings: [], busy: false, summary: null, bar: null,
-                                 doc: null, count: 0, armed: false, job: null, inflight: null }; }
+                                 doc: null, digest: null, count: 0, armed: false, job: null, inflight: null }; }
 
   // "N requests" / "N–M requests" over a plan document's targets (DOM-free)
   function planRequests(doc) {
@@ -64,12 +66,14 @@
   }
 
   function shellConfirmState(st, cs) { return M.advanced.confirmState(st.token, cs, st.entry); }
+  // 0.32.0: the warnings' plan entry counts as shown the same way (no token yet)
+  function shellShown(st, cs) { return M.advanced.confirmState(st.token || (st.digest ? "ticks" : null), cs, st.entry).enabled; }
 
   // deps: {api, consoleEntry, watchJob, nodes: {plan, refusal, dryrun}, recall, state, onChange}
   async function shellSubmit(line, deps) {
     const st = deps.state;
     st.token = null; st.entry = null; st.kind = null; st.parsed = null; st.warnings = []; st.summary = null;
-    st.doc = null; st.count = 0; st.armed = false;
+    st.doc = null; st.digest = null; st.count = 0; st.armed = false;
     const r = await deps.api("POST", "/api/shell/parse", { line });
     const d = r.data || {};
     if (r.status !== 200) {
@@ -82,17 +86,19 @@
     return shellDo({ path: d.path, values: d.values, route: d.route }, [], deps);
   }
 
-  async function shellDo(parsed, acks, deps) {
+  async function shellDo(parsed, acks, deps, expect) {
     const st = deps.state;
-    const q = shellRequest(parsed, acks);
+    st.digest = null;
+    const q = shellRequest(parsed, acks, expect);
     const r = await deps.api("POST", q.url, q.body);
     const d = r.data || {};
     const label = "mll " + parsed.path.join(" ");
     if (parsed.route === "plan" && r.status === 409 && Array.isArray(d.warnings) && d.warnings.length && d.plan) {
       st.parsed = parsed; st.warnings = d.warnings;
-      st.summary = { title: label, cmdline: d.cmdline || "", requests: planRequests(d.plan), values: parsed.values, warnings: true };
-      deps.consoleEntry({ kind: "plan", title: "Plan: " + label + " (warnings to tick)", badge: "plan",
-                          node: deps.nodes.plan(d), cmdline: d.cmdline || "" });
+      st.summary = { title: label, cmdline: d.cmdline || "", requests: planRequests(d.plan), values: parsed.values, warnings: d.warnings.length };   // 0.32.0: the count (singular strip text)
+      const e = deps.consoleEntry({ kind: "plan", title: "Plan: " + label + (d.warnings.length === 1 ? " (a warning to tick)" : " (warnings to tick)"), badge: "plan",
+                                    node: deps.nodes.plan(d), cmdline: d.cmdline || "" });
+      st.entry = e ? e.id : null; st.doc = d.plan; st.digest = typeof d.plan_digest === "string" ? d.plan_digest : null; st.armed = false;
       return { done: "warnings" };
     }
     if (r.status !== 200) {
@@ -112,11 +118,18 @@
       st.summary = { title: "remove " + d.count + " profile(s)", cmdline: d.cmdline || "", requests: null, values: parsed.values };
       return { done: "dryrun" };
     }
+    if (d.ran === true) {                                        // 0.32.0: the ticked plan ran
+      deps.consoleEntry({ kind: "plan", title: "Plan: " + label + " (run with your ticks)", badge: "plan", node: deps.nodes.plan(d),
+                          cmdline: d.plan_cmdline || d.cmdline || "" });
+      st.parsed = null; st.warnings = []; st.summary = null; st.doc = null;
+      await deps.watchJob(d.job, d.cmdline, label);
+      return { done: "run" };
+    }
     const e = deps.consoleEntry({ kind: "plan", title: "Plan: " + label, badge: "plan", node: deps.nodes.plan(d),
                                   cmdline: d.cmdline || "" });
     st.token = d.token; st.entry = e.id; st.kind = "plan"; st.parsed = parsed; st.doc = d.plan || null; st.armed = false;
     st.summary = { title: label, cmdline: d.cmdline || "", requests: planRequests(d.plan), values: parsed.values };
-    return { done: "plan" };
+    return typeof d.stopped === "string" ? { done: "plan", stopped: d.stopped } : { done: "plan" };   // 0.32.0 (review m3): say why
   }
 
   async function shellConfirm(deps) {
@@ -166,9 +179,9 @@
     const cs = M.consoleState();
     const e = cs && cs.entries ? cs.entries.find((x) => x.id === shell.entry) : null;
     return { kind: shell.kind === "dryrun" ? "remove" : "plan", running: Boolean(shell.job), pending: shell.inflight || null,
-             warnings: shell.token ? [] : shell.warnings, ticked: ticks().filter((id) => shell.warnings.some((w) => w.id === id)).length,
-             refused: false, token: shell.token, stale: Boolean(e && e.stale), shown: shellConfirmState(shell, cs).enabled,
-             armed: shell.armed, planFirst: true, canSkip: false, doc: shell.doc, count: shell.count };
+             warnings: shell.token ? [] : shell.warnings, ticked: M.tickedCount(shell.warnings, ticks()),
+             refused: false, token: shell.token, stale: Boolean(e && e.stale), shown: shellShown(shell, cs),
+             armed: shell.armed, planFirst: true, canSkip: false, canRunSeen: true, doc: shell.doc, digest: shell.digest, count: shell.count };
   }
   function runButtonNode() {
     const b = M.el("button", { type: "button", class: "primary", text: "Plan", onclick: press });
@@ -187,6 +200,7 @@
     if (st.action === "show") return reviewPending();
     if (st.action === "run") return confirmNow();
     if (st.action === "plan") return replan();
+    if (st.action === "skip" && st.expect) return replan(shell.digest);
   }
   function paintBar() {
     const bar = shell.bar;
@@ -197,10 +211,10 @@
       bar.append(M.el("span", { class: "pc-text", text: shell.job ? "Running: see this entry's job." : dry ? "Dry run: nothing removed yet." : "Nothing has been sent yet." }),
         runButtonNode(), shell.job ? null : M.el("button", { type: "button", text: "Discard", onclick: discard }));
     } else if (shell.warnings.length) {
-      bar.append(M.el("p", { class: "small", text: "Tick each warning, then press Plan:" }));
+      bar.append(M.el("p", { class: "small", text: M.tickHeading(shell.warnings.length) }));
       for (const w of shell.warnings) {
-        bar.append(M.el("label", { class: "small pc-ack" }, M.el("input", { type: "checkbox", class: "shell-ack", "data-id": w.id, onchange: () => paintConfirm() }),
-                        " " + M.show(w.id + ": " + w.text)));
+        bar.append(M.el("label", { class: "small pc-ack" }, M.el("input", { type: "checkbox", class: "shell-ack", "data-id": M.ackId(w), onchange: () => { shell.armed = false; paintConfirm(); } }),
+                        " " + M.warningText(w)));
       }
       bar.append(runButtonNode(), M.el("button", { type: "button", text: "Discard", onclick: discard }));
     } else bar.hidden = true;
@@ -235,7 +249,7 @@
     return res;
   }
   function discard() {
-    shell.token = null; shell.entry = null; shell.kind = null; shell.warnings = []; shell.summary = null;
+    shell.token = null; shell.entry = null; shell.kind = null; shell.warnings = []; shell.summary = null; shell.digest = null;
     setStatus("plan discarded (nothing was sent)");
     paintConfirm(); paintAcks();
   }
@@ -248,10 +262,10 @@
     M.clear(box);
     paintBar();
     if (!shell.warnings.length || shell.token || (shell.bar && shell.bar.isConnected)) return;
-    box.append(M.el("p", { class: "small", text: "Tick each warning, then press Plan:" }));
+    box.append(M.el("p", { class: "small", text: M.tickHeading(shell.warnings.length) }));
     for (const w of shell.warnings) {
-      box.append(M.el("label", { class: "small" }, M.el("input", { type: "checkbox", class: "shell-ack", "data-id": w.id, onchange: () => paintConfirm() }),
-                      " " + M.show(w.id + ": " + w.text)));
+      box.append(M.el("label", { class: "small" }, M.el("input", { type: "checkbox", class: "shell-ack", "data-id": M.ackId(w), onchange: () => { shell.armed = false; paintConfirm(); } }),
+                      " " + M.warningText(w)));
     }
   }
 
@@ -265,21 +279,21 @@
     paintBar();
   }
 
-  async function replan() {
+  async function replan(expect) {
     const acks = ticks();
     const parsed = shell.parsed;
     if (!parsed || shell.inflight) return;
     shell.warnings = [];
     shell.inflight = "plan"; paintAcks();
     let res;
-    try { res = await shellDo(parsed, acks, deps()); } finally { shell.inflight = null; }
+    try { res = await shellDo(parsed, acks, deps(), expect); } finally { shell.inflight = null; }
     after(res);
   }
 
   function after(res) {
-    const why = { refused: "refused: see the console", warnings: "warnings: tick them below", run: "finished: see the console",
+    const why = { refused: "refused: see the console", warnings: shell.warnings.length === 1 ? "a warning: tick it below" : "warnings: tick them below", run: "finished: see the console",
                   plan: "", dryrun: "", whole: "this removes the whole catalogue: use Commands → remove (typed count)" };
-    setStatus(why[res.done] || "");
+    setStatus(res.stopped ? "stopped at the plan: " + M.show(res.stopped, 300) : why[res.done] || "");
     paintAcks();
     paintConfirm();
     if (res.done === "run" && M.advanced.loadLists) M.advanced.loadLists();
@@ -310,7 +324,7 @@
     if (M.showHistoryTab) M.showHistoryTab("console");
     if (M.openDrawer) M.openDrawer();          // 0.17.0 (look): the entry is in view even when the console was closed
     shell.token = null; shell.entry = null; shell.kind = null; shell.parsed = null; shell.warnings = []; shell.summary = null;
-    shell.doc = null; shell.count = 0; shell.armed = false;
+    shell.doc = null; shell.digest = null; shell.count = 0; shell.armed = false;
     shell.busy = true;
     setStatus("");
     try { const res = await shellDo({ path, values, route }, [], deps()); after(res); return res; }

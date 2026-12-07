@@ -2,6 +2,9 @@
 
 All notable changes to ModelLens (core) are listed here. Plugins keep their own changelogs under `plugins/`.
 
+## [0.51.0] - 2026-12-07
+- `mll drift` marks each change major or minor, and `--fail-on major` exits 0 when every change is minor.
+
 ## [0.50.0] - 2026-12-07
 - `mll show` opens with two summary lines, who answers behind an endpoint and whether it is open, with their reasons.
 

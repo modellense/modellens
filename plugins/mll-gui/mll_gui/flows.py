@@ -39,13 +39,34 @@ SERVICE_ALIASES = {"zhipu": {"zai", "z", "bigmodel"}, "dashscope": {"qwen", "ali
 WARNING_TEXT = {
     "W1": "no key needed: {why}, while MODELLENS_API_KEY is set; a keyed probe sends the key anyway",
     "W2": "service differs: the service answering is not {name}; your key would go to {origin}",
-    "W3": "unknown host: your key will be sent to {origin}",
-    "W3u": "unknown host: where credentials go is unknown (the plugin built its own plan); your key may be sent to "
-           "a {host_class} host",
+    # 0.32.0: plain words, what it means and what to do; the codes are internal (ticks only)
+    "W3": "ModelLens does not know this host. Your API key will be sent to {origin}. Continue only if you trust it.",
+    "W3u": "ModelLens cannot tell where this command sends credentials (a plugin built its own plan). Your API key may "
+           "be sent to a {host_class} host. Continue only if you trust it.",
     "W4": "keyless check failed: {error}",
     "W5": "auth scheme differs: the keyless reply names {scheme}, this plan sends {header} (choose --auth-header in "
           "the form, then plan again)",
 }
+
+
+def ack_of(wid: str, text: str) -> str:
+    """0.32.0: a tick names the warning and the text the person saw: `<id>:<12 hex>`; a changed text is a new
+    tick."""
+    return f"{wid}:{hashlib.sha256((wid + chr(10) + text).encode('utf-8')).hexdigest()[:12]}"
+
+
+def with_acks(warnings: list[dict]) -> list[dict]:
+    return [{**w, "ack": ack_of(w["id"], w["text"])} for w in warnings]
+
+
+def tick_first(n: int) -> str:
+    """0.32.0 (owner): one warning reads singular; the codes are never shown."""
+    return "tick the warning first" if n == 1 else "tick each warning first"
+
+
+def plan_digest(doc: dict) -> str:
+    """0.32.0: names the plan a person saw (its essentials, as confirm compares them)."""
+    return hashlib.sha256(json.dumps(essentials(doc), sort_keys=True, default=str).encode("utf-8")).hexdigest()
 
 
 # core cli._print_keyless (0.44.3); 0.21.1 (backlog 187): the core's own string when it exports one (core 0.47.1)
@@ -469,12 +490,17 @@ class Flows:
             raise Refusal(400, "skip_plan must be true or false")
         return v
 
-    def _run_now(self, out: dict, confirm) -> dict:
-        """`out` is a plan reply with its token. Any warning stops at the plan (acked or not: a person looks first); a
-        refused confirm (busy, the plan changed) stops too, with the token kept only while it is still valid."""
-        if out.get("warnings"):
+    def _run_now(self, out: dict, confirm, acks=(), expect=None) -> dict:
+        """`out` is a plan reply with its token. 0.32.0: a warning stops at the plan unless the person
+        ticked it as shown (its text-bound `ack`); `expect` = the digest of the plan the person saw: a different plan
+        stops, the same one runs even when big. A refused confirm (busy, the plan changed) stops too, with the token
+        kept only while it is still valid."""
+        if any(w.get("ack") not in acks for w in out.get("warnings") or []):
             return {**out, "ran": False, "stopped": "a warning needs a look at the plan before Run"}
-        why = big_plan(out.get("plan") or {})
+        seen = expect is not None and expect == out.get("plan_digest")
+        if expect is not None and not seen:
+            return {**out, "ran": False, "stopped": "the plan changed since you saw it: look at it before Run"}
+        why = None if seen else big_plan(out.get("plan") or {})
         if why:                                  # review m1: sweeps, open-ended plans
             return {**out, "ran": False, "stopped": why}
         try:
@@ -489,9 +515,17 @@ class Flows:
 
     # ---- plan → confirm
     def plan(self, body: dict) -> dict:
-        self._only(body, {"path", "values", "keyless_check", "check", "acks", "targets_text", "skip_plan"})
+        self._only(body, {"path", "values", "keyless_check", "check", "acks", "targets_text", "skip_plan",
+                          "expect_plan"})
+        expect = body.get("expect_plan")
+        if expect is not None and (not isinstance(expect, str) or not re.fullmatch(r"[0-9a-f]{64}", expect)):
+            raise Refusal(400, "expect_plan must be a plan digest (64 hex characters)")
         if self._skip(body):
-            return self._run_now(self._plan_one({k: v for k, v in body.items() if k != "skip_plan"}), self.confirm)
+            out = self._plan_one({k: v for k, v in body.items() if k not in ("skip_plan", "expect_plan")})
+            acks = body.get("acks") if isinstance(body.get("acks"), list) else []
+            return self._run_now(out, self.confirm, acks, expect)
+        if expect is not None:
+            raise Refusal(400, "expect_plan is taken only with skip_plan")
         return self._plan_one(body)
 
     def _plan_one(self, body: dict) -> dict:
@@ -515,17 +549,24 @@ class Flows:
                 raise Refusal(409, "refused at plan time; nothing was sent", refused=doc["refused"], exit=cap.code,
                               **common)
             raise self._no_document(cap)
-        warnings = self._warnings(body, doc, base, known) if keyed_probe else self._unknown_warnings(doc)
-        if warnings:
-            acks = body.get("acks", [])
-            if not isinstance(acks, list) or not all(isinstance(a, str) for a in acks):
-                raise Refusal(400, "acks must be a list of warning ids")
-            missing = [w["id"] for w in warnings if w["id"] not in acks]
-            if missing:
-                raise Refusal(409, f"tick each warning before planning ({', '.join(missing)})", warnings=warnings,
-                              **common)
+        warnings = with_acks(self._warnings(body, doc, base, known) if keyed_probe else self._unknown_warnings(doc))
+        common["plan_digest"] = plan_digest(doc)
+        self._check_acks(body, warnings, common)
         tok = self.plans.issue({"built": b, "path": list(cmd["path"]), "doc": doc})
         return {"token": tok, "warnings": warnings, **common}
+
+    @staticmethod
+    def _check_acks(body: dict, warnings: list[dict], common: dict) -> None:
+        """A warning counts as ticked by its id (0.26.0's ticks) or its text-bound ack (0.32.0); the refusal names no
+        code."""
+        if not warnings:
+            return
+        acks = body.get("acks", [])
+        if not isinstance(acks, list) or not all(isinstance(a, str) for a in acks):
+            raise Refusal(400, "acks must be a list of warning ids")
+        missing = [w for w in warnings if w["id"] not in acks and w["ack"] not in acks]
+        if missing:
+            raise Refusal(409, tick_first(len(warnings)), warnings=warnings, **common)
 
     def confirm(self, body: dict) -> dict:
         self._only(body, {"token"})
@@ -660,15 +701,9 @@ class Flows:
                     raise Refusal(409, "refused at plan time; nothing was sent", refused=doc["refused"],
                                   exit=cap.code, **common)
                 raise self._no_document(cap)
-            warnings = self._list_warnings(doc)
-            if warnings:
-                acks = body.get("acks", [])
-                if not isinstance(acks, list) or not all(isinstance(a, str) for a in acks):
-                    raise Refusal(400, "acks must be a list of warning ids")
-                missing = [w["id"] for w in warnings if w["id"] not in acks]
-                if missing:
-                    raise Refusal(409, f"tick each warning before planning ({', '.join(missing)})",
-                                  warnings=warnings, **common)
+            warnings = with_acks(self._list_warnings(doc))
+            common["plan_digest"] = plan_digest(doc)
+            self._check_acks(body, warnings, common)
             tok = self.plans.issue({"built": b, "path": ["probe"], "doc": doc, "targets_file": path,
                                     "targets_sha256": digest})
             owned = False                        # the token entry owns it now (Tokens.on_discard)

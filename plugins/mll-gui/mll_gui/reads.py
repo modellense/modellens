@@ -488,6 +488,7 @@ class Workbench:
                     self._lin[r["id"]] = hit
                 out.append({"model_id": r["id"], "kind": r["kind"], "family": r["family"], "name": r["name"],
                             "location": clean_location(r["location"]), "updated_at": r["updated_at"],
+                            "created_at": hit[8],          # 0.32.0: the stored first-save time (the list's Added sort)
                             "parent_model_id": hit[1], "parent_field": hit[2],
                             "parent_missing": bool(hit[1]) and hit[1] not in ids})
                 if hit[3]:                       # 0.7.0 (N4): the monogram's fallback, only when there is one

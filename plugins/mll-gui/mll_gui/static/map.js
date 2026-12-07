@@ -1462,14 +1462,14 @@
     box.hidden = !p;
     if (!p) return;
     const { el } = M;
-    const dry = p.kind === "dryrun", warn = p.kind === "warnings";
-    box.append(el("strong", { text: warn ? "Plan has warnings to tick" : dry ? "Removal waiting for approval" : "Plan waiting for approval" }),
+    const dry = p.kind === "dryrun", warn = p.kind === "warnings", one = warn && Number(p.warnings) === 1;   // 0.32.0: singular
+    box.append(el("strong", { text: one ? "Plan has a warning to tick" : warn ? "Plan has warnings to tick" : dry ? "Removal waiting for approval" : "Plan waiting for approval" }),
       el("div", {}, el("code", { text: M.show(p.cmdline || p.title, 300) })),
       p.requests && !dry ? el("div", { class: "muted", text: p.requests + " · nothing has been sent yet" }) : "",
       // the strip only opens the plan's console entry; Run / Remove are on that entry's own
       // bar, so what is approved (credential origin, stages, warnings) is on screen (0.5.0 rule)
       el("div", { class: "pp-line" },
-        el("button", { type: "button", class: "primary", text: warn ? "Tick them in the console" : "Show plan",
+        el("button", { type: "button", class: "primary", text: one ? "Tick it in the console" : warn ? "Tick them in the console" : "Show plan",
                        title: dry ? "Shows the dry run in the console; Remove is there" : "Shows the plan in the console; Run is there",
                        onclick: () => M.reviewPending() }),
         el("button", { type: "button", text: "Discard", onclick: () => M.discardPending() })));

@@ -31,12 +31,13 @@ test("AT1: Plan, Show plan, Run (armed), Stop, pending, refused, warnings, in th
   assert.strictEqual(st({ refused: true, kind: "remove" }).label, "Dry run again");
 });
 
-test("AT1: warnings: disabled Tick N until all ticked, then Plan; never Run now", () => {
+test("AT1: warnings: disabled Tick N until all ticked, then (0.32.0, owner) the same button runs", () => {
   const w = [{ id: "W1" }, { id: "W3" }];
   assert.deepStrictEqual([st({ warnings: w }).label, st({ warnings: w }).disabled], ["Tick 2 warnings to run", true]);
   assert.strictEqual(st({ warnings: w, ticked: 1 }).label, "Tick 1 warning to run");
   const all = st({ warnings: w, ticked: 2, planFirst: false });
-  assert.deepStrictEqual([all.label, all.action], ["Plan", "plan"]);
+  assert.deepStrictEqual([all.label, all.action], ["Run now", "skip"]);         // 0.32.0: was Plan (plan again)
+  assert.deepStrictEqual([st({ warnings: w, ticked: 2 }).label, st({ warnings: w, ticked: 2 }).action], ["Plan", "plan"]);   // no digest: an older reply
   assert.strictEqual(st({ warnings: w, ticked: 1, planFirst: false }).action, "none");
 });
 
@@ -149,7 +150,11 @@ test("AT6: skip_plan only when asked; never from the shell, menus or the Map (re
     assert.deepStrictEqual(seen.map(([p, b]) => [p, "skip_plan" in b]), [["/api/plan", false]]);
   } finally { R.setPlanFirst(true, false); }
   for (const f of ["shell.js", "contextmenu.js", "map.js", "workspace.js"]) assert.ok(!read(f).includes("skip_plan"), f);
-  for (const f of ["advanced.js", "newanalysis.js", "tab_chat.js"]) assert.ok(read(f).includes("skip_plan"), f);
+  for (const f of ["advanced.js", "tab_chat.js"]) assert.ok(read(f).includes("skip_plan"), f);   // 0.32.0: newanalysis.js through withSkip
+  // 0.32.0 (owner): the shell bar runs only the plan it showed (expect_plan), never a plain skip
+  assert.deepStrictEqual(M.shellRequest({ path: ["drift"], values: {}, route: "plan" }, ["a"]).body.skip_plan, undefined);
+  const seen = M.shellRequest({ path: ["drift"], values: {}, route: "plan" }, ["a"], "d".repeat(64)).body;
+  assert.deepStrictEqual([seen.skip_plan, seen.expect_plan], [true, "d".repeat(64)]);
 });
 
 // ----------------------------------------------------------------: no Stop without an id; in flight = disabled

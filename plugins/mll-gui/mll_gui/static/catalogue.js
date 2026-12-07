@@ -369,13 +369,70 @@
       h("span", { class: "kind", text: M.show(m.kind, 20) }),
       M.monoBadge ? M.monoBadge(h, m) : null,                // 0.7.0 (N4): aria-hidden; the name stays in the text
       h("span", M.nameProps(M.displayName(m, m.family), "nm", 120)),    // 0.28.0: the "public listing" label
-      h("span", { class: "id", text: M.show(m.model_id, 40) + tail }));
+      h("span", { class: "id", text: M.show(m.model_id, 40) + tail + (row.date ? "  · " + row.date : "") }));
+  }
+
+  // 0.32.0: sort the list by a stored date. "updated" = the profile's updated_at (its last
+  // save: the catalogue's order until now), "added" = its created_at (when it was first saved). Never another date.
+  // Stable: equal dates keep the catalogue's order; a model with no readable date goes last in both directions.
+  const SORT_KEY = "mll-gui.catalogue.sort";
+  const SORT_DEFAULT = "updated-desc";
+  const SORT_FIELDS = { updated: { prop: "updated_at", word: "last updated", day: "updated" },
+                        added: { prop: "created_at", word: "added", day: "added" } };
+  const SORT_KEYS = ["updated-desc", "updated-asc", "added-desc", "added-asc"];
+
+  function sortParts(key) {
+    const k = SORT_KEYS.includes(key) ? key : SORT_DEFAULT;
+    const i = k.lastIndexOf("-");
+    return { field: k.slice(0, i), dir: k.slice(i + 1) };
+  }
+  function sortWith(key, field) {
+    return Object.prototype.hasOwnProperty.call(SORT_FIELDS, field) ? field + "-" + sortParts(key).dir : sortParts(key).field + "-" + sortParts(key).dir;
+  }
+  function sortToggle(key) { const p = sortParts(key); return p.field + "-" + (p.dir === "desc" ? "asc" : "desc"); }
+  function sortText(key) {
+    const p = sortParts(key);
+    return SORT_FIELDS[p.field].word + ", " + (p.dir === "desc" ? "newest" : "oldest") + " first";
+  }
+  function sortDirLabel(dir) { return dir === "asc" ? "↑ Oldest first" : "↓ Newest first"; }
+  function dateValue(v) {
+    if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}/.test(v)) return null;
+    const t = Date.parse(v);
+    return Number.isFinite(t) ? t : null;
+  }
+  function sortModels(models, key) {
+    const list = Array.isArray(models) ? models.slice() : [];
+    if (!SORT_KEYS.includes(key)) return list;
+    const p = sortParts(key), prop = SORT_FIELDS[p.field].prop, sign = p.dir === "desc" ? -1 : 1;
+    const keyed = list.map((m, i) => ({ m, i, t: dateValue(m && m[prop]) }));
+    keyed.sort((a, b) => {
+      if (a.t === null || b.t === null) return a.t === null && b.t === null ? a.i - b.i : a.t === null ? 1 : -1;
+      return a.t !== b.t ? sign * (a.t - b.t) : a.i - b.i;
+    });
+    return keyed.map((x) => x.m);
+  }
+  // the row's date for the chosen sort ("added 2026-12-01"), "" when the stored value is missing or unreadable
+  function sortDate(m, key) {
+    const f = SORT_FIELDS[sortParts(key).field];
+    const v = m ? m[f.prop] : null;
+    return dateValue(v) === null ? "" : f.day + " " + v.slice(0, 10);
+  }
+  function loadSort(storage) {
+    try {
+      const v = storage ? storage.getItem(SORT_KEY) : null;
+      return SORT_KEYS.includes(v) ? v : SORT_DEFAULT;
+    } catch (e) { return SORT_DEFAULT; }
+  }
+  function saveSort(storage, key) {
+    if (!SORT_KEYS.includes(key) || !storage) return false;
+    try { storage.setItem(SORT_KEY, key); return true; } catch (e) { return false; }
   }
 
   const out = { MAX_DEPTH, filterModels, buildTree, virtualWindow, acceptAnswer, makeReloader, renderCatalogueRow,
                 CLOSED_KEY, endpointLabel, folderOf, groupRows, catalogueRows, stepCursor, parentGroup, allGroupKeys,
                 loadClosed, saveClosed, renderGroupRow, rowId, MAX_CLOSED, latestOnly, withPositions, treeSearch, treeToggle,
-                treeSetAll, allButton };
+                treeSetAll, allButton, SORT_KEY, SORT_DEFAULT, sortParts, sortWith, sortToggle, sortText, sortDirLabel,
+                sortModels, sortDate, loadSort, saveSort };
   Object.assign(M, out);
   if (typeof module !== "undefined") module.exports = out;
 })(typeof window !== "undefined" ? window : globalThis);

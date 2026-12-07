@@ -12,7 +12,7 @@ const state = { tree: [], models: [], endpoints: [], packs: [], lists: {}, form:
                 keySet: null,                       // 0.17.0: MODELLENS_API_KEY set? (null = not known yet)
                 // 0.26.0 (review M1/m4): the one button's state: a call in flight, the job it started, the last
                 // refusal, the warnings to tick, the plan document (its N requests and cost), armed after run-arm
-                pending: null, refused: false, warnings: [], planDoc: null, armed: false, count: 0, keylessJob: null };
+                pending: null, refused: false, warnings: [], planDoc: null, planDigest: null, armed: false, count: 0, keylessJob: null };
 // 0.17.0: booleans are switches, ranged numbers sliders (widgets.js), path fields naming a model
 // get Browse…, and probe's keyless check runs by itself when Plan is pressed (the tick and the button are gone)
 const W = () => M.widgets;
@@ -528,7 +528,7 @@ function formChanged() {
   state.planEntry = null;
   state.check = null;                                    // 0.17.0: a new target needs a new keyless check
   if (state.form) { applySweepRule(state.form); paintProbeHint(state.form); }
-  state.refused = false; state.warnings = []; state.planDoc = null; state.armed = false;   // 0.26.0: a field changed = Plan
+  state.refused = false; state.warnings = []; state.planDoc = null; state.planDigest = null; state.armed = false;   // 0.26.0: a field changed = Plan
   resetPlanSide();
   updateConfirm();
 }
@@ -560,13 +560,14 @@ function runInput() {
   const c = state.form;
   const cs = M.consoleState();
   const e = cs && cs.entries ? cs.entries.find((x) => x.id === state.planEntry) : null;
-  const ticked = currentAcks().filter((id) => state.warnings.some((w) => w.id === id)).length;
+  const ticked = M.tickedCount(state.warnings, currentAcks());
   const typed = $("typed-count");
   return { kind: c && c.route === "remove" ? "remove" : "plan", running: Boolean(state.job && c && state.jobPath === c.path),   // review R4
            pending: state.pending === "keyless" && typeof state.keylessJob !== "string" ? "keyless-wait" : state.pending,
            warnings: state.warnings, ticked, refused: state.refused, token: state.plan, stale: Boolean(e && e.stale),
-           shown: confirmState(state.plan, cs, state.planEntry).enabled, armed: state.armed,
-           planFirst: M.runButton ? M.runButton.current() : true, canSkip: true, doc: state.planDoc, count: state.count,
+           // 0.32.0: a plan that stopped on warnings has no token; its console entry counts as "shown" the same way
+           shown: confirmState(state.plan || (state.planDigest ? "ticks" : null), cs, state.planEntry).enabled, armed: state.armed,
+           planFirst: M.runButton ? M.runButton.current() : true, canSkip: true, doc: state.planDoc, digest: state.planDigest, count: state.count,
            typedNeeded: Boolean(typed), typedOk: Boolean(typed && typed.value.trim() === String(state.count)) };
 }
 
@@ -594,14 +595,15 @@ function runPress(ev) {
   if (st.action === "stop") { const id = state.job || state.keylessJob; if (typeof id === "string") M.stopJob(id); return; }
   if (st.action === "show") { if (M.openDrawer) M.openDrawer(); if (M.showEntry) M.showEntry(state.planEntry); return; }
   if (st.action === "run") return c.route === "remove" ? doRemove() : doConfirm();
-  if (st.action === "plan" || st.action === "skip") return c.route === "remove" ? doDryRun(c) : doPlan(c, [], false, st.action === "skip");
+  if (st.action === "plan" || st.action === "skip") return c.route === "remove" ? doDryRun(c) : doPlan(c, [], false, st.action === "skip", st.expect ? state.planDigest : null);
 }
 if (M.onConsoleChange) M.onConsoleChange(() => { if (typeof document !== "undefined") updateConfirm(); });
 
 // the console's copy of the warnings (no inputs: the ticks are in the form)
 function warningsCopy(h, warnings) {
-  return h("div", { class: "panel warn" }, h("h3", { text: "Warnings (tick each one in the form)" }),
-           (warnings || []).map((w) => h("p", { text: M.show(w.id + ": " + w.text) })));
+  const one = (warnings || []).length === 1;     // 0.32.0 (owner): no code, singular for one warning
+  return h("div", { class: "panel warn" }, h("h3", { text: one ? "Warning (tick it in the form)" : "Warnings (tick each one in the form)" }),
+           (warnings || []).map((w) => h("p", { text: M.warningText(w) })));
 }
 
 function planEntryNodes(h, d) {
@@ -636,9 +638,9 @@ function dryRunNodes(h, d) {
 
 // the form's inputs that belong to the next request
 function ackInputs(h, warnings, done, onAgain) {
-  return h("div", { class: "panel warn", id: "acks" }, h("h3", { text: "Before planning: tick each warning" }),
-    (warnings || []).map((w) => h("p", {}, h("label", {}, h("input", { type: "checkbox", class: "ack", "data-id": w.id, checked: done }),
-                                             " " + M.show(w.id + ": " + w.text)))),
+  return h("div", { class: "panel warn", id: "acks" }, h("h3", { text: M.tickHeading((warnings || []).length) }),
+    (warnings || []).map((w) => h("p", {}, h("label", {}, h("input", { type: "checkbox", class: "ack", "data-id": M.ackId(w), checked: done }),
+                                             " " + M.warningText(w)))),
     done || !onAgain ? null : h("button", { type: "button", class: "primary", text: "Plan again with these ticks", onclick: onAgain }));
 }
 
@@ -656,7 +658,7 @@ function showError(r, title) {
 
 function showForm(c) {
   state.form = c; state.plan = null; state.check = null;
-  state.refused = false; state.warnings = []; state.planDoc = null; state.armed = false; state.count = 0;   // 0.26.0
+  state.refused = false; state.warnings = []; state.planDoc = null; state.planDigest = null; state.armed = false; state.count = 0;   // 0.26.0
   markActive();
   const main = clear($("main"));
   main.append(el("h2", {}, el("code", { text: "mll " + c.label })));
@@ -823,11 +825,11 @@ function planBody(c, values, acks, keylessFirst, check) {
 
 // 0.26.0: `skip` = Plan first off and the button pressed: the server plans and confirms in one call, and
 // stops at the plan on any warning, a large/unbounded plan or a refused confirm (the plan is logged either way)
-async function doPlan(c, acks, reuse, skip) {
+async function doPlan(c, acks, reuse, skip, expect) {
   const ticked = acks.length ? acks : currentAcks();   // F7: read the ticks before the form side is reset
   if (state.warnings.length && !reuse) reuse = true;   // the ticks re-plan this form's check (was "Plan again with these ticks")
   resetPlanSide();
-  state.plan = null; state.planEntry = null; state.planDoc = null; state.armed = false; state.refused = false;
+  state.plan = null; state.planEntry = null; state.planDoc = null; state.planDigest = null; state.armed = false; state.refused = false;
   state.warnings = [];
   const values = collect(c);
   let r;
@@ -839,7 +841,7 @@ async function doPlan(c, acks, reuse, skip) {
       const need = values.no_key !== true && state.keySet !== false && keylessStyle(values.style);   // 0.21.3
       if (need && !(reuse && state.check)) { setStatus("keyless check (no credentials): see the console"); state.pending = "keyless"; updateConfirm(); }
       const watch = (id, cmdline, title) => { state.keylessJob = id; updateConfirm(); return watchJob(id, cmdline, title); };
-      const res = await keylessThenPlan(values, need, (check) => withSkip(planBody(c, values, ticked, need, check), skip),
+      const res = await keylessThenPlan(values, need, (check) => withSkip(planBody(c, values, ticked, need, check), skip, expect),
                                         { api, watchJob: watch, keylessResult: keylessResultEntry }, reuse ? state.check : null);
       state.keylessJob = null;
       state.pending = "plan";
@@ -848,7 +850,7 @@ async function doPlan(c, acks, reuse, skip) {
       if (need && !reuse) loadLists();
       r = res.plan;
     } else {
-      r = await api("POST", "/api/plan", withSkip(planBody(c, values, ticked), skip));
+      r = await api("POST", "/api/plan", withSkip(planBody(c, values, ticked), skip, expect));
     }
   } finally {
     state.pending = null; state.keylessJob = null;
@@ -858,14 +860,16 @@ async function doPlan(c, acks, reuse, skip) {
   if (warnings.length) {
     state.warnings = warnings;
     const box = ackInputs(el, warnings, Boolean(r.data.token), null);
-    box.addEventListener("change", () => updateConfirm());
+    box.addEventListener("change", () => { state.armed = false; updateConfirm(); });   // 0.32.0 (review m4): a tick change re-arms
     $("form-inputs").append(box);
   }
   if (r.status !== 200) {
     if (warnings.length && r.data.plan) {
-      M.consoleEntry({ kind: "plan", title: "Plan: mll " + c.label + " (warnings to tick)", badge: "plan",
-                       node: planEntryNodes(el, r.data), cmdline: r.data.cmdline || "" });
-      setStatus("tick each warning in the form, then press Plan (the plan is in the console)");
+      const e = M.consoleEntry({ kind: "plan", title: "Plan: mll " + c.label + (warnings.length === 1 ? " (a warning to tick)" : " (warnings to tick)"), badge: "plan",
+                                 node: planEntryNodes(el, r.data), cmdline: r.data.cmdline || "" });
+      // 0.32.0: the plan the ticks are for; the button runs it once every warning is ticked
+      state.planEntry = e ? e.id : null; state.planDoc = r.data.plan; state.planDigest = typeof r.data.plan_digest === "string" ? r.data.plan_digest : null;
+      setStatus(M.tickHint(warnings.length, M.runButton ? M.runButton.current() : true));
       updateConfirm();
       return;
     }
@@ -883,7 +887,13 @@ async function doPlan(c, acks, reuse, skip) {
   updateConfirm();
 }
 
-function withSkip(body, skip) { if (skip === true) body.skip_plan = true; return body; }
+function withSkip(body, skip, expect) {
+  if (skip === true) {
+    body.skip_plan = true;
+    if (typeof expect === "string" && expect) body.expect_plan = expect;    // 0.32.0: the plan the person saw
+  }
+  return body;
+}
 
 async function followJob(d, path) {
   state.job = d.job; state.jobPath = path;

@@ -57,6 +57,8 @@ Backends
   fixed wav as `message.audio` + its transcript; text-only requests answer like chat-echo), media-refuse (a 400 "model
   does not support <kind> input" to media parts, "... audio output" to `modalities`), media-huge (an audio reply over
   the 44 MiB cap).
+  v0.51.0 (DRIFT_SEVERITY_MODES, not in STUB_MODES): fingerprint-swap (the plain stub; OpenAI-style replies carry a
+  `system_fingerprint` that changes with every run, counted by `GET /models`: a minor-only drift).
   v0.30.0 (sweeps; SWEEP_MODES): swap-1in5 (every 5th run, counted by `GET /models`, replies with model id
   qwen2.5-7b-instruct; `drift --repeat 5` sees the served id change in 1 of 5 runs).
   v0.32.0 (probe timing; TIMING_MODES, replies only): timing (every chat reply reports 20/60/120/250/400 output
@@ -178,6 +180,10 @@ MEDIA_HUGE_BYTES = 44 * 1024 * 1024 + 4096
 # 5th run, a run being the requests after a `GET /models`; everything else is the plain stub. Not in STUB_MODES (route
 # goldens enumerate those).
 SWEEP_MODES = ("swap-1in5",)
+# v0.51.0: fingerprint-swap = the plain stub plus an OpenAI-style `system_fingerprint` that
+# changes with every run (a run being the requests after a `GET /models`): drift sees a minor-only change. Not in
+# STUB_MODES (route goldens enumerate those).
+DRIFT_SEVERITY_MODES = ("fingerprint-swap",)
 # v0.32.0 (field trial): every chat reply reports TIMING_SIZES[i % 5] output tokens (whatever max_tokens
 # says, capped by max_tokens in `timing`) and takes TIMING_OVERHEAD + tokens / TIMING_RATE seconds; timing-slow takes
 # 5x as long and ignores max_tokens (drift's 1-token requests then answer long: the trial's drift case)
@@ -994,7 +1000,7 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--mode", choices=STUB_MODES + nokey_modes() + CANARY_MODES + INDICATOR_MODES + SWEEP_MODES + TIMING_MODES
                     + REFDATA_MODES + VANISH_MODES + AA_MODES + FREE_MODES + GUARD_CURLY_MODES + CHAT_MODES + MEDIA_MODES
                     + LISTING_PATH_MODES + RDAP_MODES + REPLY_RETRY_MODES + REPLY_PROVIDER_MODES + CUT_MODES + PROXY_MODES
-                    + FAMILY_MODES,
+                    + FAMILY_MODES + DRIFT_SEVERITY_MODES,
                     help="stub: edge-case mode")
     ap.add_argument("--leak-log", default=None, help="stub, mode leaky-reseller: append every prompt to this JSON-lines "
                                                      "file (v0.28.0)")
@@ -1634,6 +1640,8 @@ def make_stub_app(mode: str | None = None, max_requests: int = 1000, seed: int =
                     "choices": [{"index": 0, "message": {"role": "assistant", "content": echo if echo is not None
                                                          else answer(msgs[-1]["content"])},
                                  "finish_reason": "stop"}]}
+            if mode == "fingerprint-swap":                     # v0.51.0: one value per run, a new one each run
+                body["system_fingerprint"] = f"fp_stub{state['models_seen']:04d}"
         if mode in TIMING_MODES:                               # v0.32.0
             k = TIMING_SIZES[state.setdefault("timed", 0) % len(TIMING_SIZES)]
             state["timed"] += 1

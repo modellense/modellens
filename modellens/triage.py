@@ -4,7 +4,8 @@
 nothing is written; the ranking says where to look first, never what a provider is or does.
 
 RULES is the one table (printed by `mll triage --rules`): tier 1 exposures, tier 2 measured contradictions, tier 3
-claims. Within a tier: highest confidence, then newest date, then ID. Profiles with nothing to rank are counted only.
+claims and minor drift (v0.51.0). Within a tier: highest confidence, then newest date, then ID. Profiles with nothing
+to rank are counted only.
 """
 from __future__ import annotations
 
@@ -19,11 +20,13 @@ RULES: tuple[tuple[int, str, str], ...] = (
     (1, "exposure", "a plugin reported an exposure of this endpoint (exposure.findings)"),
     (2, "passthrough", "first-party traits of a vendor the served id does not name"),
     (2, "routing", "the router served or listed something the route preference did not ask for"),
-    (2, "drift", "the latest drift check found a change from the baseline (deployment.drift), or an intermittent one "
-                 "(deployment.drift_intermittent)"),
+    (2, "drift", "the latest drift check found a major change from the baseline (deployment.drift; a record stored "
+                 "before 0.51.0 counts as major), or an intermittent one (deployment.drift_intermittent)"),
     (3, "listing_contradiction", "the listing contradicts a measurement or itself (a claim)"),
     (3, "price_below_reference", "the listed price is below half the creator's published price (reference data; a "
                                  "claim compared with a claim)"),                                     # v0.31.0
+    (3, "drift (minor)", "the latest drift check found minor changes only (system fingerprint, host, server, sampling "
+                         "control or service probes)"),          # v0.51.0
 )
 TIER = {kind: tier for tier, kind, _ in RULES}
 
@@ -42,7 +45,9 @@ def items_of(p: ModelProfile) -> list[dict]:
     d = p.fields.get("deployment.drift")
     if d is not None and isinstance(d.value, list) and d.value:
         dates = [str(c.get("measured_at") or "") for c in d.value if isinstance(c, dict)]
-        out.append({"kind": "drift", "tier": TIER["drift"], "confidence": float(d.confidence),
+        minor = all(isinstance(c, dict) and c.get("severity") == "minor" for c in d.value)   # v0.51.0 (D4)
+        kind = "drift (minor)" if minor else "drift"
+        out.append({"kind": kind, "tier": TIER[kind], "confidence": float(d.confidence),
                     "source": d.sources[0] if d.sources else "", "date": max(dates, default="")})
     i = p.fields.get(INTERMITTENT)
     if i is not None and isinstance(i.value, dict) and i.value:

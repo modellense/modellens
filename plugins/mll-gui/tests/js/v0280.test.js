@@ -77,7 +77,7 @@ test("AT2: endpointBadges: region differs and W2 from service_mismatch; none for
   assert.ok(b[0].title.includes("registry country of the address holder, not where the servers are"));
   assert.ok(b[0].title.includes("evidence, not a verdict"));
   assert.strictEqual(b[1].text, "answered as DeepSeek API");
-  assert.strictEqual(b[1].title, "W2: the service that answered is not exapi (evidence, not a verdict)");
+  assert.strictEqual(b[1].title, "The service that answered is not exapi (evidence, not a verdict)"   /* 0.32.0: no code */);
   for (const r of [{ available: true, doc: { measured: { countries: ["US"], compared: "same" } } },
                    { available: true, doc: { measured: { countries: ["US"], compared: null } } },
                    { available: false, reason: "not looked up" }, null]) {

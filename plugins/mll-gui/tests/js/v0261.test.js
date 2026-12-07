@@ -88,7 +88,7 @@ test("AT2: a 409 with warnings shows ticks and blocks Run; the ticks go on the n
                                                                     : { status: 200, data: { token: "T", plan: PLAN } }) });
   const fl = SB.makeFlow("plan", { path: ["drift"], values: () => ({ pid: "p" }) }, deps);
   await fl.press();
-  assert.strictEqual(fl.state().label, "Tick 1 warning to run");
+  assert.strictEqual(fl.state().label, "Tick the warning to run");          // 0.32.0 (owner): singular for one warning
   assert.strictEqual(fl.state().disabled, true);
   fl.tick(["W2"]);
   assert.strictEqual(fl.state().label, "Plan");

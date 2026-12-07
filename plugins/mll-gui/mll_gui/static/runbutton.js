@@ -65,8 +65,8 @@
   }
 
   // s: {kind: "plan"|"remove"|"chat"|"step", labels (step only), running, pending: null|"plan"|"run"|"keyless"|"keyless-wait", warnings: [], ticked: n, refused, token,
-  //     stale, shown, armed, planFirst, canSkip, doc, count, typedNeeded, typedOk}
-  // → {label, action: "plan"|"skip"|"run"|"show"|"stop"|"none", disabled, cls, confirm, arming, title}
+  //     stale, shown, armed, planFirst, canSkip, doc, digest (0.32.0: the plan_digest of the plan whose warnings are ticked), count, typedNeeded, typedOk}
+  // → {label, action: "plan"|"skip"|"run"|"show"|"stop"|"none", disabled, cls, confirm, arming, title, expect (0.32.0: send expect_plan)}
   function state(s) {
     s = s || {};
     const kind = s.kind === "remove" || s.kind === "chat" || s.kind === "step" ? s.kind : "plan";
@@ -84,8 +84,22 @@
     const warnings = Array.isArray(s.warnings) ? s.warnings : [];
     const left = Math.max(0, warnings.length - (Number(s.ticked) || 0));
     if (warnings.length && !s.token) {
-      if (left) return out("Tick " + left + (left === 1 ? " warning" : " warnings") + " to run", "none",
-                           { disabled: true, cls: "", title: "each warning is in the form, under the plan" });
+      const one = warnings.length === 1;      // 0.32.0 (owner): one warning reads singular
+      if (left) return out(one ? "Tick the warning to run" : "Tick " + left + (left === 1 ? " warning" : " warnings") + " to run", "none",
+                           { disabled: true, cls: "", title: one ? "the warning is in the form, under the plan" : "each warning is in the form, under the plan" });
+      // 0.32.0 (core): every warning ticked → the same button runs, never "plan again"
+      if (kind === "plan" && s.canSkip && s.planFirst === false) {
+        return out("Run now", "skip", { cls: "warn", confirm: true,
+                                        title: "plans again with your ticks and runs; a new or changed warning stops it" });
+      }
+      // a typed shell line never skips its plan (canSkip false) but may run the plan it showed (canRunSeen)
+      if (kind === "plan" && (s.canSkip || s.canRunSeen) && s.doc && typeof s.digest === "string" && s.digest) {
+        if (!s.shown) return out("Show plan", "show", { cls: "", title: "open the console on the plan you ticked" });
+        const label = runLabel(Object.assign({}, s, { kind }));
+        if (!s.armed) return out(label, "none", { disabled: true, cls: "primary", arming: true });
+        return out(label, "skip", { cls: "primary", confirm: true, expect: true,
+                                    title: "runs the plan you saw with your ticks; a changed plan or warning stops it" });
+      }
       return out("Plan", "plan", { title: "plan again with the ticks" });
     }
     if (s.refused && !s.token) return out(L ? L.again : kind === "remove" ? "Dry run again" : "Plan again", "plan");

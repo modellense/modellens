@@ -67,7 +67,7 @@ def test_catalogue_shape_and_lineage(world):
     rows = {m["model_id"]: m for m in d["models"]}
     assert set(rows) == {A, B, C, E}
     assert set(rows[A]) == {"model_id", "kind", "family", "name", "location", "updated_at", "parent_model_id",
-                            "parent_field", "parent_missing"}
+                            "parent_field", "parent_missing", "created_at"}     # 0.32.0: created_at (the date sort)
     assert rows[B]["parent_model_id"] == A and rows[B]["parent_field"] == "lineage.parent" and not rows[B]["parent_missing"]
     assert rows[C]["parent_model_id"] == "0123456789ab" and rows[C]["parent_missing"] is True
     assert rows[A]["parent_model_id"] is None

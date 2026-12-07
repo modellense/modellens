@@ -157,7 +157,8 @@ test("A5: plan, refusal, warnings, keyless and dry-run entries hold no inputs; t
     }
   }
   const txt = JSON.stringify(entries[0]);
-  assert.ok(txt.includes("W1") && txt.includes("remote") && txt.includes("Plan (nothing has been sent)"));
+  // mll-gui 0.32.0: the text only, never the code
+  assert.ok(!txt.includes("W1") && txt.includes("remote") && txt.includes("Plan (nothing has been sent)"));
   assert.ok(JSON.stringify(entries[4]).includes("Type the number of profiles (3)"));
   // the form side: the ack boxes and "Plan again", the typed count
   const acks = tags(A.ackInputs(h, warn, false, () => {}));

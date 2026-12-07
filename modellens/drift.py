@@ -39,6 +39,24 @@ SIGNALS = {"listing": ("listed",),
            "service": ("service",)}
 EXIT_OK, EXIT_ERROR, EXIT_DRIFT, EXIT_NOT_SERVED = 0, 1, 3, 4
 VALUE_CHARS = 200
+# v0.51.0: the one severity table. major: the model or its path may have changed; minor:
+# the serving around it changed. `tokenizer` is minor only when both sides matched the same reference (see
+# `severity_of`); a signal not listed here counts as major (fail safe).
+SEVERITY: dict[str, str] = {
+    "listed": "major", "served id": "major", "prompt tokens": "major", "route": "major", "tokenizer": "major",
+    "system fingerprint": "minor", "host": "minor", "server": "minor", "sampling control": "minor", "service": "minor",
+}
+FAIL_ON = ("any", "major")
+MINOR_ONLY_LINE = "minor changes only (exit 0 under --fail-on major)"
+
+
+def severity_of(signal: str, a: Any = None, b: Any = None) -> str:
+    """"major" or "minor" for one change of `signal` from `a` to `b` (raw signal values). Unknown signals are major; a
+    tokenizer change is minor only when both sides matched the same reference id (deltas within its tolerance)."""
+    if signal == "tokenizer":
+        same = isinstance(a, dict) and isinstance(b, dict) and a.get("id") and a.get("id") == b.get("id")
+        return "minor" if same else "major"
+    return SEVERITY.get(signal, "major")
 
 
 def stage_of(source: str) -> str | None:
@@ -234,8 +252,9 @@ def compare(profile: ModelProfile, rows, now: dict[str, list[Evidence] | None], 
 
 def _change(rows, stage, sig, a, b, model, key, measured_at) -> dict:
     ts = since(rows, stage, sig, a, model)
+    sev = severity_of(sig, a, b)
     return {"signal": sig, "stage": stage, "from": _shown(a, key), "to": _shown(b, key),
-            "previous_since": ts or "unknown date", "measured_at": measured_at}
+            "previous_since": ts or "unknown date", "measured_at": measured_at, "severity": sev}
 
 
 @dataclass
@@ -250,6 +269,31 @@ class Result:
     requests: int = 0
     notes: list[str] = field(default_factory=list)
     repeat: dict | None = None             # v0.30.0: {runs, signals: {sig: {changed, compared}}, stored} (--repeat)
+    fail_on: str = "any"                   # v0.51.0 (D3): decides only `exit`; `code` stays the raw result
+
+    def _extra(self) -> list[str]:
+        """--repeat signals that changed but have no change entry (the intermittent `model status`)."""
+        seen = {c.get("signal") for c in self.changes if isinstance(c, dict)}
+        sigs = (self.repeat or {}).get("signals") or {}
+        return [s for s, v in sigs.items() if isinstance(v, dict) and v.get("changed") and s not in seen]
+
+    @property
+    def severity(self) -> str | None:
+        """v0.51.0 (D2): "major" when any change is major (a change without a severity, stored before
+        0.51.0, counts as major), "minor" when every change is minor, None without changes."""
+        extra = self._extra()
+        if not self.changes and not extra:
+            return None
+        minor = bool(self.changes) and all(isinstance(c, dict) and c.get("severity") == "minor" for c in self.changes) \
+            and all(severity_of(s) == "minor" for s in extra)
+        return "minor" if minor else "major"
+
+    @property
+    def exit(self) -> int:
+        """The process exit after --fail-on: 3 becomes 0 only under `major` with non-empty, all-minor changes."""
+        if self.fail_on == "major" and self.code == EXIT_DRIFT and self.severity == "minor":
+            return EXIT_OK
+        return self.code
 
     def as_dict(self) -> dict:
         out = {k: getattr(self, k) for k in ("pid", "code", "changes", "unchanged", "not_compared", "listing_info",
@@ -258,6 +302,8 @@ class Result:
             out["notes"] = list(self.notes)
         if self.repeat is not None:                # v0.30.0: only with --repeat N > 1
             out["repeat"] = self.repeat
+        out["severity"] = self.severity            # v0.51.0 (D2, M2): additive keys
+        out["exit"] = self.exit
         return out
 
 
@@ -698,10 +744,15 @@ class SweepRow:
             return f"{head}  {self.status} {NOKEY_ROW}"
         return f"{head}  {self.status}"
 
+    @property
+    def exit(self) -> int:
+        """v0.51.0: the row's exit after --fail-on (its result's), else its code."""
+        return self.result.exit if self.result is not None else self.code
+
     def as_dict(self) -> dict:
         return {"pid": self.pid, "name": self.name, "status": self.status, "code": self.code, "line": self.line(),
                 "result": self.result.as_dict() if self.result is not None else None, "error": self.error,
-                "requests_sent": self.requests_sent}
+                "requests_sent": self.requests_sent, "exit": self.exit}
 
 
 def _status_of(r: Result) -> str:
@@ -1143,7 +1194,8 @@ def format_report(r: Result) -> str:
     if r.changes:
         lines.append("  drift:")
         for c in r.changes:
-            lines.append(f"    {c['signal']}: {esc(str(c['from']))} (since {c['previous_since']}) -> "
+            sev = c.get("severity") if isinstance(c.get("severity"), str) else "major"     # v0.51.0 (D2)
+            lines.append(f"    {sev}: {c['signal']}: {esc(str(c['from']))} (since {c['previous_since']}) -> "
                          f"{esc(str(c['to']))} (now)")
         stages = {}
         for c in r.changes:
@@ -1164,6 +1216,8 @@ def format_report(r: Result) -> str:
         lines.append("  model served again")
     for n in r.notes:
         lines.append(f"  note: {n}")
+    if r.exit != r.code:                           # v0.51.0 (D3): --fail-on major lowered a minor-only drift
+        lines.append(f"  {MINOR_ONLY_LINE}")
     if r.repeat:                                   # v0.30.0: --repeat N (k of n is a lower bound)
         runs = r.repeat.get("runs")
         lines.append(f"  repeats: {runs} run")

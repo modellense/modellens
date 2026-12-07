@@ -11,7 +11,8 @@
   const st = { models: [], rows: [], version: null, sel: null, second: null, model: null, tab: "overview",
                modify: { ok: false, loaded: false, reason: "loading" }, prefill: null, filter: { q: "", kind: "", family: "", special: "", dups: false },   // 0.24.0: special
                dupSets: [],                    // 0.17.0: the catalogue's duplicate sets
-               lineage: true, group: true, home: "", closed: M.loadClosed(storage()), view: null, cursor: -1 };
+               lineage: true, group: true, home: "", closed: M.loadClosed(storage()), view: null, cursor: -1,
+               sort: M.loadSort(storage()) };      // 0.32.0
   const openGuard = M.latestOnly();          // 0.4.2 (G6): a model left with j/k while loading is never painted
 
   // 0.3.0: the tree's open/closed state; a storage that cannot be read means "all open"
@@ -86,8 +87,23 @@
     if (M.consoleRun) M.consoleRun(["remove"], { model_ids: ids }, "remove");
   }
 
+  function paintSort() {
+    const p = M.sortParts(st.sort);
+    $("f-sort").value = p.field;
+    const b = $("f-sort-dir");
+    b.textContent = M.sortDirLabel(p.dir);
+    b.setAttribute("aria-label", "Sort direction: " + (p.dir === "desc" ? "newest" : "oldest") + " first");
+  }
+
+  function setSort(key) {
+    st.sort = key;
+    M.saveSort(storage(), key);
+    paintSort();
+    renderCatalogue();
+  }
+
   function renderCatalogue() {
-    let shown = M.filterModels(st.models, st.filter);
+    let shown = M.sortModels(M.filterModels(st.models, st.filter), st.sort);   // 0.32.0: the date sort
     const key = st.rows[st.cursor] && st.rows[st.cursor].type === "group" ? st.rows[st.cursor].key : null;
     const searching = String(st.filter.q || "").trim() !== "";
     M.treeSearch(st, searching);               // 0.4.2 (G1): a search's toggles change only its own view
@@ -98,8 +114,9 @@
       st.rows = M.catalogueRows(shown, { group: st.group, lineage: st.lineage, home: st.home, closed: st.closed,
                                          viewClosed: st.view, searching });
     }
+    for (const r of st.rows) if (r.model) r.date = M.sortDate(r.model, st.sort);      // 0.32.0: the sorted field's day
     st.cursor = key ? st.rows.findIndex((r) => r.key === key) : st.rows.findIndex((r) => r.model && r.model.model_id === st.sel);
-    $("cat-count").textContent = shown.length + " of " + st.models.length + " models · newest first";
+    $("cat-count").textContent = shown.length + " of " + st.models.length + " models · " + M.sortText(st.sort);
     const all = M.allButton(st.rows);                // 0.5.0 (A3): one button, its label follows the closed set
     $("cat-all").textContent = all.label;
     $("cat-all").disabled = !st.rows.some((r) => r.type === "group");
@@ -545,6 +562,9 @@
     $("f-special").addEventListener("change", () => { st.filter.special = $("f-special").value; renderCatalogue(); });   // 0.24.0
     $("cat-dups").addEventListener("click", () => { st.filter.dups = !st.filter.dups; paintDupChip(); renderCatalogue(); });   // 0.17.0
     $("cat-dedupe").addEventListener("click", () => dedupe(null));
+    paintSort();                                     // 0.32.0: the date sort, kept in localStorage
+    $("f-sort").addEventListener("change", () => { setSort(M.sortWith(st.sort, $("f-sort").value)); });
+    $("f-sort-dir").addEventListener("click", () => { setSort(M.sortToggle(st.sort)); });
     $("f-lineage").addEventListener("change", () => { st.lineage = $("f-lineage").checked; renderCatalogue(); });
     $("f-group").addEventListener("change", () => { st.group = $("f-group").checked; renderCatalogue(); });
     $("cat-all").addEventListener("click", () => setAll(M.allButton(st.rows).open));

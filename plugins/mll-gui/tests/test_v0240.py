@@ -26,7 +26,7 @@ def test_at5_nav_discover_replaces_special_and_endpoints():
 def test_at5_special_filter_after_family():
     filters = re.search(r'<div class="filters">(.*?)</div>', html(), re.S).group(1)
     ids = re.findall(r'<select id="(f-[a-z]+)"', filters)
-    assert ids == ["f-kind", "f-family", "f-special"]
+    assert ids == ["f-kind", "f-family", "f-special", "f-sort"]   # 0.32.0: the date sort after Special
     sel = re.search(r'<select id="f-special">(.*?)</select>', filters, re.S).group(1)
     assert '<option value="">all</option>' in sel and '<option value="*">any special</option>' in sel
 

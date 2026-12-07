@@ -251,7 +251,7 @@ def test_f4_unknown_credentials_on_a_public_host_need_w3(paid_served):
     rec.on_plan(_unknown_doc())
     st, d = c.jpost("/api/plan", {"path": ["paidthing"], "values": {}})
     assert st == 409 and [w["id"] for w in d["warnings"]] == ["W3"]
-    assert "unknown" in d["warnings"][0]["text"] and "token" not in d
+    assert "cannot tell where" in d["warnings"][0]["text"] and "token" not in d   # 0.32.0 wording
     st, d = c.jpost("/api/plan", {"path": ["paidthing"], "values": {}, "acks": ["W3"]})
     assert st == 200 and d["token"]
 

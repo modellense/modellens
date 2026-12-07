@@ -196,9 +196,25 @@
     return t;
   }
 
+  // 0.32.0 (core): a warning is shown by its text only (its code stays internal);
+  // a tick names the text the person saw (`ack`, server-made; the id for an older reply); one warning reads singular
+  function warningText(w, max) { return show(w && typeof w.text === "string" ? w.text : "", max); }
+  function ackId(w) { return w && typeof w.ack === "string" && w.ack ? w.ack : String((w && w.id) || ""); }
+  function tickedCount(warnings, ticks) {
+    const t = new Set(ticks || []);
+    return (warnings || []).filter((w) => t.has(ackId(w))).length;
+  }
+  function tickHeading(n) { return n === 1 ? "Tick the warning to go on:" : "Tick each warning to go on:"; }
+  // the status line after a plan stopped on warnings: names the button's next word, never "plan again" or the console
+  function tickHint(n, planFirst) {
+    const which = n === 1 ? "the warning" : "each warning";
+    return planFirst === false ? "Tick " + which + ", then press Run now."
+      : "Tick " + which + ", then press the button again to run this plan.";
+  }
   const out = { MAX_TEXT, show, isModelId, modelHash, compareHash, okHref, okMedia, okDownload, pct, confidence, longCell, evTable, el, $, clear, api, setStyleHeight,
                 REPLAY_TITLE, REPLAY_OFF, splashOn, brandTitle, replaySplash,
-                NAME_LABEL_TITLE, displayName, nameProps, homePath, loadingTree, loading };
+                NAME_LABEL_TITLE, displayName, nameProps, homePath, loadingTree, loading,
+                warningText, ackId, tickedCount, tickHeading, tickHint };
   Object.assign(M, out);
   if (typeof module !== "undefined") module.exports = out;
 })(typeof window !== "undefined" ? window : globalThis);

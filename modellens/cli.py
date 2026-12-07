@@ -1232,16 +1232,20 @@ def _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, l
                    "--limit it may differ); needs an exact MODEL_ID, --all or --provider")
 @click.option("--dry-run", is_flag=True, help="with --prune: print the counts, delete nothing")
 @click.option("--yes", "-y", is_flag=True, help="with --prune: do not ask (required when there is no terminal)")
+@click.option("--fail-on", "fail_on", type=click.Choice(["any", "major"]), default=None,
+              help="which drift exits 3: any change (default), or only a major one (served id, listing, prompt tokens, "
+                   "route); minor-only drift then exits 0. The changes are stored either way")
 @progress_options
 @click.pass_context
 def drift(ctx, pid, intensity, show_history, limit, as_json, auth_header, route_pref, all_profiles,
-          provider, host_interval, parallel, same_key, repeat, jitter, prune, dry_run, yes, verbose, quiet):
+          provider, host_interval, parallel, same_key, repeat, jitter, prune, dry_run, yes, fail_on, verbose, quiet):
     """Check whether the deployment behind an endpoint profile changed since it was last measured.
 
     Re-measures the cheap signals (models listing, sampling
     check, service probes) and compares them with the previous ones. Exit status: 0 no drift, 3 drift, 4 the
     model id is no longer served, 1 error (also when nothing could be compared); a sweep (--all, --provider) exits with
-    the worst of 1 > 4 > 3 > 0, 130 when interrupted."""
+    the worst of 1 > 4 > 3 > 0, 130 when interrupted. Each change is graded major or minor; `--fail-on major` exits 0
+    when every change is minor."""
     from . import drift as dm
     from .detectors.endpoint import escape_control
     from . import hooks
@@ -1255,6 +1259,9 @@ def drift(ctx, pid, intensity, show_history, limit, as_json, auth_header, route_
         raise click.UsageError("name one MODEL_ID, or use --all or --provider NAME")
     if prune is None and (yes or dry_run):
         raise click.UsageError("--yes and --dry-run go with --prune")
+    if fail_on is not None and (show_history or prune is not None):    # v0.51.0
+        raise click.UsageError("--fail-on decides a check's exit status; --history and --prune check nothing")
+    fail_on = fail_on or "any"
     if prune is not None:
         if hooks.plan_only():
             raise click.UsageError("--prune sends no request; drop --plan-only")
@@ -1278,7 +1285,8 @@ def drift(ctx, pid, intensity, show_history, limit, as_json, auth_header, route_
     if sweep:
         ctx.exit(_drift_sweep(lens, provider, intensity, as_json, auth_header, route_pref, repeat, wait,
                               dm.HOST_INTERVAL if host_interval is None else host_interval, verbose, quiet,
-                              dm.PARALLEL_DEFAULT if parallel is None else parallel, same_key=same_key))
+                              dm.PARALLEL_DEFAULT if parallel is None else parallel, same_key=same_key,
+                              fail_on=fail_on))
     pid = resolve_model_id(lens, pid)         # v0.19.1: exit 1 before any request; 0/3/4/1 below are unchanged
     if show_history:
         rows = dm.history(lens, pid, limit)
@@ -1313,12 +1321,13 @@ def drift(ctx, pid, intensity, show_history, limit, as_json, auth_header, route_
             r = rows[0].result
     except RuntimeError as exc:
         raise click.ClickException(escape_control(str(exc))) from None
+    r.fail_on = fail_on                       # v0.51.0 (D3): decides only the exit status
     if as_json:
         click.echo(json.dumps(r.as_dict(), indent=2))
     else:
         click.secho(f"drift check of {pid}", bold=True)
         click.echo(dm.format_report(r))
-    ctx.exit(r.code)
+    ctx.exit(r.exit)
 
 
 @contextlib.contextmanager
@@ -1378,7 +1387,7 @@ def sweep_key_hosts(lens, pids, auth_header=None) -> dict:
 
 
 def _drift_sweep(lens, provider, intensity, as_json, auth_header, route_pref, repeat, wait,
-                 host_interval, verbose, quiet, parallel=1, same_key=False) -> int:
+                 host_interval, verbose, quiet, parallel=1, same_key=False, fail_on="any") -> int:
     """v0.30.0: one line per profile; exit = worst of 1 > 4 > 3 > 0; 130 when interrupted.
     v0.43.1: a keyed sweep whose profiles name more than one scheme+host+port is refused (exit 2, before any plan)
     unless --same-key-all-hosts."""
@@ -1408,7 +1417,7 @@ def _drift_sweep(lens, provider, intensity, as_json, auth_header, route_pref, re
         click.echo("drift sweep: no " + ("measured " if imported else "") + "endpoint profiles"    # 0.49.0 review n3
                    + (f" linked to {provider}" if provider else ""), err=as_json)
         if as_json:
-            click.echo(json.dumps({"profiles": 0, "code": 0, "stopped": None, "rows": []}, indent=2))
+            click.echo(json.dumps({"profiles": 0, "code": 0, "stopped": None, "rows": [], "exit": 0}, indent=2))
         return 0
     names = {r["id"]: str(r.get("name") or "") for r in lens.store.list()}
     if not as_json and not hooks.plan_only():
@@ -1426,19 +1435,25 @@ def _drift_sweep(lens, provider, intensity, as_json, auth_header, route_pref, re
                                    on_note=None if as_json else (lambda text: click.echo(text, err=True)))
             for r in rows:
                 r.name = names.get(r.pid, r.name)
+                if r.result is not None:      # v0.51.0 (D3): each row's exit after --fail-on
+                    r.result.fail_on = fail_on
     except KeyboardInterrupt:
         click.echo("interrupted", err=True)
         return 130
     code = 130 if state.get("interrupted") else dm.worst(r.code for r in rows)
+    exit_ = 130 if state.get("interrupted") else dm.worst(r.exit for r in rows)   # worst over `exit`
+    lowered = sum(1 for r in rows if r.exit != r.code)
     if as_json:
         click.echo(json.dumps({"profiles": len(rows), "code": code,
                                "stopped": "interrupted" if state.get("interrupted") else None,
-                               "rows": [r.as_dict() for r in rows]}, indent=2))
-    elif state.get("interrupted"):
+                               "rows": [r.as_dict() for r in rows], "exit": exit_}, indent=2))
+    elif lowered:
+        click.echo(f"{_n(lowered, 'profile')}: {dm.MINOR_ONLY_LINE}")
+    if not as_json and state.get("interrupted"):
         click.echo("interrupted: the profiles marked `not run` were not checked"
                    + ("; those marked `stopped` were cut short and nothing of theirs was stored"
                       if any(r.status == "stopped" for r in rows) else ""), err=True)
-    return code
+    return exit_
 
 
 PRUNE_NO_TERMINAL = "--prune needs --yes when there is no terminal to confirm on"
@@ -1507,7 +1522,7 @@ def triage(lens, provider, as_json, show_rules):
     """Rank stored endpoint profiles by where to look first.
 
     Tier 1 exposures, tier 2 measured contradictions,
-    tier 3 claims; within a tier by confidence, then date, then ID. Evidence, not a verdict."""
+    tier 3 claims and minor drift; within a tier by confidence, then date, then ID. Evidence, not a verdict."""
     from . import triage as tm
     from .detectors.endpoint import escape_control as esc
     if show_rules:

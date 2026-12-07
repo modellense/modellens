@@ -79,7 +79,7 @@
     if (!ok) {
       const warn = res && res.status === 409 && Array.isArray(d.warnings) && d.warnings.length && d.plan;
       return historyAdd(H, { route, command, outcome: warn ? "warnings" : "refused", duration: secs(ms),
-                             refusal: warn ? "tick each warning, then plan again" : String(d.error || "HTTP " + (res ? res.status : 0)) });
+                             refusal: warn ? (d.warnings.length === 1 ? "stopped for a warning to tick" : "stopped for warnings to tick") : String(d.error || "HTTP " + (res ? res.status : 0)) });
     }
     // 0.26.0 (review n1): a skip that ran is a plan and a run in one call
     if (typeof d.job === "string") return historyAdd(H, { route: route === "plan" && d.ran === true ? "plan + run" : route, command,

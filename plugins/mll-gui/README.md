@@ -11,7 +11,7 @@ as a graph, with the workbench one click away. Standard library only: no JavaScr
 ## Install
 
 ```
-uv sync --extra modify --extra cost --extra packs --extra gui   # leaving an extra out removes it
+uv sync --extra cost --extra gui   # leaving an extra out removes it
 uv run mll gui            # prints the URL; --port N picks the port (0 = a free one), --open opens a browser
 ```
 
@@ -305,7 +305,13 @@ one-time token (15 minutes, the newest 16). **Confirm** sends only that token: t
 header) or stage counts differ, then runs the stored arguments. A hand-typed model-ID prefix is replaced by the full ID
 before it is stored. A plugin's refusal (e.g. `--max-cost`) is shown with its reason and no Confirm. `drift` with
 **History** ticked sends no request: it runs at once (only `--history`, `--limit`, `--json`, `-v`/`-q`; anything else
-is refused). A plan built by a plugin itself shows credentials "unknown", and on a public host that needs the W3 tick.
+is refused). A plan built by a plugin itself shows credentials "unknown", and on a public host that needs the
+unknown-host tick.
+
+Ticking (0.32.0): once every warning is ticked, the same button runs. With Plan first off it reads **Run now** (it plans
+again with your ticks and runs; a new warning or a warning whose text changed stops it again). With Plan first on it reads
+**Show plan**, then **Run: N requests**, and runs the plan you saw (a different plan stops). A tick is bound to the
+warning's text, never only to its code; one warning reads singular ("Tick the warning to run").
 
 ## Chat (0.8.0, needs modellens 0.36.0)
 
@@ -351,12 +357,13 @@ macOS may ask once whether the terminal may read Desktop, Documents or Downloads
 With "keyless check first" ticked (the default), the probe form first runs `mll probe <target> --no-key` (its plan is
 shown first: credentials none) and shows what the endpoint said without a key: `deployment.auth`, keyless signatures,
 whether the listing is public and lists the model, listing metadata, the matching known endpoint. Then each of these
-warnings needs its own tick before the keyed probe can be planned (the server enforces the ticks):
+warnings needs its own tick before the keyed probe can be planned (the server enforces the ticks). The page shows each
+warning's text only; the codes below are internal ids (0.32.0):
 
 - **W1** no key needed (public listing, or a known endpoint with `auth: none`) while `MODELLENS_API_KEY` is set;
 - **W2** the service answering is not the endpoint you chose (or not the URL host's provider): "your key would go to …";
-- **W3** unknown host: not a known endpoint and a public host ("your key will be sent to …"), required whether or not
-  the check is ticked;
+- **W3** unknown host: not a known endpoint and a public host ("ModelLens does not know this host. Your API key will be
+  sent to …. Continue only if you trust it."), required whether or not the check is ticked;
 - **W4** the keyless check failed (or wrote no fresh profile);
 - **W5** the auth scheme the keyless reply names differs from the header the plan would send.
 

@@ -68,6 +68,19 @@ families:
     vendor: Google
     model_types: [bert, roberta, distilbert, deberta, deberta-v2, modernbert]
     name_patterns: ['\bbert\b', 'roberta', 'deberta']
+  # v0.51.0: only Granite 3.x, ERNIE 4.5 and Yi 1.5 (never Granite 4, ERNIE 4.0/X1 or Yi-Lightning)
+  granite:
+    vendor: IBM
+    model_types: []
+    name_patterns: ['\bgranite[\s\-_]?3(?![\db])']
+  ernie:
+    vendor: Baidu
+    model_types: []
+    name_patterns: ['\bernie[\s\-_]?4\.5']
+  yi:
+    vendor: 01.AI
+    model_types: []
+    name_patterns: ['\byi[\s\-_]?1\.5']
   t5:
     vendor: Google
     model_types: [t5, mt5, umt5]

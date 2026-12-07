@@ -940,7 +940,7 @@
     const w = r.service_mismatch;
     if (w && typeof w === "object" && str(w.service) && str(w.endpoint)) {
       out.push({ text: "answered as " + M.show(w.service, 80), cls: "badge-w2",
-                 title: "W2: the service that answered is not " + M.show(w.endpoint, 80) + " (evidence, not a verdict)" });
+                 title: "The service that answered is not " + M.show(w.endpoint, 80) + " (evidence, not a verdict)" });
     }
     return out;
   }

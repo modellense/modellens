@@ -1,0 +1,31 @@
+{
+  "pid": "<pid>",
+  "code": 3,
+  "changes": [
+    {
+      "signal": "served id",
+      "stage": "sampling",
+      "from": "gpt-4o-major",
+      "to": "gpt-4o-major-2",
+      "previous_since": "<ts>",
+      "measured_at": "<ts>"
+    }
+  ],
+  "unchanged": [
+    "listed",
+    "sampling control",
+    "prompt tokens",
+    "system fingerprint",
+    "host",
+    "service"
+  ],
+  "not_compared": [
+    "server"
+  ],
+  "listing_info": {
+    "added": 0,
+    "removed": 0
+  },
+  "model_status": null,
+  "requests": 2
+}

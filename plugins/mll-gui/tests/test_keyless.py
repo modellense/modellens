@@ -182,7 +182,7 @@ def test_w3_unknown_public_host(served):
     doc, res = run_check(served, URL)
     st, d = keyed(served, URL, doc["check"])
     assert st == 409 and ids(d) == ["W3"]
-    assert "unknown host: your key will be sent to https://api.example.com:443/v1" in d["warnings"][0]["text"]
+    assert "Your API key will be sent to https://api.example.com:443/v1." in d["warnings"][0]["text"]   # 0.32.0 wording
     st, d = keyed(served, URL, doc["check"], acks=["W3"])
     assert st == 200 and d["token"]
 
@@ -291,7 +291,8 @@ def test_locations_cleaned(served):
     st, doc = c.jpost("/api/keyless", {"values": {"base_url": target, "model": "m"}})
     st, _, raw = c.get(f"/api/keyless/{doc['check']}")
     body = raw.decode() + json.dumps(doc["location"])
-    assert "pw" not in body and "user" not in body and "secretq" not in body and "frag" not in body
+    # 0.32.0: whole credential pieces (a random check token may hold "pw" or "user" by chance: seen once)
+    assert "user:pw" not in body and "pw@" not in body and "secretq" not in body and "#frag" not in body
     assert json.loads(raw)["result"]["location"] == "https://api.example.com/v1"
     st, d = keyed(served, target, doc["check"])
     assert "pw@" not in json.dumps(d)

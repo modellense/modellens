@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-07
+- Plainer warnings, a ticked warning runs from the same button, and the Models list sorts by date.
+
 ## [0.31.0] - 2026-12-07
 - Overview and the Map Info tab show who answers and whether the endpoint is open, with a Why list.
 
