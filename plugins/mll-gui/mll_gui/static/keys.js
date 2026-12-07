@@ -13,6 +13,7 @@
 
   function keyAction(ev) {
     if (!ev) return null;
+    if (ev.serverDown) return null;           // 0.34.0: the "GUI stopped" screen makes every key inert
     // 0.6.0 (review MJ3): the platform's modifier with k first (fromEvent sets `mod` only for exactly Cmd on macOS or
     // exactly Ctrl elsewhere, never with Alt); it also closes an open palette
     if (ev.mod && !ev.altKey && (ev.key === "k" || ev.key === "K")) return { action: "palette" };
@@ -63,6 +64,7 @@
     const o = opts || {};
     const platform = o.platform !== undefined ? o.platform : (typeof navigator !== "undefined" ? navigator.platform : "");
     const paletteOpen = o.paletteOpen !== undefined ? Boolean(o.paletteOpen) : Boolean(M.paletteIsOpen && M.paletteIsOpen());
+    const serverDown = o.serverDown !== undefined ? Boolean(o.serverDown) : Boolean(M.server && M.server.isShown && M.server.isShown());
     const t = e.target || {};
     const tag = t.tagName || "", editable = Boolean(t.isContentEditable);
     // only t looks at confirmOpen: no DOM query for other keys or while typing (fix round R3)
@@ -72,7 +74,7 @@
     }
     return { key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, targetTag: tag,
              targetEditable: editable, confirmOpen, targetId: typeof t.id === "string" ? t.id : "",
-             mod: platformMod(e, platform), paletteOpen };
+             mod: platformMod(e, platform), paletteOpen, serverDown };
   }
 
   const out = { keyAction, fromEvent, confirmPending, isMac };

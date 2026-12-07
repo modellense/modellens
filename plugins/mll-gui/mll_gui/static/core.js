@@ -101,6 +101,8 @@
     let res;
     try { res = await fetch(path, opts); } catch (e) {
       const lost = { status: 0, data: { error: "the GUI server is not answering (was it stopped?)" } };
+      // 0.34.0: a hint for the "GUI stopped" screen, which confirms it with one ping first
+      if (M.server && typeof M.server.lost === "function") { try { M.server.lost(e); } catch (x) { /* never breaks a call */ } }
       apiSeen(method, path, body, lost, t0);
       return lost;
     }
@@ -213,7 +215,7 @@
   }
   const out = { MAX_TEXT, show, isModelId, modelHash, compareHash, okHref, okMedia, okDownload, pct, confidence, longCell, evTable, el, $, clear, api, setStyleHeight,
                 REPLAY_TITLE, REPLAY_OFF, splashOn, brandTitle, replaySplash,
-                NAME_LABEL_TITLE, displayName, nameProps, homePath, loadingTree, loading,
+                NAME_LABEL_TITLE, displayName, nameProps, homePath, loadingTree, loading, svgNode,
                 warningText, ackId, tickedCount, tickHeading, tickHint };
   Object.assign(M, out);
   if (typeof module !== "undefined") module.exports = out;

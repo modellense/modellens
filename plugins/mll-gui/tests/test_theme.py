@@ -267,7 +267,7 @@ def test_theme_js_is_allow_listed_and_nothing_else_new():
                 "/splash.js", "/splash.css", *[f"/{n}" for n in server.FONTS]}     # 0.9.0: the splash files and the fonts
     assert set(server.FILES) == expected
     assert "theme.js" not in server.SCRIPTS and "splash.js" not in server.SCRIPTS
-    assert server.SCRIPTS == ("core.js", "router.js", "keys.js", "header.js", "runbutton.js", "catalogue.js", "drawer.js", "widgets.js", "dupes.js", "tab_overview.js",
+    assert server.SCRIPTS == ("core.js", "serverwatch.js", "router.js", "keys.js", "header.js", "runbutton.js", "catalogue.js", "drawer.js", "widgets.js", "dupes.js", "tab_overview.js",
                               "tab_evidence.js", "tab_history.js", "tab_weights.js", "tab_evals.js", "tab_modify.js",
                               "tab_chat.js", "compare.js", "advanced.js", "stepbutton.js", "free.js", "discover.js", "specialcat.js",
                               "watchlist.js", "monogram.js", "history.js", "shell.js", "newanalysis.js", "wizard.js", "prompts.js", "proxy.js",
@@ -278,6 +278,7 @@ def test_theme_js_is_allow_listed_and_nothing_else_new():
     # 0.23.0: header.js (the Options menu, the local-only badge); 0.24.0: discover.js (was special.js); 0.26.0: runbutton.js; 0.29.0: monitor.js
     # 0.26.1: stepbutton.js (the one button in the pages; after advanced.js, whose helpers it uses)
     # 0.30.0: world.js (the generated Natural Earth outlines; before endpoints.js, which draws them)
+    # 0.34.0: serverwatch.js (the "GUI stopped" screen; right after core.js, whose api() calls it)
 
 
 def test_theme_js_is_guarded_for_node_and_dom_free_at_top_level():

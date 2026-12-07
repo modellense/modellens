@@ -34,7 +34,7 @@ WL_DOC = {"watchlist_version": 1,
                                                      "text": "token 'abliterated' in identity.name 'x-abliterated'",
                                                      "source": "model_card:title", "confidence": 0.7, "date": "2026-11-21"}]}],
           "profiles": 1, "unlisted": 0, "warnings": []}
-KEYS_JS_SHA256 = "993eb85d49e8f3f8c9f5ce89d5e20f405ce5e00443f6a4927dbb4eb14d663dae"   # keys.js with its licence header (tabs 1-6)
+KEYS_JS_SHA256 = "cc216c7d465f735766fc729305a71367e3ecea06897e14eb42f9f4832a890db8"   # keys.js with its licence header (tabs 1-6; every key inert while the server is down)
 
 
 @pytest.fixture

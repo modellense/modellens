@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-07
+- When the GUI process stops, the page dims and waits for it to start again, then reloads.
+
 ## [0.33.0] - 2026-12-07
 - A list of bare URLs plans in New analysis, and a bad line is named in plain words.
 

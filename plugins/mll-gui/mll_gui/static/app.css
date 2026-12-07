@@ -933,3 +933,33 @@ tr.fx-ev-row > td > .fx-ev-body { margin: 0 0 var(--s2) var(--s3, 16px); }
 /* a tab's lens steps aside as soon as the tab has drawn anything */
 .tabbox > .lens-load:not(:only-child), .insp-body > .lens-load:not(:only-child) { display: none; }   /* 0.28.1: the Map panel too */
 @media (prefers-reduced-motion: reduce) { .lens-load .lens-mark .spin { animation: none; } }
+
+/* 0.34.0 (with): the "GUI stopped" screen. Above everything (the splash is 100, menus 50); the page
+   underneath is inert (serverwatch.js) and dimmed and blurred here; the clock is a zero-size one-shot animation whose end
+   event sends the next check (two names, so a new one starts each time; it moves nothing, so it runs under reduced motion) */
+.server-lost { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center;
+               background: rgba(15, 23, 32, .62); backdrop-filter: blur(6px) saturate(.8); -webkit-backdrop-filter: blur(6px) saturate(.8);
+               animation: server-dim .25s ease-out 1; }
+.server-lost[hidden] { display: none; }
+.server-lost:focus { outline: none; }
+.server-card { max-width: min(36rem, 90vw); padding: var(--s4) var(--s5, 32px); border-radius: 16px; text-align: center;
+               background: var(--bg); color: var(--fg); box-shadow: 0 10px 40px rgba(0, 0, 0, .45); }
+.server-card h2 { margin: var(--s2) 0; font-size: 1.25rem; }
+.server-card p { margin: var(--s2) 0; }
+.server-card .server-check { color: var(--muted); font-size: var(--fs-sm); }
+.server-lens.lens-load { margin: 0 auto; opacity: 1; animation: none; font-size: var(--fs); }
+.server-lens.lens-load .lens-mark { width: clamp(96px, 18vmin, 160px); height: clamp(96px, 18vmin, 160px); }
+.server-lens.lens-load .lens-mark .spin { animation-delay: 0s; }
+.server-lens.lens-load .lens-text { display: none; }
+.server-card .server-waiting { font-weight: 700; }
+.server-card code { font-family: var(--font-mono); white-space: nowrap; }
+.server-clock { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+.server-clock.wait-a { animation: server-wait-a 2s linear 1 forwards; }
+.server-clock.wait-b { animation: server-wait-b 2s linear 1 forwards; }
+@keyframes server-wait-a { from { opacity: 0; } to { opacity: 1; } }
+@keyframes server-wait-b { from { opacity: 0; } to { opacity: 1; } }
+@keyframes server-dim { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .server-lost { animation: none; }
+  .server-lens.lens-load .lens-mark .spin { animation: none; }
+}

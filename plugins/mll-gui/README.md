@@ -239,6 +239,15 @@ click, Enter or Space opens the tab, and each tab has its own link).
   run). The summary line counts the offers read and those shown with their profile; free tiers change. The cached list
   goes stale (and is read again on opening) when a profile, the free store or the overlay changed.
 
+## When the GUI process stops
+If the `mll gui` process stops (Ctrl-C, a kill), the page is covered by a dimmed, blurred screen: "The ModelLens GUI process has
+stopped. Waiting for it to start again…". The page underneath takes no clicks, keys or focus. It checks `GET /api/ping` every
+2, 2, 4, 6 and 10 s (each check waits at most 5 s).
+- Start it again on the same address: `mll gui --port <port>` (the screen names the port). Right after a stop macOS may refuse
+  that port as in use for about 30 s; the page keeps waiting.
+- The same server back: the screen goes and the view is read again (text typed into a form can be lost).
+- A new server: the page reloads on the same view. A reply of another shape on that port never counts as back.
+
 ## Theme
 
 The header has one **Dark** switch (a button with `role="switch"`; click, Space or Enter toggles it; `t` too). With no
