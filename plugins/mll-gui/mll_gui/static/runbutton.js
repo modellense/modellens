@@ -154,6 +154,12 @@
   const listeners = [];
   function storage() { try { return root.localStorage; } catch (e) { return null; } }
   function current() { return planFirst; }
+  // 0.34.2 (.3, review m4): the title of a menu, panel, key or multi-select action that
+  // plans a request command, read from the switch when it is drawn (with Plan first off the action runs in one press)
+  const RUN_AT_ONCE = "Runs at once (Plan first is off); stops at the plan on a warning or a large plan";
+  function actionTitle(what) {
+    return planFirst ? "Puts the " + what + " plan in the console; nothing is sent until you press Run there" : RUN_AT_ONCE;
+  }
   function onPlanFirstChange(f) { if (typeof f === "function" && !listeners.includes(f)) listeners.push(f); }
   function paintSwitch() {
     const sw = HAS_DOM ? document.getElementById("planfirst-switch") : null;
@@ -182,6 +188,6 @@
   }
 
   M.runButton = { PF_KEY, readPlanFirst, writePlanFirst, requestsText, costText, runLabel, stepLabels, state, pressOk, paint, current,
-                  onPlanFirstChange, setPlanFirst, learnDefault, init };
+                  onPlanFirstChange, actionTitle, RUN_AT_ONCE, setPlanFirst, learnDefault, init };
   if (typeof module !== "undefined") module.exports = M.runButton;
 })(typeof window !== "undefined" ? window : globalThis);

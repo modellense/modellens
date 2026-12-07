@@ -578,6 +578,10 @@
       if (M.catalogueKeyOff(a.action, M.parseHash(location.hash).view)) return;   // 0.24.0 (review M2): no hidden pane's keys
       // 0.6.0 (P1): preventDefault only when the palette opens or closes (Ctrl-K's browser binding otherwise stays)
       if (a.action === "palette") { e.preventDefault(); M.togglePalette(); }
+      // 0.34.2: on the Map view p probes the selected model and h / ? open or close
+      // the map's help, wherever focus is (the map's own handler takes them first while it has focus)
+      else if (a.action === "mapProbe") { e.preventDefault(); if (M.map && M.map.isMounted()) M.map.probeSelected(); }
+      else if (a.action === "mapHelp") { e.preventDefault(); if (M.map && M.map.isMounted()) M.map.toggleHelp(); }
       else if (a.action === "closePalette") { e.preventDefault(); M.closePalette(); }
       else if (a.action === "pane") {                     // 0.6.0 (P2): the current view's side pane
         e.preventDefault();

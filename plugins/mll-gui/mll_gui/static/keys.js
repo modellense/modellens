@@ -5,11 +5,20 @@
 // 0.6.0: mod+K (Cmd on macOS, Ctrl elsewhere; also in fields) and p open the command palette; while it is open only Esc
 // (close) reaches the page, the palette's own input handles ↑/↓/Enter; [ collapses/expands the current view's pane.
 // 0.23.0: n opens New analysis (#/new). 0.25.0: v toggles the Models view (Map ↔ List).
+// 0.34.2: on the Map view (outside text fields) p probes the selected model
+// (mapProbe) and h or ? opens/closes the map's help (mapHelp), wherever focus is; a held p never repeats. Elsewhere p is
+// still the palette; mod+K is the palette everywhere. ACTION_KEYS is the one table of single keys (the map's help sheet
+// lists them, a test compares both ways).
 // 0.2.3: t changes the theme (0.2.4: toggles the light/dark switch), also ignored while a plan → confirm button is pending.
 "use strict";
 (function (root) {
   const M = root.MLL = root.MLL || {};
   const TYPING = new Set(["INPUT", "TEXTAREA", "SELECT"]);
+  // single keys outside text fields → action (Escape is handled first: toggleConsole, or blur in a field)
+  const ACTION_KEYS = { "/": "search", j: "next", k: "prev", c: "compare", p: "palette", n: "newAnalysis", "[": "pane",
+                        v: "modelsView", t: "theme", Escape: "toggleConsole",
+                        1: "tab", 2: "tab", 3: "tab", 4: "tab", 5: "tab", 6: "tab" };
+  const MAP_KEYS = { p: "mapProbe", h: "mapHelp", "?": "mapHelp" };      // 0.34.2: on the Map view only
 
   function keyAction(ev) {
     if (!ev) return null;
@@ -28,17 +37,15 @@
     }
     if (typing) return null;
     const k = ev.key;
-    if (k === "/") return { action: "search" };
-    if (k === "j") return { action: "next" };
-    if (k === "k") return { action: "prev" };
-    if (k === "c") return { action: "compare" };
-    if (k === "p") return { action: "palette" };                 // 0.6.0
-    if (k === "n") return { action: "newAnalysis" };             // 0.23.0: #/new
-    if (k === "[") return { action: "pane" };                    // 0.6.0
-    if (k === "v") return { action: "modelsView" };              // 0.25.0: Map ↔ List on Models views
-    if (k === "t") return ev.confirmOpen ? null : { action: "theme" };
-    if (/^[1-6]$/.test(k)) return { action: "tab", n: Number(k) };
-    return null;
+    if (ev.view === "map" && Object.prototype.hasOwnProperty.call(MAP_KEYS, k)) {     // 0.34.2 (M4)
+      return ev.repeat ? null : { action: MAP_KEYS[k] };                             // review m3: never a repeat
+    }
+    if (!Object.prototype.hasOwnProperty.call(ACTION_KEYS, k) || k === "Escape") return null;
+    const action = ACTION_KEYS[k];
+    // / search, j/k next/prev, c compare, p palette (0.6.0), n #/new (0.23.0), [ pane (0.6.0), v Map ↔ List (0.25.0)
+    if (action === "theme") return ev.confirmOpen ? null : { action };
+    if (action === "tab") return { action, n: Number(k) };
+    return { action };
   }
 
   // an enabled, rendered button marked data-confirm (the armed Run/Remove/Apply of runbutton.js, painted on every Plan/Run
@@ -72,12 +79,15 @@
     if (e.key === "t" && !editable && !TYPING.has(String(tag).toUpperCase())) {
       confirmOpen = confirmPending(doc !== undefined ? doc : (typeof document !== "undefined" ? document : null));
     }
+    // 0.34.2 (M4): the view decides what p/h/? mean (the Map view probes / opens the map's help)
+    let view = o.view;
+    if (view === undefined) { try { view = M.parseHash && root.location ? M.parseHash(root.location.hash).view : null; } catch (err) { view = null; } }
     return { key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, targetTag: tag,
              targetEditable: editable, confirmOpen, targetId: typeof t.id === "string" ? t.id : "",
-             mod: platformMod(e, platform), paletteOpen, serverDown };
+             mod: platformMod(e, platform), paletteOpen, serverDown, view: view || null, repeat: Boolean(e.repeat) };
   }
 
-  const out = { keyAction, fromEvent, confirmPending, isMac };
+  const out = { keyAction, fromEvent, confirmPending, isMac, ACTION_KEYS, MAP_KEYS };
   Object.assign(M, out);
   if (typeof module !== "undefined") module.exports = out;
 })(typeof window !== "undefined" ? window : globalThis);

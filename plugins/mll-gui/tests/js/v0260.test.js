@@ -126,7 +126,10 @@ test("AT5: no two-button plan flow is left; the switch sits after Dark", () => {
 });
 
 // ---------------------------------------------------------------- AT6 bodies: skip_plan only from a flow's own button
-test("AT6: skip_plan only when asked; never from the shell, menus or the Map (review M2)", async () => {
+// 0.34.2: menus, the Map panel and keys now skip through shell.consoleRun with Plan
+// first off (pinned in v0342.test.js); shellDo alone and a typed line still never skip, and no raw skip_plan literal is
+// built outside advanced.withSkip
+test("AT6: skip_plan only when asked; never from shellDo or a typed line; only through withSkip (review M2; G3 2026-12-07)", async () => {
   const A = M.advanced, N = M.newAnalysis;
   assert.deepStrictEqual(A.withSkip({ a: 1 }, true), { a: 1, skip_plan: true });
   for (const v of [false, undefined, "true", 1]) assert.ok(!("skip_plan" in A.withSkip({ a: 1 }, v)), String(v));

@@ -484,10 +484,12 @@
     nodeMulti: [[["⇧", "click"], "add to or remove from the selection"], [["right-click"], "selection menu"], [["click"], "inspect only this one"], [["dbl-click"], "open"]],
     label: [[["click"], "collapse this bubble"], [["right-click"], "select / copy its models"], [["dbl-click"], "the bubble zooms to it"]],
     cnode: [[["click"], "expand"], [["drag"], "move it (remembered)"], [["right-click"], "menu / unpin"], [["⇧", "drag"], "lasso takes all its models"]],
-    one: [[["s"], "show"], [["d"], "/ r plan drift / probe"], [["Enter"], "workspace"], [["←↑→↓"], "next model"], [["⇧", "click"], "compare"], [["x"], "collapse its bubble"], [["⇧", "X"], "its cluster"], [["i"], "its cluster's facts"], [["Esc"], "clear"]],
-    onePinned: [[["u"], "unpin it"], [["s"], "show"], [["Enter"], "workspace"], [["←↑→↓"], "next model"], [["⇧", "click"], "compare"], [["x"], "collapse its bubble"], [["Esc"], "clear"]],
-    two: [[["Compare"], "the pair"], [["⇧", "click"], "swap the second model"], [["Esc"], "clear"]],
-    multi: [[["⇧", "click"], "add / remove"], [["⌘", "⇧", "drag"], "lasso more"], [["Probe"], "/ Drift put a plan in the console"], [["Esc"], "clear"]],
+    // 0.34.2 (.1): p probes (r too), d drift (each follows Plan first); Esc on one or two
+    // selected models shows / hides the console (only a selection of several is cleared by Esc)
+    one: [[["s"], "show"], [["p"], "probe"], [["d"], "drift"], [["Enter"], "workspace"], [["←↑→↓"], "next model"], [["⇧", "click"], "compare"], [["x"], "collapse its bubble"], [["⇧", "X"], "its cluster"], [["i"], "its cluster's facts"], [["Esc"], "show / hide the console"]],
+    onePinned: [[["u"], "unpin it"], [["s"], "show"], [["p"], "probe"], [["Enter"], "workspace"], [["←↑→↓"], "next model"], [["⇧", "click"], "compare"], [["x"], "collapse its bubble"], [["Esc"], "show / hide the console"]],
+    two: [[["Compare"], "the pair"], [["⇧", "click"], "swap the second model"], [["Esc"], "show / hide the console"]],
+    multi: [[["⇧", "click"], "add / remove"], [["⌘", "⇧", "drag"], "lasso more"], [["Probe"], "/ Drift: one model each, in the console"], [["Esc"], "clear the selection"]],
     shift: [[["⇧", "drag"], "on the background: lasso"], [["⇧", "click"], "a model: compare / add"], [["⌘", "⇧", "drag"], "add to the selection"]],
     lasso: [[["release"], "select what is inside"], [["⌘"], "held at the start adds to the selection"]],
     drag: [[["release"], "pin it here (remembered)"], [["u"], "unpins the selected model"], [["Re-layout"], "forgets every pin"]],
@@ -503,16 +505,56 @@
     if (st.sel) return st.pinned ? "onePinned" : "one";
     return st.far ? "far" : "idle";
   }
-  // the full list for the ? panel
+  // the full list for the ? panel: [title, rows, scope]; scope "map" (default: the map's own keys, handled by onKey),
+  // "everywhere" (keys.js on every page) or "menus" (menus and the console). A row is [glyphs, what, keys, by]: keys = the
+  // ev.key values it means ("mod+k" = Cmd/Ctrl-K), by = another handler (find box, panel edge, the browser's menu key).
+  // 0.34.2 (review m5): a test compares these rows with KEY_TABLE and keys.js's
+  // ACTION_KEYS both ways, so the sheet never names an unbound key and never misses a bound one.
   const KEYS = [
-    ["Move", [[["drag"], "pan"], [["two-finger scroll"], "pan"], [["⌘", "scroll"], "zoom (or pinch)"], [["+", "−"], "zoom"], [["f"], "fit everything"], [["0"], "fit"], [["dbl-click"], "background fits, a bubble zooms to it"]]],
-    ["Select", [[["click"], "inspect a model"], [["←↑→↓"], "next model in that direction"], [["Enter"], "open the selected model"], [["⇧", "click"], "second model for Compare"], [["right-click"], "menu for a model, bubble or the map"], [["⇧", "F10"], "menu for the selected model"], [["Esc"], "clear the selection"]]],
-    ["Several", [[["⇧", "drag"], "lasso on the background"], [["⌘", "⇧", "drag"], "lasso adds to the selection"], [["⇧", "click"], "add / remove one"], [["Copy IDs"], "all selected IDs"]]],
-    ["Clusters", [[["g"], "next grouping"], [["x"], "collapse the selected model's bubble"], [["⇧", "X"], "collapse its whole cluster"], [["click a label"], "collapse / expand"], [["within"], "sub-bubbles by a second grouping"]]],
-    ["Find and filter", [[["/"], "find a model"], [["Enter"], "fly to the first match"], [["Badges only"], "models with a badge"], [["Special only"], "free, no-key, watchlist (the catalogue's Special filter)"], [["Lineage"], "show / hide arrows"]]],
-    ["Selected model", [[["s"], "mll show in the console"], [["d"], "drift plan in the console (Run sends it)"], [["r"], "probe plan in the console"], [["Enter"], "open its workspace (List)"], [["drag the panel edge"], "resize the side panel (←/→ on its edge)"]]],
-    ["Layout", [[["drag a model"], "pin it (remembered per grouping)"], [["drag a collapsed bubble"], "move it (remembered; Unpin in its menu)"], [["u"], "unpin the selected model (or Unpin in the panel)"], [["Re-layout"], "forget pins, expand everything"]]],
+    ["Move", [[["drag"], "pan"], [["two-finger scroll"], "pan"], [["⌘", "scroll"], "zoom (or pinch)"], [["+", "−"], "zoom (= and _ too)", ["+", "=", "-", "_"]],
+              [["f"], "fit everything", ["f"]], [["0"], "fit", ["0"]], [["dbl-click"], "background fits, a bubble zooms to it"]]],
+    ["Select", [[["click"], "inspect a model"], [["←↑→↓"], "next model in that direction", ["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown"]],
+                [["Enter"], "open the selected model", ["Enter"]], [["⇧", "click"], "second model for Compare"], [["right-click"], "menu for a model, bubble or the map"],
+                [["⇧", "F10"], "menu for the selected model", ["F10"], "menu key"]]],
+    ["Several", [[["⇧", "drag"], "lasso on the background"], [["⌘", "⇧", "drag"], "lasso adds to the selection"], [["⇧", "click"], "add / remove one"],
+                 [["Copy IDs"], "all selected IDs"], [["Esc"], "clear a selection of several", ["Escape"]]]],
+    ["Clusters", [[["g"], "next grouping", ["g"]], [["x"], "collapse the selected model's bubble", ["x"]], [["⇧", "X"], "collapse its whole cluster", ["X"]],
+                  [["i"], "its cluster's facts (stays until another i, Esc or a new selection)", ["i"]],
+                  [["click a label"], "collapse / expand"], [["within"], "sub-bubbles by a second grouping"]]],
+    ["Find and filter", [[["/"], "find a model", ["/"]], [["Enter"], "in the find box: fly to the first match", ["Enter"], "find box"],
+                         [["Esc"], "in the find box: clear it", ["Escape"], "find box"], [["Badges only"], "models with a badge"],
+                         [["Special only"], "free, no-key, watchlist (the catalogue's Special filter)"], [["Lineage"], "show / hide arrows"]]],
+    ["Selected model", [[["s"], "mll show in the console", ["s"]], [["p"], "probe it (anywhere on the Map view; elsewhere p opens the palette)", ["p"]],
+                        [["r"], "probe (same as p)", ["r"]], [["d"], "drift check", ["d"]], [["Enter"], "open its workspace (List)", ["Enter"]],
+                        [["drag the panel edge"], "resize the side panel"], [["←", "→"], "on the panel edge: wider / narrower", ["ArrowLeft", "ArrowRight"], "panel edge"],
+                        [["Home", "End"], "on the panel edge: narrowest / widest", ["Home", "End"], "panel edge"]]],
+    ["Layout", [[["drag a model"], "pin it (remembered per grouping)"], [["drag a collapsed bubble"], "move it (remembered; Unpin in its menu)"],
+                [["u"], "unpin the selected model (or Unpin in the panel)", ["u"]], [["Re-layout"], "forget pins, expand everything"]]],
+    ["Map", [[["?", "h"], "open / close this help (anywhere on the Map view)", ["?", "h"]],
+             [["Esc"], "closes this help, the hover card or the sticky facts first; otherwise shows / hides the console", ["Escape"]]]],
+    ["Everywhere", [[["⌘", "K"], "command palette, on every page (Ctrl-K outside macOS)", ["mod+k"], "keys.js"],
+                    [["p"], "command palette (on the Map view: probe the selected model)", ["p"], "keys.js"],
+                    [["n"], "New analysis", ["n"], "keys.js"], [["v"], "Models: Map ↔ List", ["v"], "keys.js"], [["t"], "light / dark theme", ["t"], "keys.js"],
+                    [["["], "hide / show the side pane (the catalogue)", ["["], "keys.js"], [["j", "k"], "move in the catalogue list", ["j", "k"], "keys.js"],
+                    [["/"], "the catalogue's search (the map's find while the map has focus)", ["/"], "keys.js"],
+                    [["Esc"], "shows / hides the console (in a field: leaves the field)", ["Escape"], "keys.js"]], "everywhere"],
+    ["Menus and console", [[["↑", "↓"], "in a menu: move"], [["Home", "End"], "in a menu: first / last item"], [["Enter", "Space"], "in a menu: choose"],
+                           [["a letter"], "in a menu: jump to the next item starting with it"], [["Esc", "Tab"], "close the menu"],
+                           [["↑", "↓"], "in the console's line: recall an earlier line"], [["Enter"], "in the console's line: run it"],
+                           [["↑", "↓"], "on the console's edge: resize it"]], "menus"],
   ];
+  // the keys onKey handles (by ev.key); onKey returns at once for any other key (Shift only repaints the hint line)
+  const KEY_TABLE = ["?", "h", "Escape", "ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown", "Enter", "f", "0", "+", "=", "-", "_",
+                     "g", "x", "X", "u", "i", "s", "p", "r", "d", "/"];
+  // the help window's closing sentence, read from the Plan first switch when the window opens (G3)
+  function helpSentence(planFirst) {
+    return "⌘ is Ctrl outside macOS. The map's keys work while the map has focus (click it once); p, h and ? work anywhere on " +
+      "the Map view. Show runs in the console; Chat opens the Chat tab; correct a field with ✎ in the Overview tab. " +
+      (planFirst
+        ? "Plan first is on: Probe, Drift and Evaluate from a menu, the side panel, a key or the multi-select put their plan in the console (Run sends it)."
+        : "Plan first is off: Probe, Drift and Evaluate from a menu, the side panel, a key or the multi-select run at once; they still stop at the plan on a warning or a large plan.") +
+      " Removal always shows its dry run first.";      // no process text on screen (the decision is in contextmenu.js)
+  }
 
   // ---------------------------------------------------------------- page
   function svg(tag, attrs, ...kids) {
@@ -550,6 +592,7 @@
 
   function mount(work, ctx, models, focusId) {
     const { el } = M;
+    removeHelpKeys();                          // 0.34.2 (review M3): a new map starts with no help listener
     S.ctx = ctx; S.models = models || [];
     work.classList.add("full");
     const stage = svg("svg", { class: "map-svg", tabindex: "0", role: "application",
@@ -610,12 +653,13 @@
       el("div", { class: "lg-row" }, "special: ", SPECIALS.filter((x) => !x.id.startsWith("watch:"))
         .flatMap((x) => [el("span", { class: "lg-b s-" + x.id, title: x.title || x.label, text: x.glyph }), x.label + "  "])));
     const tip = el("div", { class: "map-tip", hidden: true });
+    const helpNote = el("p", { class: "muted small", text: helpSentence(!M.runButton || M.runButton.current() !== false) });
     const helpBox = el("div", { class: "map-help glass", hidden: true, role: "dialog", "aria-label": "Map keys and features" },
       el("div", { class: "insp-head" }, el("strong", { text: "Map keys and features" }),
-        el("button", { type: "button", class: "icon tiny", "aria-label": "Close", title: "Close (? or Esc)", text: "✕", onclick: () => toggleHelp(false) })),
+        el("button", { type: "button", class: "icon tiny", "aria-label": "Close", title: "Close (?, h or Esc)", text: "✕", onclick: () => toggleHelp(false) })),
       el("div", { class: "help-cols" }, KEYS.map(([title, rows]) => el("section", {}, el("h4", { text: title }),
         el("dl", {}, rows.flatMap(([keys, what]) => [el("dt", {}, keyNodes(keys)), el("dd", { text: what })]))))),
-      el("p", { class: "muted small", text: "⌘ is Ctrl outside macOS. Keys work while the map has focus (click it once). Nothing on the map sends a request by itself: Show runs in the console, Probe, Drift and Evaluate put their plan there (Run sends it), Chat opens the Chat tab; correct a field with ✎ in the Overview tab." }));
+      helpNote);
     // 0.18.0: the cluster hover card: a dwell element whose CSS animation end shows it (no timers),
     // a leader line in screen pixels, and the card itself; none of them takes the pointer
     const dwell = el("span", { class: "map-dwell", "aria-hidden": "true" });
@@ -624,10 +668,11 @@
     const wrap = el("div", { class: "map-wrap" }, stage, bar, insp, miniBox, legend, tip, helpBox, leader, card, dwell);
     dwell.addEventListener("animationend", (ev) => { if (ev.animationName === "map-dwell") showCard(); });
     work.append(wrap);
-    S.els = { hintLine, helpBox, flagBtn, specBtn, stage, vp, lHulls, lEdges, lNodes, lLabels, lLift, lLasso, search, groupBar, withinSel, kindBar, linBtn, insp, mini, miniBox, stats, namesNote, tip, wrap, dwell, leader, card };
+    S.els = { hintLine, helpBox, helpNote, flagBtn, specBtn, stage, vp, lHulls, lEdges, lNodes, lLabels, lLift, lLasso, search, groupBar, withinSel, kindBar, linBtn, insp, mini, miniBox, stats, namesNote, tip, wrap, dwell, leader, card };
     S.mounted = true;
     setInspW(S.inspW);
     if (M.onPendingChange) M.onPendingChange(paintPending);
+    if (M.runButton) M.runButton.onPlanFirstChange(onPlanFirst);     // 0.34.2 (review m4): titles follow the switch
 
     search.addEventListener("input", () => { S.q = search.value; paintMatches(); });
     search.addEventListener("focus", () => updateHint("search"));
@@ -685,13 +730,49 @@
     const { el } = M;
     M.clear(S.els.hintLine).append(...HINTS[key].map(([keys, what]) => el("span", { class: "hk" }, keyNodes(keys), " " + what)));
   }
+  // 0.34.2 (owner bug report 2026-12-07,, review M2, M3): every way of opening or closing the help goes
+  // through toggleHelp (?, h, the ? button, the map menu, keys.js on the Map view); while it is open one capture listener on
+  // the document takes ?, h and Esc from anywhere (not in a text field, not with Ctrl/Cmd/Alt), stops them (so the map's
+  // onKey and keys.js never see them: no reopen, no console toggle, no selection cleared) and closes it.
   function toggleHelp(open) {
+    if (!S.els) { removeHelpKeys(); return; }
     const b = S.els.helpBox, show = open === undefined ? b.hidden : open;
+    if (show && S.els.helpNote) S.els.helpNote.textContent = helpSentence(!M.runButton || M.runButton.current() !== false);
     b.hidden = !show;
-    if (!show) S.els.stage.focus({ preventScroll: true });
+    if (show) addHelpKeys();
+    else { removeHelpKeys(); if (S.els.stage) S.els.stage.focus({ preventScroll: true }); }
   }
+  function isTyping(t) { return Boolean(t && (/^(INPUT|TEXTAREA|SELECT)$/.test(String(t.tagName || "").toUpperCase()) || t.isContentEditable)); }
+  function helpKeys(ev) {
+    if (!S.els || !S.mounted) { removeHelpKeys(); return; }
+    if (ev.ctrlKey || ev.metaKey || ev.altKey || isTyping(ev.target)) return;
+    if (ev.key !== "?" && ev.key !== "h" && ev.key !== "Escape") return;
+    ev.preventDefault(); ev.stopPropagation();
+    toggleHelp(false);
+  }
+  function addHelpKeys() {
+    if (S.helpKeys || typeof document === "undefined" || typeof document.addEventListener !== "function") return;
+    S.helpKeys = helpKeys;
+    document.addEventListener("keydown", helpKeys, true);
+  }
+  function removeHelpKeys() {
+    if (!S.helpKeys) return;
+    if (typeof document !== "undefined" && typeof document.removeEventListener === "function") document.removeEventListener("keydown", S.helpKeys, true);
+    S.helpKeys = null;
+  }
+  function helpOpen() { return Boolean(S.els && S.els.helpBox && !S.els.helpBox.hidden); }
 
-  function unmount() { S.mounted = false; S.els = null; }
+  function unmount() { removeHelpKeys(); S.mounted = false; S.els = null; }
+
+  // the side panel's action row and the multi-select follow the Plan first switch (labels and titles read when drawn)
+  function onPlanFirst() {
+    if (!S.mounted || !S.els || !S.els.insp) return;
+    if (S.els.helpNote) S.els.helpNote.textContent = helpSentence(!M.runButton || M.runButton.current() !== false);
+    if (S.multi.size >= 2) { renderMulti(); return; }
+    const m = S.sel && S.models.find((x) => x.model_id === S.sel);
+    const old = typeof S.els.insp.querySelector === "function" ? S.els.insp.querySelector(".insp-run") : null;
+    if (m && old && typeof old.replaceWith === "function") { const row = actionRow(m); if (row) old.replaceWith(row); }
+  }
 
   // the "within" choices: nothing, or any grouping other than the outer one
   function fillWithin() {
@@ -1292,12 +1373,14 @@
   // ---------------------------------------------------------------- the docked inspector
   // A panel on the right, under the toolbar, resizable from its left edge (width kept in mll-gui.map.insp.width). For
   // one model: its facts, an actions row (Show runs in the console; Probe, Drift and Evaluate put their plan
-  // there; nothing is sent until Run), and the workspace's light tabs (Overview, Evidence, History & drift,
+  // there, nothing sent until Run, or with Plan first off run at once:), and the workspace's light tabs (Overview, Evidence, History & drift,
   // Evaluations) drawn by the same tab loaders. Weights, Modify, Chat and Compare stay in the model workspace (0.25.0: the List view; was the Workbench).
   const INSP_W = { key: INSP_W_KEY, min: 300, dflt: 380, max: 900 };
   const INSP_TABS = [{ id: "info", label: "Info" }, { id: "overview", label: "Overview" }, { id: "evidence", label: "Evidence" },
                      { id: "history", label: "History", kind: "endpoint" }, { id: "evals", label: "Evals" }];
-  const ACTION_KEYS = { show: "s", probe: "r", drift: "d" };
+  // 0.34.2: p probes; r stays as its alias (KEY_ALIAS), both through runKey
+  const ACTION_KEYS = { show: "s", probe: "p", drift: "d" };
+  const KEY_ALIAS = { r: "p" };
   // 0.27.0 (review M1-M4): Fit width, the grip's keys, auto-fit per tab; the pure parts are node-tested
   const AUTOFIT_KEY = "mll-gui.map.insp.autofit";
   function inspBounds(wrapW) {
@@ -1583,8 +1666,9 @@
       extra.textContent = bits.join(" · ");
     });
   }
-  // s / d / r on the map: the selected model's Show, drift plan, probe plan (same items as the menu)
-  function runKey(k) {
+  // s / d / p (r) on the map: the selected model's Show, drift, probe (the menu's items, so they follow Plan first)
+  function runKey(key) {
+    const k = KEY_ALIAS[key] || key;
     const m = S.sel && S.models.find((x) => x.model_id === S.sel); if (!m || !M.ctxMenu) return false;
     const cmd = Object.keys(ACTION_KEYS).find((c) => ACTION_KEYS[c] === k); if (!cmd) return false;
     const it = M.ctxMenu.modelItems(m, { ctx: S.ctx, sel: null, modify: false, onMap: true }).forms.find((x) => x.cmd === cmd);
@@ -1593,7 +1677,21 @@
     return true;
   }
 
-  // the inspector for a multi-selection: what is in it, and actions that each open one form (nothing is sent from here)
+  // p anywhere on the Map view (keys.js → workspace.js, or onKey): probe the selection, else say how (never the palette)
+  function probeSelected() {
+    if (S.sel && runKey("p")) return true;
+    // a selected local model has no probe; say so instead of "select a model first"
+    const local = Boolean(S.sel && S.models && S.models.some((x) => x.model_id === S.sel && x.kind === "file"));
+    if (S.els && S.els.hintLine) {
+      S.els.hintLine.textContent = local ? "p probes endpoint models only; this one is a local model"
+                                         : "select a model first (click one), then p probes it";
+      S.hintShown = local ? "local" : "nosel";
+    }
+    return false;
+  }
+
+  // the inspector for a multi-selection: what is in it, and Probe / Drift per model through the console (consoleRun:
+  // a plan there, or with Plan first off a run at once)
   function renderMulti() {
     const { el } = M, box = S.els.insp;
     if (S.autofit) setInspW(load(INSP_W.key, null), false);      // an auto-fitted width stays with its tab
@@ -1612,13 +1710,14 @@
         vals = { base_url: r.data.location, model: r.data.model_hint, style: r.data.api_style };
         for (const k of Object.keys(vals)) if (vals[k] === null || vals[k] === undefined || vals[k] === "") delete vals[k];
       }
-      S.visited.add(path[0] + ":" + m.model_id);
-      if (S.els) renderMulti();
-      M.consoleRun(path, vals, "plan");                  // owner (2026-11-29): the plan goes to the console
+      // owner (2026-11-29): the plan goes to the console (0.34.2: or runs at once with Plan first off); review n2: ticked
+      // as done only when the console took it (a plan, a run or warnings to tick; never busy or refused)
+      const res = await M.consoleRun(path, vals, "plan");
+      if (res && ["plan", "run", "warnings"].includes(res.done)) { S.visited.add(path[0] + ":" + m.model_id); if (S.els) renderMulti(); }
     };
     const formBtn = (m, path, label) => {
       const b = el("button", { type: "button", class: "tiny-btn" + (S.visited.has(path[0] + ":" + m.model_id) ? " done" : ""), text: label,
-                               title: "Put this model's " + path[0] + " plan in the console (nothing is sent until you press Run there)" });
+                               title: M.runButton ? M.runButton.actionTitle(path[0]) : "Puts the " + path[0] + " plan in the console; nothing is sent until you press Run there" });
       b.addEventListener("click", () => openForm(m, path, b));
       return b;
     };
@@ -1643,7 +1742,10 @@
         ms.length === 2 ? el("button", { type: "button", class: "primary", text: "Compare", onclick: () => { location.hash = M.compareHash(ids[0], ids[1]); } }) : null,
         copy,
         el("button", { type: "button", text: "Zoom to", onclick: () => zoomTo(S.lay.nodes.filter((n) => S.multi.has(n.id))) })),
-      el("p", { class: "muted small", text: "Probe and Drift each put that model's plan in the console: nothing is sent until you press Run there (one plan at a time; done ones are ticked). Shift-click adds or removes a model." }),
+      el("p", { class: "muted small", text: (!M.runButton || M.runButton.current() !== false
+        ? "Probe and Drift each put that model's plan in the console: nothing is sent until you press Run there"
+        : "Probe and Drift each run that model at once (Plan first is off; a warning or a large plan stops at the plan)") +
+        " (one at a time; done ones are ticked). Shift-click adds or removes a model." }),
       el("ul", { class: "multi-list" }, rows),
       ms.length > 200 ? el("p", { class: "muted small", text: "+" + (ms.length - 200) + " more (Copy IDs has all)" }) : null);
     box.insertBefore(pendingBox(), box.querySelector(".facts"));
@@ -1927,7 +2029,8 @@
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
     const k = ev.key;
     if (k === "Shift") { if (!S.passing) updateHint("shift"); return; }
-    if (k === "?") { ev.preventDefault(); ev.stopPropagation(); toggleHelp(); return; }
+    if (!KEY_TABLE.includes(k)) return;          // 0.34.2 (review m5): the sheet lists exactly these
+    if (k === "?" || k === "h") { ev.preventDefault(); ev.stopPropagation(); toggleHelp(); return; }   // 0.34.2 (G4): h = ?
     if (k === "Escape" && S.hintSticky) { ev.preventDefault(); ev.stopPropagation(); S.hintSticky = nextSticky(S.hintSticky, { type: "escape" }); S.hintShown = null; updateHint(); return; }
     if (k === "Escape" && S.els.card && !S.els.card.hidden) { ev.preventDefault(); ev.stopPropagation(); hideCard(); return; }
     if (k === "Escape" && !S.els.helpBox.hidden) { ev.preventDefault(); ev.stopPropagation(); toggleHelp(false); return; }
@@ -1950,7 +2053,11 @@
       S.hintSticky = nextSticky(S.hintSticky, { type: "i", summary: n ? clusterSummary(clusterStats(n.cluster)) : null });
       S.hintShown = null; updateHint(); return;
     }
-    if ((k === "s" || k === "d" || k === "r") && S.sel) { if (runKey(k)) { ev.preventDefault(); ev.stopPropagation(); } return; }
+    // 0.34.2 (G4, review m3): p probes (r too), d drift, s show; a held key never repeats a run; p with nothing selected
+    // says so and never reaches the palette
+    if ((k === "d" || k === "r" || k === "p") && ev.repeat) { ev.preventDefault(); ev.stopPropagation(); return; }
+    if (k === "p" && !S.sel) { ev.preventDefault(); ev.stopPropagation(); probeSelected(); return; }
+    if ((k === "s" || k === "d" || k === "r" || k === "p") && S.sel) { if (runKey(k)) { ev.preventDefault(); ev.stopPropagation(); } return; }
     if (k === "X") { ev.stopPropagation(); const n = nodeOf(S.sel); if (n) toggleCluster((n.cluster.parent || n.cluster).key); return; }
     if (k === "/") { ev.preventDefault(); ev.stopPropagation(); S.els.search.focus(); }
     if (k === "Escape" && S.multi.size) { ev.preventDefault(); ev.stopPropagation(); setMulti([]); }
@@ -1980,10 +2087,10 @@
 
   function isMounted() { return S.mounted && Boolean(S.els) && document.body.contains(S.els.stage); }
 
-  const out = { HINTS, KEYS, hintKey, inPolygon, lassoIds, GROUPS, BADGES, badgesOf, SPECIALS, specialsOf, hostOf, orgOf, splitCluster, packCircles, SPLIT_AT, spiral, lineageOrder, layout, bounds, fitView, nearestInDirection,
+  const out = { HINTS, KEYS, KEY_TABLE, helpSentence, hintKey, inPolygon, lassoIds, GROUPS, BADGES, badgesOf, SPECIALS, specialsOf, hostOf, orgOf, splitCluster, packCircles, SPLIT_AT, spiral, lineageOrder, layout, bounds, fitView, nearestInDirection,
                 matchesQ, clusterMatches, collapseKeys, zoomFocus, labelScale, labelStep, nextNames, clampShift, nextSticky, clusterStats, clusterSummary, freeSide, mapChange, labelSmall, liftTarget,
                 inspBounds, overflowOf, fitWidth, fitToggle, gripKey, autofitOn, autoFitWidth, overflowing, AUTOFIT_KEY, LABEL_PX, CNAME_PX, LIFT_MIN_PX, LIFT_PX };
-  M.map = Object.assign({ actionRow, mount, unmount, update, isMounted, focusNode, select: (id) => select(id), hover: (id, lift) => hover(id, lift), catHover: (id) => catHover(id), state: S }, out);
+  M.map = Object.assign({ actionRow, mount, unmount, update, isMounted, onKey, toggleHelp, helpOpen, probeSelected, focusNode, select: (id) => select(id), hover: (id, lift) => hover(id, lift), catHover: (id) => catHover(id), state: S }, out);
   M.mapChange = mapChange;
   if (typeof module !== "undefined") module.exports = out;
 })(typeof window !== "undefined" ? window : globalThis);

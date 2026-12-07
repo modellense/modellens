@@ -1206,13 +1206,17 @@ def _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, l
 
 
 @main.command(epilog=("\b\n"
-    "Reads: $MODELLENS_API_KEY; the profiles and their history in the catalogue\n"
-    "Writes: the new measurements and a history row per profile; --prune deletes history rows; "
-    "--history writes nothing\n"
+    "Reads: $MODELLENS_API_KEY; the profiles and their history in the catalogue; "
+    "$MODELLENS_HOME/notify.yaml with --notify\n"
+    "Writes: the new measurements and a history row per profile; a sweep also an alert row when it meets "
+    "--notify-on, and --every its schedule row; --prune deletes history rows; --history and --schedules "
+    "write nothing\n"
     "Network: each profile's endpoint (your key is sent unless the profile is stored as `auth: "
-    "none`); none with --history or --prune\n"
+    "none`); with --notify, each named target gets the alert; none with --history, --prune or "
+    "--schedules\n"
     "Example: mll drift 3f2a9c1b\n"
-    "Example: mll drift --all --plan-only"
+    "Example: mll drift --all --plan-only\n"
+    "Example: mll drift --all --every 6h --notify-on change"
     "\n\n") + (MODEL_ID_HELP))
 @click.argument("pid", metavar="[MODEL_ID]", required=False)
 @click.option("--intensity", type=click.IntRange(0, 9), default=None,
@@ -1254,10 +1258,26 @@ def _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, l
 @click.option("--fail-on", "fail_on", type=click.Choice(["any", "major"]), default=None,
               help="which drift exits 3: any change (default), or only a major one (served id, listing, prompt tokens, "
                    "route); minor-only drift then exits 0. The changes are stored either way")
+@click.option("--every", "every", default=None, metavar="INTERVAL",
+              help="sweeps: keep running in this terminal and sweep again every INTERVAL (15m to 7d, e.g. 6h) until "
+                   "Ctrl-C; after the Mac wakes it runs one catch-up sweep, never one per missed slot")
+@click.option("--notify-on", "notify_on", type=click.Choice(["major", "change", "any"]), default=None,
+              help="sweeps: when an alert row is recorded in the catalogue: a major change, a not-served or failed row, "
+                   "or a run that stopped with an error (major, the default); also any change (change); every run (any)")
+@click.option("--notify", "notify", multiple=True, metavar="NAME",
+              help="sweeps: also hand a recorded alert to this target of $MODELLENS_HOME/notify.yaml (repeatable, up "
+                   "to 4; see `mll notify list`)")
+@click.option("--notify-required", "notify_required", is_flag=True,
+              help="with --notify: exit 1 when a delivery fails (default: a failed delivery is reported, the exit "
+                   "status is the sweep's)")
+@click.option("--schedules", "schedules", is_flag=True,
+              help="list the --every schedules stored in the catalogue: interval, last start and finish, last exit "
+                   "(no request)")
 @progress_options
 @click.pass_context
 def drift(ctx, pid, intensity, show_history, limit, as_json, auth_header, route_pref, all_profiles,
-          provider, host_interval, parallel, same_key, repeat, jitter, prune, dry_run, yes, fail_on, verbose, quiet):
+          provider, host_interval, parallel, same_key, repeat, jitter, prune, dry_run, yes, fail_on, every, notify_on,
+          notify, notify_required, schedules, verbose, quiet):
     """Check whether the deployment behind an endpoint profile changed since it was last measured.
 
     Re-measures the cheap signals (models listing, sampling
@@ -1269,9 +1289,35 @@ def drift(ctx, pid, intensity, show_history, limit, as_json, auth_header, route_
     from .detectors.endpoint import escape_control
     from . import hooks
     lens = ctx.obj
+    sweep = all_profiles or provider is not None
+    if schedules:                             # v0.53.0 (S3, n2): no MODEL_ID needed
+        if pid is not None or sweep or show_history or prune is not None or every is not None or notify \
+                or notify_on is not None or notify_required:
+            raise click.UsageError("--schedules lists the stored --every schedules: no MODEL_ID, sweep or other option")
+        if hooks.plan_only():
+            raise click.UsageError("--schedules sends no request; drop --plan-only")
+        ctx.exit(_drift_schedules(lens, as_json))
+    every_s = None
+    if every is not None:                     # v0.53.0 (S1)
+        from . import every as ev
+        if IN_SHELL.get():
+            raise click.UsageError(ev.SHELL_REFUSAL)
+        if not sweep or pid is not None or show_history or prune is not None:
+            raise click.UsageError("--every is for sweeps (--all or --provider NAME), without a MODEL_ID, --history or "
+                                   "--prune")
+        if as_json and not hooks.plan_only():
+            raise click.UsageError("--every runs until Ctrl-C: --json only with --plan-only (the plan document)")
+        try:
+            every_s = ev.parse_every(every)
+        except ValueError as exc:
+            raise click.BadParameter(str(exc), param_hint="--every") from None
+    if (notify or notify_on is not None or notify_required) and (not sweep or show_history or prune is not None):
+        raise click.UsageError("--notify, --notify-on and --notify-required are for sweeps (--all, --provider)")
+    if notify_required and not notify:
+        raise click.UsageError("--notify-required goes with --notify NAME")
+    targets = _notify_targets(notify) if notify else []
     if show_history and hooks.plan_only():   # v0.23.0
         raise click.UsageError("--history sends no request; drop --plan-only")
-    sweep = all_profiles or provider is not None
     if show_history and (sweep or repeat > 1 or jitter is not None or prune is not None):
         raise click.UsageError("--history takes one MODEL_ID (no --all, --provider, --repeat, --jitter or --prune)")
     if sum((pid is not None, all_profiles, provider is not None)) != 1:
@@ -1302,10 +1348,14 @@ def drift(ctx, pid, intensity, show_history, limit, as_json, auth_header, route_
         if not sweep and repeat == 1:
             raise click.UsageError("--jitter needs --repeat N or a sweep (--all, --provider)")
     if sweep:
-        ctx.exit(_drift_sweep(lens, provider, intensity, as_json, auth_header, route_pref, repeat, wait,
-                              dm.HOST_INTERVAL if host_interval is None else host_interval, verbose, quiet,
-                              dm.PARALLEL_DEFAULT if parallel is None else parallel, same_key=same_key,
-                              fail_on=fail_on))
+        args = (lens, provider, intensity, as_json, auth_header, route_pref, repeat, wait,
+                dm.HOST_INTERVAL if host_interval is None else host_interval, verbose, quiet,
+                dm.PARALLEL_DEFAULT if parallel is None else parallel)
+        kw = dict(same_key=same_key, fail_on=fail_on, notify_on=notify_on or "major", targets=targets,
+                  notify_required=notify_required)
+        if every_s is not None:
+            ctx.exit(_drift_every(args, kw, every_s))
+        ctx.exit(_drift_sweep(*args, **kw))
     pid = resolve_model_id(lens, pid)         # v0.19.1: exit 1 before any request; 0/3/4/1 below are unchanged
     if show_history:
         rows = dm.history(lens, pid, limit)
@@ -1408,13 +1458,11 @@ def sweep_key_hosts(lens, pids, auth_header=None) -> dict:
     return origins
 
 
-def _drift_sweep(lens, provider, intensity, as_json, auth_header, route_pref, repeat, wait,
-                 host_interval, verbose, quiet, parallel=1, same_key=False, fail_on="any") -> int:
-    """v0.30.0: one line per profile; exit = worst of 1 > 4 > 3 > 0; 130 when interrupted.
-    v0.43.1: a keyed sweep whose profiles name more than one scheme+host+port is refused (exit 2, before any plan)
-    unless --same-key-all-hosts."""
+def _sweep_checks(lens, provider, auth_header, same_key, as_json=False) -> tuple[list[str], bool]:
+    """The checks every sweep repeats before it plans (v0.53.0: each `--every` run too): the profiles
+    (ClickException when the provider is gone), the imported/keyless skips (notes), the same-key rule (UsageError) and
+    the `--auth-header` note. Returns (pids, whether imported profiles were skipped)."""
     from . import drift as dm
-    from . import hooks
     from .detectors.endpoint import escape_control
     pids = _sweep_pids(lens, provider)
     imported = [p for p in pids if (pr := lens.store.get(p)) is not None and dm.imported_only(pr)]
@@ -1440,18 +1488,86 @@ def _drift_sweep(lens, provider, intensity, as_json, auth_header, route_pref, re
         if skipped:
             click.echo(f"note: --auth-header not applied to {len(skipped)} profile{'' if len(skipped) == 1 else 's'} "
                        f"that send no key (auth: none), e.g. {skipped[0]}", err=True)
+    return pids, bool(imported)
+
+
+class _AlertedError(click.ClickException):
+    """v0.53.0: a sweep refusal whose error alert is already recorded (the `--every` loop records no second one)."""
+
+
+def _drift_sweep(lens, provider, intensity, as_json, auth_header, route_pref, repeat, wait,
+                 host_interval, verbose, quiet, parallel=1, same_key=False, fail_on="any", *, notify_on="major",
+                 targets=(), notify_required=False, schedule=None, run_state=None, loop_state=None) -> int:
+    """v0.30.0: one line per profile; exit = worst of 1 > 4 > 3 > 0; 130 when interrupted.
+    v0.43.1: a keyed sweep whose profiles name more than one scheme+host+port is refused (exit 2, before any plan)
+    unless --same-key-all-hosts. v0.53.0: a real sweep holds the catalogue's sweep lock
+    (held elsewhere: exit 1 and an `error` alert); a sweep that meets --notify-on records one alert row after its
+    profiles are stored and hands it to the --notify targets; plan-only shows the `notify` object and takes no lock.
+    `schedule` = (key, interval text) of an `--every` run."""
+    from . import every as ev
+    from . import hooks
+    from . import notify as nt
+    from .detectors.endpoint import escape_control
+    pids, imported = _sweep_checks(lens, provider, auth_header, same_key, as_json)
+    if hooks.plan_only():
+        tok = hooks.PLAN_EXTRA.set({**(hooks.PLAN_EXTRA.get() or {}),
+                                    "notify": nt.plan_object(list(targets), notify_on, notify_required)})
+        try:
+            code, _rows, doc = _sweep_measure(lens, pids, imported, provider, intensity, as_json,
+                                              auth_header, route_pref, repeat, wait, host_interval, verbose, quiet,
+                                              parallel, fail_on, {})
+            if doc is not None:               # 0.52.0's empty-sweep document, unchanged
+                click.echo(json.dumps(doc, indent=2))
+            return code
+        finally:
+            hooks.PLAN_EXTRA.reset(tok)
+    alert = dict(lens=lens, provider=provider, schedule=schedule, notify_on=notify_on, targets=list(targets),
+                 notify_required=notify_required, as_json=as_json, state=loop_state if loop_state is not None else {})
+    state: dict = run_state if run_state is not None else {}
+    try:
+        with ev.sweep_lock(lens.store.path):
+            try:
+                exit_, rows, doc = _sweep_measure(lens, pids, imported, provider, intensity, as_json,
+                                                  auth_header, route_pref, repeat, wait, host_interval, verbose,
+                                                  quiet, parallel, fail_on, state)
+            except hooks.Refused as exc:      # a plugin refused the plan (e.g. a --max-cost cap): nothing was sent
+                _record_alert(rows=[], exit_=1, error_kind="cost" if exc.plugin == "cost" else "refused", **alert)
+                raise _AlertedError(escape_control(str(exc))) from None
+    except ev.LockHeld:
+        click.echo(f"Error: {ev.LOCK_HELD}; nothing was sent", err=True)
+        _record_alert(rows=[], exit_=1, error_kind="lock", **alert)
+        return 1
+    except ev.LockUnsupported:
+        click.echo(f"Error: {ev.LOCK_UNSUPPORTED}; nothing was sent", err=True)
+        _record_alert(rows=[], exit_=1, error_kind="lock", **alert)
+        return 1
+    if exit_ == 130:                          # Ctrl-C (or SIGTERM in a loop): no alert
+        if doc is not None:
+            doc["alert"] = None
+            click.echo(json.dumps(doc, indent=2))
+        return 130
+    aid, exit_ = _record_alert(rows=rows, exit_=exit_, error_kind=None, **alert)
+    if doc is not None:
+        doc["alert"] = aid                    # v0.53.0: the one added key
+        click.echo(json.dumps(doc, indent=2))
+    return exit_
+
+
+def _sweep_measure(lens, pids, imported, provider, intensity, as_json, auth_header, route_pref, repeat,
+                   wait, host_interval, verbose, quiet, parallel, fail_on, state) -> tuple[int, list, dict | None]:
+    """One sweep's measurement and its rows' output; (exit, rows, the --json document still to print or None)."""
+    from . import drift as dm
+    from . import hooks
     if not pids:
         click.echo("drift sweep: no " + ("measured " if imported else "") + "endpoint profiles"    # 0.49.0 review n3
                    + (f" linked to {provider}" if provider else ""), err=as_json)
-        if as_json:
-            click.echo(json.dumps({"profiles": 0, "code": 0, "stopped": None, "rows": [], "exit": 0}, indent=2))
-        return 0
+        doc = {"profiles": 0, "code": 0, "stopped": None, "rows": [], "exit": 0} if as_json else None
+        return 0, [], doc
     names = {r["id"]: str(r.get("name") or "") for r in lens.store.list()}
     if not as_json and not hooks.plan_only():
         click.secho(f"drift sweep of {len(pids)} endpoint profile{'' if len(pids) == 1 else 's'}"
                     + (f" (repeat {repeat})" if repeat > 1 else ""), bold=True)
     prog = progress_for(verbose, quiet)
-    state: dict = {}
     on_row = None if as_json else (lambda row: click.echo("  " + row.line()))
     try:
         with _reporting(prog, "drift"), _sweep_sigint(state):
@@ -1466,21 +1582,200 @@ def _drift_sweep(lens, provider, intensity, as_json, auth_header, route_pref, re
                     r.result.fail_on = fail_on
     except KeyboardInterrupt:
         click.echo("interrupted", err=True)
-        return 130
+        return 130, [], None
     code = 130 if state.get("interrupted") else dm.worst(r.code for r in rows)
     exit_ = 130 if state.get("interrupted") else dm.worst(r.exit for r in rows)   # worst over `exit`
     lowered = sum(1 for r in rows if r.exit != r.code)
+    doc = None
     if as_json:
-        click.echo(json.dumps({"profiles": len(rows), "code": code,
-                               "stopped": "interrupted" if state.get("interrupted") else None,
-                               "rows": [r.as_dict() for r in rows], "exit": exit_}, indent=2))
+        doc = {"profiles": len(rows), "code": code, "stopped": "interrupted" if state.get("interrupted") else None,
+               "rows": [r.as_dict() for r in rows], "exit": exit_}
     elif lowered:
         click.echo(f"{_n(lowered, 'profile')}: {dm.MINOR_ONLY_LINE}")
     if not as_json and state.get("interrupted"):
         click.echo("interrupted: the profiles marked `not run` were not checked"
                    + ("; those marked `stopped` were cut short and nothing of theirs was stored"
                       if any(r.status == "stopped" for r in rows) else ""), err=True)
-    return exit_
+    return exit_, rows, doc
+
+
+def _sweep_command(provider) -> str:
+    return "drift --all" if provider is None else f"drift --provider {provider}"
+
+
+def _record_alert(*, lens, provider, schedule, notify_on, targets, notify_required, as_json, state, rows, exit_,
+                  error_kind) -> tuple[int | None, int]:
+    """v0.53.0: the alert row of one sweep when it meets --notify-on
+    (main thread, its own transaction, after the profiles are stored), then its delivery to each target; one stderr
+    line. Returns (alert ID or None, the run's exit: 1 when the row cannot be written, or a delivery failed under
+    --notify-required)."""
+    import sqlite3
+    from urllib.parse import urlsplit
+
+    from . import alerts as al
+    from . import every as ev
+    from . import notify as nt
+    from .detectors.endpoint import escape_control
+    from .secrets import scrub
+    c = al.counts(rows)
+    if not al.meets(notify_on, c, error_kind):
+        return None, exit_
+    key = os.environ.get("MODELLENS_API_KEY") or None
+    keys = [k for k in (key, *nt.header_values(targets)) if k]
+    hosts = {}
+    for r in rows:
+        prof = lens.store.get(r.pid)
+        try:
+            hosts[r.pid] = urlsplit(str(prof.target.location)).hostname if prof is not None else None
+        except ValueError:
+            hosts[r.pid] = None
+    import time as _time
+    at = ev.iso((state.get("clock") or _time.time)())      # an `--every` run: the loop's clock (an injected one in trials)
+    command = _sweep_command(provider)
+    sched = schedule[1] if schedule else None
+    meta = {"at": at, "kind": "drift", "command": al.clean(command, 200, keys),
+            "schedule": schedule[0] if schedule else None, "result": al.result_of(c, error_kind), "exit": exit_,
+            "severity": al.worst_severity(c, error_kind)}
+    err = (lambda text: None) if as_json else (lambda text: click.echo(text, err=True))
+    try:
+        aid, text = lens.store.add_alert(meta, lambda aid: al.build(al.document(
+            aid, kind="drift", at=at, command=command, schedule=sched, rows=rows, hosts=hosts, exit_=exit_,
+            error_kind=error_kind, keys=keys), keys))
+    except (al.AlertRefused, sqlite3.Error) as exc:
+        why = str(exc) if isinstance(exc, al.AlertRefused) else f"the catalogue refused the write ({type(exc).__name__})"
+        click.echo(f"Error: the alert was not recorded: {why}; the sweep's results are stored", err=True)
+        return None, 1
+    label = meta["severity"] or meta["result"]
+    outs = _deliver_all(lens, aid, text, targets, key, state)
+    parts = [f"delivered to {o['target']}" if o["sent"] else f"{o['target']}: {o['error_kind']}" for o in outs]
+    err(escape_control(scrub(f"alert #{aid} recorded ({label})" + "".join(f"; {p}" for p in parts), keys)))
+    for o in outs:
+        if not o["sent"]:
+            err(escape_control(scrub(f"notify: {o['target']}: {o['error_kind']} (the alert is kept: mll alerts show "
+                                     f"{aid})", keys)))
+    if notify_required and any(not o["sent"] for o in outs):
+        return aid, 1
+    return aid, exit_
+
+
+def _deliver_all(lens, aid: int, text: str, targets, key, state) -> list[dict]:
+    import sqlite3
+
+    from . import notify as nt
+    outs = []
+    for t in targets:
+        outs.append(nt.deliver(t, text.encode("utf-8"), key=key, state=state))
+    if targets:
+        try:
+            lens.store.update_delivery(aid, outs)
+        except sqlite3.Error:
+            click.echo(f"Error: the delivery outcome of alert #{aid} was not written", err=True)
+    return outs
+
+
+def _notify_targets(names) -> list:
+    """`--notify NAME…` resolved before any plan (S1.1): exit 2 for a bad notify.yaml or an unknown name."""
+    from . import notify as nt
+    from .detectors.endpoint import escape_control
+    try:
+        return nt.resolve(names)
+    except nt.NotifyFileError as exc:
+        raise click.UsageError(str(exc)) from None
+    except KeyError as exc:
+        raise click.UsageError(f"no notify target {escape_control(str(exc.args[0]))[:40]!r} in "
+                               "$MODELLENS_HOME/notify.yaml (see `mll notify list`)") from None
+
+
+def _drift_every(args: tuple, kw: dict, every_s: int) -> int:
+    """v0.53.0: the foreground loop. Start checks once (exit 2 / 1, never a
+    loop); then one attempt per due time, each repeating the sweep's checks; every refusal of a run is an `error` alert
+    and a started run (next try at +INTERVAL)."""
+    import sqlite3
+
+    from . import every as ev
+    from . import hooks
+    from .detectors.endpoint import escape_control
+    from .secrets import scrub
+    lens, provider = args[0], args[1]
+    key = ev.schedule_key(provider)
+    shown = ev.shown(every_s)
+    if hooks.plan_only():
+        import time as _time
+        row = lens.store.schedule(key)
+        tok = hooks.PLAN_EXTRA.set({"every": {"interval": shown,
+                                              "next_run": ev.next_run_text(row, every_s, _time.time())}})
+        try:
+            return _drift_sweep(*args, **kw)
+        finally:
+            hooks.PLAN_EXTRA.reset(tok)
+    _sweep_checks(lens, provider, args[4], kw.get("same_key", False))       # start checks: UsageError = exit 2
+    try:
+        clock = ev.make_clock()
+    except ValueError as exc:
+        raise click.UsageError(str(exc)) from None
+    if os.environ.get("MODELLENS_CLOCK_FILE"):
+        click.echo(ev.CLOCK_WARNING, err=True)
+    state: dict = {"clock": clock}
+    try:
+        lock = ev.every_lock(lens.store.path, key)
+        lock.__enter__()
+    except ev.LockHeld:
+        click.echo(f"Error: {ev.EVERY_HELD}", err=True)
+        return 1
+    except ev.LockUnsupported:
+        click.echo(f"Error: {ev.LOCK_UNSUPPORTED}", err=True)
+        return 1
+    keys = [os.environ.get("MODELLENS_API_KEY")]
+
+    def attempt() -> int:
+        run_state: dict = {}
+        state["run"] = run_state
+        alert = dict(lens=lens, provider=provider, schedule=(key, shown), notify_on=kw["notify_on"],
+                     targets=kw["targets"], notify_required=kw["notify_required"], as_json=False, state=state)
+        try:
+            return _drift_sweep(*args, **kw, schedule=(key, shown), run_state=run_state, loop_state=state)
+        except _AlertedError as exc:
+            click.echo(f"Error: {exc.format_message()}", err=True)
+            return 1
+        except (click.UsageError, click.ClickException, hooks.Refused, sqlite3.Error, Exception) as exc:  # noqa: BLE001
+            kind = ("refused" if isinstance(exc, (click.ClickException, hooks.Refused)) else
+                    "store" if isinstance(exc, sqlite3.Error) else "failed")
+            if isinstance(exc, hooks.Refused) and exc.plugin == "cost":
+                kind = "cost"
+            first = (exc.format_message() if isinstance(exc, click.ClickException) else
+                     f"{type(exc).__name__}: {exc}").splitlines()[0] if str(exc) else type(exc).__name__
+            click.echo(escape_control(scrub(f"Error: this run was not swept: {first}", keys))[:400], err=True)
+            _record_alert(rows=[], exit_=1, error_kind=kind, **alert)
+            return 1
+        finally:
+            state.pop("run", None)
+    try:
+        with ev.signals(state):
+            return ev.run_loop(store=lens.store, key=key, every_s=every_s, attempt=attempt, clock=clock,
+                               waiter=ev.make_waiter(state["_wake_r"], state), say=lambda t: click.echo(t, err=True),
+                               state=state, wake_check_s=ev.wake_check())
+    finally:
+        lock.__exit__(None, None, None)
+
+
+def _drift_schedules(lens, as_json: bool) -> int:
+    """`drift --schedules` (S3): the stored `--every` schedules; no request, no write."""
+    from . import every as ev
+    from .detectors.endpoint import escape_control as esc
+    rows = [{"key": r["key"], "every": ev.shown(int(r["every_s"] or 0)) if r["every_s"] else None,
+             "every_s": r["every_s"], "last_started": r["last_started"], "last_finished": r["last_finished"],
+             "last_exit": r["last_exit"]} for r in lens.store.schedules()]
+    if as_json:
+        click.echo(json.dumps({"schedules": rows}, indent=2))
+        return 0
+    if not rows:
+        click.echo("no drift --every schedules in this catalogue")
+        return 0
+    click.echo(f"{_n(len(rows), 'drift --every schedule')} (kept until the catalogue is removed):")
+    for r in rows:
+        click.echo(f"  {esc(r['key'])[:80]}  every {r['every'] or '-'}  last started {r['last_started'] or '-'}  "
+                   f"finished {r['last_finished'] or '-'}  exit {'-' if r['last_exit'] is None else r['last_exit']}")
+    return 0
 
 
 PRUNE_NO_TERMINAL = "--prune needs --yes when there is no terminal to confirm on"
@@ -1534,6 +1829,223 @@ def _drift_prune(lens, pid, all_profiles, provider, keep, dry_run, yes, as_json)
                 doc["deleted"] += lens.drift_prune(c["pid"], keep)["deleted"]
     say(f"deleted {_n(doc['deleted'], 'history row')}")
     return done(130, "interrupted") if state["interrupted"] else done(0)
+
+
+# ---------------------------------------------------------------- alerts and notify (v0.53.0)
+DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}Z)?")
+ALERTS_REMOVE_NO_TERMINAL = "alerts remove needs --yes when there is no terminal to confirm on"
+
+
+def _date_option(value, hint: str) -> str:
+    if not isinstance(value, str) or not DATE_RE.fullmatch(value):
+        raise click.BadParameter("a UTC date YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ", param_hint=hint)
+    return value
+
+
+@main.group("alerts", epilog=("\b\n"
+    "Reads: the alerts table of the catalogue\n"
+    "Writes: nothing (alerts remove deletes rows)\n"
+    "Network: none\n"
+    "Example: mll alerts list"))
+def alerts_group():
+    """The alerts drift sweeps recorded in the catalogue: list, show, remove."""
+
+
+def _alert_line(a: dict) -> str:
+    from .detectors.endpoint import escape_control as esc
+    deliv = a.get("delivery") or []
+    sent = ", ".join(f"{esc(str(d.get('target')))[:32]} {'sent' if d.get('sent') else esc(str(d.get('error_kind')))}"
+                     for d in deliv if isinstance(d, dict))
+    return (f"  #{a['id']}  {esc(str(a['at']))}  {esc(str(a['kind']))}  {esc(str(a['result']))}"
+            f"{'  ' + esc(str(a['severity'])) if a.get('severity') else ''}  exit {a['exit']}  "
+            f"{esc(str(a['command']))[:80]}{'  schedule ' + esc(str(a['schedule']))[:40] if a.get('schedule') else ''}"
+            f"{'  delivery: ' + sent if sent else ''}")
+
+
+def _alert_json(a: dict) -> dict:
+    try:
+        doc = json.loads(a["doc"])
+    except (TypeError, ValueError):
+        doc = None
+    return {k: a[k] for k in ("id", "at", "kind", "command", "schedule", "result", "exit", "severity")} | {
+        "delivery": a.get("delivery") or [], "doc": doc}
+
+
+@alerts_group.command("list", epilog=("\b\n"
+    "Reads: the alerts table of the catalogue\n"
+    "Writes: nothing\n"
+    "Network: none\n"
+    "Example: mll alerts list --since 2026-12-01"))
+@click.option("--since", default=None, metavar="DATE", help="only alerts at or after this UTC date (YYYY-MM-DD)")
+@click.option("--limit", type=click.IntRange(1, 100000), default=50, show_default=True, help="the newest N")
+@click.option("--json", "as_json", is_flag=True, help="one JSON document")
+@click.pass_obj
+def alerts_list(lens, since, limit, as_json):
+    """List recorded alerts, newest first."""
+    if since is not None:
+        since = _date_option(since, "--since")
+    rows = lens.store.alerts(since=since, limit=limit)
+    if as_json:
+        click.echo(json.dumps({"alerts": [_alert_json(a) for a in rows]}, indent=2))
+        return
+    if not rows:
+        click.echo("no alerts recorded" + (f" since {since}" if since else ""))
+        return
+    click.echo(f"{_n(len(rows), 'alert')} (newest first; details: mll alerts show ALERT_ID)")
+    for a in rows:
+        click.echo(_alert_line(a))
+
+
+@alerts_group.command("show", epilog=("\b\n"
+    "Reads: one row of the alerts table\n"
+    "Writes: nothing\n"
+    "Network: none\n"
+    "Example: mll alerts show 12"))
+@click.argument("alert_id", metavar="ALERT_ID", type=click.IntRange(1, None))
+@click.option("--json", "as_json", is_flag=True, help="the row with its document as JSON")
+@click.pass_obj
+def alerts_show(lens, alert_id, as_json):
+    """Show one recorded alert: its document, byte for byte what was delivered, and the delivery outcome."""
+    a = lens.store.alert(alert_id)
+    if a is None:
+        raise click.ClickException(f"no alert #{alert_id} (see `mll alerts list`)")
+    if as_json:
+        click.echo(json.dumps(_alert_json(a), indent=2))
+        return
+    click.echo(_alert_line(a).strip())
+    doc = _alert_json(a)["doc"]
+    click.echo(json.dumps(doc, indent=2, ensure_ascii=True))
+    from .detectors.endpoint import escape_control as esc
+    for d in a.get("delivery") or []:
+        if isinstance(d, dict):
+            click.echo(f"delivery: {esc(str(d.get('target')))[:32]} ({esc(str(d.get('kind')))}): "
+                       f"{'sent' if d.get('sent') else esc(str(d.get('error_kind')))}")
+
+
+@alerts_group.command("remove", epilog=("\b\n"
+    "Reads: the alerts table of the catalogue\n"
+    "Writes: deletes the selected alert rows (nothing with --dry-run); profiles and schedules stay\n"
+    "Network: none\n"
+    "Example: mll alerts remove --before 2026-11-01 --dry-run"))
+@click.option("--before", default=None, metavar="DATE", help="the alerts recorded before this UTC date")
+@click.option("--keep", type=click.IntRange(0, 1000000), default=None, metavar="N", help="all but the newest N")
+@click.option("--all", "everything", is_flag=True, help="every alert row")
+@click.option("--dry-run", is_flag=True, help="print the count, delete nothing")
+@click.option("--yes", "-y", is_flag=True, help="do not ask (required when there is no terminal)")
+@click.option("--json", "as_json", is_flag=True, help="one JSON document")
+@click.pass_obj
+def alerts_remove(lens, before, keep, everything, dry_run, yes, as_json):
+    """Delete recorded alerts: those before a date, all but the newest N, or all; never automatic."""
+    if sum((before is not None, keep is not None, bool(everything))) != 1:
+        raise click.UsageError("choose one of --before DATE, --keep N or --all (nothing is removed without one)")
+    if before is not None:
+        before = _date_option(before, "--before")
+    ids = lens.store.alert_selection(before=before, keep=keep, everything=everything)
+    say = (lambda t: None) if as_json else click.echo
+    sel = (f"before {before}" if before is not None else f"keep {keep}" if keep is not None else "all")
+    doc = {"dry_run": bool(dry_run), "selector": sel, "matched": len(ids), "deleted": 0, "stopped": None}
+
+    def done(code: int, stopped: str | None = None) -> None:
+        doc["stopped"] = stopped
+        if as_json:
+            click.echo(json.dumps(doc, indent=2))
+        raise click.exceptions.Exit(code)
+    say(f"{_n(len(ids), 'alert row')} selected ({sel})")
+    if dry_run:
+        say("dry run: nothing deleted")
+        done(0)
+    if not ids:
+        say("nothing to delete")
+        done(0)
+    if not yes:
+        answer = _ask(f"Delete {_n(len(ids), 'alert row')}?")
+        if answer == "no terminal":
+            click.echo(f"Error: {ALERTS_REMOVE_NO_TERMINAL}; nothing deleted", err=True)
+            done(1, "no terminal")
+        if not answer:
+            click.echo("nothing deleted", err=True)
+            done(1, "not confirmed")
+    doc["deleted"] = lens.store.remove_alerts(ids)
+    say(f"deleted {_n(doc['deleted'], 'alert row')}")
+    done(0)
+
+
+@main.group("notify", epilog=("\b\n"
+    "Reads: $MODELLENS_HOME/notify.yaml\n"
+    "Writes: nothing (notify test records one test alert)\n"
+    "Network: none (notify test sends one test alert to the target)\n"
+    "Example: mll notify list"))
+def notify_group():
+    """Delivery targets for recorded alerts, named in $MODELLENS_HOME/notify.yaml: list, test."""
+
+
+@notify_group.command("list", epilog=("\b\n"
+    "Reads: $MODELLENS_HOME/notify.yaml\n"
+    "Writes: nothing\n"
+    "Network: none\n"
+    "Example: mll notify list"))
+@click.option("--json", "as_json", is_flag=True, help="one JSON document")
+def notify_list(as_json):
+    """List the delivery targets: name, kind, and the webhook's host or the program's name.
+
+    A webhook's URL path, query and header value are never shown."""
+    from . import notify as nt
+    from .detectors.endpoint import escape_control as esc
+    try:
+        targets = nt.load()
+    except nt.NotifyFileError as exc:
+        raise click.ClickException(str(exc)) from None
+    rows = [{"name": t.name, "kind": t.kind, "to": nt.shown(t), "credentials": nt.credentials(t)}
+            for t in targets.values()]
+    if as_json:
+        click.echo(json.dumps({"targets": rows}, indent=2))
+        return
+    if not rows:
+        click.echo("no delivery targets ($MODELLENS_HOME/notify.yaml not found or empty)")
+        return
+    for r in rows:
+        click.echo(f"  {esc(r['name'])}  {r['kind']}  {esc(r['to'])}  credentials: {esc(r['credentials'])}")
+
+
+@notify_group.command("test", epilog=("\b\n"
+    "Reads: $MODELLENS_HOME/notify.yaml; the header's environment variable\n"
+    "Writes: one alert row of kind test in the catalogue\n"
+    "Network: one test alert to the named target (a webhook POST, or the program's stdin)\n"
+    "Example: mll notify test ops --plan-only"))
+@click.argument("name", metavar="NAME")
+@click.pass_obj
+def notify_test(lens, name):
+    """Send one fixed test alert (no profile data) to a delivery target.
+
+    The test alert is recorded in the catalogue as an alert of kind test, so `mll alerts list` shows it."""
+    import sqlite3
+    import time as _time
+
+    from . import alerts as al
+    from . import every as ev
+    from . import hooks
+    from . import notify as nt
+    (t,) = _notify_targets([name])
+    obj = {**nt.plan_object([t], "", False), "test": True}
+    obj.pop("notify_on")
+    if hooks.plan_only():
+        hooks.stop_at_notify_plan(obj)
+    key = os.environ.get("MODELLENS_API_KEY") or None
+    keys = [k for k in (key, *nt.header_values([t])) if k]
+    at = ev.iso(_time.time())
+    meta = {"at": at, "kind": "test", "command": "notify test", "schedule": None, "result": "ok", "exit": 0,
+            "severity": None}
+    try:
+        aid, text = lens.store.add_alert(meta, lambda aid: al.build(al.document(
+            aid, kind="test", at=at, command="notify test", schedule=None, rows=[], hosts={}, exit_=0,
+            error_kind=None, keys=keys), keys))
+    except (al.AlertRefused, sqlite3.Error) as exc:
+        raise click.ClickException(f"the test alert was not recorded ({type(exc).__name__})") from None
+    (o,) = _deliver_all(lens, aid, text, [t], key, {})
+    if o["sent"]:
+        click.echo(f"test alert #{aid} delivered to {t.name} ({nt.shown(t)})")
+        return
+    raise click.ClickException(f"test alert #{aid} not delivered to {t.name}: {o['error_kind']}")
 
 
 @main.command(epilog=("\b\n"
@@ -2938,7 +3450,8 @@ def list_(lens, family):
 
 
 # ---------------------------------------------------------------- remove (v0.22.0)
-NOT_TOUCHED = "Files on disk and plugin records (e.g. gate verdicts, the cost ledger) are not touched."
+NOT_TOUCHED = ("Files on disk, plugin records (e.g. gate verdicts, the cost ledger) and alert rows (a dated record; "
+               "`mll alerts remove`) are not touched.")
 NO_TERMINAL = "remove needs --yes when there is no terminal to confirm on"
 
 
@@ -3346,7 +3859,8 @@ def _encoded(text: str) -> bytes:
     return data
 
 
-CATALOGUE_SIDECARS = ("", "-wal", "-shm", "-journal")
+CATALOGUE_SIDECARS = ("", "-wal", "-shm", "-journal", ".sweep.lock")     # v0.53.0 (m1): the sweep lock too
+EVERY_LOCK_RE = re.compile(r"\.every-[0-9a-f]{12}\.lock")
 
 
 def _is_catalogue(path, db_path: str | None) -> bool:
@@ -3359,6 +3873,9 @@ def _is_catalogue(path, db_path: str | None) -> bool:
         return False
     db, path = Path(db_path), Path(path)
     names = [db.name + s for s in CATALOGUE_SIDECARS]
+    tail = path.name[len(db.name):] if path.name.casefold().startswith(db.name.casefold()) else ""
+    if tail and EVERY_LOCK_RE.fullmatch(tail.lower()):      # v0.53.0 (m1): an `--every` lock file next to the DB
+        names.append(path.name)
     if os.path.realpath(path) in {os.path.realpath(db.with_name(n)) for n in names}:
         return True
     try:
@@ -4147,7 +4664,8 @@ REQUEST_COMMANDS = (("probe",), ("evaluate",),   # v0.16.0; refine left in 2026-
                     ("refdata", "update"),                                               # v0.31.0 (models.dev)
                     ("free", "update"), ("free", "check"),                               # v0.33.0
                     ("chat",),                                                           # v0.36.0
-                    ("endpoints", "lookup"))                                             # v0.42.0
+                    ("endpoints", "lookup"),                                             # v0.42.0
+                    ("notify", "test"))                                                  # v0.53.0
 
 
 def request_commands(group) -> list:
@@ -4210,16 +4728,33 @@ def plan_text(record: dict, *, header: bool = True) -> list[str]:
     (F12: the CLI printed them before the plugins ran)."""
     from .detectors.endpoint import escape_control
     out = plan_target_lines(record) if header else []
+    out += plan_extra_lines(record)           # v0.53.0 (S6): what leaves besides the requests
     targets = record.get("targets") or []
     ran = record.get("plugins_ran") or []
     if targets or ran:
         out.append("plugins: " + ("; ".join(f"{escape_control(n)} ran" for n in ran) if ran else "none listening"))
     out += [f"note: {escape_control(str(x))}" for x in record.get("notes") or [] if not (x == "no API requests (local "
                                                                                        "model)" and not targets)]
-    if not targets:
+    if not targets and not record.get("notify"):
         out.append("plan only: no API requests (local model)")
     elif not record.get("refused"):
         out.append("plan only: nothing was sent")
+    return out
+
+
+def plan_extra_lines(record: dict) -> list[str]:
+    """v0.53.0: the `notify` object's lines (alerts, each delivery target, host only) and `every`."""
+    from . import notify as nt
+    from .detectors.endpoint import escape_control
+    out = []
+    if isinstance(record.get("notify"), dict):
+        n = record["notify"]
+        if n.get("test"):
+            out.append("alerts: one test alert recorded in the catalogue")
+        out += nt.plan_lines(n)
+    e = record.get("every")
+    if isinstance(e, dict):
+        out.append(f"every: {escape_control(str(e.get('interval')))}; next run: {escape_control(str(e.get('next_run')))}")
     return out
 
 

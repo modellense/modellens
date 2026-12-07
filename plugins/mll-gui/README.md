@@ -90,8 +90,8 @@ interactive shell.
   Bubbles collapse and can be dragged (pins are kept per browser, Unpin in their menu); search, filters (kind, flagged,
   special), a minimap and keys. Labels and badges are text only.
 - **Side panel:** docked and resizable; the selected model's actions and its Info, Overview, Evidence, History and Evals
-  tabs. With a model selected, `s` runs `mll show` in the console, `d` and `r` put a drift or probe plan there, Enter
-  opens the workbench. A waiting plan shows as a strip with **Show plan** and **Discard** only: confirming is done
+  tabs. With a model selected, `s` runs `mll show` in the console, `d` and `p` (or `r`) put a drift or probe plan there
+  (with Plan first off they run at once), Enter opens the workbench. A waiting plan shows as a strip with **Show plan** and **Discard** only: confirming is done
   on the plan's console entry, as everywhere else.
 - **After a save** (a correction, a probe, a removal) the map updates in place and keeps its view, pins, collapsed
   bubbles and selection; it is drawn again only when models are added or removed or a model's place in the layout
@@ -99,7 +99,12 @@ interactive shell.
 - **Context menus** on map nodes, bubbles, the background, a multi-selection and catalogue rows (right click, Shift-F10
   or the menu key; ↑/↓, Enter, Esc): **Show** runs in the console; **Probe**, **Drift** and **Evaluate** put their plan
   in the console with **Confirm and run** / **Discard** at the top of that entry; **Remove** puts its dry run there;
-  "Advanced…" opens the form. Nothing is sent from a menu.
+  "Advanced…" opens the form. With Plan first on nothing is sent from a menu; with Plan first off Probe, Drift and
+  Evaluate run at once and stop at the plan on a warning or a large plan (Remove always shows its dry run).
+- **Map keys** (0.34.2): `p` probes the selected model anywhere on the Map view (elsewhere `p` opens the command palette;
+  ⌘K / Ctrl-K opens it on every page); `h` or `?` opens and closes **Map keys and features**, which also closes with Esc
+  from anywhere, also after a browser tab switch. The window lists every key, including `i` (the cluster's facts); Esc
+  otherwise shows or hides the console.
 - **Inline corrections** in Overview: ✎ edits a field (one line only) and saves it as `mll refine MODEL_ID --set
   FIELD=VALUE` through the job slot; ↺ **Revert** runs `--unset FIELD`; "your correction" marks a corrected field; 🔒
   marks a field no correction may change (security and exposure findings, derived fields), with the core's reason;
@@ -316,6 +321,10 @@ before it is stored. A plugin's refusal (e.g. `--max-cost`) is shown with its re
 **History** ticked sends no request: it runs at once (only `--history`, `--limit`, `--json`, `-v`/`-q`; anything else
 is refused). A plan built by a plugin itself shows credentials "unknown", and on a public host that needs the
 unknown-host tick.
+
+In 0.34.2 the context menus, the Map side panel, the Map keys and the multi-select follow the switch too: with Plan first
+off they run Probe, Drift and Evaluate in one press (a probe runs its keyless check first) and stop at the plan on the same
+warnings and limits; lines typed in the shell bar always stop at their plan.
 
 Ticking (0.32.0): once every warning is ticked, the same button runs. With Plan first off it reads **Run now** (it plans
 again with your ticks and runs; a new warning or a warning whose text changed stops it again). With Plan first on it reads

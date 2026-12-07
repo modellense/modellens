@@ -65,7 +65,8 @@ CORE_TABLE: dict[str, Row] = {
     "serve": Row(None, "refused inside the shell", options=False),
     "shell": Row(None, "refused inside the shell (no nesting)", options=False),
     # v0.30.0: a sweep (--all/--provider) names no model; --prune deletes history, so it is never filled from `use`
-    "drift": Row("pid", "the endpoint profile to check", fill_unless=("all_profiles", "provider", "prune"),
+    # v0.53.0: --schedules names no model; --every is refused inside the shell (it runs until Ctrl-C)
+    "drift": Row("pid", "the endpoint profile to check", fill_unless=("all_profiles", "provider", "prune", "schedules"),
                  kinds=("endpoint",)),
     "triage": Row(None, "no positional (ranks stored endpoint profiles; no request)", kinds=None),   # v0.30.0
     "watchlist": Row(None, "no positional (lists stored profiles by the watchlist rules; no request)", options=False,
@@ -84,6 +85,9 @@ CORE_TABLE: dict[str, Row] = {
     "prompts": Row(None, "subcommands list/show/new/import/check/remove take their own arguments", options=False,
                    kinds=None),
     "free": Row(None, "subcommands update/list/show/status/check take their own arguments", options=False, kinds=None),
+    # v0.53.0: alerts recorded by drift sweeps and their delivery targets; no model positional
+    "alerts": Row(None, "subcommands list/show/remove take their own arguments", options=False, kinds=None),
+    "notify": Row(None, "subcommands list/test take their own arguments", options=False, kinds=None),
     # v0.22.0: a deletion names its target; every position completes model ids
     "remove": Row(None, "a deletion names its target; never filled from `use`", options=False, models=("model_ids",),
                   ids_only=True),
@@ -149,6 +153,12 @@ SUB_TABLE: dict[tuple, Row] = {
     ("prompts", "import"): Row(None, "takes a set name and a file", options=False, kinds=None),
     ("prompts", "check"): _NONE,
     ("prompts", "remove"): Row(None, "changes stored data: never filled from `use`", options=False, kinds=None),
+    ("alerts", "list"): _NONE,                    # v0.53.0: no request
+    ("alerts", "show"): Row(None, "takes an alert ID (`mll alerts list`), not a model", options=False, kinds=None),
+    ("alerts", "remove"): Row(None, "changes stored data: never filled from `use`", options=False, kinds=None),
+    ("notify", "list"): _NONE,
+    ("notify", "test"): Row(None, "takes a target name of notify.yaml; sends one test alert", options=False,
+                            kinds=None),
     ("free", "update"): _NONE,
     ("free", "list"): _NONE,
     ("free", "status"): _NONE,

@@ -2,9 +2,13 @@
 // Copyright 2026 Filip Palian
 // Context menus (right click, Shift-F10 or the menu key): one menu at a time, built with el()/textContent only.
 // Items: {label, run, hint?, disabled?, danger?, checked?} | {sep: true} | {heading: text}. Keyboard: ↑/↓ Home/End move,
-// Enter/Space choose, a letter jumps, Esc/Tab close. Nothing in a menu sends a request by itself:
-// Show runs in the console; request commands put their plan in the console (Run in the shell bar) and
+// Enter/Space choose, a letter jumps, Esc/Tab close. Nothing in a menu sends a request by itself while Plan first is on
+//: Show runs in the console; request commands put their plan in the console (Run in the shell bar) and
 // removal its dry run (Remove there), through the shell line's routes and the server's checks.
+// Owner decision 2026-12-07 ("All of them, keys included"): with Plan first off, Probe, Drift and Evaluate
+// from a menu, the Map side panel, a Map key, the multi-select and the endpoint line run in one press (shell.consoleRun
+// asks for Run now through advanced.withSkip; a probe runs its keyless check first); the server still stops at the plan on a warning, an unbounded or
+// large plan, more than one credential origin or a busy slot. Removal always keeps its dry run.
 "use strict";
 (function (root) {
   const M = root.MLL = root.MLL || {};
@@ -160,7 +164,7 @@
   }
   // the same command in the console: route = run | plan | remove
   const ROUTE_OF = { show: "run", probe: "plan", drift: "plan", evaluate: "plan", remove: "remove",
-                     endpoints: "plan" };     // 0.15.0: Look up (endpoints lookup) from the map panel goes to the console
+                     endpoints: "run" };      // 0.15.0: Look up from the map panel; 0.34.2 (review n1): keyless, it runs at once
   async function runInConsole(m, path, build) {
     const vals = await valuesFor(m, path, build);
     if (vals && M.consoleRun) return M.consoleRun(path, vals, ROUTE_OF[path[0]] || "plan");
@@ -176,12 +180,15 @@
     const go = (tab) => () => { location.hash = M.modelHash(id, tab); };
     const sel = o.sel && o.sel !== id ? o.sel : null;
     const actions = ACTIONS.filter((a) => a[3].includes(m.kind));
+    // 0.34.2 (.3, m4): read from the Plan first switch when the menu or row is drawn
+    const RB = M.runButton, pf = !RB || RB.current() !== false;
+    const t = (what) => (RB ? RB.actionTitle(what) : "Puts the " + what + " plan in the console; nothing is sent until you press Run there");
     const LABELS = { show: ["Show", "Runs mll show for this model in the console"],
-                     probe: ["Plan a probe", "Puts the probe plan in the console; nothing is sent until you press Run there"],
-                     drift: ["Plan a drift check", "Puts the drift plan in the console; nothing is sent until you press Run there"],
-                     evaluate: ["Plan an evaluation", "Puts the evaluate plan in the console; nothing is sent until you press Run there"] };
+                     probe: [pf ? "Plan a probe" : "Probe", t("probe")],
+                     drift: [pf ? "Plan a drift check" : "Run drift", t("drift")],
+                     evaluate: [pf ? "Plan an evaluation" : "Evaluate", t("evaluate")] };
     const SHORT = { show: "Show", probe: "Probe", drift: "Drift", evaluate: "Evaluate" };
-    const form = (a) => ({ label: (LABELS[a[1][0]] || [a[0]])[0], cmd: a[1][0], short: SHORT[a[1][0]], hint: a[1][0] === "show" ? undefined : "plan",
+    const form = (a) => ({ label: (LABELS[a[1][0]] || [a[0]])[0], cmd: a[1][0], short: SHORT[a[1][0]], hint: a[1][0] === "show" || !pf ? undefined : "plan",
                            run: () => runInConsole(m, a[1], a[2]), title: (LABELS[a[1][0]] || [, ""])[1] });
     return {
       open: [{ label: "Open", hint: o.onMap ? "↵" : undefined, run: go("overview") },

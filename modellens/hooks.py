@@ -162,6 +162,9 @@ PLAN_HEADER: contextvars.ContextVar[Callable[[dict], None] | None] = contextvars
 # v0.24.0: set around an exporter; {"reason": "export", "breaches": n}. Separate from PLAN_ONLY on
 # purpose: export must not start any plan machinery
 LOCAL_ONLY: contextvars.ContextVar[dict | None] = contextvars.ContextVar("mll_local_only", default=None)
+# v0.53.0: extra top-level keys of a plan-only document (`notify`, `every`), set by the drift command
+# around a sweep; not a request stage, so request counts, credentials and plugin estimates are unchanged
+PLAN_EXTRA: contextvars.ContextVar[dict | None] = contextvars.ContextVar("mll_plan_extra", default=None)
 PLAN_VERSION = 1
 LOCAL_NOTE = "no API requests (local model)"
 # plan-only only: what the core prints about each plan's target (credential origin) and plugins never see; by plan id,
@@ -416,6 +419,7 @@ def _plan_only_stop(command_name: str, plans: list, notes=()) -> None:
     v0.42.0: `notes` (the core's own, e.g. a `--max-requests` cut) go into the document's notes."""
     record = new_record(command_name)
     record["notes"] += [str(n) for n in notes]
+    record.update(PLAN_EXTRA.get() or {})      # v0.53.0 (S6)
     real = [p for p in plans if p is not None]
     record["targets"] = [_target_record(p) for p in real]
     if not real:
@@ -425,6 +429,14 @@ def _plan_only_stop(command_name: str, plans: list, notes=()) -> None:
         header(record)
     for p in real:
         _run_guard(p, record)
+    raise PlanOnly(record)
+
+
+def stop_at_notify_plan(notify: dict, command_name: str = "notify test") -> None:
+    """v0.53.0: `notify test --plan-only`: raise PlanOnly with the notify object (no endpoint
+    target, no local-model note); the CLI prints "plan only: nothing was sent"."""
+    record = new_record(command_name)
+    record["notify"] = notify
     raise PlanOnly(record)
 
 

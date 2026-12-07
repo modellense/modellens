@@ -1,0 +1,52 @@
+{
+  "mll_alert": 1,
+  "id": "<id>",
+  "kind": "drift",
+  "at": "<at>",
+  "mll": "<mll>",
+  "command": "drift --all",
+  "schedule": null,
+  "counts": {
+    "profiles": 3,
+    "changed": 1,
+    "major": 1,
+    "minor": 0,
+    "not_served": 0,
+    "failed": 1,
+    "stopped": 0,
+    "not_run": 0
+  },
+  "exit": 1,
+  "result": "changed",
+  "error_kind": null,
+  "rows": [
+    {
+      "id": "<pid>",
+      "name": "gpt-4o-fail",
+      "host": "127.0.0.1",
+      "result": "failed",
+      "severity": null,
+      "signals": [],
+      "changes": []
+    },
+    {
+      "id": "<pid>",
+      "name": "gpt-4o-major",
+      "host": "127.0.0.1",
+      "result": "changed",
+      "severity": "major",
+      "signals": [
+        "served id"
+      ],
+      "changes": [
+        {
+          "signal": "served id",
+          "from": "gpt-4o-major",
+          "to": "gpt-4o-major-2"
+        }
+      ]
+    }
+  ],
+  "truncated": false,
+  "text": "ModelLens drift: 1 of 3 changed (1 major), 0 not served, 1 failed \u2014 drift --all"
+}

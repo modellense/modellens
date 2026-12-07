@@ -39,21 +39,26 @@
   }
 
   // ---------------------------------------------------------------- the request a parsed line makes (DOM-free)
-  function shellRequest(parsed, acks, expect) {
+  // o (0.34.2.1, M1): {skip, keyless, check} only from consoleRun with Plan first off (and the re-plan
+  // of such a probe): skip = Run now (advanced.withSkip, no expect_plan); keyless/check = the keyless check that ran first
+  function shellRequest(parsed, acks, expect, o) {
+    const opt = o || {};
     if (parsed.route === "remove") return { url: "/api/remove/dry-run", body: { values: parsed.values } };
     if (parsed.route === "plan") {
       // the Advanced body; a probe has its keyless check unticked here (the Advanced form or New analysis has it)
       const c = { path: parsed.path, label: parsed.path.join(" ") };
-      const body = M.advanced.planBody(c, parsed.values, acks || [], false, null);
-      // 0.32.0: after ticking, the plan the person saw runs (expect_plan); never a skip without it
-      return { url: "/api/plan", body: typeof expect === "string" && expect ? M.advanced.withSkip(body, true, expect) : body };
+      const body = M.advanced.planBody(c, parsed.values, acks || [], Boolean(opt.keyless), opt.keyless ? opt.check || null : null);
+      // 0.32.0: after ticking, the plan the person saw runs (expect_plan)
+      if (typeof expect === "string" && expect) return { url: "/api/plan", body: M.advanced.withSkip(body, true, expect) };
+      return { url: "/api/plan", body: opt.skip === true ? M.advanced.withSkip(body, true) : body };
     }
     return { url: "/api/run", body: { path: parsed.path, values: parsed.values } };
   }
 
-  // 0.26.0: doc/count/armed/job feed the one button (runbutton.js); a typed line or a menu never skips the plan
+  // 0.26.0: doc/count/armed/job feed the one button (runbutton.js); a typed line never skips the plan (0.34.2:
+  // a menu, panel or key action through consoleRun does when Plan first is off; `keyless` = its probe's keyless check)
   function newShell() { return { token: null, entry: null, kind: null, parsed: null, warnings: [], busy: false, summary: null, bar: null,
-                                 doc: null, digest: null, count: 0, armed: false, job: null, inflight: null }; }
+                                 doc: null, digest: null, count: 0, armed: false, job: null, inflight: null, keyless: null }; }
 
   // "N requests" / "N–M requests" over a plan document's targets (DOM-free)
   function planRequests(doc) {
@@ -73,7 +78,7 @@
   async function shellSubmit(line, deps) {
     const st = deps.state;
     st.token = null; st.entry = null; st.kind = null; st.parsed = null; st.warnings = []; st.summary = null;
-    st.doc = null; st.digest = null; st.count = 0; st.armed = false;
+    st.doc = null; st.digest = null; st.count = 0; st.armed = false; st.keyless = null;
     const r = await deps.api("POST", "/api/shell/parse", { line });
     const d = r.data || {};
     if (r.status !== 200) {
@@ -86,13 +91,28 @@
     return shellDo({ path: d.path, values: d.values, route: d.route }, [], deps);
   }
 
-  async function shellDo(parsed, acks, deps, expect) {
+  // o: shellRequest's options; o.need = run the keyless check first (a probe with Plan first off, as Commands' Run now)
+  async function shellDo(parsed, acks, deps, expect, o) {
     const st = deps.state;
+    const opt = o || {};
     st.digest = null;
-    const q = shellRequest(parsed, acks, expect);
-    const r = await deps.api("POST", q.url, q.body);
-    const d = r.data || {};
     const label = "mll " + parsed.path.join(" ");
+    let r;
+    if (parsed.route === "plan" && opt.need) {
+      const res = await M.advanced.keylessThenPlan(parsed.values, true,
+        (check) => shellRequest(parsed, acks, expect, Object.assign({}, opt, { keyless: true, check })).body,
+        { api: deps.api, watchJob: deps.watchJob, keylessResult: deps.keylessResult }, opt.check || null);
+      if (res.refused) {
+        deps.consoleEntry({ kind: "refusal", title: res.title + ": " + label, badge: "refused", node: deps.nodes.refusal(res.refused), cmdline: "" });
+        return { done: "refused" };
+      }
+      st.keyless = { need: true, check: res.check };
+      r = res.plan;
+    } else {
+      const q = shellRequest(parsed, acks, expect, opt);
+      r = await deps.api("POST", q.url, q.body);
+    }
+    const d = r.data || {};
     if (parsed.route === "plan" && r.status === 409 && Array.isArray(d.warnings) && d.warnings.length && d.plan) {
       st.parsed = parsed; st.warnings = d.warnings;
       st.summary = { title: label, cmdline: d.cmdline || "", requests: planRequests(d.plan), values: parsed.values, warnings: d.warnings.length };   // 0.32.0: the count (singular strip text)
@@ -119,13 +139,17 @@
       return { done: "dryrun" };
     }
     if (d.ran === true) {                                        // 0.32.0: the ticked plan ran
-      deps.consoleEntry({ kind: "plan", title: "Plan: " + label + " (run with your ticks)", badge: "plan", node: deps.nodes.plan(d),
+      // 0.34.2 (review m2): by cause: a one-press run (Plan first off) or the plan run with the person's ticks
+      const why = typeof expect === "string" && expect ? " (run with your ticks)" : " (run at once: Plan first is off)";
+      deps.consoleEntry({ kind: "plan", title: "Plan: " + label + why, badge: "plan", node: deps.nodes.plan(d),
                           cmdline: d.plan_cmdline || d.cmdline || "" });
       st.parsed = null; st.warnings = []; st.summary = null; st.doc = null;
       await deps.watchJob(d.job, d.cmdline, label);
       return { done: "run" };
     }
-    const e = deps.consoleEntry({ kind: "plan", title: "Plan: " + label, badge: "plan", node: deps.nodes.plan(d),
+    // 0.34.2 (review m1): a Run now that stopped at its plan says why on the entry itself
+    const stopped = typeof d.stopped === "string" ? " (stopped: " + M.show(d.stopped, 300) + ")" : "";
+    const e = deps.consoleEntry({ kind: "plan", title: "Plan: " + label + stopped, badge: "plan", node: deps.nodes.plan(d),
                                   cmdline: d.cmdline || "" });
     st.token = d.token; st.entry = e.id; st.kind = "plan"; st.parsed = parsed; st.doc = d.plan || null; st.armed = false;
     st.summary = { title: label, cmdline: d.cmdline || "", requests: planRequests(d.plan), values: parsed.values };
@@ -157,6 +181,8 @@
   function deps() {
     return { api: M.api, consoleEntry: M.consoleEntry, consoleState: M.consoleState, recall, state: shell, onChange: () => paintConfirm(),
              watchJob: (id, cmdline, title) => M.advanced.watchJob(id, cmdline, title),
+             keylessResult: (started, res) => M.consoleEntry({ kind: "keyless", title: "Keyless check result: " + M.show(started.location, 200),
+                                                               badge: res.ok ? "ok" : "failed", node: M.advanced.keylessNodes(M.el, res), cmdline: started.cmdline || "" }),
              nodes: { plan: (d) => withBar(M.advanced.planEntryNodes(M.el, d)), refusal: (r) => M.advanced.errorNodes(M.el, r),
                       dryrun: (d) => withBar(M.advanced.dryRunNodes(M.el, d)) } };
   }
@@ -169,8 +195,8 @@
     shell.bar = bar;
     return M.el("div", {}, bar, node);
   }
-  // 0.26.0 (review M2): the one button's inputs for the shell/console plan; canSkip false (a typed line or a menu
-  // action always stops at its plan, whatever Plan first says)
+  // 0.26.0 (review M2): the one button's inputs for the shell/console plan; canSkip false (the plan already in the
+  // console is run by its own Run; 0.34.2: a menu, panel or key action skipped, or not, before it got here)
   function ticks() {
     if (!HAS_DOM || typeof document.querySelectorAll !== "function") return [];
     return Array.from(new Set(Array.from(document.querySelectorAll("input.shell-ack")).filter((x) => x.checked).map((x) => x.getAttribute("data-id"))));
@@ -286,7 +312,9 @@
     shell.warnings = [];
     shell.inflight = "plan"; paintAcks();
     let res;
-    try { res = await shellDo(parsed, acks, deps(), expect); } finally { shell.inflight = null; }
+    // 0.34.2 (M1): a probe whose keyless check ran keeps that check (and its W1-W5) when it is planned again
+    const k = shell.keyless;
+    try { res = await shellDo(parsed, acks, deps(), expect, k ? { keyless: true, check: k.check } : undefined); } finally { shell.inflight = null; }
     after(res);
   }
 
@@ -318,16 +346,30 @@
 
   // owner (2026-11-29): a context-menu action run in the console, as if its line had been typed here: the same
   // server routes and checks (/api/run for local commands, /api/plan → Confirm for request commands, the removal dry
-  // run → Remove); the Console tab is shown so its entry is in view
+  // run → Remove); the Console tab is shown so its entry is in view.
+  // 0.34.2 (.1, M1): with Plan first off a request command runs in one press: /api/plan
+  // through advanced.withSkip (never expect_plan), so the server's Run-now stops decide (a warning, an unbounded or large plan, more
+  // than one credential origin, a busy slot); a probe runs the keyless check first, as Commands' Run now does. Removal
+  // (route remove) and Show/Look up (route run) never change; a typed shell line (shellSubmit) never skips.
   async function consoleRun(path, values, route) {
     if (shell.busy) { setStatus("busy: the last line is still running"); if (M.openDrawer) M.openDrawer(); return { done: "busy" }; }
     if (M.showHistoryTab) M.showHistoryTab("console");
     if (M.openDrawer) M.openDrawer();          // 0.17.0 (look): the entry is in view even when the console was closed
     shell.token = null; shell.entry = null; shell.kind = null; shell.parsed = null; shell.warnings = []; shell.summary = null;
-    shell.doc = null; shell.digest = null; shell.count = 0; shell.armed = false;
+    shell.doc = null; shell.digest = null; shell.count = 0; shell.armed = false; shell.keyless = null;
     shell.busy = true;
     setStatus("");
-    try { const res = await shellDo({ path, values, route }, [], deps()); after(res); return res; }
+    try {
+      const skip = route === "plan" && Boolean(M.runButton) && M.runButton.current() === false;
+      let need = false;
+      if (skip && path[0] === "probe") {
+        const v = values || {};
+        need = v.no_key !== true && (await M.advanced.keySet()) !== false && M.advanced.keylessStyle(v.style);
+        if (need) setStatus("keyless check (no credentials): see the console");
+      }
+      const res = await shellDo({ path, values, route }, [], deps(), undefined, skip ? { skip: true, need } : undefined);
+      after(res); return res;
+    }
     finally { shell.busy = false; }
   }
 

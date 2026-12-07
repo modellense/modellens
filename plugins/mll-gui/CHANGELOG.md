@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.34.2] - 2026-12-07
+- With Plan first off, menus, the Map panel and keys run in one press; the Map keys p and h, and a help window that lists every key.
+
 ## [0.34.1] - 2026-12-07
 - The Map side panel puts Chat right after Evaluate, and Re-probe is called Probe.
 

@@ -23,9 +23,16 @@ WRITE_REASON = "writing files from the GUI is not offered; use the terminal"
 # outside the GUI's path rules); URL|NAME stays required in the probe form (`REQUIRED_ARGS`)
 TARGETS_REASON = ("a targets list is planned in New analysis → List (one key per host), never as a form value "
                   "(or in the terminal: `mll probe --targets FILE`)")      # 0.7.0
+# 0.34.2 (core 0.53.0): `drift --every` runs until Ctrl-C (it would hold the run slot forever); delivery
+# targets and the schedule listing stay terminal choices in 0.53.0
+EVERY_REASON = "drift --every runs until Ctrl-C: start it from a terminal (`mll drift --all --every 6h`)"
+NOTIFY_REASON = "alert delivery targets (--notify) are a terminal choice: use the terminal"
+SCHEDULES_REASON = "the --every schedules are listed in the terminal: `mll drift --schedules`"
 REFUSED_PARAMS = {("show",): {"o": WRITE_REASON, "overwrite": WRITE_REASON},
                   ("probe",): {"targets": TARGETS_REASON, "parallel": TARGETS_REASON, "host_interval": TARGETS_REASON,
-                               "same_key": TARGETS_REASON}}
+                               "same_key": TARGETS_REASON},
+                  ("drift",): {"every": EVERY_REASON, "notify": NOTIFY_REASON, "notify_required": NOTIFY_REASON,
+                               "schedules": SCHEDULES_REASON}}
 REQUIRED_ARGS = {("probe",): {"base_url"}}
 # F1: a request command whose history view sends no request runs through /api/run when this flag is
 # ticked, with only these parameters (anything that would make it send is refused)
@@ -62,7 +69,10 @@ EXCLUDED_SUB = {("prompts", "import"): "owned by the Prompt sets view (#/prompts
                 # 0.19.3 (backlog 176): mll-proxy's listener runs until Ctrl-C and would hold the run slot; 0.20.0: the
                 # Proxy view starts it in a slot of its own and owns removal (dry run → typed count → confirm)
                 ("proxy", "run"): "start it in Monitor → Proxy (#/monitor/proxy) or the terminal",
-                ("proxy", "remove"): "owned by Monitor → Proxy (#/monitor/proxy)"}
+                ("proxy", "remove"): "owned by Monitor → Proxy (#/monitor/proxy)",
+                # 0.34.2 (core 0.53.0): a removal flow and a send the GUI does not plan
+                ("alerts", "remove"): "removing alerts is a terminal command: `mll alerts remove`",
+                ("notify", "test"): "a test delivery is sent from the terminal: `mll notify test NAME`"}
 
 
 def excluded_reason(cmd: dict) -> str | None:

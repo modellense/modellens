@@ -2,6 +2,9 @@
 
 All notable changes to ModelLens (core) are listed here. Plugins keep their own changelogs under `plugins/`.
 
+## [0.53.0] - 2026-12-07
+- `mll drift --all --every INTERVAL` keeps sweeping in the terminal, records alerts in the catalogue and can hand them to a local program or a webhook.
+
 ## [0.52.1] - 2026-12-07
 - A model first probed without a key gets no key from chat or other commands, and chat errors say plainly what went wrong.
 

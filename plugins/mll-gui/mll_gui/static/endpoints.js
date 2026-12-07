@@ -994,7 +994,8 @@
         btn("⧉", "Copy URL", "Copy the URL shown", () => copyText(m.location)),
         looked && o.onHost ? btn("ⓘ", "Host details", "Go to the Host details below", o.onHost) : null,
         canFetch ? btn("⟳", FETCH, FETCH_TITLE, fetchHost, "host-lookup") : null,
-        btn("↻", "Probe", "Puts the probe plan in the console; nothing is sent until you press Run there", reprobe),
+        // 0.34.2: with Plan first off the probe runs in one press (title read when drawn)
+        btn("↻", "Probe", M.runButton ? M.runButton.actionTitle("probe") : "Puts the probe plan in the console; nothing is sent until you press Run there", reprobe),
         reply && reply.reason === "not looked up" ? h("span", { class: "muted small", text: "region and service check after " + FETCH }) : null));
   }
 

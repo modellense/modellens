@@ -38,6 +38,12 @@ CREATE TABLE IF NOT EXISTS provider_links (
   source TEXT NOT NULL CHECK (source IN ('user','endpoints','listing','route','served_by')), detail TEXT,
   created_at TEXT, UNIQUE (provider_id, profile_id, hop, source));
 CREATE INDEX IF NOT EXISTS idx_provider_links_profile ON provider_links(profile_id);
+CREATE TABLE IF NOT EXISTS drift_schedule (
+  key TEXT PRIMARY KEY, every_s INTEGER, last_started TEXT, last_finished TEXT, last_exit INTEGER);
+CREATE TABLE IF NOT EXISTS alerts (
+  id INTEGER PRIMARY KEY, at TEXT, kind TEXT, command TEXT, schedule TEXT, result TEXT, exit INTEGER, severity TEXT,
+  doc TEXT, delivery TEXT);
+CREATE INDEX IF NOT EXISTS idx_alerts_at ON alerts(at);
 """
 LABEL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}")
 
@@ -656,6 +662,111 @@ class Store:
     def list_evals(self, profile_id: str) -> list[dict]:
         rows = self._conn.execute("SELECT id FROM evals WHERE profile_id=? ORDER BY created_at DESC", (profile_id,))
         return [self.get_eval(r["id"], samples=False) for r in rows]
+
+    # ---- drift --every schedules and alerts (v0.53.0)
+    def schedule(self, key: str) -> dict | None:
+        r = self._conn.execute("SELECT * FROM drift_schedule WHERE key=?", (key,)).fetchone()
+        return dict(r) if r else None
+
+    def schedules(self) -> list[dict]:
+        return [dict(r) for r in self._conn.execute("SELECT * FROM drift_schedule ORDER BY key")]
+
+    def schedule_started(self, key: str, every_s: int, at: str) -> None:
+        """A run of this schedule started (written before its first request; a refused or failed attempt counts)."""
+        with self._lock, self._conn:
+            self._conn.execute("INSERT INTO drift_schedule (key, every_s, last_started) VALUES (?,?,?) "
+                               "ON CONFLICT(key) DO UPDATE SET every_s=excluded.every_s, "
+                               "last_started=excluded.last_started", (key, int(every_s), at))
+
+    def schedule_finished(self, key: str, at: str, exit_: int) -> None:
+        with self._lock, self._conn:
+            self._conn.execute("UPDATE drift_schedule SET last_finished=?, last_exit=? WHERE key=?",
+                               (at, int(exit_), key))
+
+    def add_alert(self, meta: dict, build) -> tuple[int, str]:
+        """One alert row in its own transaction: insert, `build(id)` → the document's bytes (it may raise, e.g. the
+        leftover check: nothing is stored), the registered secrets masked, leftover check again, update. Returns (id,
+        the stored document text): what is delivered is exactly what is stored."""
+        from .alerts import AlertRefused, leftover
+        with self._lock:
+            conn = self._conn
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                cur = conn.execute("INSERT INTO alerts (at, kind, command, schedule, result, exit, severity, doc, "
+                                   "delivery) VALUES (?,?,?,?,?,?,?,?,?)",
+                                   (meta["at"], meta["kind"], meta["command"], meta.get("schedule"), meta["result"],
+                                    meta.get("exit"), meta.get("severity"), "{}", "[]"))
+                aid = int(cur.lastrowid)
+                data = build(aid)
+                text = secrets.scrub_registered(data.decode("utf-8"))
+                if leftover(text.encode("utf-8")):
+                    raise AlertRefused("the alert document still held a secret-shaped value after scrubbing")
+                conn.execute("UPDATE alerts SET doc=? WHERE id=?", (text, aid))
+                conn.commit()
+            except BaseException:
+                try:
+                    conn.rollback()
+                except sqlite3.Error:
+                    pass
+                raise
+        return aid, text
+
+    def update_delivery(self, aid: int, delivery: list) -> None:
+        with self._lock, self._conn:
+            self._conn.execute("UPDATE alerts SET delivery=? WHERE id=?",
+                               (json.dumps(secrets.scrub_tree(list(delivery))), int(aid)))
+
+    @staticmethod
+    def _alert(r) -> dict:
+        d = dict(r)
+        d["doc"] = secrets.scrub_registered(d.get("doc") or "{}")
+        try:
+            d["delivery"] = secrets.scrub_tree(json.loads(d.get("delivery") or "[]"))
+        except ValueError:
+            d["delivery"] = []
+        return d
+
+    def alerts(self, since: str | None = None, limit: int = 50) -> list[dict]:
+        if since is None:
+            rows = self._conn.execute("SELECT * FROM alerts ORDER BY id DESC LIMIT ?", (int(limit),))
+        else:
+            rows = self._conn.execute("SELECT * FROM alerts WHERE at >= ? ORDER BY id DESC LIMIT ?",
+                                      (since, int(limit)))
+        return [self._alert(r) for r in rows]
+
+    def alert(self, aid: int) -> dict | None:
+        r = self._conn.execute("SELECT * FROM alerts WHERE id=?", (int(aid),)).fetchone()
+        return self._alert(r) if r else None
+
+    def alert_selection(self, *, before: str | None = None, keep: int | None = None, everything: bool = False) \
+            -> list[int]:
+        if everything:
+            q, p = "SELECT id FROM alerts ORDER BY id", ()
+        elif before is not None:
+            q, p = "SELECT id FROM alerts WHERE at < ? ORDER BY id", (before,)
+        else:
+            q, p = "SELECT id FROM alerts WHERE id NOT IN (SELECT id FROM alerts ORDER BY id DESC LIMIT ?) ORDER BY id", \
+                (int(keep),)
+        return [r["id"] for r in self._conn.execute(q, p)]
+
+    def remove_alerts(self, ids: list[int]) -> int:
+        """Delete these alert rows in one transaction with `secure_delete` on for it (n3)."""
+        if not ids:
+            return 0
+        with self._lock:
+            conn = self._conn
+            old = conn.execute("PRAGMA secure_delete").fetchone()[0]
+            conn.execute("PRAGMA secure_delete=ON")
+            try:
+                with conn:
+                    n = 0
+                    for i in range(0, len(ids), 500):
+                        part = ids[i:i + 500]
+                        n += conn.execute(f"DELETE FROM alerts WHERE id IN ({','.join('?' * len(part))})",
+                                          tuple(part)).rowcount
+            finally:
+                conn.execute(f"PRAGMA secure_delete={int(old)}")
+        return n
 
     # ---- for plugins (v0.8.0): their own tables on this connection, under this lock
     def ensure_schema(self, ddl: str) -> None:

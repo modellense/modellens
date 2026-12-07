@@ -103,7 +103,8 @@ characters is enough on the command line.
 | `refine` | Correct a stored field; your value outranks measurements |
 | `inspect`, `diff` | Weight statistics and anomalies; what changed between two models |
 | `evaluate`, `check-data` | Score a model on an eval suite; validate a fine-tuning dataset |
-| `drift` | Re-measure an endpoint's cheap signals and compare them with the stored ones |
+| `drift` | Re-measure an endpoint's cheap signals and compare them with the stored ones; `drift --all --every 6h` keeps checking while the terminal stays open |
+| `alerts`, `notify` | Alerts recorded by drift sweeps; delivery targets (a local program or a webhook) |
 | `chat` | Chat with a probed endpoint or a local model, with the same plan-first consent |
 | `endpoints` | Known endpoint names (`mll probe NAME`) |
 | `free` | A dated, local list of models that are free to call, and where they are served |
