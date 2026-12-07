@@ -38,7 +38,10 @@ CREATE TABLE IF NOT EXISTS update_log(id INTEGER PRIMARY KEY, at TEXT, source TE
 CREATE TABLE IF NOT EXISTS speed(source TEXT, ref_id TEXT, statistic TEXT, tokens_per_s REAL, ttft_s REAL, as_of TEXT,
     retrieved_at TEXT);
 CREATE TABLE IF NOT EXISTS fact(source TEXT, ref_id TEXT, key TEXT, value REAL, version TEXT, retrieved_at TEXT);
+CREATE TABLE IF NOT EXISTS modality(source TEXT, ref_id TEXT, side TEXT, kind TEXT);
 """
+# 0.54.0: `modality` (allow-listed input/output kinds) is replaced whole per source update; a file
+# from before 0.54.0 has none until its next write (reads see no modality rows until `refdata update`)
 # 0.31.1: `speed` and `fact` are replaced whole per source update (no history) and display only
 PRICE_FIELDS = ("input", "output", "cache_read", "cache_write", "effective", "valid_to", "source_url")
 DETAIL_IDS = 50              # ref_ids kept per list in update_log.detail (counts are complete)
@@ -76,6 +79,7 @@ class View:
     mappings: dict = field(default_factory=dict)      # model_id -> ref_id
     speeds: list = field(default_factory=list)        # 0.31.1: {source, ref_id, statistic, tokens_per_s, ttft_s, ...}
     facts: list = field(default_factory=list)         # 0.31.1: {source, ref_id, key, value, version, retrieved_at}
+    modalities: list = field(default_factory=list)    # 0.54.0: {source, ref_id, side, kind}
 
     def redistributable(self, source: str) -> bool:
         return bool((self.sources.get(source) or {}).get("redistributable"))
@@ -99,6 +103,7 @@ def _snapshot_view(path: Path | None) -> View:
     from .validate import norm
     v.aliases = [{**a, "norm": a.get("norm") or norm(a["alias"])} for a in doc.get("aliases") or []]
     v.prices = [dict(p) for p in doc.get("prices") or []]
+    v.modalities = [dict(x) for x in doc.get("modalities") or []]
     _CACHE.update(key=key, view=v)
     return v
 
@@ -153,6 +158,8 @@ def _load(con: sqlite3.Connection) -> View:
         v.speeds = [dict(r) for r in con.execute("SELECT * FROM speed ORDER BY rowid")]
     if "fact" in tables:
         v.facts = [dict(r) for r in con.execute("SELECT * FROM fact ORDER BY rowid")]
+    if "modality" in tables:                      # 0.54.0: older files have none until their next write
+        v.modalities = [dict(r) for r in con.execute("SELECT * FROM modality ORDER BY rowid")]
     from .match import rehome
     rehome(v)
     return v
@@ -204,6 +211,9 @@ def _write_rows(con, v: View, only: str | None) -> None:
     for p in v.prices:
         if only is None or p["source"] == only:
             _insert_price(con, p["source"], p, p.get("retrieved_at"))
+    for x in v.modalities:
+        if only is None or x["source"] == only:
+            con.execute("INSERT INTO modality VALUES (?,?,?,?)", (x["source"], x["ref_id"], x["side"], x["kind"]))
 
 
 def _insert_price(con, source: str, p: dict, retrieved_at: str | None) -> int:
@@ -294,6 +304,9 @@ def update_source(con, s, rows: RefRows, at: str) -> dict:
         for x in rows.facts:
             con.execute("INSERT INTO fact VALUES (?,?,?,?,?,?)", (s.name, x["ref_id"], x["key"], x["value"],
                                                                   x.get("version"), day))
+        con.execute("DELETE FROM modality WHERE source = ?", (s.name,))
+        for x in rows.modalities:
+            con.execute("INSERT INTO modality VALUES (?,?,?,?)", (s.name, x["ref_id"], x["side"], x["kind"]))
         changed: set[str] = set()
         for p in rows.prices:
             key = (p["ref_id"], p["seller"], p.get("valid_from") or "")
@@ -313,6 +326,8 @@ def update_source(con, s, rows: RefRows, at: str) -> dict:
         con.execute("UPDATE source SET last_ok_at = ?, last_try_at = ?, last_note = ? WHERE name = ?",
                     (at, at, note[:2000] if note else None, s.name))
         detail = {"added": added[:DETAIL_IDS], "changed": changed_l[:DETAIL_IDS], "removed": removed[:DETAIL_IDS]}
+        if rows.modalities_dropped:           # 0.54.0: modality values left out (counted, never the values)
+            detail["modalities_dropped"] = rows.modalities_dropped
         con.execute("INSERT INTO update_log(at, source, added, changed, removed, detail) VALUES (?,?,?,?,?,?)",
                     (at, s.name, len(added), len(changed_l), len(removed), json.dumps(detail)))
         con.execute("COMMIT")

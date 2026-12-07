@@ -17,7 +17,7 @@
                  { id: "view-list", label: "List", hash: "#/models/list" },
                  { id: "view-discover", label: "Discover", hash: "#/discover" },        // 0.24.0: was Special + Endpoints
                  { id: "view-endpoints", label: "Endpoints and hosts", hash: "#/discover/endpoints" },
-                 { id: "view-free", label: "Free models", hash: "#/discover/free" },
+                 { id: "view-free", label: "Free and anonymous models", hash: "#/discover/free" },
                  { id: "view-watchlist", label: "Watchlist", hash: "#/discover/watchlist" },
                  { id: "view-special-cat", label: "Special models in the catalogue", hash: "#/models/list/special" },   // 0.24.0 (D3): the filter; 0.25.0: under the List
                  { id: "view-prompts", label: "Prompt sets", hash: "#/prompts" },       // 0.19.0: custom probe prompts

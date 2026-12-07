@@ -32,7 +32,9 @@ REFUSED_PARAMS = {("show",): {"o": WRITE_REASON, "overwrite": WRITE_REASON},
                   ("probe",): {"targets": TARGETS_REASON, "parallel": TARGETS_REASON, "host_interval": TARGETS_REASON,
                                "same_key": TARGETS_REASON},
                   ("drift",): {"every": EVERY_REASON, "notify": NOTIFY_REASON, "notify_required": NOTIFY_REASON,
-                               "schedules": SCHEDULES_REASON}}
+                               "schedules": SCHEDULES_REASON,
+                               # 0.35.0 (core 0.54.0): --no-chat-check goes only with --every (refused above)
+                               "no_chat_check": EVERY_REASON}}
 REQUIRED_ARGS = {("probe",): {"base_url"}}
 # F1: a request command whose history view sends no request runs through /api/run when this flag is
 # ticked, with only these parameters (anything that would make it send is refused)

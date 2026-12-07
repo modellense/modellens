@@ -224,7 +224,7 @@ def test_a3_more_free_models_than_the_guard_reads_none(home, lens, monkeypatch):
     before = offers("openrouter")
     stubs = Stubs({"openrouter": "free-or-251"})
     monkeypatch.setattr(ep, "requests_transport", stubs)
-    r = run(lens, "free", "update", "--source", "openrouter")
+    r = run(lens, "free", "update", "--source", "openrouter", "--no-chat-check")    # v0.54.0: listing GETs only
     assert r.exit_code == 1
     assert "listing names 251 free models, more than 250; not read" in r.output
     assert len(stubs.log) == 1                    # the listing only (/providers is not fetched)
@@ -272,7 +272,7 @@ def test_a4_failure_skips_the_source_whole(home, lens, monkeypatch, mode):
     assert before
     stubs = Stubs({"sambanova": mode})
     monkeypatch.setattr(ep, "requests_transport", stubs)
-    r = run(lens, "free", "update", "--source", "sambanova")
+    r = run(lens, "free", "update", "--source", "sambanova", "--no-chat-check")    # v0.54.0: the listing GET only
     assert r.exit_code == 1 and "its last good rows stay" in r.output
     assert len(stubs.log) == 1                               # no retry; a 3xx is never followed
     assert offers("sambanova") == before                      # last_seen and every field unchanged
@@ -573,7 +573,8 @@ def test_r2_free_reads_create_nothing(home, lens):
 # ---------------------------------------------------------------- A11: tiers.yaml
 def test_a11_shipped_tiers_file_validates_and_holds_the_gemini_row():
     rows = ftiers.load()                                         # seed of 2026-11-27
-    assert {r["provider"] for r in rows} == {"gemini"} and len(rows) == 7
+    rows = [r for r in rows if r["provider"] == "gemini"]      # v0.54.0: + ovhcloud (anonymous only; test_v0540_tiers_anon)
+    assert len(rows) == 7
     assert all(r["basis"] == "documented" and r["facts"]["read"] == "2026-11-27" for r in rows)
     assert not {"gemini-2.5-pro", "gemini-2.5-flash"} & {r["model"] for r in rows}   # deprecated, left out
     assert "Never write a" in ftiers.TIERS_PATH.read_text()

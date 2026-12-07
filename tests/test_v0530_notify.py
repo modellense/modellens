@@ -348,7 +348,7 @@ def test_AT10_request_sequence_unchanged_by_every_and_notify(tmp_path, monkeypat
     api_b, _ = fleet(tmp_path / "b", monkeypatch, models)
     hook_notify(hook, monkeypatch)
     patch_loop(monkeypatch, FakeTime(), stop_after_waits=1)
-    r = run(tmp_path / "b" / "db.sqlite", [*SWEEP, "--every", "1h", "--notify", "ops"])
+    r = run(tmp_path / "b" / "db.sqlite", [*SWEEP, "--every", "1h", "--notify", "ops", "--no-chat-check"])   # v0.54.0
     assert r.exit_code == 130, r.output
     assert sorted(json.dumps([m, u, b], sort_keys=True) for m, u, b in api_b.log) == seq_a
     assert len(api_b.log) == len(api_a.log)

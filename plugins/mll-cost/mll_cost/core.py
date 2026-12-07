@@ -88,8 +88,9 @@ def _token_requests_max(plan) -> int | None:
     with a short Retry-After) is priced in the high bound but not counted here, so a default probe is still not asked."""
     total = 0
     retry = getattr(endpoint, "RETRY_STAGE", None)
+    keyless = est.keyless_stages()
     for s in plan.stages:
-        if not s.prompts and not s.max_output_tokens:
+        if not est.priced_stage(s, keyless):
             continue
         if retry is not None and s.name == retry:
             continue
@@ -101,8 +102,10 @@ def _token_requests_max(plan) -> int | None:
 
 def _token_free(plan) -> bool:
     """0.1.1 (core 0.21.0 review m6): every stage carries no prompt and no output tokens (a keyless run, a listing):
-    it costs $0 whatever the price table says, so it is priced and a cap never refuses it."""
-    return all(not s.prompts and not s.max_output_tokens for s in plan.stages)
+    it costs $0 whatever the price table says, so it is priced and a cap never refuses it. 0.1.11: a stage sent without
+    any credential (the anonymous check) counts as token-free."""
+    keyless = est.keyless_stages()
+    return not any(est.priced_stage(s, keyless) for s in plan.stages)
 
 
 def listed_line(lp) -> str | None:

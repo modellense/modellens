@@ -9,7 +9,7 @@
   const { el, $, clear, api, show } = M;
   const ROW_H = 44;
   const st = { models: [], rows: [], version: null, sel: null, second: null, model: null, tab: "overview",
-               modify: { ok: false, loaded: false, reason: "loading" }, prefill: null, filter: { q: "", kind: "", family: "", special: "", dups: false },   // 0.24.0: special
+               modify: { ok: false, loaded: false, reason: "loading" }, prefill: null, filter: { q: "", kind: "", family: "", special: "", dups: false, only: null },   // 0.24.0: special
                dupSets: [],                    // 0.17.0: the catalogue's duplicate sets
                lineage: true, group: true, home: "", closed: M.loadClosed(storage()), view: null, cursor: -1,
                sort: M.loadSort(storage()) };      // 0.32.0
@@ -61,7 +61,8 @@
     if (!sel) return;
     const opts = M.specialOptions(st.catDoc);
     st.filter.special = M.specialValue(opts, st.filter.special);
-    clear(sel).append(...opts.map((o) => el("option", { value: o.value, text: show(o.label, 80), selected: o.value === st.filter.special })));
+    clear(sel).append(...opts.map((o) => el("option", { value: o.value, text: show(o.label, 80), title: o.title ? show(o.title, 800) : undefined,
+                                                         selected: o.value === st.filter.special })));
     sel.value = st.filter.special;
   }
 
@@ -102,6 +103,25 @@
     renderCatalogue();
   }
 
+  // 0.35.0: the Models list opened from Discover (an endpoint's saved models, the watchlist's
+  // unlisted ones): one note with Show all; the search box, the other filters and the sort still apply on top
+  function paintOnly(n) {
+    const note = $("cat-note");
+    if (!st.filter.only) { if (st.onlyShown) { clear(note); st.onlyShown = false; } return; }
+    st.onlyShown = true;
+    clear(note).append(M.onlyNote(st.filter.only, n) + " ",
+      el("button", { type: "button", class: "linkish", text: "Show all", onclick: () => { st.filter.only = null; renderCatalogue(); } }));
+  }
+  function showList(spec) {
+    st.filter.only = M.listOnly(spec);
+    if (!st.filter.only) return;
+    st.filter.special = "";
+    paintSpecial();
+    M.openPane("catalogue");
+    if (location.hash !== "#/models/list") location.hash = "#/models/list";
+    renderCatalogue();
+  }
+
   function renderCatalogue() {
     let shown = M.sortModels(M.filterModels(st.models, st.filter), st.sort);   // 0.32.0: the date sort
     const key = st.rows[st.cursor] && st.rows[st.cursor].type === "group" ? st.rows[st.cursor].key : null;
@@ -117,6 +137,7 @@
     for (const r of st.rows) if (r.model) r.date = M.sortDate(r.model, st.sort);      // 0.32.0: the sorted field's day
     st.cursor = key ? st.rows.findIndex((r) => r.key === key) : st.rows.findIndex((r) => r.model && r.model.model_id === st.sel);
     $("cat-count").textContent = shown.length + " of " + st.models.length + " models · " + M.sortText(st.sort);
+    paintOnly(shown.length);
     const all = M.allButton(st.rows);                // 0.5.0 (A3): one button, its label follows the closed set
     $("cat-all").textContent = all.label;
     $("cat-all").disabled = !st.rows.some((r) => r.type === "group");
@@ -333,6 +354,7 @@
     reloadModel: () => { if (st.model) openModel(st.model.model_id, st.tab); },     // after an inline correction
     row: (id) => st.models.find((m) => m.model_id === id) || null,   // 0.28.0 (review m6): the provider link
     home: () => st.home,                                              // 0.28.0 (review m5): the catalogue's home for `~`
+    showList,                                                         // 0.35.0: the Models list filtered from Discover
   };
 
   async function openModel(id, tab) {

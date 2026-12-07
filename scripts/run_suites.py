@@ -4,7 +4,7 @@
 """Run ModelLens's test suites: one pytest process per suite (core, then each plugin), never merged (v0.33.1).
 
     uv run python scripts/run_suites.py [SUITE ...] [--serial] [--jobs N] [--workers W] [--max-procs P]
-                                        [--fail-fast] [--run-dir DIR]
+                                        [--fail-fast] [--run-dir DIR] [--suite-timeout S]
 
 Default (pytest-xdist importable): suites run concurrently (at most --jobs at once; core and mll-gui first, with
 --workers xdist workers, `--dist loadfile`) in a normal stage `-m "not quiet"`, then every quiet test runs alone,
@@ -16,7 +16,9 @@ plugin (MODELLENS_PLUGINS and MODELLENS_DB never passed on), MLL_GUI_REQUIRE_NOD
 a JUnit file and a log labelled with the suite. A suite passes only when every stage exits 0, its JUnit file parses
 and lists exactly the IDs its own `--collect-only` (same -m) listed, `-m "not quiet"` and `-m quiet` partition the
 unfiltered collection, its skips equal `tests/expected_skips.txt`, and no modellens.db{,-wal,-shm,-journal} in the
-checkout root or plugins/* changed. Ctrl-C (or a failure with --fail-fast) stops every child process group
+checkout root or plugins/* changed. A suite stage (one pytest process) running past --suite-timeout S seconds
+(default 1800, 0 = off; v0.54.0) gets SIGTERM, then SIGKILL 10 s later, to its process group and is reported "timed out
+after S s", a failure. Ctrl-C (or a failure with --fail-fast) stops every child process group
 (SIGINT -> SIGTERM -> SIGKILL, bounded waits) and removes the temporary homes.
 
 After a complete passing run the runner writes a record (fingerprint of the tree, index, environment, interpreter and
@@ -61,6 +63,8 @@ DEFAULT_JOBS = 4
 DEFAULT_WORKERS = 4
 DEFAULT_MAX_PROCS = 11
 STOP_DELAYS = (10.0, 5.0, 5.0)              # wait after SIGINT, after SIGTERM, after SIGKILL
+DEFAULT_SUITE_TIMEOUT = 1800.0              # v0.54.0 S0: seconds per suite stage; 0 = off
+KILL_DELAY = 10.0                           # v0.54.0 S0: wait after SIGTERM before SIGKILL on a timed-out stage
 # M4c: environment names left out of the fingerprint (volatile per shell, never read by a test)
 ENV_DENY = frozenset({"_", "PWD", "OLDPWD", "SHLVL", "MODELLENS_HOME", "TERM_SESSION_ID", "ITERM_SESSION_ID",
                       "SECURITYSESSIONID", "SSH_AUTH_SOCK", "SSH_AGENT_PID", "WINDOWID"})
@@ -214,6 +218,8 @@ class Task:
     proc: subprocess.Popen | None = None
     done: threading.Event = field(default_factory=threading.Event)
     code: int | None = None
+    deadline: float | None = None      # v0.54.0: monotonic time past which the stage is stopped
+    timed_out: bool = False
 
 
 class Pool:
@@ -239,10 +245,29 @@ class Pool:
         t.done.set()
         self.events.put(t)
 
-    def next_done(self) -> Task:
-        t = self.events.get()
-        self.running.remove(t)
-        return t
+    def next_done(self, kill_delay: float = KILL_DELAY) -> Task:
+        """The next finished task. Blocks on the queue only up to the nearest deadline (review m8); a task past
+        its deadline gets SIGTERM, then SIGKILL after kill_delay, to its group, and is marked timed out (its waiter
+        thread then reports it as finished)."""
+        while True:
+            deadlines = [t.deadline for t in self.running if t.deadline is not None and not t.timed_out]
+            wait = None if not deadlines else max(0.0, min(deadlines) - time.monotonic())
+            try:
+                t = self.events.get(timeout=wait)
+            except queue.Empty:
+                now = time.monotonic()
+                for late in [r for r in self.running if r.deadline is not None and not r.timed_out
+                             and r.deadline <= now]:
+                    self.time_out(late, kill_delay)
+                continue
+            self.running.remove(t)
+            return t
+
+    def time_out(self, t: Task, kill_delay: float = KILL_DELAY) -> None:
+        t.timed_out = True
+        _killpg(t.proc.pid, signal.SIGTERM)
+        t.done.wait(kill_delay)
+        _killpg(t.proc.pid, signal.SIGKILL)                  # the leader if still there, and any straggler
 
     def stop_all(self, delays=STOP_DELAYS) -> None:
         """SIGINT -> SIGTERM -> SIGKILL to every running child's process group, bounded waits on each waiter."""
@@ -287,6 +312,7 @@ class Settings:
     workers: int = DEFAULT_WORKERS
     max_procs: int = DEFAULT_MAX_PROCS
     fail_fast: bool = False
+    suite_timeout: float = DEFAULT_SUITE_TIMEOUT      # v0.54.0; not in key(): it never changes what a pass means
 
     def key(self) -> dict:
         return {"suites": self.suites, "serial": self.serial, "jobs": self.jobs, "workers": self.workers,
@@ -317,13 +343,14 @@ class SuiteResult:
 
 class Runner:
     def __init__(self, root: Path, settings: Settings, run_dir: Path, python: list[str] | None = None,
-                 out=None, delays=STOP_DELAYS):
+                 out=None, delays=STOP_DELAYS, kill_delay: float = KILL_DELAY):
         self.root = Path(root)
         self.s = settings
         self.run_dir = Path(run_dir)
         self.python = python or [sys.executable]
         self.out = out or sys.stdout
         self.delays = delays
+        self.kill_delay = kill_delay
         self.pool = Pool()
         self.homes: list[str] = []
         self.results = {name: SuiteResult(name) for name in settings.suites}
@@ -385,9 +412,11 @@ class Runner:
                     break
                 pending.pop(0)
                 self.started[f"{t.suite}.{t.kind}"] = time.monotonic()
+                if self.s.suite_timeout:
+                    t.deadline = time.monotonic() + self.s.suite_timeout
                 self.pool.start(t)
                 self.peak = max(self.peak, sum(r.cost for r in self.pool.running))
-            t = self.pool.next_done()
+            t = self.pool.next_done(self.kill_delay)
             keep_going = on_done(t)
             if not keep_going:
                 self.pool.stop_all(self.delays)
@@ -438,6 +467,10 @@ class Runner:
             ids = parse_collect(text)
             ok_empty = t.code == 5 and not ids
             r = self.results[t.suite]
+            if t.timed_out:
+                r.problems.append(f"{t.kind} {self.timed_out_text()} (log {t.log})")
+                self.check_db(db, t.suite)
+                return not s.fail_fast
             if t.code != 0 and not (ok_empty and t.kind != "collect-all"):
                 r.problems.append(f"{t.kind} exited {t.code} (log {t.log})")
             elif t.kind == "collect-all" and not ids:
@@ -476,6 +509,11 @@ class Runner:
             r.seconds += time.monotonic() - self.started.get(f"{t.suite}.{t.kind}", time.monotonic())
             want = {"all": r.collected, "normal": [i for i in r.collected if i not in set(r.quiet)],
                     "quiet": r.quiet}[t.kind]
+            if t.timed_out:
+                r.problems.append(f"{t.kind} stage {self.timed_out_text()} (log {t.log})")
+                self.check_db(db, t.suite)
+                self.say(f"  {t.suite} {t.kind}: {self.timed_out_text()}")
+                return not s.fail_fast
             if t.code != 0:
                 r.problems.append(f"{t.kind} stage exited {t.code} (log {t.log})")
             try:
@@ -508,6 +546,9 @@ class Runner:
         for n in names:
             self.check_skips(n)
         return self.finish()
+
+    def timed_out_text(self) -> str:
+        return f"timed out after {self.s.suite_timeout:g} s"
 
     def check_skips(self, n: str) -> None:
         r = self.results[n]
@@ -736,7 +777,7 @@ def run_and_record(root: Path, settings: Settings, run_dir: Path, *, release_arg
 def settings_from(a) -> Settings:
     serial = a.serial or not xdist_available()
     return Settings(suites=a.suites, serial=serial, jobs=a.jobs, workers=a.workers, max_procs=a.max_procs,
-                    fail_fast=a.fail_fast)
+                    fail_fast=a.fail_fast, suite_timeout=getattr(a, "suite_timeout", DEFAULT_SUITE_TIMEOUT))
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -750,6 +791,9 @@ def build_parser() -> argparse.ArgumentParser:
                     help=f"process budget: sum of (W+1 per xdist suite, else 1) (default {DEFAULT_MAX_PROCS})")
     ap.add_argument("--fail-fast", action="store_true", help="stop every suite at the first failure")
     ap.add_argument("--run-dir", help="logs and JUnit files (default: a new temporary folder)")
+    ap.add_argument("--suite-timeout", type=float, default=DEFAULT_SUITE_TIMEOUT, metavar="S",
+                    help=f"seconds per suite stage before it is stopped and failed (default {DEFAULT_SUITE_TIMEOUT:g};"
+                         " 0 = off)")
     return ap
 
 
@@ -764,6 +808,9 @@ def validate(a, root: Path) -> None:
     a.suites = [n for n in known if n in a.suites]        # canonical order
     if a.jobs < 1 or a.workers < 0 or a.max_procs < 1:
         raise Refused("--jobs and --max-procs must be >= 1, --workers >= 0")
+    st = getattr(a, "suite_timeout", DEFAULT_SUITE_TIMEOUT)
+    if not (st == st and 0 <= st < float("inf")):
+        raise Refused("--suite-timeout must be a number of seconds >= 0 (0 = off)")
     s = settings_from(a)
     worst = max((s.cost(n) for n in a.suites), default=1)
     if worst > a.max_procs:

@@ -176,6 +176,9 @@ test("AT7: static: no URL literal, timer, innerHTML or style attribute string in
   const src = fs.readFileSync(path.join(STATIC, "endpoints.js"), "utf8");
   assert.ok(!/https?:\/\//.test(src) && !/setTimeout|setInterval|requestAnimationFrame|innerHTML|outerHTML|insertAdjacentHTML/.test(src));
   assert.ok(!/setAttribute\("style"|\.style\s*=|cssText/.test(src));
-  assert.ok(src.includes("createElementNS(SVGNS, tag)"));
-  assert.ok(src.includes('k !== "style" && k !== "href" && k !== "xlink:href"'));
+  // 0.35.0: the builder moved to core.js as M.svgEl; endpoints.js creates no element itself
+  assert.ok(!src.includes("createElementNS") && src.includes("M.svgEl"));
+  const core = fs.readFileSync(path.join(STATIC, "core.js"), "utf8");
+  assert.ok(core.includes("createElementNS(SVGNS, tag)"));
+  assert.ok(core.includes('k !== "style" && k !== "href" && k !== "xlink:href"'));
 });

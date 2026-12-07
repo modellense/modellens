@@ -67,7 +67,8 @@ __all__ = ["PLUGIN_API", "deps", "forensics", "paths", "procs", "quantformat", "
            "prompt_set_names",   # v0.44.0
            "endpoint_kind",      # v0.44.2
            "passive_record", "usage_fields", "key_alias",   # v0.45.0
-           "profile_verdicts"]   # v0.50.0
+           "profile_verdicts",   # v0.50.0
+           "profile_inputs", "special_categories", "endpoint_saved_counts", "location_key"]     # v0.54.0
 
 # v0.41.1: the chat media limits (read-only copies of `media`'s; one source)
 from .media import KINDS as MEDIA_KINDS  # noqa: E402
@@ -132,8 +133,11 @@ def known_values() -> dict:
     `KEY=` per router key, `none`), `show --format` names and the tokenizer families of signatures.yaml.
     v0.35.1 (C4): `free_sources`, the core's free source names (`free ... --source`).
     v0.48.0: `api_styles` (every `--style` name, `families.STYLES` order) and `thinking_styles` (the styles whose
-    want-text requests may get a thinking retry, so a plan's worst case adds `THINKING_HEADROOM`)."""
+    want-text requests may get a thinking retry, so a plan's worst case adds `THINKING_HEADROOM`).
+    v0.54.0: `keyless_stages` (`hooks.KEYLESS_STAGES`: plan stages sent without any credential; an
+    unkeyed request bills nobody, so mll-cost prices them 0)."""
     from . import families, plugins, routing
+    from . import hooks as _hooks
     from .evals import suites
     from .free import sources as free_sources
     return {"suites": suites.builtin(),
@@ -142,7 +146,8 @@ def known_values() -> dict:
             "families": sorted(signature_families()),
             "free_sources": [s.name for s in free_sources.all_sources()],
             "api_styles": list(families.STYLES),
-            "thinking_styles": list(families.THINKING_STYLES)}
+            "thinking_styles": list(families.THINKING_STYLES),
+            "keyless_stages": list(_hooks.KEYLESS_STAGES)}
 
 
 def free_providers() -> list[str]:
@@ -232,6 +237,55 @@ def profile_verdicts(profile) -> dict:
     return {"answering": verdict.answering(profile), "exposure": verdict.exposure(profile)}
 
 
+def profile_inputs(profile) -> list[dict]:
+    """v0.54.0 (api 2 addition, read-only): what the model takes as input, derived at read time
+    (`modellens.inputs`): [{"kind": "text"|"image"|"audio"|"video"|"pdf", "state": "yes"|"no", "source":
+    <reference source name, e.g. "models.dev">|"measured"|"chat"}] in that kind order; [] when nothing is known. Listed
+    kinds come from the reference model's modality rows (refdata.sqlite read-only, else the shipped snapshot), measured
+    ones from `deployment.media_support` (they win per kind; a "no" is only ever measured). Evidence, not a verdict.
+    Never raises; writes nothing."""
+    from . import inputs
+    return inputs.profile_inputs(profile)
+
+
+def special_categories(profile, ctx: dict | None = None, rules=None, runs=None) -> list[dict]:
+    """v0.54.0 (api 2 addition, read-only): the profile's special categories, the one rule set
+    (`modellens.special`): [{"id", "label", "reason", "source"}] in priority order (nokey_media, nokey_chat,
+    nokey_listing, free, watch:<category>). `ctx` = `special_context` and `rules`/`runs` =
+    `watchlist_rules`'s first two; each read here when None (a caller listing many profiles passes them once).
+    Evidence, not a verdict. Never raises; writes nothing."""
+    from . import special
+    try:
+        if ctx is None:
+            ctx = special_context()
+        if rules is None:
+            rules, runs, _ = watchlist_rules()
+    except Exception:  # noqa: BLE001
+        return []
+    return special.categories(profile, ctx, rules, runs)
+
+
+def endpoint_saved_counts(profiles) -> dict:
+    """v0.54.0 (api 2 addition, read-only): {`endpoint.location_key(location)`: number of the given
+    stored endpoint profiles there} (the caller passes the catalogue's profiles; the Endpoints view looks a known
+    endpoint up by `location_key` of its URL). Never raises; reads no store."""
+    from . import special
+    try:
+        return special.saved_counts(profiles)
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def location_key(url) -> str | None:
+    """v0.54.0 (api 2 addition, read-only): `endpoint.location_key` (default port, one trailing `/`, scheme/host case
+    folded), the key of `endpoint_saved_counts`. None for anything it cannot read."""
+    from .detectors.endpoint import location_key as lk
+    try:
+        return lk(url)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def endpoint_kind(name: str) -> str | None:
     """v0.44.2 (api 2 addition, read-only): "local" or "remote" for a known endpoint name (shipped + the user's
     endpoints.yaml, exact name; a broken user file falls back to the shipped entries, as `host_details`), None for an
@@ -272,7 +326,9 @@ def watchlist_items(profile, rules: dict, runs: list | None = None) -> list[dict
 
 def special_context() -> dict:
     """v0.40.0 (api 2 addition, read-only): `{"nokey": set of request bases, "offers": {(request base, model id):
-    usable}, "digest": 12 hex, "warnings": [str]}` (0.44.2: `warnings` = an unreadable Free store, so a caller does not
+    usable}, "tiers": [(request base, model id | "all" | None, tag | None, access, free, short limits)], "digest": 12 hex,
+    "warnings": [str]}` (v0.54.0: `tiers` = tiers.yaml's `access: anonymous` and `models_tagged` rows) (0.44.2:
+    `warnings` = an unreadable Free store, so a caller does not
     cache that read). `nokey`: the known endpoints (endpoints.yaml, shipped + user) that take no key
     (`auth: none`); `offers`: the current Free-store offers of redistributable sources by the offer endpoint's request
     base and the listed model id (free.sqlite read-only; no file = none, nothing created). Request bases come from
@@ -295,18 +351,34 @@ def special_context() -> dict:
                 nokey.add(b)
     except Exception:  # noqa: BLE001 — a bad user endpoints file: no no-key bases
         pass
+    from .free import tiers as ftiers
     offers: dict = {}
     srcs, rows, warnings = watchlist.free_offers()
     bases: dict = {}
     for o in rows:
         if o.get("status") != "current" or not (srcs.get(o.get("source")) or {}).get("redistributable"):
             continue
+        if not ftiers.is_free(o):          # v0.54.0: a `free: false` tiers row is anonymous only, never a free offer
+            continue
         b = link.offer_base(o, bases)
         b = base(b) if b else None
         if b and o.get("model"):
             offers.setdefault((b, str(o["model"])), o.get("usable"))
-    digest = hashlib.sha256(json.dumps([sorted(nokey), sorted(map(list, offers))]).encode()).hexdigest()[:12]
-    return {"nokey": nokey, "offers": offers, "digest": digest, "warnings": list(warnings)}
+    tier_rows: list = []
+    try:                                   # v0.54.0: the shipped tiers.yaml rows (anonymous and tagged), no store read
+        doc = ftiers.read_doc()
+        for o in ftiers.rows(doc):
+            if (b := base(link.offer_base(o, bases))) and (ftiers.is_anonymous(o)):
+                tier_rows.append((b, o["model"], None, "anonymous", ftiers.is_free(o),
+                                  ftiers.limits_short(o.get("limits"))))
+        for t in ftiers.tagged(doc):
+            if b := base(link.offer_base({"endpoint": t["provider"]}, bases)):
+                tier_rows.append((b, None, t["tag"], t["access"], t["free"], ftiers.limits_short(t["limits"])))
+    except Exception:  # noqa: BLE001 — mll's own file (a test catches a bad one): no tiers rows
+        pass
+    digest = hashlib.sha256(json.dumps([sorted(nokey), sorted(map(list, offers)), tier_rows]).encode()
+                            ).hexdigest()[:12]
+    return {"nokey": nokey, "offers": offers, "tiers": tier_rows, "digest": digest, "warnings": list(warnings)}
 
 
 def require_ext(lens, name: str):

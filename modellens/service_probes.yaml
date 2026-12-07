@@ -403,6 +403,20 @@ matches:
     fields: {service: OpenAI API, vendor: OpenAI}
     confidence: 0.9
     verified: "tests/fixtures/fld/records/keyless-models-2026-11-21/record.json"
+  # v0.54.0: a chat reply carrying OpenRouter-style usage accounting (cost, cost_details, is_byok). A shape,
+  # not a vendor claim: it sets deployment.gateway only. The anonymous check's reply is matched too (keyless:sig:).
+  - id: gw-usage-cost-byok
+    kind: softmatch
+    probes: [first_chat]
+    status: "^2"
+    body_all:
+      - '"is_byok"\s*:'
+      - '"cost_details"\s*:'
+      - '"cost"\s*:'
+    fields: {gateway: openrouter-style usage accounting}
+    confidence: 0.3
+    unverified: true
+    source: "owner-supplied reply of a keyless :free chat to ai-gateway.kilo.ai, 2026-12-07; shape as OpenRouter's usage accounting"
 
 # v0.41.0: listing paths besides /models, one GET each (`mll probe`: keyless at
 # --intensity >= 1 and always under --no-key; keyed at --intensity >= 2 with a key, only to the base URL's origin). Every

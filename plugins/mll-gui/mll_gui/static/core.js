@@ -198,6 +198,57 @@
     return t;
   }
 
+  // ---- 0.35.0 (core 0.54.0): the page's one SVG builder (was endpoints.js's own):
+  // createElementNS; text through textContent; handlers only as functions; never a style, href or xlink:href
+  function svgEl(tag, props, ...kids) {
+    const e = root.document.createElementNS(SVGNS, tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (v === undefined || v === null || v === false) continue;
+      if (k === "text") e.textContent = String(v);
+      else if (k.startsWith("on")) { if (typeof v === "function") e.addEventListener(k.slice(2), v); }
+      else if (k === "class") e.setAttribute("class", String(v));
+      else if (k !== "style" && k !== "href" && k !== "xlink:href") e.setAttribute(k, String(v));
+    }
+    for (const kid of kids.flat()) if (kid) e.append(kid);
+    return e;
+  }
+
+  // ---- 0.35.0: what a model takes as input (`inputs` = plugin_api.profile_inputs: [{kind, state:
+  // yes|no, source: models.dev|measured|chat}]) as small glyphs of our own (no font icons, no third-party artwork). Each
+  // is role=img with an aria-label and a title ("Input: image (models.dev)"); a measured "no" is struck through and
+  // says so ("Input: no image (measured)"). Evidence only: a "no" is only ever measured.
+  const INPUT_KINDS = ["text", "image", "audio", "video", "pdf"];
+  const GLYPHS = {
+    text: [["path", { d: "M3 3.5h10M8 3.5v9.5M5.5 13h5" }]],
+    image: [["rect", { x: "2", y: "3", width: "12", height: "10", rx: "1.5" }], ["path", { d: "M2.5 12l3.5-4 3 3 2-2 2.5 3" }],
+            ["circle", { cx: "10.5", cy: "6", r: "1.2" }]],
+    audio: [["path", { d: "M2.5 6v4h2.5l3.5 3V3L5 6z" }], ["path", { d: "M10.5 5.5a3.5 3.5 0 0 1 0 5M12.5 3.5a6 6 0 0 1 0 9" }]],
+    video: [["rect", { x: "1.5", y: "4", width: "9", height: "8", rx: "1.2" }], ["path", { d: "M10.5 7l4-2.5v7l-4-2.5z" }]],
+    pdf: [["path", { d: "M4 1.5h5.5L13 5v9.5H4z" }], ["path", { d: "M9.5 1.5V5H13M6 8.5h5M6 11h5" }]],
+  };
+  const INPUT_LEGEND = "Input icons: text, image, audio, video, PDF; from models.dev, measured by a probe, or a chat that " +
+    "answered. Struck through = measured: not taken. Evidence only.";
+  function inputItems(items) {
+    return (Array.isArray(items) ? items : []).filter((i) => i && INPUT_KINDS.includes(i.kind) && (i.state === "yes" || i.state === "no"));
+  }
+  function inputLabel(i) {
+    const src = typeof i.source === "string" && i.source ? " (" + show(i.source, 40) + ")" : "";
+    return "Input: " + (i.state === "no" ? "no " : "") + i.kind + src;
+  }
+  // h: the HTML builder, sv: the SVG builder (M.svgEl in the page; the tests pass fakes); null when nothing is known
+  function inputIcons(h, sv, items) {
+    const list = inputItems(items);
+    if (!list.length) return null;
+    return h("span", { class: "inputs" }, list.map((i) => {
+      const label = inputLabel(i), no = i.state === "no";
+      return h("span", { class: "in-icon in-" + i.kind + (no ? " no" : ""), role: "img", "aria-label": label, title: label },
+        sv("svg", { class: "in-glyph", viewBox: "0 0 16 16", width: "14", height: "14", "aria-hidden": "true", focusable: "false" },
+           GLYPHS[i.kind].map(([tag, a]) => sv(tag, Object.assign({}, a))),
+           no ? sv("line", { class: "strike", x1: "1.5", y1: "14.5", x2: "14.5", y2: "1.5" }) : null));
+    }));
+  }
+  function inputText(items) { return inputItems(items).map(inputLabel).join("; "); }
+
   // 0.32.0 (core): a warning is shown by its text only (its code stays internal);
   // a tick names the text the person saw (`ack`, server-made; the id for an older reply); one warning reads singular
   function warningText(w, max) { return show(w && typeof w.text === "string" ? w.text : "", max); }
@@ -216,6 +267,7 @@
   const out = { MAX_TEXT, show, isModelId, modelHash, compareHash, okHref, okMedia, okDownload, pct, confidence, longCell, evTable, el, $, clear, api, setStyleHeight,
                 REPLAY_TITLE, REPLAY_OFF, splashOn, brandTitle, replaySplash,
                 NAME_LABEL_TITLE, displayName, nameProps, homePath, loadingTree, loading, svgNode,
+                svgEl, INPUT_KINDS, INPUT_LEGEND, inputItems, inputLabel, inputIcons, inputText,
                 warningText, ackId, tickedCount, tickHeading, tickHint };
   Object.assign(M, out);
   if (typeof module !== "undefined") module.exports = out;

@@ -123,7 +123,8 @@ PLUGIN_API_V2_ADDED = ["SUPPORTED_APIS", "RequestPlan", "PlannedStage", "Request
                        "prompt_set_names",   # v0.44.0
                        "endpoint_kind",   # v0.44.2
                        "passive_record", "usage_fields", "key_alias",   # v0.45.0
-                       "profile_verdicts"]   # v0.50.0 (review m2)
+                       "profile_verdicts",   # v0.50.0 (review m2)
+                       "profile_inputs", "special_categories", "endpoint_saved_counts", "location_key"]     # v0.54.0
 
 
 def test_plugin_api_surface_is_stable():

@@ -7,7 +7,8 @@ Per request: input high = UTF-8 bytes of the prompt + TEMPLATE_ALLOWANCE, input 
 responses, gemini, ollama), output low = 1.
 Per stage: low = requests_min × low per request; high = requests_max × high input + max(requests_min × n, requests_max)
 × high output. The core's stage maxima already count the temperature and thinking retries (fix: not added
-twice). A stage with an unknown maximum is a GET listing (0 tokens).
+twice). A stage with an unknown maximum is a GET listing (0 tokens). 0.1.11: a stage the core sends without any
+credential (`keyless_stages`, e.g. the anonymous check) bills nobody: 0 tokens.
 """
 from __future__ import annotations
 
@@ -35,6 +36,22 @@ def thinking_styles() -> tuple[str, ...]:
     return tuple(v) if isinstance(v, list) and all(isinstance(x, str) for x in v) else ("anthropic",)
 
 
+def keyless_stages() -> tuple[str, ...]:
+    """0.1.11: the stages the core sends without any credential (core 0.54.0 `known_values()["keyless_stages"]`, e.g.
+    the anonymous check); an unkeyed request bills nobody, so they carry no tokens here. Older cores: none."""
+    try:
+        from modellens.plugin_api import known_values
+        v = known_values().get("keyless_stages")
+    except Exception:
+        return ()
+    return tuple(v) if isinstance(v, list) and all(isinstance(x, str) for x in v) else ()
+
+
+def priced_stage(s, keyless: tuple = ()) -> bool:
+    """A stage that carries tokens someone pays for: a prompt or output tokens, sent with a credential."""
+    return bool(s.prompts or s.max_output_tokens) and s.name not in keyless
+
+
 def _want_text(name: str) -> bool:
     return name.startswith(WANT_TEXT)
 
@@ -53,14 +70,15 @@ class Estimate:
 def bounds(plan) -> Estimate:
     e = Estimate()
     headroom = getattr(endpoint, "THINKING_HEADROOM", 0) if plan.provider in thinking_styles() else 0
+    keyless = keyless_stages()
     for s in plan.stages:
         e.requests_lo += s.requests_min
         if s.requests_max is None:
             e.requests_hi = None
         elif e.requests_hi is not None:
             e.requests_hi += s.requests_max
-        if not s.prompts and not s.max_output_tokens:
-            continue                                  # a GET listing: no tokens
+        if not priced_stage(s, keyless):
+            continue                                  # a GET listing or an unkeyed stage: no tokens billed
         prompts = s.prompts or ("",)
         hi_in = max(len(p.encode("utf-8")) for p in prompts) + TEMPLATE_ALLOWANCE
         lo_in = min(math.ceil(len(p) / 6) for p in prompts)

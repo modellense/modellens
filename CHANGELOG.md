@@ -2,6 +2,9 @@
 
 All notable changes to ModelLens (core) are listed here. Plugins keep their own changelogs under `plugins/`.
 
+## [0.54.0] - 2026-12-08
+- The anonymous check and the Free and Anonymous labels, input types from models.dev, Kilo and OVHcloud entries, and test time limits.
+
 ## [0.53.0] - 2026-12-07
 - `mll drift --all --every INTERVAL` keeps sweeping in the terminal, records alerts in the catalogue and can hand them to a local program or a webhook.
 

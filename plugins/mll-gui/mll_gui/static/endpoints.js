@@ -39,7 +39,6 @@
   const COUNTRY_GROUPS = { CN: ["CN", "HK", "MO"] };
   const GROUP_NAMES = { CN: "China", HK: "Hong Kong", MO: "Macao" };
   const TABLE_KEY = "mll-gui.endpoints.stats-table";
-  const SVGNS = ["http", "//www.w3.org/2000/svg"].join(":");
   const CITY_NOTE = "registry city of the address holder, not where the servers are";
   const STATS_KEY = "mll-gui.endpoints.stats";
   const HTTPS = ["https", "//"].join(":");      // a bare host or IP is looked up as HTTPS + host (no URL literal here)
@@ -286,7 +285,7 @@
       "aria-sort": o.sort === c.key ? (o.desc ? "descending" : "ascending") : undefined,
       text: c.label + (o.sort === c.key ? (o.desc ? " ▼" : " ▲") : "") }))), h("th", { text: "" }));
     const body = view.rows.map((r, i) => h("tr", { class: r.local ? "local" : null },
-      h("td", {}, h("code", { text: M.show(r.name, 60) })), M.longCell(h, M.show(r.location, 400)),
+      h("td", {}, h("code", { text: M.show(r.name, 60) }), savedButton(h, r, i)), M.longCell(h, M.show(r.location, 400)),
       h("td", { text: M.show(r.style, 20) }), listedCell(h, r),
       measuredCell(h, r),
       h("td", { text: M.show(providerText(factsOf(stats, r.name)), 120) }),
@@ -347,9 +346,35 @@
           m ? h("span", { class: "muted small", text: "(" + noteOf(m) + ")" }) : null,
           extra ? h("span", { class: "small ep-facts", text: M.show(extra, 200) }) : null,
           h("span", { class: "muted small", text: r.local ? "local server" : m ? "host details fetched " + (day(m.looked_at) || "?") : "host details not fetched" })),
+        savedButton(h, r, i),
         r.local ? null : h("button", { type: "button", class: "tiny-btn", "data-act": "lookup", "data-i": String(i),
                                        text: FETCH, title: FETCH_TITLE }));
     }));
+  }
+
+  // 0.35.0 (core 0.54.0): how many saved models sit at this endpoint (the server's `saved`, counted by
+  // location_key); a click opens the Models list filtered to them. Nothing when none (or an older core: no count).
+  function savedText(n) { return n + " saved"; }
+  function savedButton(h, r, i) {
+    const n = typeof r.saved === "number" && r.saved > 0 ? r.saved : 0;
+    if (!n || typeof r.location_key !== "string" || !r.location_key) return null;
+    return h("button", { type: "button", class: "tiny-btn badge saved", "data-act": "saved", "data-i": String(i), text: savedText(n),
+                         title: "Show the " + (n === 1 ? "saved model" : n + " saved models") + " at this endpoint in the Models list" });
+  }
+  // the saved endpoints no endpoints.yaml names (the server's `saved_endpoints`: [{location, location_key, saved}])
+  function savedEndpointRows(doc) {
+    return (Array.isArray(doc && doc.saved_endpoints) ? doc.saved_endpoints : [])
+      .filter((r) => r && typeof r.location_key === "string" && r.location_key && typeof r.saved === "number" && r.saved > 0);
+  }
+  function renderSavedEndpoints(h, rows) {
+    if (!rows.length) return null;
+    return h("section", { class: "ep-saved" },
+      h("h4", { text: "Saved endpoints" }),
+      h("p", { class: "muted small", text: "Endpoints you probed that no endpoints.yaml names. Nothing is sent when they are shown." }),
+      M.evTable(h, h("tr", {}, ["Location", "Saved models"].map((t) => h("th", { text: t }))),
+        rows.map((r, i) => h("tr", {}, M.longCell(h, M.show(r.location, 400)),
+          h("td", {}, h("button", { type: "button", class: "tiny-btn badge saved", "data-act": "saved-ep", "data-i": String(i),
+                                    text: savedText(r.saved), title: "Show them in the Models list" }))))));
   }
 
   const SECTIONS = [["Host", ["host", "looked up"]], ["Addresses", ["address", "holder", "network", "registry country", "city", "asn", "registry", "dates"]],
@@ -394,6 +419,7 @@
     if (r.status === 429) { if (msg) msg.textContent = "the list is being read for another view: press Refresh"; return unwait(); }
     if (r.status !== 200) { if (msg) msg.textContent = M.show(r.data && r.data.error, 400); return unwait(); }
     st.rows = Array.isArray(r.data.endpoints) ? r.data.endpoints : [];
+    st.savedEps = savedEndpointRows(r.data);         // 0.35.0
     st.error = r.data.error || null;
     if (msg) msg.textContent = st.error ? "endpoints: " + M.show(st.error, 400) : "";
     const s = await M.api("GET", "/api/endpoint-stats");          // 0.21.0 (G2)
@@ -732,7 +758,7 @@
   // onPick(value) fills the filter box
   function renderStats(h, doc, onPick, opts) {
     const o = opts || {};
-    const s = o.svg || svgEl;
+    const s = o.svg || M.svgEl;
     const model = statsModel(doc);
     const world = o.world !== undefined ? o.world : M.WORLD;
     const map = o.table ? null : mapModel(doc, world);
@@ -749,19 +775,7 @@
     return h("div", { class: "ep-stats-wrap" }, renderTiles(h, model.tiles), h("div", { class: "ep-stats" + (o.table ? " as-table" : "") }, body));
   }
 
-  // the page's SVG builder (createElementNS; text through textContent; handlers only as functions)
-  function svgEl(tag, props, ...kids) {
-    const e = root.document.createElementNS(SVGNS, tag);
-    for (const [k, v] of Object.entries(props || {})) {
-      if (v === undefined || v === null || v === false) continue;
-      if (k === "text") e.textContent = String(v);
-      else if (k.startsWith("on")) { if (typeof v === "function") e.addEventListener(k.slice(2), v); }
-      else if (k === "class") e.setAttribute("class", String(v));
-      else if (k !== "style" && k !== "href" && k !== "xlink:href") e.setAttribute(k, String(v));
-    }
-    for (const kid of kids.flat()) if (kid) e.append(kid);
-    return e;
-  }
+  // 0.35.0: the SVG builder moved to core.js as M.svgEl (the icons use it too)
 
   // 0.22.0 (G2): what an empty filter result offers: Fetch host details only for a URL, host or IP (a known endpoint name
   // always matches the filter); null otherwise
@@ -845,10 +859,23 @@
       if (s) { st.filter.desc = st.filter.sort === s ? !st.filter.desc : false; st.filter.sort = s; paint(); return; }
       const r = view.rows[Number(b.getAttribute("data-i"))];
       if (!r) return;
+      if (b.getAttribute("data-act") === "saved") { openSaved(r.location_key, r.name); return; }   // 0.35.0
       if (b.getAttribute("data-act") === "show") showPane({ name: r.name, location: r.location, local: r.local });
       else if (b.getAttribute("data-act") === "lookup" && !r.local) lookup({ name: r.name });
     });
     out.append(t);
+    const se = renderSavedEndpoints(M.el, st.savedEps || []);     // 0.35.0: user-probed hosts no endpoints.yaml names
+    if (se) {
+      se.addEventListener("click", (ev) => {
+        const b = ev.target.closest && ev.target.closest("button[data-act=saved-ep]");
+        const r = b ? (st.savedEps || [])[Number(b.getAttribute("data-i"))] : null;
+        if (r) openSaved(r.location_key, r.location);
+      });
+      out.append(se);
+    }
+  }
+  function openSaved(key, label) {
+    if (st.ctx && typeof st.ctx.showList === "function") st.ctx.showList({ loc: key, label: str(label) });
   }
 
   function mount(container, ctx) {
@@ -1052,7 +1079,8 @@
                 ENDPOINT_FETCH_TITLE: FETCH_TITLE, ENDPOINT_STATS_TABLE_KEY: TABLE_KEY,
                 ENDPOINTS_VIEW_KEY: VIEW_KEY,
                 ENDPOINT_COLS: COLS, ENDPOINT_MAX_ROWS: MAX_ROWS, HOST_NOTE: NOTE,
-                urlParts, endpointChips, endpointBadges, locationLine, verdictModel, verdictLines, VERDICT_SUFFIX };
+                urlParts, endpointChips, endpointBadges, locationLine, verdictModel, verdictLines, VERDICT_SUFFIX,
+                savedButton, savedEndpointRows, renderSavedEndpoints };
   Object.assign(M, out);
   M.endpointsView = { mount, load, lookupTyped, showPane };
   if (typeof module !== "undefined") module.exports = out;

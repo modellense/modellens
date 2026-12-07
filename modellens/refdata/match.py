@@ -296,7 +296,7 @@ def rehome(v: View) -> None:
             m = v.models.pop((src, rid))
             v.models[(src, t)] = {**m, "ref_id": t}
             v.aliases.append({"source": src, "ref_id": t, "norm": norm(rid), "alias": rid, "kind": "own"})
-        for rows in (v.aliases[:-len(moves)], v.prices, v.speeds, v.facts):
+        for rows in (v.aliases[:-len(moves)], v.prices, v.speeds, v.facts, v.modalities):
             for x in rows:
                 if x.get("source") == src and x.get("ref_id") in moves:
                     x["ref_id"] = moves[x["ref_id"]]

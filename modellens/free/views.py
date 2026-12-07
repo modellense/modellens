@@ -12,7 +12,8 @@ from . import store as fs
 from .sources import all_sources, base_url, by_name, overridden
 
 PUBLIC = ("source", "model", "provider", "endpoint", "basis", "price_in", "price_out", "context", "limits",
-          "data_policy", "pin", "facts", "note", "status", "first_seen", "last_seen", "last_checked", "gone_at", "usable")
+          "data_policy", "pin", "facts", "note", "status", "first_seen", "last_seen", "last_checked", "gone_at", "usable",
+          "nokey")         # v0.54.0: the anonymous check of the offer's base and model
 
 
 class FreeUsage(ValueError):
@@ -67,16 +68,50 @@ def _norm(name) -> str:
     return norm(name)
 
 
-def list_doc(provider: str | None = None, source: str | None = None, all_: bool = False) -> dict:
+def anonymous_kind(o: dict) -> str | None:
+    """v0.54.0: "measured" when the offer's anonymous check answered, "documented" for a tiers
+    row with `access: anonymous`, else None."""
+    from .tiers import is_anonymous
+    nk = o.get("nokey")
+    if isinstance(nk, dict) and nk.get("outcome") == "answered":
+        return "measured"
+    return "documented" if is_anonymous(o) else None
+
+
+def list_doc(provider: str | None = None, source: str | None = None, all_: bool = False, profiles=None) -> dict:
+    """v0.54.0: with `profiles` (the catalogue's stored profiles), `saved` = the saved models in the free
+    category (`special.free_saved`) that no listed offer links to; a linked one is named under its offer (`saved` on
+    that offer row, only when there is one), never twice. v0.54.0 (free vs anonymous): `offers` holds
+    only free (no cost) rows, each with `anonymous` (None | "documented" | "measured"); `anonymous` holds the rows usable
+    without a key that are not free (a tiers row with `free: false`), each with `anonymous` and, with `profiles`, `saved`
+    = [{id, name}] of the saved profiles it covers."""
+    from .tiers import is_free
     check_source(source)
     srcs, offers, _ = fs.read()
     rows = [o for o in offers if (all_ or o["status"] == "current") and (source is None or o["source"] == source)
             and (provider is None or _norm(o["provider"]) == _norm(provider))]
     rows.sort(key=lambda o: (o["source"], o["model"], o["provider"]))
+    free_rows = [o for o in rows if is_free(o)]
+    un_rows = [o for o in rows if not is_free(o) and anonymous_kind(o)]
     shown = list(dict.fromkeys(o["source"] for o in rows))
-    as_of = max((str(o.get("last_checked") or "")[:10] for o in rows), default="")
-    return {"offers": [public(o, srcs) for o in rows], "attribution": attribution(srcs, offers, shown),
-            "note": f"free per the listing on {as_of or 'no date'}; {WARNING}"}
+    as_of = max((str(o.get("last_checked") or "")[:10] for o in free_rows), default="")
+    pub = [{**public(o, srcs), "anonymous": anonymous_kind(o)} for o in free_rows]
+    un = [{**public(o, srcs), "anonymous": anonymous_kind(o)} for o in un_rows]
+    doc = {"offers": pub, "anonymous": un, "attribution": attribution(srcs, offers, shown),
+           "note": f"free per the listing on {as_of or 'no date'}; {WARNING}"}
+    if profiles is not None:
+        from ..special import _clean, free_saved
+        from . import link
+        saved, under = free_saved(profiles, free_rows, srcs)
+        for i, ids in under.items():
+            pub[i]["saved"] = ids
+        doc["saved"] = saved
+        bases: dict = {}
+        for i, o in enumerate(un_rows):
+            un[i]["saved"] = [{"id": p.id, "name": _clean(p.get("identity.name") or p.target.model_hint or "")}
+                              for p in profiles if getattr(p.target, "kind", None) == "endpoint"
+                              and link.offer_links(o, p.target.location, p.target.model_hint, bases)]
+    return doc
 
 
 def probe_command(o: dict, bases: dict | None = None) -> tuple[str | None, str | None]:

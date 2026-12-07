@@ -1081,6 +1081,11 @@ class ChatClient:
     reply_models: list = field(default_factory=list)
     # v0.48.0 (D7): the id a single-model server (tgi, llamacpp) reports on its info route, path-reduced (R2)
     served_id: str | None = None
+    # v0.54.0: this run's counted 2xx chat replies that carried `usage.cost` (`reported_cost`),
+    # whether every one of them was 0, and whether any said `is_byok` (None = none said); in memory only
+    cost_replies: int = 0
+    cost_all_zero: bool = True
+    cost_byok: bool | None = None
 
     def __post_init__(self) -> None:
         # v0.43.3 (review M2): every client (client_for, detect_keyless, rdap, RefClient, plugins) refuses a
@@ -1519,6 +1524,13 @@ class ChatClient:
         elif timed and path in CHAT_PATHS and status == 200 and isinstance(data, dict):   # v0.43.0
             if (m := self._reply_text(data.get("model"))) is not None:
                 self.reply_models.append((m, self._reply_text(data.get("provider"))))
+        if timed and isinstance(status, int) and 200 <= status < 300 and is_chat_path(self.api_style, path):
+            rc = reported_cost(data)                    # v0.54.0: never a RequestRecord field
+            if rc is not None and rc["cost"] is not None:
+                self.cost_replies += 1
+                self.cost_all_zero = self.cost_all_zero and rc["cost"] == 0
+                if rc["byok"] is not None:
+                    self.cost_byok = bool(self.cost_byok) or rc["byok"]
         return status, headers, data
 
     def _reply_text(self, v: Any) -> str | None:
@@ -2000,6 +2012,91 @@ def record_usage(data: Any, style: str | None = None, headers: dict | None = Non
 
 def _count(x: Any) -> int | None:
     return x if isinstance(x, int) and not isinstance(x, bool) and x >= 0 else None
+
+
+def reported_cost(body: Any) -> dict | None:
+    """v0.54.0 (pure, never raises): `{"cost": float | None, "byok": bool | None}` from a reply
+    body's `usage.cost` (a finite number >= 0; a string, NaN, infinity, a negative or a bool is ignored) and
+    `usage.is_byok` (a bool only); None when neither is there. Separate from `record_usage`: nothing of it reaches a
+    `RequestRecord`, a plugin or mll-cost."""
+    import math
+    try:
+        u = body.get("usage") if isinstance(body, dict) else None
+        if not isinstance(u, dict):
+            return None
+        c = u.get("cost")
+        cost = float(c) if isinstance(c, (int, float)) and not isinstance(c, bool) and math.isfinite(c) and c >= 0 \
+            else None
+        b = u.get("is_byok")
+        byok = b if isinstance(b, bool) else None
+        if cost is None and byok is None:
+            return None
+        return {"cost": cost, "byok": byok}
+    except Exception:  # noqa: BLE001 — a reply never breaks a run
+        return None
+
+
+COST_FIELD = "deployment.reported_cost"
+COST_SOURCE = "measure:cost"
+COST_CONFIDENCE = 0.6
+
+
+def cost_evidence(client: Any, at: str) -> list[Evidence]:
+    """v0.54.0: `deployment.reported_cost` {replies, zero, byok, at} when at least one counted chat reply of
+    this client carried `usage.cost`; else nothing (the stored item stays)."""
+    n = getattr(client, "cost_replies", 0)
+    if not n:
+        return []
+    return [E(COST_FIELD, {"replies": n, "zero": bool(client.cost_all_zero), "byok": client.cost_byok, "at": at},
+              COST_CONFIDENCE, COST_SOURCE, "the gateway's own usage field (evidence only; never a price)")]
+
+
+# v0.54.0: the anonymous check's outcome classes
+KEYLESS_CHAT_OUTCOMES = ("answered", "refused", "not served", "limited", "error")
+# auth phrases only, never a bare "token" (max_tokens, max_completion_tokens, "too many tokens")
+KEY_WORDS = ("api_key", "apikey", "api key", "authenticat", "authoriz", "unauthori", "access token", "bearer token",
+             "auth token", "invalid token", "token is invalid", "token is expired", "token has expired", "expired token")
+PAYMENT_WORDS = ("payment", "billing", "credit", "insufficient", "subscription", "paid plan")
+LIMIT_WORDS = ("quota",)          # a 4xx quota reply is `limited`, never a key refusal
+
+
+def _chat_reply_ok(style: str, data: Any) -> bool:
+    """A 2xx chat reply that parses: a choice/content block (its text may be empty at `max_tokens` 1) or a finish
+    reason."""
+    if not isinstance(data, dict) or raw_text(data) is not None:
+        return False
+    if style == "anthropic":
+        return isinstance(data.get("content"), list) or isinstance(data.get("stop_reason"), str)
+    ch = data.get("choices")
+    return isinstance(ch, list) and bool(ch) and isinstance(ch[0], dict)
+
+
+def keyless_chat_outcome(style: str, status: Any, data: Any, model: str | None, keys=()) -> str:
+    """v0.54.0 (pure, never raises): the class of one anonymous check reply.
+    answered: a 2xx that parses as a chat reply; limited: 429, or another 4xx naming a quota; not served:
+    `model_not_found`; refused: 401/403/402, or another 4xx whose scrubbed text names a key/auth phrase or payment word; error: anything else (3xx, 5xx, a transport
+    error (`status` None), a 2xx that does not parse, a 4xx naming none of those words)."""
+    try:
+        if not isinstance(status, int) or isinstance(status, bool):
+            return "error"
+        if 200 <= status < 300:
+            return "answered" if _chat_reply_ok(style, data) else "error"
+        if status == 429:
+            return "limited"
+        if status in (404, 410) and model_not_found(style, status, data, model):
+            return "not served"
+        if status in (401, 402, 403):
+            return "refused"
+        if 400 <= status < 500:
+            from .. import listing_paths as lp
+            text = scrub(canonical_text(data), [k for k in keys if k]).lower()
+            if any(w in text for w in LIMIT_WORDS):
+                return "limited"
+            if any(w in text for w in lp.AUTH_WORDS + KEY_WORDS + PAYMENT_WORDS):
+                return "refused"
+        return "error"
+    except Exception:  # noqa: BLE001
+        return "error"
 
 
 def _family_shape(data: Any) -> Any:
@@ -2802,10 +2899,12 @@ def keyless_stage(client: ChatClient, spec: Any, probes: list, intensity: int, *
     return ev, details
 
 
-def keyless_plan_text(n: int, paths: int = 0) -> str:
+def keyless_plan_text(n: int, paths: int = 0, chat: int = 0) -> str:
     exp = {"keyless": (n, str(n))}
     if paths:                          # v0.41.0: the listing paths, always under --no-key
         exp[LP_STAGE_NOKEY] = (paths, str(paths))
+    if chat:                           # v0.54.0: `--chat-check`, one request, last
+        exp["anonymous check"] = (chat, str(chat))
     return plan_line("probe", exp, thinking_note=False)
 
 
@@ -2842,8 +2941,8 @@ def probe_expected(spec: Any, style: str, guardrails: bool, intensity: int, leve
 
 def detect_keyless(base_url: str, model: str | None = None, api_style: str | None = None,
                    transport: Transport | None = None, *, progress: Progress | None = None,
-                   intensity: int = 0, plan_shown: bool = False, lpaths: tuple | None = None
-                   ) -> tuple[list[Evidence], dict]:
+                   intensity: int = 0, plan_shown: bool = False, lpaths: tuple | None = None,
+                   chat_check: bool = False) -> tuple[list[Evidence], dict]:
     """v0.21.0: `mll probe --no-key`. No credential is ever read or sent (the client has no key, and every
     request goes through `ChatClient.http_nokey`); only `models_nokey` and, with --intensity, the free GET probes.
     Without a model, none is chosen. v0.41.0: then the listing paths that apply to the base, keyless (`lpaths`: the
@@ -2861,17 +2960,24 @@ def detect_keyless(base_url: str, model: str | None = None, api_style: str | Non
     nokey_part, _ = lp.parts(lpaths, base_url, style, intensity, keyed=False, no_key=True)
     n_lp = len(nokey_part)
     prog = progress or Progress.null()
+    chat = 1 if chat_check and model else 0
     if not plan_shown:                 # v0.35.0: a multi-target probe prints every plan line on the main thread
-        prog.plan(keyless_plan_text(n, n_lp))
-    total = 2 if n_lp else 1
+        prog.plan(keyless_plan_text(n, n_lp, chat))
+    total = 1 + (1 if n_lp else 0) + chat
     prog.stage(f"[1/{total}] keyless ({n} request{'' if n == 1 else 's'})")
     ev, kd = keyless_stage(client, spec, probes, intensity, no_key=True)
     details = {"model": model, "api_style": style, "keyless": kd}
     if n_lp:
-        prog.stage(f"[2/2] {LP_STAGE_NOKEY} ({n_lp} request{'' if n_lp == 1 else 's'})")
+        prog.stage(f"[2/{total}] {LP_STAGE_NOKEY} ({n_lp} request{'' if n_lp == 1 else 's'})")
         run = lp.run_part(client, nokey_part, keyed=False)
         ev += lp.evidence([run], model, lp.has_models(ev))
         details["listing_paths"] = {"none": run.sent}
+    if chat:                           # v0.54.0: one chat without any credential, last
+        from .. import chatcheck
+        prog.stage(f"[{total}/{total}] anonymous check (1 request)")
+        res = chatcheck.send(client)
+        ev += chatcheck.evidence(res, spec)
+        details["keyless_chat"] = chatcheck.value(res)
     ev.append(E("deployment.recon", "keyless", 0.9, "keyless:recon", RECON_NOTE))
     ev = listings.with_findings(ev)
     details["calls"] = client.http_requests
@@ -3012,6 +3118,7 @@ def detect_endpoint(base_url: str, model: str | None = None, api_style: str | No
     from datetime import datetime, timezone
     ev.append(timing.evidence(client.timings, datetime.now(timezone.utc).isoformat()))
     ev += reply_models_evidence(client.reply_models)      # v0.43.0: what the replies reported
+    ev += cost_evidence(client, datetime.now(timezone.utc).isoformat(timespec="seconds"))   # v0.54.0
     if client.tls is not None:              # v0.52.0 (T4): only when this run kept facts (M2: else the stored one stays)
         tv = dict(client.tls)
         others = len(client.tls_seen - {tv.get("sha256")})

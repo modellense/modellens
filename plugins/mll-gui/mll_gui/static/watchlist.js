@@ -101,6 +101,24 @@
     return line;
   }
 
+  // 0.35.0 (core 0.54.0): the summary with the "no match" count as a button that opens the Models list
+  // filtered to those profiles (every catalogue model but the ones with a watchlist row); without a handler, plain text
+  function profileIds(doc) {
+    return list(doc && doc.rows).filter((r) => r && !isListing(r) && M.isModelId(r.id)).map((r) => r.id);
+  }
+  function summaryNode(h, doc, shown, onUnlisted) {
+    const d = doc && typeof doc === "object" ? doc : {};
+    const line = summaryLine(d, shown);
+    const n = typeof d.unlisted === "number" ? d.unlisted : 0;
+    const cut = M.show(d.unlisted, 20) + " of " + M.show(d.profiles, 20) + " profiles with no match";
+    const at = line.indexOf(cut);
+    if (!n || typeof onUnlisted !== "function" || at < 0) return h("p", { class: "muted", text: line });
+    return h("p", { class: "muted" }, line.slice(0, at),
+      h("button", { type: "button", class: "linkish wl-unlisted", text: cut, title: "Show these profiles in the Models list",
+                    onclick: () => onUnlisted(profileIds(d)) }),
+      line.slice(at + cut.length));
+  }
+
   function overlayState(ov) {
     const state = str(ov.state);
     if (state === "applied") return "applied: " + M.show(ov.tokens, 20) + " token(s), " + M.show(ov.reports, 20) + " report(s) added";
@@ -208,7 +226,9 @@
     const all = list(st.doc.rows);
     const rows = watchlistRows(st.doc, st.filter);
     const out = M.clear(M.$("wl-out"));
-    out.append(M.el("p", { class: "muted", text: summaryLine(st.doc, rows.length) }));
+    const showList = st.ctx && typeof st.ctx.showList === "function" ? st.ctx.showList : null;
+    out.append(summaryNode(M.el, st.doc, rows.length, showList
+      ? (ids) => showList({ except: ids, label: "with no watchlist match" }) : null));
     const t = renderWatchlist(M.el, rows, st.ctx && st.ctx.row);
     t.addEventListener("click", (ev) => {
       const b = ev.target.closest("button");
@@ -251,7 +271,7 @@
     return load(false);
   }
 
-  const out = { watchlistRows, watchlistCategories, whyLines, renderWatchlist, renderRules, listingProbe, summaryLine };
+  const out = { watchlistRows, watchlistCategories, whyLines, renderWatchlist, renderRules, listingProbe, summaryLine, summaryNode, profileIds };
   Object.assign(M, out);
   M.watchlist = { mount, load };
   if (typeof module !== "undefined") module.exports = out;

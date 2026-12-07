@@ -62,7 +62,7 @@ def test_local_commands_still_run(served):
 def test_refused_params_table():
     from mll_gui import introspect
     rules = introspect.REFUSED_PARAMS[("drift",)]
-    assert set(rules) == {"every", "notify", "notify_required", "schedules"}
+    assert set(rules) == {"every", "notify", "notify_required", "schedules", "no_chat_check"}   # 0.35.0: no_chat_check
     assert ("alerts", "remove") in introspect.EXCLUDED_SUB and ("notify", "test") in introspect.EXCLUDED_SUB
 
 

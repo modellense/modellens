@@ -963,3 +963,16 @@ tr.fx-ev-row > td > .fx-ev-body { margin: 0 0 var(--s2) var(--s3, 16px); }
   .server-lost { animation: none; }
   .server-lens.lens-load .lens-mark .spin { animation: none; }
 }
+
+/* 0.35.0 (core 0.54.0): input icons (our own 16-unit glyphs drawn by M.svgEl; a measured
+   "no" is struck through and dimmed; the label is the aria-label and title, never colour alone) */
+.inputs { display: inline-flex; gap: 3px; vertical-align: middle; margin-left: 6px; }
+.in-icon { display: inline-flex; color: var(--fg); }
+.in-icon.no { opacity: 0.55; }
+.in-glyph { fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.in-glyph .strike { stroke-width: 1.6; }
+.in-legend { margin-top: var(--s2); }
+.in-row { margin-top: 4px; }
+/* 0.35.0: saved-model counts on Endpoints rows and cards; the Anonymous cell on Free offers */
+.badge.saved { margin-left: 6px; cursor: pointer; background: none; }
+td.anon { color: var(--badge-ok); font-weight: 600; }

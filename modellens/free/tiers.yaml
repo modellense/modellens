@@ -12,6 +12,17 @@
 #
 # reads each page on the day and fills the rows; a provider whose page cannot be read is left out. Never write a
 # row from memory. A row read more than 60 days ago is shown as stale.
+#
+# v0.54.0 ("anonymous models", distinct from free):
+#   access     optional, `anonymous`: the page documents use without a key or account, rate limited: the row's models
+#              are anonymous (no key). Never with needs_key.
+#   free       optional, default true (a free (no cost) tier). `false` only with `access: anonymous`: the page states
+#              no free tier, so the row is anonymous (no key) only and never shown as free.
+#   models_tagged  instead of models: ":<tag>", the models whose id ends with the tag. No offers (`free update` cannot
+#              enumerate them); it only matches saved profiles of the row's endpoint.
+# OVH and Kilo rows: pages read 2026-12-08 (pages-kilo-ovh-2026-12-08.md). OVH: anonymous (no key) only; the
+# guide states anonymous use and its rate limit, not a free (no cost) tier. Kilo: models tagged `:free` are free (no
+# cost) and anonymous (no key; the page applies its limit to anonymous requests).
 tiers:
   # Gemini API, read on 2026-11-27 from Google's pricing, models and rate-limits pages (ai.google.dev/gemini-api
   # /docs/* redirect to aistudio.google.com/docs/*). Text models whose Free Tier column (Standard tier) says "Free of
@@ -28,3 +39,23 @@ tiers:
     needs_key: true
     note: "Free-tier content is used to improve Google's products (per model: Yes for every model listed here). The
       free tier needs an active Google AI Studio project or free trial."
+  # OVHcloud AI Endpoints, read on 2026-12-08 from the getting-started guide ("Model rate limit"). Anonymous (no key)
+  # only: the guide documents anonymous use and its rate limit, not a free (no cost) tier.
+  - provider: ovhcloud
+    models: all
+    access: anonymous
+    free: false
+    limits: "Anonymous: 2 requests per minute per IP and per model; with an API access key: 400 requests per minute per
+      PCI project and per model; HTTP 429 past either."
+    url: 'https://docs.ovhcloud.com/en/guides/public-cloud/ai-machine-learning/ai-endpoints-getting-started'
+    read: '2026-12-08'
+    note: "The guide documents anonymous use and its rate limit; it does not use the word free."
+  # Kilo AI gateway, read on 2026-12-08 from the usage-and-billing page: models tagged `:free` have zero cost
+  # (free, no cost) and the per-IP limit applies to anonymous and authenticated requests (anonymous, no key).
+  - provider: kilo-gateway
+    models_tagged: ':free'
+    access: anonymous
+    limits: "Models tagged :free have zero cost; free models per IP: 200 requests per hour, anonymous and
+      authenticated; HTTP 429 past it."
+    url: 'https://kilo.ai/docs/gateway/usage-and-billing'
+    read: '2026-12-08'

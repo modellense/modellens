@@ -41,6 +41,12 @@ ID_RE = re.compile(r"[A-Za-z0-9._:/@+-]{1,128}")
 DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}(?:-[0-9]{2})?")
 _SEP = re.compile(r"[._:\s]+")
 UNIT = "USD per 1M tokens"
+# 0.54.0: the input/output kinds kept from a source's modalities; any other value is dropped and
+# counted (never stored raw)
+MODALITY_KINDS = ("text", "image", "audio", "video", "pdf")
+MODALITY_SIDES = ("input", "output")
+MAX_MODALITIES = 200_000
+MODALITY_VALUES = 16          # values read per model and side (more = dropped and counted)
 
 
 class SourceSkipped(Exception):
@@ -64,6 +70,8 @@ class RefRows:
                                          tokens/s 0-100000, time to first token 0-3600 s (either may be None, not both)
       facts:   {ref_id, key, value, version}   core 0.31.1: key [a-z0-9_]{1,64}, value a finite number, version a
                                          number or short text (kept as text)
+      modalities: {ref_id, side, kind}  core 0.54.0: side "input" or "output", kind one of MODALITY_KINDS; any other
+                                         row is dropped and counted (`modalities_dropped`, a note), never stored
     `ref_id` is `vendor/model`. Speeds and facts are display only (`refdata show`): never profile evidence, the
     snapshot, an export or a bundle, whatever the source declares."""
     models: list = field(default_factory=list)
@@ -72,6 +80,8 @@ class RefRows:
     notes: list = field(default_factory=list)
     speeds: list = field(default_factory=list)
     facts: list = field(default_factory=list)
+    modalities: list = field(default_factory=list)    # 0.54.0
+    modalities_dropped: int = 0                       # 0.54.0: values a reader or check_rows left out
 
 
 def norm(s: Any) -> str:
@@ -148,10 +158,11 @@ def check_rows(rows: Any, source: str) -> RefRows:
     """The core's validation of a loader's rows. Raises SourceSkipped when the rows are not a RefRows, exceed the caps,
     or more than BAD_SHARE of the price rows fail; otherwise returns the valid rows with notes for what was dropped."""
     if not isinstance(rows, RefRows) or not all(isinstance(x, list) for x in (rows.models, rows.aliases, rows.prices,
-                                                                               rows.speeds, rows.facts)):
+                                                                               rows.speeds, rows.facts,
+                                                                               rows.modalities)):
         raise SourceSkipped(f"{source}: load() did not return RefRows")
     if len(rows.models) > MAX_MODELS or len(rows.prices) > MAX_PRICES or len(rows.aliases) > MAX_ALIASES \
-            or len(rows.speeds) > MAX_SPEEDS or len(rows.facts) > MAX_FACTS:
+            or len(rows.speeds) > MAX_SPEEDS or len(rows.facts) > MAX_FACTS or len(rows.modalities) > MAX_MODALITIES:
         raise SourceSkipped(f"{source}: more rows than mll reads from one source")
     notes = [str(n)[:NOTE_CHARS] for n in rows.notes if isinstance(n, str)]
     out = RefRows(notes=notes)
@@ -216,6 +227,7 @@ def check_rows(rows: Any, source: str) -> RefRows:
                            "valid_to": p.get("valid_to"), "source_url": p.get("source_url"),
                            "retrieved_at": ok_date(p.get("retrieved_at")) if p.get("retrieved_at") else None})
     out.speeds, out.facts = _check_speeds(rows.speeds, seen, notes), _check_facts(rows.facts, seen, notes)
+    out.modalities, out.modalities_dropped = _check_modalities(rows, seen, notes)
     total = len(rows.prices)
     if total and bad / total > BAD_SHARE:
         raise SourceSkipped(f"{source}: {bad} of {total} price rows failed validation (more than {BAD_SHARE:.0%}: "
@@ -299,6 +311,26 @@ def _check_facts(facts: list, seen: set, notes: list) -> list[dict]:
         out.append({"ref_id": r["ref_id"], "key": r["key"], "value": _number(r["value"]),
                     "version": _version(r.get("version"))[1]})
     return out
+
+
+def _check_modalities(rows: RefRows, seen: set, notes: list) -> tuple[list[dict], int]:
+    """0.54.0: modality rows in the allow-list; every other row is dropped and counted (one note),
+    the value itself never kept."""
+    dropped = rows.modalities_dropped if type(rows.modalities_dropped) is int and rows.modalities_dropped > 0 else 0
+    out, keys = [], set()
+    for r in rows.modalities:
+        if not isinstance(r, dict) or r.get("ref_id") not in seen or r.get("side") not in MODALITY_SIDES \
+                or not isinstance(r.get("kind"), str) or r["kind"] not in MODALITY_KINDS:
+            dropped += 1
+            continue
+        key = (r["ref_id"], r["side"], r["kind"])
+        if key in keys:
+            continue
+        keys.add(key)
+        out.append({"ref_id": r["ref_id"], "side": r["side"], "kind": r["kind"]})
+    if dropped:
+        notes.append(f"{dropped} modality value(s) dropped (only {', '.join(MODALITY_KINDS)} are kept)")
+    return out, dropped
 
 
 def median(xs: list[float]) -> float | None:
@@ -445,6 +477,31 @@ def _cost_row(cost: Any, ref_id: str, seller: str, notes: list) -> dict | None:
             "valid_from": None, "valid_to": None, "source_url": None}
 
 
+def _modalities_of(mo: Any, rid: str, out: RefRows) -> list[dict]:
+    """0.54.0: models.dev's `modalities.input`/`output` as rows; only allow-listed kinds are kept,
+    the rest (wrong types and more than MODALITY_VALUES per side included) are counted in `out.modalities_dropped`."""
+    rows: list[dict] = []
+    if mo is None:
+        return rows
+    if not isinstance(mo, dict):
+        out.modalities_dropped += 1
+        return rows
+    for side in MODALITY_SIDES:
+        vals = mo.get(side)
+        if vals is None:
+            continue
+        if not isinstance(vals, list):
+            out.modalities_dropped += 1
+            continue
+        out.modalities_dropped += max(0, len(vals) - MODALITY_VALUES)
+        for k in vals[:MODALITY_VALUES]:
+            if isinstance(k, str) and k in MODALITY_KINDS:
+                rows.append({"ref_id": rid, "side": side, "kind": k})
+            else:
+                out.modalities_dropped += 1
+    return rows
+
+
 def modelsdev_rows(body: Any, creators: dict[tuple[str, str], str] | None = None) -> RefRows:
     """models.dev's `api.json` as rows (the recorded shape). `creators` (from `creator_keys`): a creator
     provider's row whose `vendor/id` names a creators.yaml id or alias joins that ref_id (creators.yaml outranks
@@ -498,6 +555,7 @@ def modelsdev_rows(body: Any, creators: dict[tuple[str, str], str] | None = None
         out.aliases += [{"ref_id": rid, "alias": m, "kind": "own"} for m, _ in rows]
         if r.get("name"):
             out.aliases.append({"ref_id": rid, "alias": r["name"], "kind": "name"})
+        out.modalities += _modalities_of(r.get("modalities"), rid, out)
         if (p := _cost_row(r.get("cost"), rid, vendor_of(rid), notes)) is not None:
             out.prices.append(p)
     taken = set()

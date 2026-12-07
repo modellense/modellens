@@ -318,7 +318,12 @@ def _badges(p, rules, runs) -> tuple[list[str], dict]:
 
 # "special" categories (Special view, map cluster): evidence for a closer look, never a verdict. Order = priority
 # for the map's one-cluster-per-model grouping.
-SPECIAL = (("nokey_media", "media without a key"), ("nokey_chat", "chat without a key"), ("free", "free offer"),
+# 0.35.0 (core 0.54.0): `nokey_listing` (the models listing answered without a key); the same order and
+# labels as the core's `special.ORDER`, which decides the categories when `plugin_api.special_categories` is there
+# 13:50-13:53: "Anonymous" (no credentials at all) and "Free" (no cost) are the only two words shown
+# and never mixed; nokey_listing stays in the data and is never offered as a filter (specialcat.js)
+SPECIAL = (("nokey_media", "Anonymous"), ("nokey_chat", "Anonymous"),
+           ("nokey_listing", "Lists models without a key"), ("free", "Free"),
            ("watch:abliterated", "watchlist: abliterated / uncensored"), ("watch:cyber", "watchlist: cyber"),
            ("watch:reported", "watchlist: reported"), ("watch:weak_guardrails", "watchlist: weak guardrails"),
            ("watch:resale", "watchlist: resale"), ("watch:weight_edited", "watchlist: weight-edited"))
@@ -378,6 +383,92 @@ def _special(r, prof: dict, badges: list[str], sctx: dict) -> list[str]:
     for c in prof.get("watch") or []:
         have.add("watch:" + str(c))
     return [k for k, _ in SPECIAL if k in have]
+
+
+def _core_special(p, sctx: dict, rules, runs) -> list[dict] | None:
+    """0.35.0 (core 0.54.0): the profile's special categories through `plugin_api.special_categories`
+    (the core's one rule set: [{id, label, reason, source}]); None on an older core without it (capability check: the
+    caller keeps the old rule). `rules` None (a watchlist that cannot load) passes an empty rule set, so the core does not
+    read it again for every profile."""
+    fn = getattr(plugin_api, "special_categories", None)
+    if fn is None or p is None:
+        return None
+    try:
+        cats = fn(p, sctx, rules if rules is not None else {}, runs)
+    except Exception:  # noqa: BLE001 — a summary for display: never a failed catalogue
+        return []
+    return [{"id": str(c["id"]), "label": str(c.get("label") or c["id"]), "reason": str(c.get("reason") or "")}
+            for c in cats or [] if isinstance(c, dict) and isinstance(c.get("id"), str)]
+
+
+def _inputs(p) -> list | None:
+    """0.35.0 (core 0.54.0): `plugin_api.profile_inputs` ([{kind, state, source}], derived at read time,
+    never stored); None on an older core without it (capability check)."""
+    fn = getattr(plugin_api, "profile_inputs", None)
+    if fn is None or p is None:
+        return None
+    try:
+        items = fn(p)
+    except Exception:  # noqa: BLE001
+        return []
+    return [{"kind": str(i["kind"]), "state": str(i["state"]), "source": str(i.get("source") or "")}
+            for i in items or [] if isinstance(i, dict) and isinstance(i.get("kind"), str) and i.get("state") in ("yes", "no")]
+
+
+def _refdata_stamp():
+    """0.35.0: what `profile_inputs` reads besides the profile (refdata.sqlite and its -wal/-journal): `os.stat` only,
+    like `plugin_api.watchlist_stamp()`, so a `refdata update` refreshes the cached rows' inputs. Nothing is opened."""
+    try:
+        base = os.path.join(str(plugin_api.mll_home()), "refdata.sqlite")
+    except Exception:  # noqa: BLE001
+        return None
+    out = []
+    for suffix in ("", "-wal", "-journal"):
+        try:
+            s = os.stat(base + suffix)
+            out.append((suffix, s.st_mtime_ns, s.st_size, s.st_ino))
+        except OSError:
+            out.append((suffix, None))
+    return tuple(out)
+
+
+class _Target:
+    kind = "endpoint"
+
+    def __init__(self, location):
+        self.location = location
+
+
+class _Row:
+    """The two attributes `endpoint_saved_counts` reads of a profile (target.kind, target.location), from a store
+    `list()` row: no profile is loaded for a count."""
+
+    def __init__(self, location):
+        self.target = _Target(location)
+
+
+def saved_endpoint_rows(store, lock, endpoints: list[dict]) -> tuple[dict | None, list | None]:
+    """0.35.0: ({location_key: saved endpoint profiles there} through `plugin_api.endpoint_saved_counts`,
+    the "Saved endpoints" rows: [{location, location_key, saved}] for the keys no listed endpoint has), or (None, None) on
+    an older core. Only the store's `list` is read (kind and location of each row), under the one lock."""
+    count = getattr(plugin_api, "endpoint_saved_counts", None)
+    key = getattr(plugin_api, "location_key", None)
+    if count is None or key is None:
+        return None, None
+    with lock:
+        rows = store.list()
+    # the cleaned location (no user info, query or fragment) is what the page ever sees, so it is what is counted
+    locs = [clean_location(r["location"]) for r in rows if r["kind"] == "endpoint"]
+    counts = count([_Row(loc) for loc in locs])
+    listed = {key(clean_location(e.get("base_url"))) for e in endpoints}
+    shown: dict = {}
+    for loc in locs:
+        k = key(loc)
+        if k and k not in listed and k not in shown:
+            shown[k] = loc
+    saved = [{"location": loc, "location_key": k, "saved": int(counts.get(k, 0))} for k, loc in shown.items()]
+    saved.sort(key=lambda x: (-x["saved"], x["location"]))
+    return counts, saved
 
 
 def _editable(field: str, p) -> dict:
@@ -468,13 +559,15 @@ class Workbench:
         newest = max((str(r["updated_at"]) for r in rows), default="")
         rules, runs, wdig = _watch_rules()
         sctx = _special_context()
+        ckey = (sctx.get("digest"), _refdata_stamp())
+        labels = dict(SPECIAL)
         out = []
         with self._cache_lock:
             for k in [k for k in self._lin if k not in ids]:
                 del self._lin[k]
             for r in rows:
                 hit = self._lin.get(r["id"])
-                if hit is None or hit[0] != r["updated_at"] or hit[4] != wdig:
+                if hit is None or hit[0] != r["updated_at"] or hit[4] != wdig or hit[12] != ckey:
                     with self.lock:
                         p = self.store.get(r["id"])
                     par, field = _lineage(p) if p is not None else (None, None)
@@ -484,7 +577,10 @@ class Workbench:
                            p.created_at if p is not None else None,         # 0.17.0: duplicates keep the newest created
                            _lineage_refs(p) if p is not None else (),       # 0.18.1 (C2): every lineage field
                            _field_count(p),                                 # 0.18.2 (R2): duplicates keep the richest
-                           display_label(p))                                # 0.28.0 (D9, review m4): decided here
+                           display_label(p),                                # 0.28.0 (D9, review m4): decided here
+                           ckey,                                            # 0.35.0: special context + refdata stamp
+                           _core_special(p, sctx, rules, runs),             # 0.35.0 (S4): None = the old rule
+                           _inputs(p))                                      # 0.35.0 (S5)
                     self._lin[r["id"]] = hit
                 out.append({"model_id": r["id"], "kind": r["kind"], "family": r["family"], "name": r["name"],
                             "location": clean_location(r["location"]), "updated_at": r["updated_at"],
@@ -498,9 +594,23 @@ class Workbench:
                 badges = list(hit[5]) + (["parent_removed"] if out[-1]["parent_missing"] else [])
                 if badges:                       # map view markers (experimental)
                     out[-1]["badges"] = badges
-                spec = _special({"location": r["location"], "kind": r["kind"], "model_hint": hit[7]}, hit[6], badges, sctx)
+                if hit[13] is not None:          # 0.35.0 (S4): the core's rule set, each category with its reason
+                    spec = [x["id"] for x in hit[13]]
+                    for x in hit[13]:
+                        labels.setdefault(x["id"], x["label"])
+                    if spec:
+                        out[-1]["special_why"] = {x["id"]: x["reason"] for x in hit[13]}
+                else:
+                    spec = _special({"location": r["location"], "kind": r["kind"], "model_hint": hit[7]}, hit[6], badges, sctx)
                 if spec:                         # Special view and the map's Special cluster
                     out[-1]["special"] = spec
+                if hit[14]:                      # 0.35.0 (S5): the input kinds, only when something is known
+                    out[-1]["inputs"] = hit[14]
+                lk = getattr(plugin_api, "location_key", None)
+                if lk is not None and r["kind"] == "endpoint":   # 0.35.0: the Endpoints view's "saved" filter
+                    k = lk(clean_location(r["location"]))
+                    if k:
+                        out[-1]["location_key"] = k
         # 0.17.0: duplicate sets from the stored values of these rows (no file-system access)
         hints = {k: (v[7], v[8]) for k, v in self._lin.items()}
         locs = {r["id"]: r["location"] for r in rows}
@@ -526,7 +636,7 @@ class Workbench:
                 m["provider"] = links[m["model_id"]]
         digest = hashlib.sha256(json.dumps(sorted((k, v["name"], v["kind"]) for k, v in links.items())).encode())
         return {"version": f"{len(rows)}:{newest}:{digest.hexdigest()[:12]}:{wdig}:{sctx['digest']}", "models": out,
-                "home": os.path.expanduser("~"), "special": [{"id": k, "label": v} for k, v in SPECIAL],
+                "home": os.path.expanduser("~"), "special": [{"id": k, "label": v} for k, v in labels.items()],
                 "duplicates": dups}
 
     def provider_links(self) -> dict:
@@ -566,7 +676,8 @@ class Workbench:
                             "children": [{"model_id": c["id"], "field": c["field"]} for c in children]},
                 "evidence_count": len(p.evidence),
                 **({"display_label": lab} if (lab := display_label(p)) else {}),
-                **_verdicts(p)}
+                **_verdicts(p),
+                **({"inputs": ins} if (ins := _inputs(p)) is not None else {})}
 
     def evidence(self, pid: str, offset=None, limit=None) -> dict:
         o, n = page_args(offset, limit, default=200, hi=MAX_EVIDENCE)

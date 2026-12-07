@@ -4,7 +4,7 @@
 ledger of the usage APIs report. Built only on `modellens.plugin_api` 2 (request hooks)."""
 from __future__ import annotations
 
-__version__ = "0.1.10"
+__version__ = "0.1.11"
 PLUGIN_API = 2
 
 

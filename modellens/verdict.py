@@ -226,31 +226,51 @@ def _listing_paths(p) -> tuple[str | None, dict | None]:
     return "unknown", None
 
 
+TRIED_WORDS = {"limited": "rate limited", "error": "no answer", "not served": "model not served"}
+
+
 def _exposure(p) -> dict | None:
     auth = p.get("deployment.auth")
     lp, row = _listing_paths(p)
     names = _reply_models(p)
-    if not isinstance(auth, str) and lp is None and names is None:
+    kc = p.get("deployment.keyless_chat")         # v0.54.0: the anonymous check, measured
+    kc = kc if isinstance(kc, dict) and kc.get("outcome") in (*TRIED_WORDS, "answered", "refused") else None
+    tried = kc if kc is not None and kc["outcome"] in TRIED_WORDS else None   # tried, undecided
+    kc = None if tried is not None else kc
+    if not isinstance(auth, str) and lp is None and names is None and kc is None and tried is None:
         return None
     listing = "open" if auth == "public listing" else \
         "key required" if isinstance(auth, str) and auth.startswith("required") else "unknown"
     header = p.get("deployment.auth_header_used")
-    if names is not None:
-        chat = "open without a key" if header == "none" else "answered"
+    if kc is not None:
+        when = str(kc.get("at") or "")[:10] or "?"
+        chat = (f"open without a key (measured {when})" if kc["outcome"] == "answered"
+                else f"needs a key (measured {when})")
+    elif names is not None and header == "none":
+        chat = "open without a key"
+    elif tried is not None:
+        when = str(tried.get("at") or "")[:10] or "?"
+        chat = f"tried without a key: {TRIED_WORDS[tried['outcome']]} ({when})"
+    elif names is not None:
+        chat = "answered"
     else:
         chat = "not tried without a key"
     parts = [f"listing {listing}"]
     if lp is not None:
         parts.append(f"listing paths {lp}")
     parts.append(f"chat {chat}")
-    opened = listing == "open" or lp == "open" or chat == "open without a key"
-    closed = not opened and (listing == "key required" or lp == "key required")
+    opened = listing == "open" or lp == "open" or chat.startswith("open without a key")
+    closed = not opened and (listing == "key required" or lp == "key required" or chat.startswith("needs a key"))
     state = "open" if opened else "closed" if closed else "unknown"
     items = [_field_item(p, "deployment.auth")]
     if lp is not None:
         shown = f"GET {row.get('path')}: {row.get('class')}" if isinstance(row, dict) else lp
         items.append(_field_item(p, "deployment.listing_paths", shown))
-    if names is not None:
+    if kc is not None:
+        items.append(_field_item(p, "deployment.keyless_chat", kc["outcome"]))
+    elif tried is not None and not (names is not None and header == "none"):
+        items.append(_field_item(p, "deployment.keyless_chat", tried["outcome"]))
+    elif names is not None:
         items.append(_field_item(p, "deployment.auth_header_used") if header == "none"
                      else _field_item(p, "deployment.reply_models", names[0] if names else None))
     return {"listing": listing, "listing_paths": lp, "chat": chat, "state": state, "label": " · ".join(parts),

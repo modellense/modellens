@@ -32,9 +32,11 @@
   // "special" categories from the catalogue's `special` (reads.SPECIAL; same order = priority for the one cluster a
   // model goes to): evidence for a closer look, never a verdict
   const SPECIALS = [
-    { id: "nokey_media", glyph: "▣", label: "media without a key", title: "a known endpoint that takes no key, with measured image/audio input" },
-    { id: "nokey_chat", glyph: "◇", label: "chat without a key", title: "a known endpoint that takes no key (endpoints.yaml auth: none)" },
-    { id: "free", glyph: "$", label: "free offer", title: "linked to a current free offer (Free store or deployment.free_offer; free per the listing)" },
+    // 0.35.0 (core 0.54.0 S4): "Anonymous" (no credentials at all) is never called free
+    // (only "Free" and "Anonymous" are shown; Anonymous with a media input shares the cluster by its label)
+    { id: "nokey_media", glyph: "◇", label: "Anonymous", title: "Anonymous: works with no credentials at all: no API key, and no OAuth, Bearer token or other authorization header. A measured image/audio input." },
+    { id: "nokey_chat", glyph: "◇", label: "Anonymous", title: "Anonymous: works with no credentials at all: no API key, and no OAuth, Bearer token or other authorization header. Answered an anonymous check, or documented so." },
+    { id: "free", glyph: "$", label: "Free", title: "Free: no cost. A current free offer, a free tier row, or the gateway reporting cost 0 (per the listing or the reply)." },
     { id: "watch:abliterated", glyph: "W", label: "watchlist: abliterated / uncensored" },
     { id: "watch:cyber", glyph: "W", label: "watchlist: cyber" },
     { id: "watch:reported", glyph: "W", label: "watchlist: reported" },
@@ -42,6 +44,18 @@
     { id: "watch:resale", glyph: "W", label: "watchlist: resale" },
     { id: "watch:weight_edited", glyph: "W", label: "watchlist: weight-edited" },
   ];
+  // 0.35.0 (browser check, coordinator 2026-12-08): the legend names each label once (only "Anonymous" and "Free");
+  // whether chat or a media input answered stays in a node's hover line (its own SPECIALS title)
+  const ANON_LEGEND = "Anonymous: works with no credentials at all: no API key, and no OAuth, Bearer token or other authorization header. Hover a model to see whether chat or a media input answered.";
+  function legendSpecials() {
+    const out = [], seen = new Set();
+    for (const x of SPECIALS) {
+      if (x.id.startsWith("watch:") || seen.has(x.label)) continue;
+      seen.add(x.label);
+      out.push(x.label === "Anonymous" ? Object.assign({}, x, { id: "nokey_chat", title: ANON_LEGEND }) : x);
+    }
+    return out;
+  }
   function specialsOf(m) {
     const have = new Set(Array.isArray(m && m.special) ? m.special : []);
     return SPECIALS.filter((x) => have.has(x.id));
@@ -620,7 +634,7 @@
     const flagBtn = el("button", { type: "button", class: "tog", "aria-pressed": S.flagged ? "true" : "false", text: "Badges only",
                                    title: "Show only models with a badge: indicators, drift, watchlist hit, parent removed" });
     const specBtn = el("button", { type: "button", class: "tog", "aria-pressed": S.special ? "true" : "false", text: "Special only",
-                                   title: "Show only special models: free offer, chat or media without a key, watchlist hit (as the catalogue's Special filter)" });
+                                   title: "Show only special models: Free, Anonymous (no credentials at all), watchlist hit (as the catalogue's Special filter)" });
     const zoomOut = el("button", { type: "button", class: "icon", "aria-label": "Zoom out (-)", title: "Zoom out (-)", text: "−" });
     const zoomIn = el("button", { type: "button", class: "icon", "aria-label": "Zoom in (+)", title: "Zoom in (+)", text: "+" });
     const fitBtn = el("button", { type: "button", class: "icon wide", title: "Fit everything (f)", text: "Fit" });
@@ -650,7 +664,7 @@
     const legend = el("div", { class: "map-legend glass muted small" }, hintLine,
       el("div", { class: "lg-row" }, el("span", { class: "lg file" }), "file ", el("span", { class: "lg ep" }), "endpoint ", el("span", { class: "lg ln" }), "lineage"),
       el("div", { class: "lg-row" }, BADGES.flatMap((b) => [el("span", { class: "lg-b b-" + b.id, text: b.glyph }), b.label + "  "])),
-      el("div", { class: "lg-row" }, "special: ", SPECIALS.filter((x) => !x.id.startsWith("watch:"))
+      el("div", { class: "lg-row" }, "special: ", legendSpecials()
         .flatMap((x) => [el("span", { class: "lg-b s-" + x.id, title: x.title || x.label, text: x.glyph }), x.label + "  "])));
     const tip = el("div", { class: "map-tip", hidden: true });
     const helpNote = el("p", { class: "muted small", text: helpSentence(!M.runButton || M.runButton.current() !== false) });
@@ -1604,6 +1618,8 @@
     const facts = el("dl", { class: "facts" },
       el("dt", { text: "ID" }), el("dd", {}, el("code", { text: id }), " ", el("button", { type: "button", class: "icon tiny", title: "Copy ID", text: "⧉", onclick: () => navigator.clipboard && navigator.clipboard.writeText(id) })),
       el("dt", { text: "Kind" }), el("dd", { text: m.kind }),
+      // 0.35.0: the input icons, only when something is known (the legend is the caption below)
+      M.inputItems(m.inputs).length ? [el("dt", { text: "Inputs" }), el("dd", {}, M.inputIcons(el, M.svgEl, m.inputs))] : null,
       m.family ? [el("dt", { text: "Family" }), el("dd", { text: M.show(m.family, 80) })] : null,
       m.provider ? [el("dt", { text: "Provider" }), el("dd", { text: M.show(m.provider.name, 80) })] : null,
       m.vendor ? [el("dt", { text: "Vendor" }), el("dd", { text: M.show(m.vendor, 80) })] : null,
@@ -1637,7 +1653,8 @@
         el("button", { type: "button", text: "Focus", title: "Zoom to this model and its lineage", onclick: () => { const nb = neighbourhood(id); zoomTo(S.lay.nodes.filter((n) => nb.ids.has(n.id))); } })),
       second ? el("div", { class: "insp-compare" }, el("span", { class: "muted", text: "second: " + M.show(M.displayName(second, second.model_id).text, 50) }),
                   el("button", { type: "button", class: "primary", text: "Compare", onclick: () => { location.hash = M.compareHash(id, second.model_id); } }))
-             : el("p", { class: "muted small", text: "Shift-click another model to compare." }));
+             : el("p", { class: "muted small", text: "Shift-click another model to compare." }),
+      el("p", { class: "muted small in-legend", text: M.INPUT_LEGEND }));          // 0.35.0: a caption, not a help-sheet row
     const hostDd = body.querySelector ? body.querySelector(".host-line") : null;          // 0.15.0: `<CC…> · <holder> · <date>` or Look up
     if (hostDd && M.hostLineNodes) {
       // read again after a Look up run from this line ends
@@ -2087,7 +2104,7 @@
 
   function isMounted() { return S.mounted && Boolean(S.els) && document.body.contains(S.els.stage); }
 
-  const out = { HINTS, KEYS, KEY_TABLE, helpSentence, hintKey, inPolygon, lassoIds, GROUPS, BADGES, badgesOf, SPECIALS, specialsOf, hostOf, orgOf, splitCluster, packCircles, SPLIT_AT, spiral, lineageOrder, layout, bounds, fitView, nearestInDirection,
+  const out = { HINTS, KEYS, KEY_TABLE, helpSentence, hintKey, inPolygon, lassoIds, GROUPS, BADGES, badgesOf, SPECIALS, specialsOf, legendSpecials, hostOf, orgOf, splitCluster, packCircles, SPLIT_AT, spiral, lineageOrder, layout, bounds, fitView, nearestInDirection,
                 matchesQ, clusterMatches, collapseKeys, zoomFocus, labelScale, labelStep, nextNames, clampShift, nextSticky, clusterStats, clusterSummary, freeSide, mapChange, labelSmall, liftTarget,
                 inspBounds, overflowOf, fitWidth, fitToggle, gripKey, autofitOn, autoFitWidth, overflowing, AUTOFIT_KEY, LABEL_PX, CNAME_PX, LIFT_MIN_PX, LIFT_PX };
   M.map = Object.assign({ actionRow, mount, unmount, update, isMounted, onKey, toggleHelp, helpOpen, probeSelected, focusNode, select: (id) => select(id), hover: (id, lift) => hover(id, lift), catHover: (id) => catHover(id), state: S }, out);

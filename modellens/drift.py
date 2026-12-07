@@ -364,6 +364,13 @@ class Prepared:
     stages: list
     listed_price: dict | None
     nokey: bool = False                 # v0.34.0 (C3): no key and a remote host: the models stage only, never stored
+    # v0.54.0: `drift --every` adds the anonymous check (one per run, after the drift
+    # stages, on the same host worker); `check_only` = a keyless-only profile: the check alone, no drift stage, no key
+    chat: bool = False
+    check_only: bool = False
+    chat_now: float | None = None
+    chat_result: dict | None = None
+    chat_applied: bool = False
 
 
 @dataclass
@@ -378,6 +385,7 @@ class Measurement:
     requests: int = 0
     not_served: Any = None              # ep.ModelNotServed when the model id is no longer served
     timings: list = field(default_factory=list)   # v0.32.0: the run's timed chat replies (never a signal)
+    cost: list = field(default_factory=list)      # v0.54.0: `deployment.reported_cost` (never a signal)
 
 
 class NothingPlanned(ValueError):
@@ -460,17 +468,109 @@ NOKEY_NOTE = ("no key: the listing was compared and reported, not stored; sampli
               "compared (set MODELLENS_API_KEY for a full check)")
 
 
-def plan_for(prep: Prepared, part: tuple[int, int] = (1, 1), listing_shared: bool = False):
+def plan_for(prep: Prepared, part: tuple[int, int] = (1, 1), listing_shared: bool = False, last: bool = True):
     """The run's request plan, part i of n of one guarded command (B1: a sweep's parts equal single `drift` plans;
-    v0.34.0 (C2): a part whose listing another part of the sweep reads plans `models` 0, so a part <= its single plan)."""
+    v0.34.0 (C2): a part whose listing another part of the sweep reads plans `models` 0, so a part <= its single plan).
+    v0.54.0 (m4): the anonymous check is planned in the profile's `last` repeat part only (one check per run)."""
     t = prep.profile.target
     stages = list(prep.stages)
     if listing_shared:
         stages = [hooks.stage("models", 0, 0 if s.requests_max is not None else None) if s.name == "models" else s
                   for s in stages]
-    return hooks.make_plan("drift", t.location, prep.style, t.model_hint, prep.key, stages, part=part,
-                           listed_price=prep.listed_price, auth_header=prep.auth_header, profile=prep.profile,
-                           route_pref=prep.plan_pref)
+    if prep.chat and last:
+        stages.append(chat_stage())
+    return hooks.make_plan("drift", t.location, prep.style, t.model_hint, None if prep.check_only else prep.key,
+                           stages, part=part, listed_price=prep.listed_price, auth_header=prep.auth_header,
+                           profile=prep.profile, route_pref=prep.plan_pref)
+
+
+def chat_stage():
+    from . import chatcheck
+    from . import free as fr
+    return hooks.stage(chatcheck.STAGE, 1, 1, [fr.CHECK_PROMPT], fr.CHECK_MAX_TOKENS)
+
+
+# ---------------------------------------------------------------- v0.54.0: the anonymous check in drift --every
+
+CHECK_ONLY_NOTE = "anonymous check only (first probed without a key: no drift stage, no key)"
+
+
+def chat_candidate(p) -> tuple | None:
+    """(base key, model) of a profile the check may ask (OpenAI/Anthropic style, a model hint, a clean location)."""
+    from . import chatcheck
+    t = p.target
+    if t.kind != "endpoint" or not t.model_hint:
+        return None
+    style = t.api_style or ep.style_for(t.location, None)
+    if not chatcheck.checkable(style):
+        return None
+    try:
+        ep.check_stored_location(p)
+    except Exception:  # noqa: BLE001 — a location that cannot be sent to is that profile's own row
+        return None
+    key = chatcheck.profile_key(p)                 # one key rule with Index and apply_profiles
+    return (key, str(t.model_hint)) if key else None
+
+
+def chat_targets(lens, pids: list[str], check_only: list[str], now: float, cap: int | None = None
+                 ) -> tuple[set, list[str], int]:
+    """(pids of `pids` to check, pids of `check_only` to check, how many due ones wait): the profiles whose
+    (request base, model) has no check in the last 24 h (`chatcheck.due`), never-checked first then
+    oldest, at most `cap` (KEYLESS_CHAT_MAX) in all."""
+    from . import chatcheck
+    cap = chatcheck.KEYLESS_CHAT_MAX if cap is None else cap
+    index = chatcheck.Index(lens)
+    cands = []
+    for pid in list(pids) + list(check_only):
+        p = lens.store.get(pid)
+        c = chat_candidate(p) if p is not None else None
+        if c is not None:
+            cands.append((pid, c[0], c[1]))
+    chosen, deferred = chatcheck.pick(cands, index, now, cap)
+    picked = set(chosen)
+    return {p for p in pids if p in picked}, [p for p in check_only if p in picked], deferred
+
+
+def prepare_check_only(lens, pid: str) -> Prepared:
+    """M4: a keyless-only profile with a model hint: the check stage only (no key, no drift stage, never stored as a
+    drift run)."""
+    profile = lens.get(pid)
+    style = profile.target.api_style or ep.style_for(profile.target.location, None)
+    return Prepared(pid, profile, style, None, None, False, False, None, None, 0, None, [], auth_header=None, stages=[],
+                    listed_price=None, nokey=True, chat=True, check_only=True)
+
+
+def send_chat(prep: Prepared, transport) -> None:
+    """The check of one prepared profile through `transport` (a sweep worker's, paced per host); the result is kept on
+    `prep` for the main thread to store."""
+    from . import chatcheck
+    t = prep.profile.target
+    c = chatcheck.client(t.location, t.model_hint, prep.style, transport)
+    prep.chat_result = chatcheck.send(c, prep.chat_now)
+
+
+def _apply_chat(prep: Prepared, profile: ModelProfile) -> None:
+    from . import chatcheck
+    if prep.chat_result is None or prep.chat_applied:
+        return
+    profile.evidence = chatcheck.merge(profile.evidence, chatcheck.evidence(prep.chat_result, prep.spec))
+    prep.chat_applied = True
+
+
+def store_chat(lens, prep: Prepared) -> None:
+    """The check's result into the profile when the run's own save did not carry it (a not-served, no-key, error or
+    check-only run), then into any linked free offer's `nokey` (both places). Main thread only."""
+    from . import chatcheck
+    if prep.chat_result is None:
+        return
+    if not prep.chat_applied:
+        p = lens.store.get(prep.pid)
+        if p is not None:
+            _apply_chat(prep, p)
+            lens.store.save(rebuild(p))
+    t = prep.profile.target
+    # the other profiles of the same key get it in `_spread_chat`, after the sweep stored them all
+    chatcheck.record_offers(chatcheck.profile_key(prep.profile), t.model_hint, chatcheck.value(prep.chat_result))
 
 
 def _print_plan(prog, prep: Prepared) -> None:
@@ -503,6 +603,8 @@ def _measure(lens, prep: Prepared, *, transport=None, progress=None, prog=None, 
     rows = prep.rows
     prog = prog if prog is not None else Progress.null()
     m = Measurement(measured_at or _now(), {})
+    if prep.check_only:                            # v0.54.0 (M4): the check is sent by the sweep worker, nothing here
+        return m
     run_notes = m.run_notes
     names = [s.name for s in prep.stages if s.name != ep.RETRY_STAGE]    # v0.43.0: no step line of its own
 
@@ -566,6 +668,7 @@ def _measure(lens, prep: Prepared, *, transport=None, progress=None, prog=None, 
     m.stored_service = stored_service
     m.requests = client.http_requests
     m.timings = list(client.timings)
+    m.cost = ep.cost_evidence(client, m.measured_at)        # v0.54.0
     return m
 
 
@@ -595,6 +698,11 @@ def store(lens, prep: Prepared, m: Measurement) -> Result:
     """Compare one run with the baseline and store it (the single-run rule, unchanged since v0.27.0)."""
     from . import routing
     profile, pid = prep.profile, prep.pid
+    if prep.check_only:                            # v0.54.0 (M4): the check's evidence only, never a drift run
+        _apply_chat(prep, profile)
+        if prep.chat_applied:
+            lens.store.save(rebuild(profile))
+        return Result(pid, EXIT_OK, [], [], [], {}, None, m.requests, notes=[CHECK_ONLY_NOTE])
     if m.not_served is not None:
         st = record_not_served(lens, profile, m.not_served, m.measured_at, SOURCE)
         return Result(pid, EXIT_NOT_SERVED, [], [], [], {}, st, m.requests)
@@ -620,6 +728,7 @@ def store(lens, prep: Prepared, m: Measurement) -> Result:
     compared = len(cmp.changes) + len(cmp.unchanged)
     extra = [Evidence(field="deployment.drift_checked_at", value=measured_at, confidence=0.9, source=SOURCE)]
     extra += timing_evidence(m.timings, measured_at)
+    extra += m.cost                                # v0.54.0: never compared, latest wins
     if compared:                                   # review F11: nothing compared is not "no drift"
         extra.append(Evidence(field="deployment.drift", value=cmp.changes, confidence=0.9, source=SOURCE))
     if now.get("service") is not None:             # F15: the stored result and its intensity move together
@@ -632,6 +741,7 @@ def store(lens, prep: Prepared, m: Measurement) -> Result:
     if any(e.field == INTERMITTENT for e in profile.evidence):     # v0.30.0: a run that stored replaces the record
         profile.evidence = [e for e in profile.evidence if e.field != INTERMITTENT]
     _replace_fields(profile, extra)
+    _apply_chat(prep, profile)                     # v0.54.0: stored with the drift result, never compared
     lens.store.save(rebuild(profile))
     code = EXIT_DRIFT if cmp.changes else EXIT_OK if compared else EXIT_ERROR
     return Result(pid, code, cmp.changes, cmp.unchanged, cmp.not_compared, cmp.listing_info, st, m.requests,
@@ -825,6 +935,7 @@ def store_repeated(lens, prep: Prepared, ms: list[Measurement]) -> Result:
             Evidence(field=INTERMITTENT, value=intermittent, confidence=0.9, source=SOURCE),
             *timing_evidence(pooled, last_m.measured_at)])
         if not prep.nokey:                     # v0.34.0 (C3): a no-key run is reported, never stored
+            _apply_chat(prep, profile)         # v0.54.0
             lens.store.save(rebuild(profile))  # the baseline evidence plus bookkeeping: one history row
         unchanged = [s for s, v in sig_info.items() if v["compared"] and not v["changed"] and s != "model status"]
         not_compared = [s for s in order[:-1] if s not in sig_info or not sig_info[s]["compared"]]
@@ -873,14 +984,35 @@ def _finish(lens, prep: Prepared, name: str, ms: list, err: str | None, interrup
             return SweepRow(prep.pid, name, "stopped", EXIT_ERROR, error="interrupted", requests_sent=sent)
         return SweepRow(prep.pid, name, "not run", EXIT_ERROR, error="interrupted")
     if err is not None:
+        _store_chat_safe(lens, prep)
         return SweepRow(prep.pid, name, "error", EXIT_ERROR, error=err)
     try:
         res = store(lens, prep, ms[0]) if repeat == 1 else store_repeated(lens, prep, ms)
     except Exception as exc:  # noqa: BLE001
         if strict:
             raise
+        _store_chat_safe(lens, prep)
         return SweepRow(prep.pid, name, "error", EXIT_ERROR, error=f"{type(exc).__name__}: {exc}")
+    _store_chat_safe(lens, prep)
+    if prep.check_only:
+        return SweepRow(prep.pid, name, "chat check", EXIT_OK, result=res)
     return SweepRow(prep.pid, name, _status_of(res), res.code, result=res)
+
+
+def _store_chat_safe(lens, prep: Prepared) -> None:
+    """v0.54.0: a failure to store the check never changes the row (the check is never an exit code)."""
+    try:
+        store_chat(lens, prep)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def chat_note(row: SweepRow, prep: Prepared | None) -> str:
+    """The stderr note of a check-only profile (never a row, an alert or an exit code)."""
+    v = (prep.chat_result or {}) if prep is not None else {}
+    what = v.get("outcome") or row.status
+    st = f" (HTTP {v['status']})" if isinstance(v.get("status"), int) else ""
+    return f"note: {row.pid} anonymous check: {ep.escape_control(str(what))}{st}; {CHECK_ONLY_NOTE}"
 
 
 ABORTS = (hooks.PlanOnly, hooks.Refused, hooks.PlanOnlyBreach, hooks.LocalOnlyBreach)
@@ -890,7 +1022,7 @@ def run_many(lens, pids: list[str], *, intensity: int | None = None, transport=N
              api_key: str | None = None, auth_header: str | None = None, route_pref: list[str] | None = None,
              repeat: int = 1, jitter: float = 0.0, host_interval: float | None = None, progress=None,
              on_row=None, state: dict | None = None, names: dict | None = None, strict: bool = False,
-             rng=None, parallel: int = 1, on_note=None) -> list[SweepRow]:
+             rng=None, parallel: int = 1, on_note=None, chat: dict | None = None) -> list[SweepRow]:
     """v0.30.0: `repeat` runs of each profile, every plan built in core and guarded once as
     parts of one `drift` command (part i of n), then measured and stored profile by profile. A profile that fails
     never stops the others (unless `strict`: the single-profile `--repeat`); `state["interrupted"]` (set by the CLI's
@@ -899,7 +1031,11 @@ def run_many(lens, pids: list[str], *, intensity: int | None = None, transport=N
 
     v0.34.0: one listing per group (base URL + keyed headers) per repeat round (`ListingShare`);
     `parallel` > 1 measures up to that many hosts at once, one worker per host (its requests serial and paced), stores
-    each result on this thread as it arrives and returns/emits the rows in plan order."""
+    each result on this thread as it arrives and returns/emits the rows in plan order.
+
+    v0.54.0: `chat` = {"pids": profiles of `pids` that get the anonymous check,
+    "check_only": keyless-only profiles that get only the check, "now": the loop clock}; one check per profile per run,
+    after its drift stages, on its host worker. Check-only profiles give a note (`on_note`), never a row."""
     import random as _random
     from .progress import Progress
     if not 1 <= repeat <= MAX_REPEAT:
@@ -932,13 +1068,35 @@ def run_many(lens, pids: list[str], *, intensity: int | None = None, transport=N
                 on_note(f"note: {row.pid} not planned: {_reason(row.error)}")
         elif on_row:
             on_row(row)
+    chat = chat or {}
+    chat_pids = set(chat.get("pids") or ())
+    for p in preps:
+        if p.pid in chat_pids:
+            p.chat, p.chat_now = True, chat.get("now")
+    for pid in chat.get("check_only") or ():
+        try:
+            cp = prepare_check_only(lens, pid)
+        except Exception:  # noqa: BLE001 — a profile gone meanwhile: nothing to check
+            continue
+        cp.chat_now = chat.get("now")
+        preps.append(cp)
+    only = {p.pid: p for p in preps if p.check_only}
+    if only:
+        user_row = on_row
+
+        def on_row(row, _user=user_row):              # noqa: F811 — check-only profiles: a note, never a row
+            if row.pid in only:
+                if on_note and not hooks.plan_only():
+                    on_note(chat_note(row, only[row.pid]))
+            elif _user:
+                _user(row)
     groups = _listing_groups(preps)
     shared = []
     for r in range(repeat):
         seen: set = set()
         shared.append([g in seen or seen.add(g) for g in groups])        # True when an earlier part reads it
     n_parts = len(preps) * repeat
-    plans = [plan_for(p, (i * repeat + r + 1, n_parts), listing_shared=shared[r][i])
+    plans = [plan_for(p, (i * repeat + r + 1, n_parts), listing_shared=shared[r][i], last=r == repeat - 1)
              for i, p in enumerate(preps) for r in range(repeat)]
     prog = Progress.null() if (progress is None or hooks.plan_only()) else progress
     shares = [ep.ListingShare() for _ in range(repeat)]
@@ -960,7 +1118,8 @@ def run_many(lens, pids: list[str], *, intensity: int | None = None, transport=N
             rows = _run_parallel(lens, preps, groups, shares, done_with, name_of, transport=transport,
                                  progress=progress, prog=prog, repeat=repeat, jitter=jitter,
                                  host_interval=host_interval, on_row=on_row, state=state, rng=rng, parallel=parallel)
-            return early + rows
+            _spread_chat(lens, preps)
+            return early + [r for r in rows if r.pid not in only]
         rows = list(early)
 
         def paced_sleep(seconds: float) -> bool:
@@ -1008,7 +1167,8 @@ def run_many(lens, pids: list[str], *, intensity: int | None = None, transport=N
                 if state.get("interrupted"):
                     break
                 measured_at = _now()
-                _print_plan(prog, prep)
+                if not prep.check_only:
+                    _print_plan(prog, prep)
                 try:
                     ms.append(measure(lens, prep, transport=tr, progress=progress, prog=prog, measured_at=measured_at,
                                       listing_share=shares[r]))
@@ -1027,11 +1187,32 @@ def run_many(lens, pids: list[str], *, intensity: int | None = None, transport=N
             if cut:
                 for rr in range(r + 1, repeat):
                     done_with(i, rr)
+            if prep.chat and not cut and not state.get("interrupted"):     # v0.54.0: after the drift stages
+                try:
+                    send_chat(prep, tr)
+                except SweepStopped:
+                    cut = True
             row = _finish(lens, prep, name, ms, err, cut or bool(state.get("interrupted")), repeat, strict, tr.sent)
             rows.append(row)
             if on_row:
                 on_row(row)
-    return rows
+    _spread_chat(lens, preps)
+    return [r for r in rows if r.pid not in only]
+
+
+def _spread_chat(lens, preps: list) -> None:
+    """Each check's result into every other stored profile of the same (request base, model), after
+    every profile of the sweep is stored (a profile stored later from its plan-time copy would drop it). Main thread;
+    a failure never changes a row."""
+    from . import chatcheck
+    for prep in preps:
+        if prep.chat_result is None:
+            continue
+        try:
+            chatcheck.apply_profiles(lens, chatcheck.profile_key(prep.profile), prep.profile.target.model_hint,
+                                     prep.chat_result, prep.spec, skip=prep.pid)
+        except Exception:  # noqa: BLE001
+            pass
 
 
 _host_label = parallel_mod.host_label
@@ -1071,6 +1252,11 @@ def _run_parallel(lens, preps, groups, shares, done_with, name_of, *, transport,
                     done_with(i, rr)
                 break
         stopped = err == "stopped" or (len(ms) < repeat and err is None)
+        if prep.chat and not stopped and not w.stopping():      # v0.54.0: after the drift stages, same worker
+            try:
+                send_chat(prep, tr)
+            except SweepStopped:
+                stopped = True
         return ms, None if stopped else err, stopped, w.sent
 
     def finish(i: int, payload) -> SweepRow:

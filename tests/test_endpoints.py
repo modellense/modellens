@@ -41,6 +41,7 @@ def doc(*entries):
 # v0.33.0: the owner's list of 2026-11-27 (26 entries; Cloudflare left out, its base URL needs an account id)
 OWNER_2026_11_29 = 113          # v0.41.0: tests/test_v0410_endpoints.py checks them one by one
 LATER = 3                       # berget (after v0.41.1) + v0.43.0 pollinations, llm7; no docs
+KILO_GATEWAY = 1                # v0.54.0: kilo-gateway, after openrouter-anth (has docs, kind router)
 OWNER_2026_11_27 = {"siliconflow", "siliconflow-cn", "siliconflow-anth", "nebius", "novita", "chutes", "featherless",
                     "friendli", "hyperbolic", "venice", "scaleway", "ovhcloud", "stepfun", "yi", "baichuan",
                     "fireworks-us", "fireworks-us-anth", "ollama-cloud", "ollama-cloud-anth", "qwen-us-anth",
@@ -53,7 +54,7 @@ def test_t8_shipped_file_validates_and_is_seeded_from_the_record():
     names = {e.name: e for e in eps}
     rec = json.loads(RECORD.read_text())["entries"]
     # record bases + api.openai.com + 4 local + owner list + v0.41.0's owner list of 2026-11-29 (113 entries)
-    assert len(eps) == len(rec) + 1 + 4 + len(OWNER_2026_11_27) + OWNER_2026_11_29 + LATER
+    assert len(eps) == len(rec) + 1 + 4 + len(OWNER_2026_11_27) + OWNER_2026_11_29 + LATER + KILO_GATEWAY
     assert OWNER_2026_11_27 <= set(names) and "cloudflare" not in names   # needs the user's account id
     for r in rec:
         assert names[r["name"]].base_url == r["base_url"], r["name"]
@@ -169,7 +170,8 @@ def test_t8_url_wins_and_unknown_names_send_nothing(tmp_path, monkeypatch):
 def test_t8_endpoints_command(tmp_path, monkeypatch):
     r = run(tmp_path, monkeypatch, Rec(), ["endpoints"])
     assert r.exit_code == 0, r.output
-    n = len(json.loads(RECORD.read_text())["entries"]) + 5 + len(OWNER_2026_11_27) + OWNER_2026_11_29 + LATER
+    n = len(json.loads(RECORD.read_text())["entries"]) + 5 + len(OWNER_2026_11_27) + OWNER_2026_11_29 + LATER \
+        + KILO_GATEWAY
     assert r.output.count("\n") == n + 1 and "deepseek-anth" in r.output and "(local)" in r.output
     r = run(tmp_path, monkeypatch, Rec(), ["endpoints", "--json"])
     rows = json.loads(r.output)

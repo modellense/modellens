@@ -211,6 +211,16 @@ endpoints:
     auth: x-api-key
     docs: 'https://openrouter.ai/docs/api-reference/overview'
     kind: router
+  # v0.54.0: Kilo's AI gateway as its docs page states it (read 2026-12-08,
+  # pages-kilo-ovh-2026-12-08.md): OpenAI-compatible, keyless `GET /models`. No page says in plain words that a
+  # `:free` chat needs no key, so no `auth: none` (the anonymous check measures it). The `kilo` entry from the owner's
+  # list (api.kilo.ai/api/gateway) stays.
+  - name: kilo-gateway
+    base_url: 'https://ai-gateway.kilo.ai/api/v1'
+    api_style: openai
+    auth: bearer
+    docs: 'https://kilo.ai/docs/gateway'
+    kind: router
   - name: openai
     base_url: 'https://api.openai.com/v1'
     api_style: openai

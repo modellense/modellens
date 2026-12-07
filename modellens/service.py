@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 
 import os
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -26,6 +27,7 @@ SECRET_KEYS = ("api_key", "token", "password", "secret")
 KEEP_ON_RESCAN = ("user", "forensics:", "eval:", "gate:", "modellens:",
                   "aimap:")      # v0.49.0: imported scan data stays until the next import replaces it
 TLS_SOURCE = "measure:tls"                           # v0.52.0: tlsinfo.SOURCE
+COST_SOURCE = "measure:cost"                         # v0.54.0: endpoint.COST_SOURCE
 CUSTOM_PREFIX = "probe:custom:"                      # v0.44.0: prompt_sets.SOURCE_PREFIX
 MAX_EXPOSURE, EXPOSURE_CHARS = 200, 300            # v0.28.0: exposure findings per source, characters per finding
 _CAMPAIGN_CHARS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789-")
@@ -81,6 +83,7 @@ class ProbePrep:
     host: str | None = None            # v0.42.0: the host whose details the last stage looks up (intensity >= 2)
     custom: Any = None                 # v0.44.0: the user's prompt set (`prompt_sets.PromptSet`), read once
     keyless_reason: str | None = None  # v0.52.0 (U): "keyless check: no MODEL on line N" (a URL-only line)
+    chat_check: bool = False           # v0.54.0: `--no-key --chat-check`: the anonymous check, last
 
     @property
     def key(self) -> str | None:
@@ -405,12 +408,15 @@ class ModelLens:
                 target = target.model_copy(update={"location": existing.target.location})
             new_custom = {e.source for e in evidence if e.source.startswith(CUSTOM_PREFIX)}
             new_tls = any(e.source == TLS_SOURCE for e in evidence)
+            new_cost = any(e.source == COST_SOURCE for e in evidence)
             kept = [e for e in existing.evidence if e.source.startswith(KEEP_ON_RESCAN) or (keep and keep(e))
                     or e.field.startswith("exposure.")        # v0.28.0: exposure findings survive every rescan
                     # v0.44.0: a set's answers stay until a run that sent the whole set replaces them
                     or (e.source.startswith(CUSTOM_PREFIX) and e.source not in new_custom)
                     # v0.52.0: TLS details stay until a probe that kept facts replaces them
                     or (e.source == TLS_SOURCE and not new_tls)
+                    # v0.54.0: the reported cost stays until a run whose replies carried the field
+                    or (e.source == COST_SOURCE and not new_cost)
                     or e.source == INDICATORS_SOURCE]         # v0.29.0: lends its first-seen dates to the rebuild
             merged = kept + list(evidence)
             merged = scope(merged) if scope else merged
@@ -645,7 +651,29 @@ class ModelLens:
         return {"id": p.id, "ref_id": ref_id, "saved": changed}
 
     # ---- v0.33.0: free models across providers (c)
-    def free_update(self, source: str | None = None, *, transport=None, progress=None) -> dict:
+    def free_chat_targets(self, chosen: list, offers: list, now: float) -> tuple[list[dict], int]:
+        """v0.54.0: the anonymous checks of one `free update`: current offers stored before
+        the run of the chosen sources, at a shipped OpenAI/Anthropic-style endpoint, one per (request base, model), due
+        (`chatcheck.due`), oldest first, at most FREE_CHAT_MAX. Returns ([{key, model, base, style}], deferred)."""
+        from . import chatcheck as cc
+        from .free import link
+        names = {s.name for s in chosen}
+        bases: dict = {}
+        cands = []
+        for o in offers:
+            if o.get("status") != "current" or o.get("source") not in names or not o.get("model") \
+                    or o["model"] == "all":
+                continue
+            style = cc.offer_style(o)
+            base = link.offer_base(o, bases)
+            if base is None or not cc.checkable(style):
+                continue
+            key = cc.base_key(base, style)
+            cands.append(({"key": key, "model": o["model"], "base": base, "style": style}, key, o["model"]))
+        return cc.pick(cands, cc.Index(self, offers), now, cc.FREE_CHAT_MAX)
+
+    def free_update(self, source: str | None = None, *, transport=None, progress=None,
+                    chat_check: bool = True) -> dict:
         """`mll free update [--source NAME]` (of S3): every free source, or one, then the free
         link re-applied to stored endpoint profiles. Network sources send keyless GETs, one plan part each (stage
         `free:<name>`, the expected count from the last good update to the source's guard); a source that fails or is
@@ -661,15 +689,27 @@ class ModelLens:
         check_source(source)
         chosen = [s for s in fsrc.all_sources() if source is None or s.name == source]
         net = [s for s in chosen if s.endpoint]
+        from . import chatcheck as cc
         try:
-            known = fst.read()[0]
+            known, stored = fst.read()[:2]
         except Exception:  # noqa: BLE001 — a damaged file: the recorded count
-            known = {}
+            known, stored = {}, []
         spans = {s.name: fsrc.expected_requests(s.name, (known.get(s.name) or {}).get("free_models")) for s in net}
+        # v0.54.0: the anonymous checks are chosen from the offers stored before the run (the plan counts them
+        # exactly); offers new in this run wait for the next update
+        checks, deferred = (self.free_chat_targets(chosen, stored, time.time()) if chat_check and net else ([], 0))
+        by_base: dict[str, list] = {}
+        for c in checks:
+            by_base.setdefault(c["base"], []).append(c)
+        n_parts = len(net) + len(by_base)
         if net:
             plans = [hooks.make_plan("free update", fsrc.base_url(s.endpoint), "openai", None, None,
-                                     [hooks.stage(f"free:{s.name}", *spans[s.name])], (i + 1, len(net)),
+                                     [hooks.stage(f"free:{s.name}", *spans[s.name])], (i + 1, n_parts),
                                      no_key=fr.NO_KEY_REASON) for i, s in enumerate(net)]
+            plans += [hooks.make_plan("free update", b, cs[0]["style"], None, None,
+                                      [hooks.stage(cc.FREE_STAGE, len(cs), len(cs), [fr.CHECK_PROMPT],
+                                                   fr.CHECK_MAX_TOKENS)], (len(net) + j + 1, n_parts),
+                                      no_key=fr.NO_KEY_REASON) for j, (b, cs) in enumerate(by_base.items())]
             scope = hooks.command_parts("free update", plans)
         else:
             hooks.stop_if_plan_only("free update")
@@ -705,8 +745,42 @@ class ModelLens:
                         sent += client.sent if client else 0
             finally:
                 con.close()
+            chat = self._free_chat_send(checks, transport, progress) if checks else []
         updated = self.refdata_apply_all()
-        return {"sources": results, "requests": sent, "profiles_updated": updated}
+        doc = {"sources": results, "requests": sent, "profiles_updated": updated}
+        if chat_check and net:
+            doc["keyless_chat"] = {"checked": len(chat), "results": chat, "deferred": deferred,
+                                   "requests": sum(1 for r in chat if r.get("sent"))}
+        return doc
+
+    def _free_chat_send(self, checks: list[dict], transport, progress) -> list[dict]:
+        """Send `free update`'s anonymous checks (no credential; `chatcheck.send`), then write each result to the
+        matching offers' `nokey` and to the stored profiles of that base and model (both places)."""
+        from datetime import datetime, timezone
+
+        from . import chatcheck as cc
+        from . import service_probes as sp
+        from .free import store as fst
+        if progress is not None:
+            progress.stage(f"free: anonymous check ({len(checks)} request{'s' if len(checks) != 1 else ''})")
+        try:
+            spec = sp.load()
+        except Exception:  # noqa: BLE001
+            spec = None
+        out = []
+        for c in checks:
+            client = cc.client(c["base"], c["model"], c["style"], transport, progress)
+            res = cc.send(client, datetime.now(timezone.utc).timestamp())
+            v = cc.value(res)
+            try:
+                offers = fst.read()[1]
+            except Exception:  # noqa: BLE001
+                offers = []
+            rows = cc.record_offers(c["key"], c["model"], v, offers)
+            saved = cc.apply_profiles(self, c["key"], c["model"], res, spec)
+            out.append({"model": c["model"], "outcome": v["outcome"], "status": v["status"], "offers": rows,
+                        "profiles": saved, "sent": client.http_requests > 0})
+        return out
 
     def free_check_targets(self, model: str, source: str | None = None, provider: str | None = None) -> list[dict]:
         """The offers `free check` would send to (c): current rows of `model` (exact id), each at
@@ -916,7 +990,8 @@ class ModelLens:
                       guardrail_level: int | None = None, intensity: int = 0, contribute: str | None = None,
                       contributor: str | None = None, no_key: bool = False, auth_header: str | None = None,
                       route_pref: list[str] | None = None, names: bool = False, note=None,
-                      media: tuple = (), lpaths: tuple | None = None, prompts: str | None = None) -> "ProbePrep":
+                      media: tuple = (), lpaths: tuple | None = None, prompts: str | None = None,
+                      chat_check: bool = False) -> "ProbePrep":
         """v0.44.0: `prompts` names a prompt set (`mll prompts`), read and checked here, once (the plan's hash is what
         is sent). v0.35.0: every check and choice of one probe before any request, on the
         caller's thread: with `names` (the CLI) the endpoint name is resolved and the CLI's notes are given to `note`
@@ -926,6 +1001,8 @@ class ModelLens:
         from . import service_probes as sp
         say = note or (lambda s: None)
         ep.check_url(base_url)      # v0.43.3: before any note, plan, request or write
+        if chat_check and not no_key:       # v0.54.0: opt-in, unkeyed only
+            raise ep.NoKeyError("--chat-check sends one chat without any credential: it goes with --no-key")
         written = base_url
         withhold = False            # v0.43.0 (review M5): a remote `auth: none` endpoint named by NAME gets no key
         if names:
@@ -957,7 +1034,8 @@ class ModelLens:
                                    f"{', '.join(ep.STYLES)}); nothing was sent")
         fam = families.get(api_style)
         if fam is not None:                 # v0.48.0 (D8): refused before any note, plan or request
-            for what, on in (("--route-pref", bool(route_pref)), ("--media", bool(media))):
+            for what, on in (("--route-pref", bool(route_pref)), ("--media", bool(media)),
+                             ("--chat-check", chat_check)):
                 if on:
                     raise families.refuse(fam.name, what)
             model = fam.check_model(fam.canonical_model(model))      # D5, m4: before the store is asked about it
@@ -989,15 +1067,24 @@ class ModelLens:
             if bad:
                 raise ep.NoKeyError(f"--no-key sends no chat request: {', '.join(bad)} cannot be used with it")
             style = ep.style_for(base_url, api_style)
+            from . import chatcheck
+            if chat_check and not chatcheck.checkable(style):       # v0.54.0: before any plan
+                raise ep.NoKeyError(chatcheck.FAMILY_TEXT.format(style=style))
+            if chat_check and not model:    # the check asks one model
+                raise ep.NoKeyError("--chat-check needs --model (the anonymous check asks one model)")
             n = len(sp.keyless_probes(sp.load(), intensity, style, model, no_key=True))
             n_lp = len(lp.parts(lpaths, base_url, style, intensity, keyed=False, no_key=True)[0])
-            if not n and not n_lp:          # v0.48.1 (backlog 196): never a profile stored after 0 requests
+            if not n and not n_lp and not chat_check:     # v0.48.1 (backlog 196): never a profile stored after 0 requests
                 raise ep.NoKeyError(ep.NOKEY_NOTHING_TEXT.format(style=style))
             stages = [hooks.stage("keyless", n, n)] + ([hooks.stage(lp.STAGE_NOKEY, n_lp, n_lp)] if n_lp else [])
+            if chat_check:
+                from . import free as fr
+                stages.append(hooks.stage(chatcheck.STAGE, 1, 1, [fr.CHECK_PROMPT], fr.CHECK_MAX_TOKENS))
             host = self._host_stage(stages, base_url, intensity)
             return ProbePrep(**common, style=style, no_key=True, stages=stages,
-                             listed_price=self._listed_price(base_url, model, style), plan_text=ep.keyless_plan_text(n, n_lp),
-                             host=host)
+                             listed_price=self._listed_price(base_url, model, style),
+                             plan_text=ep.keyless_plan_text(n, n_lp, 1 if chat_check else 0),
+                             host=host, chat_check=bool(chat_check))
         # v0.20.0: 0 none, 1 today's probes, 2 adds the rephrasings; None = 1, or 0 with guardrails=False
         level = ep.resolve_guardrail_level(guardrails, guardrail_level)
         guardrails = level > 0
@@ -1088,7 +1175,8 @@ class ModelLens:
         ModelNotServed and other errors are raised for the caller to store on its own thread."""
         if prep.no_key:
             return ep.detect_keyless(prep.base_url, prep.model, prep.style, transport, progress=progress,
-                                     intensity=prep.intensity, plan_shown=plan_shown, lpaths=prep.lpaths)
+                                     intensity=prep.intensity, plan_shown=plan_shown, lpaths=prep.lpaths,
+                                     chat_check=prep.chat_check)
         from .secrets import scrub_evidence
         ev, details = ep.detect_endpoint(prep.base_url, prep.model, prep.api_style, prep.api_key, prep.guardrails,
                                          transport, progress=progress, intensity=prep.intensity,
@@ -1124,7 +1212,8 @@ class ModelLens:
               guardrail_level: int | None = None, progress=None, intensity: int = 0,
               contribute: str | None = None, contributor: str | None = None, no_key: bool = False,
               auth_header: str | None = None, route_pref: list[str] | None = None, names: bool = False,
-              note=None, media: tuple = (), prompts: str | None = None) -> tuple[ModelProfile, dict]:
+              note=None, media: tuple = (), prompts: str | None = None,
+              chat_check: bool = False) -> tuple[ModelProfile, dict]:
         """v0.21.0: `no_key` sends no credential at all (keyless reconnaissance only); `auth_header`
         (Anthropic style) x-api-key or bearer. A keyed probe whose first chat gets 401/403 stores what it
         learned before (stage-wise) and re-raises `endpoint.AuthRejected` with `profile_id` set.
@@ -1132,7 +1221,7 @@ class ModelLens:
         prep = self.prepare_probe(base_url, model, api_style, api_key, guardrails, guardrail_level=guardrail_level,
                                   intensity=intensity, contribute=contribute, contributor=contributor,
                                   no_key=no_key, auth_header=auth_header, route_pref=route_pref,
-                                  names=names, note=note, media=media, prompts=prompts)
+                                  names=names, note=note, media=media, prompts=prompts, chat_check=chat_check)
         return self.run_probe(prep, transport, progress=progress)
 
     def run_probe(self, prep: "ProbePrep", transport=None, *, progress=None) -> tuple[ModelProfile, dict]:
@@ -1333,10 +1422,13 @@ class ModelLens:
         v0.44.3: a keyless stage that ran (`kdet`, the run's `details["keyless"]`) without an answer keeps the earlier
         `keyless:*` items (`keyless:auth` and the keyless signatures, as `_keyless_kept`); this run's own keyless items
         are not stored over them (only its `keyless:recon` marker)."""
+        from . import chatcheck             # v0.54.0: the check's items follow chatcheck.merge only
+        chat_new = [e for e in evidence if chatcheck.is_chat_source(e.source)]
+        evidence = [e for e in evidence if not chatcheck.is_chat_source(e.source)]
         existing = self.store.find_by_target(target.kind, target.location, target.model_hint,
                                              api_style=target.api_style)
         if existing is None:
-            return self.store.save(build_profile(target, self._recon_scoped(evidence)))
+            return self.store.save(build_profile(target, self._recon_scoped(evidence + chat_new)))
         new = [e for e in evidence if e.source.startswith(self.PARTIAL_STAGES)]
         if kdet is not None and not ep.keyless_answered(kdet.get("status")):
             new = [e for e in new if not e.source.startswith("keyless:") or e.source == "keyless:recon"]
@@ -1348,10 +1440,11 @@ class ModelLens:
         listing_read = "endpoint:GET /models" in srcs or any(s.startswith("listing:") for s in srcs)
         kept = [e for e in existing.evidence
                 if not (listing_read and e.source == self.KEYLESS_LISTING)   # 0.46.1 (backlog 174): as _keyless_kept
-                and (e.source == "user" or (e.source.startswith(lp.SOURCE_PREFIX) and not lp.replaced(e, srcs))
+                and (e.source == "user" or chatcheck.is_chat_source(e.source)
+                     or (e.source.startswith(lp.SOURCE_PREFIX) and not lp.replaced(e, srcs))
                      or not (e.source in srcs or e.source.startswith(tuple(ran))
                              or e.source.startswith(lp.SOURCE_PREFIX)))]
-        existing.evidence = self._recon_scoped(kept + new)
+        existing.evidence = self._recon_scoped(chatcheck.merge(kept + new, chat_new))
         return self.store.save(rebuild(existing))
 
     KEYLESS_LISTING = "keyless:GET /models"
@@ -1369,6 +1462,8 @@ class ModelLens:
         when this run read no listing and its keyless stage did not answer with an auth other than "public listing". `keyless:recon` is dropped by `_recon_scoped`, not here."""
         if existing is None:
             return evidence, lambda e: False
+        from . import chatcheck as _cc
+        evidence = [e for e in evidence if not _cc.is_chat_source(e.source)]
         srcs = {e.source for e in evidence}
         listing_read = "endpoint:GET /models" in srcs or any(s.startswith("listing:") for s in srcs)
         # a 429 or 5xx is no answer either (never learn a 429/5xx; a failed stage keeps its evidence)
@@ -1379,7 +1474,11 @@ class ModelLens:
                 e.source.startswith("keyless:") and e.source != ModelLens.KEYLESS_LISTING for e in existing.evidence):
             evidence = [e for e in evidence if not e.source.startswith("keyless:")]
 
+        from . import chatcheck
+
         def keep(e: Evidence) -> bool:
+            if chatcheck.is_chat_source(e.source):         # v0.54.0: a keyed probe never sends the check
+                return True
             if e.source == ModelLens.KEYLESS_LISTING:      # a fresh non-listing answer drops it too
                 return not listing_read and not fresh_auth
             return e.source.startswith("keyless:") and not ran
@@ -1542,13 +1641,14 @@ class ModelLens:
     def drift_many(self, pids: list[str], *, intensity: int | None = None, transport=None,
                    api_key: str | None = None, auth_header: str | None = None, route_pref: list[str] | None = None,
                    repeat: int = 1, jitter: float = 0.0, host_interval: float | None = None, progress=None,
-                   on_row=None, state: dict | None = None, strict: bool = False, parallel: int = 1, on_note=None):
+                   on_row=None, state: dict | None = None, strict: bool = False, parallel: int = 1, on_note=None,
+                   chat: dict | None = None):
         """v0.30.0: drift over several endpoint profiles and/or `repeat` runs each, guarded once as parts of one
         command (exact IDs; the CLI resolves prefixes). Returns one `drift.SweepRow` per profile."""
         return drift_mod.run_many(self, list(pids), intensity=intensity, transport=transport,
                                   api_key=api_key, auth_header=auth_header, route_pref=route_pref, repeat=repeat,
                                   jitter=jitter, host_interval=host_interval, progress=progress, on_row=on_row,
-                                  state=state, strict=strict, parallel=parallel, on_note=on_note)
+                                  state=state, strict=strict, parallel=parallel, on_note=on_note, chat=chat)
 
     def drift_prune(self, pid: str, keep: int, *, dry_run: bool = False) -> dict:
         """v0.30.0: keep the newest `keep` history rows plus every change row, its predecessor and each stage's

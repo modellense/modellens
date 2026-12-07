@@ -29,9 +29,12 @@ CREATE TABLE IF NOT EXISTS free_offer(source TEXT, model TEXT, provider TEXT, en
 CREATE TABLE IF NOT EXISTS free_check(id INTEGER PRIMARY KEY, source TEXT, at TEXT, ok INTEGER, offers INTEGER,
     requests INTEGER, note TEXT);
 """
-JSON_COLS = ("limits", "data_policy", "facts", "usable")
+# v0.54.0: columns a file written before them lacks (added at the first write, never by a read):
+# `nokey` = the anonymous check of the offer's (request base, model) {outcome, status, at, served, cost_zero}
+ADDED = {"free_offer": ("nokey",)}
+JSON_COLS = ("limits", "data_policy", "facts", "usable", "nokey")
 COLS = ("source", "model", "provider", "endpoint", "basis", "price_in", "price_out", "context", "limits", "data_policy",
-        "pin", "facts", "note", "status", "first_seen", "last_seen", "last_checked", "gone_at", "usable")
+        "pin", "facts", "note", "status", "first_seen", "last_seen", "last_checked", "gone_at", "usable", "nokey")
 
 
 def _dump(v: Any) -> str | None:
@@ -57,6 +60,11 @@ def connect_rw() -> sqlite3.Connection:
     con = sqlite3.connect(path, isolation_level=None)
     con.row_factory = sqlite3.Row
     con.executescript(SCHEMA)
+    for table, cols in ADDED.items():       # v0.54.0: a file written before the column existed
+        have = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}    # noqa: S608 — constant names
+        for col in cols:
+            if col not in have:
+                con.execute(f"ALTER TABLE {table} ADD COLUMN {col} TEXT")    # noqa: S608 — constant names
     return con
 
 
@@ -147,9 +155,10 @@ def update_source(con, s, read, at: str, requests: int) -> dict:
             if prev is None or prev["status"] != "current":
                 added += 1
             usable = prev.get("usable") if prev is not None and prev["status"] == "current" else None
+            nokey = prev.get("nokey") if prev is not None and prev["status"] == "current" else None
             row = {**{c: None for c in COLS}, **{k: o.get(k) for k in COLS if k in o}, "source": s.name,
                    "status": "current", "first_seen": (prev or {}).get("first_seen") or at, "last_seen": at,
-                   "last_checked": at, "gone_at": None, "usable": usable}
+                   "last_checked": at, "gone_at": None, "usable": usable, "nokey": nokey}
             con.execute(f"INSERT OR REPLACE INTO free_offer({', '.join(COLS)}) VALUES ({', '.join('?' * len(COLS))})",
                         [(_dump(row[c]) if c in JSON_COLS else row[c]) for c in COLS])
         gone = 0
@@ -157,7 +166,7 @@ def update_source(con, s, read, at: str, requests: int) -> dict:
             if key in new_keys or prev["status"] != "current" or key[0] in read.carried:
                 continue
             gone += 1
-            con.execute("UPDATE free_offer SET status = 'gone', gone_at = ?, usable = NULL WHERE source = ? AND "
+            con.execute("UPDATE free_offer SET status = 'gone', gone_at = ?, usable = NULL, nokey = NULL WHERE source = ? AND "
                         "model = ? AND provider = ?", (at, s.name, key[0], key[1]))
         notes = [str(n) for n in read.notes]
         if read.stopped:
@@ -185,6 +194,20 @@ def set_usable(con, source: str, model: str, provider: str, usable: dict) -> Non
     try:
         con.execute("UPDATE free_offer SET usable = ? WHERE source = ? AND model = ? AND provider = ? AND status = "
                     "'current'", (_dump(usable), source, model, provider))
+        con.execute("COMMIT")
+    except BaseException:
+        con.execute("ROLLBACK")
+        raise
+
+
+def set_nokey(con, rows: list[tuple[str, str, str]], nokey: dict) -> None:
+    """v0.54.0: the anonymous check's value on these current (source, model, provider) rows, in one
+    transaction; never the keyed `usable`."""
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        for source, model, provider in rows:
+            con.execute("UPDATE free_offer SET nokey = ? WHERE source = ? AND model = ? AND provider = ? AND status = "
+                        "'current'", (_dump(nokey), source, model, provider))
         con.execute("COMMIT")
     except BaseException:
         con.execute("ROLLBACK")

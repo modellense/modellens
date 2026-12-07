@@ -34,7 +34,7 @@ from .chatflows import ChatFlows
 from .modflows import ModFlows
 from .promptflows import PromptFlows
 from .proxyflows import DELAYS as PROXY_DELAYS, MAX_WAIT as PROXY_MAX_WAIT, ProxyFlows
-from .reads import ID_RE, NotInCatalogue, Reads, Workbench, clean_location, norm_url
+from .reads import ID_RE, NotInCatalogue, Reads, Workbench, clean_location, norm_url, saved_endpoint_rows
 
 known_values = getattr(plugin_api, "known_values", None)          # core 0.30.1 (review M3: the floor is 0.30.1)
 escape_control = endpoint.escape_control
@@ -323,13 +323,28 @@ class App:
     def endpoints(self) -> dict:
         eps, err = self.flows._endpoints()
         # 0.15.0 (review m1): `measured` (null when never looked up) and `local` passed on from `endpoints --json`
-        return {"endpoints": [{"name": e.get("name"), "location": clean_location(e.get("base_url")),
-                               "base_url": clean_location(e.get("base_url")), "style": e.get("api_style"),
-                               "auth": e.get("auth"), "region": e.get("region"), "origin": e.get("origin"),
-                               "measured": e.get("measured") if isinstance(e.get("measured"), dict) else None,
-                               "listed_countries": [c for c in e.get("listed_countries") or [] if isinstance(c, str)],  # 0.21.0
-                               "local": bool(e.get("local"))}
-                              for e in eps], "error": err}
+        rows = [{"name": e.get("name"), "location": clean_location(e.get("base_url")),
+                 "base_url": clean_location(e.get("base_url")), "style": e.get("api_style"),
+                 "auth": e.get("auth"), "region": e.get("region"), "origin": e.get("origin"),
+                 "measured": e.get("measured") if isinstance(e.get("measured"), dict) else None,
+                 "listed_countries": [c for c in e.get("listed_countries") or [] if isinstance(c, str)],  # 0.21.0
+                 "local": bool(e.get("local"))}
+                for e in eps]
+        out = {"endpoints": rows, "error": err}
+        # 0.35.0 (core 0.54.0): saved profiles per endpoint by `location_key` (capability check; the
+        # catalogue's store list() only, read per request like the catalogue itself) and the saved endpoints no listed
+        # endpoint names
+        try:
+            counts, saved = saved_endpoint_rows(self.reads.store, self.reads.lock, eps)
+        except Exception:  # noqa: BLE001 — the counts are an extra: never a failed endpoints read
+            counts, saved = None, None
+        if counts is not None:
+            for r, e in zip(rows, eps):
+                k = plugin_api.location_key(clean_location(e.get("base_url")))
+                r["location_key"] = k
+                r["saved"] = int(counts.get(k, 0)) if k else 0
+            out["saved_endpoints"] = saved
+        return out
 
     # ---- 0.15.0 host details: in-process reads through plugin_api, never a subprocess
     def _lookup_running(self) -> bool:

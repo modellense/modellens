@@ -8,7 +8,7 @@
 "use strict";
 (function (root) {
   const M = root.MLL = root.MLL || {};
-  const TABS = [{ id: "endpoints", label: "Endpoints and hosts" }, { id: "free", label: "Free models" }, { id: "watchlist", label: "Watchlist" }];
+  const TABS = [{ id: "endpoints", label: "Endpoints and hosts" }, { id: "free", label: "Free and anonymous" }, { id: "watchlist", label: "Watchlist" }];
 
   function discoverHash(tab) { return "#/discover/" + (TABS.some((t) => t.id === tab) ? tab : "endpoints"); }
 

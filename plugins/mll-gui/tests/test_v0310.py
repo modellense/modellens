@@ -72,5 +72,5 @@ def test_at8_no_new_script_and_no_inner_html():
     assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML", js)
 
 
-def test_requires_modellens_0_50_0():
-    assert '"modellens>=0.50.0"' in (ROOT / "pyproject.toml").read_text()
+def test_requires_modellens_0_50_0_or_later():
+    assert '"modellens>=0.54.0"' in (ROOT / "pyproject.toml").read_text()   # 0.35.0

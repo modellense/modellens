@@ -45,7 +45,9 @@ LATEST_WINS = ("forensics.", "eval.", "behavior.", "security.", "analysis.",
                "deployment.media_support",     # v0.39.0: one merged item per media run, not a vote
                "deployment.listing_paths",     # v0.41.0: per auth part, the latest run that sent it
                "deployment.reply_models",      # v0.43.0: what the latest probe's replies reported
-               "deployment.external_scan")     # v0.49.0: the latest imported scan record
+               "deployment.external_scan",     # v0.49.0: the latest imported scan record
+               "deployment.keyless_chat",      # v0.54.0: the latest anonymous check (chatcheck.merge)
+               "deployment.reported_cost")     # v0.54.0: the latest run's gateway usage cost field
 # v0.12.0: sources that are the same method asked again are correlated, not independent witnesses. Within a value,
 # evidence of one method group combines by max; different groups still combine by noisy-OR.
 METHOD_GROUPS = (("endpoint:response.model", "claim"), ("endpoint:header:", "claim"),
@@ -128,7 +130,9 @@ LISTING_PATHS_NONE = "catalogue:paths:none"
 REPLY_MODELS = "deployment.reply_models"     # v0.43.0: measured by a probe; refine --set/--unset exit 2
 EXTERNAL_SCAN = "deployment.external_scan"   # v0.49.0: imported only (`mll import aimap`); no user correction
 TLS = "deployment.tls"                       # v0.52.0 (T4): measured from the handshake; refine exits 2
-MEASURED_ONLY = (LISTING_PATHS, REPLY_MODELS, EXTERNAL_SCAN, TLS)
+KEYLESS_CHAT = "deployment.keyless_chat"     # v0.54.0: measured by the anonymous check; refine exits 2
+REPORTED_COST = "deployment.reported_cost"   # v0.54.0: from the replies' usage field; refine exits 2
+MEASURED_ONLY = (LISTING_PATHS, REPLY_MODELS, EXTERNAL_SCAN, TLS, KEYLESS_CHAT, REPORTED_COST)
 MEASURED_ONLY_PREFIXES = ("custom.",)       # v0.44.0: answers to the user's prompt sets
 REPLY_IDS_NAMED = 5                          # model ids named in the routing indicator's text
 INDICATOR_KINDS = ("passthrough", "listing_contradiction", "price_below_reference", "routing", "exposure")

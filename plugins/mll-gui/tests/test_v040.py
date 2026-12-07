@@ -127,4 +127,4 @@ def test_a10_free_js_is_allow_listed_and_loaded():
 
 
 def test_version_floor_is_core_0_35_1():          # 0.4.2 (G7, core C4: free_providers); 0.8.0: `mll chat` (0.36.0); 0.10.0: watchlist; 0.11.0: listing rows (0.38.0)
-    assert re.search(r'"modellens>=0\.50\.0"', (ROOT / "pyproject.toml").read_text())   # 0.31.0: core 0.50.0 (profile_verdicts)
+    assert re.search(r'"modellens>=0\.54\.0"', (ROOT / "pyproject.toml").read_text())   # 0.35.0: core 0.54.0 (special_categories, profile_inputs)

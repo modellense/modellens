@@ -4175,6 +4175,5774 @@
  ],
  "format": 1,
  "generated_by": "scripts/refdata_snapshot.py",
+ "modalities": [
+  {
+   "kind": "text",
+   "ref_id": "ai21/jamba-large",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "ai21/jamba-large",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "ai21/jamba-mini",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "ai21/jamba-mini",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen-flash",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen-max",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen-max",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen-mt-plus",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen-mt-plus",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen-plus",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen-plus",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen-plus-character-ja",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen-plus-character-ja",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen-vl-ocr",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "alibaba/qwen-vl-ocr",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen-vl-ocr",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "alibaba/qwen3-asr-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3-asr-flash",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3-coder-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3-coder-flash",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3-omni-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "alibaba/qwen3-omni-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "alibaba/qwen3-omni-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "alibaba/qwen3-omni-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3-omni-flash",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "alibaba/qwen3-omni-flash",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3-vl-30b-a3b",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "alibaba/qwen3-vl-30b-a3b",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3-vl-30b-a3b",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3-vl-plus",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "alibaba/qwen3-vl-plus",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "alibaba/qwen3-vl-plus",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3-vl-plus",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3.5-122b-a10b",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "alibaba/qwen3.5-122b-a10b",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "alibaba/qwen3.5-122b-a10b",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3.5-122b-a10b",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3.5-27b",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "alibaba/qwen3.5-27b",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "alibaba/qwen3.5-27b",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3.5-27b",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3.5-35b-a3b",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "alibaba/qwen3.5-35b-a3b",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "alibaba/qwen3.5-35b-a3b",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3.5-35b-a3b",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3.5-397b-a17b",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "alibaba/qwen3.5-397b-a17b",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "alibaba/qwen3.5-397b-a17b",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3.5-397b-a17b",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3.5-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "alibaba/qwen3.5-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "alibaba/qwen3.5-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3.5-flash",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3.5-plus",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "alibaba/qwen3.5-plus",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "alibaba/qwen3.5-plus",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3.5-plus",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3.6-27b",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "alibaba/qwen3.6-27b",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "alibaba/qwen3.6-27b",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3.6-27b",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3.6-35b-a3b",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "alibaba/qwen3.6-35b-a3b",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "alibaba/qwen3.6-35b-a3b",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3.6-35b-a3b",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3.6-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "alibaba/qwen3.6-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "alibaba/qwen3.6-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3.6-flash",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3.6-plus",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "alibaba/qwen3.6-plus",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "alibaba/qwen3.6-plus",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3.6-plus",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3.7-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "alibaba/qwen3.7-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "alibaba/qwen3.7-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3.7-flash",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3.7-max",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3.7-max",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3.7-plus",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "alibaba/qwen3.7-plus",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "alibaba/qwen3.7-plus",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3.7-plus",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3.8-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "alibaba/qwen3.8-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "alibaba/qwen3.8-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3.8-flash",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3.8-max",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "alibaba/qwen3.8-max",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "alibaba/qwen3.8-max",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "alibaba/qwen3.8-max",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3.8-max",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3.8-omni-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "alibaba/qwen3.8-omni-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "alibaba/qwen3.8-omni-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "alibaba/qwen3.8-omni-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen3.8-omni-flash",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen4-max",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "alibaba/qwen4-max",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "alibaba/qwen4-max",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "alibaba/qwen4-max",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "alibaba/qwen4-max",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-fable-5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "anthropic/claude-fable-5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "anthropic/claude-fable-5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-fable-5",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-fable-5-1",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "anthropic/claude-fable-5-1",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "anthropic/claude-fable-5-1",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-fable-5-1",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-fable-5-2",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "anthropic/claude-fable-5-2",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "anthropic/claude-fable-5-2",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-fable-5-2",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-haiku-4-5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "anthropic/claude-haiku-4-5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "anthropic/claude-haiku-4-5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-haiku-4-5",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-haiku-4-5-20251001",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "anthropic/claude-haiku-4-5-20251001",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "anthropic/claude-haiku-4-5-20251001",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-haiku-4-5-20251001",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-haiku-5-5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "anthropic/claude-haiku-5-5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "anthropic/claude-haiku-5-5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-haiku-5-5",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-opus-4-5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "anthropic/claude-opus-4-5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "anthropic/claude-opus-4-5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-opus-4-5",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-opus-4-5-20251101",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "anthropic/claude-opus-4-5-20251101",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "anthropic/claude-opus-4-5-20251101",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-opus-4-5-20251101",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-opus-4-6",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "anthropic/claude-opus-4-6",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "anthropic/claude-opus-4-6",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-opus-4-6",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-opus-4-7",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "anthropic/claude-opus-4-7",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "anthropic/claude-opus-4-7",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-opus-4-7",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-opus-4-8",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "anthropic/claude-opus-4-8",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "anthropic/claude-opus-4-8",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-opus-4-8",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-opus-5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "anthropic/claude-opus-5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "anthropic/claude-opus-5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-opus-5",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-opus-5-5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "anthropic/claude-opus-5-5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "anthropic/claude-opus-5-5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-opus-5-5",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-sonnet-4-5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "anthropic/claude-sonnet-4-5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "anthropic/claude-sonnet-4-5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-sonnet-4-5",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-sonnet-4-5-20250929",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "anthropic/claude-sonnet-4-5-20250929",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "anthropic/claude-sonnet-4-5-20250929",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-sonnet-4-5-20250929",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-sonnet-4-6",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "anthropic/claude-sonnet-4-6",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "anthropic/claude-sonnet-4-6",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-sonnet-4-6",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-sonnet-5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "anthropic/claude-sonnet-5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "anthropic/claude-sonnet-5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-sonnet-5",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-sonnet-5-5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "anthropic/claude-sonnet-5-5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "anthropic/claude-sonnet-5-5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "anthropic/claude-sonnet-5-5",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "cohere/c4ai-aya-expanse-32b",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "cohere/c4ai-aya-expanse-32b",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "cohere/c4ai-aya-vision-32b",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "cohere/c4ai-aya-vision-32b",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "cohere/c4ai-aya-vision-32b",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "cohere/command-a-03-2025",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "cohere/command-a-03-2025",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "cohere/command-a-plus-05-2026",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "cohere/command-a-plus-05-2026",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "cohere/command-a-plus-05-2026",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "cohere/command-a-reasoning-08-2025",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "cohere/command-a-reasoning-08-2025",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "cohere/command-a-translate-08-2025",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "cohere/command-a-translate-08-2025",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "cohere/command-a-vision-07-2025",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "cohere/command-a-vision-07-2025",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "cohere/command-a-vision-07-2025",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "cohere/command-r-08-2024",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "cohere/command-r-08-2024",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "cohere/command-r-plus-08-2024",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "cohere/command-r-plus-08-2024",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "cohere/command-r7b-12-2024",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "cohere/command-r7b-12-2024",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "cohere/command-r7b-arabic-02-2025",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "cohere/command-r7b-arabic-02-2025",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "cohere/north-mini-code-1-0",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "cohere/north-mini-code-1-0",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "cohere/north-small-translate-1-0",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "cohere/north-small-translate-1-0",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "cohere/tiny-aya-earth",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "cohere/tiny-aya-earth",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "cohere/tiny-aya-fire",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "cohere/tiny-aya-fire",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "cohere/tiny-aya-global",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "cohere/tiny-aya-global",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "cohere/tiny-aya-water",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "cohere/tiny-aya-water",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "deepseek/deepseek-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "deepseek/deepseek-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "deepseek/deepseek-flash",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "deepseek/deepseek-v4-pro",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "deepseek/deepseek-v4-pro",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "deepseek/deepseek-v4.1-flash-1017",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "deepseek/deepseek-v4.1-flash-1017",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "deepseek/deepseek-v4.1-flash-1017",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/deep-research-max-preview-04-2026",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/deep-research-max-preview-04-2026",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "google/deep-research-max-preview-04-2026",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "google/deep-research-max-preview-04-2026",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "google/deep-research-max-preview-04-2026",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/deep-research-max-preview-04-2026",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/deep-research-max-preview-04-2026",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/deep-research-preview-04-2026",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/deep-research-preview-04-2026",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "google/deep-research-preview-04-2026",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "google/deep-research-preview-04-2026",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "google/deep-research-preview-04-2026",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/deep-research-preview-04-2026",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/deep-research-preview-04-2026",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-2.5-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/gemini-2.5-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "google/gemini-2.5-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "google/gemini-2.5-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "google/gemini-2.5-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-2.5-flash",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-2.5-flash-image",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/gemini-2.5-flash-image",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-2.5-flash-image",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/gemini-2.5-flash-image",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-2.5-flash-lite",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/gemini-2.5-flash-lite",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "google/gemini-2.5-flash-lite",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "google/gemini-2.5-flash-lite",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "google/gemini-2.5-flash-lite",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-2.5-flash-lite",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-2.5-flash-preview-tts",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "google/gemini-2.5-flash-preview-tts",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-2.5-pro",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/gemini-2.5-pro",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "google/gemini-2.5-pro",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "google/gemini-2.5-pro",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "google/gemini-2.5-pro",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-2.5-pro",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-2.5-pro-preview-tts",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "google/gemini-2.5-pro-preview-tts",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-3-flash-preview",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/gemini-3-flash-preview",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "google/gemini-3-flash-preview",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "google/gemini-3-flash-preview",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "google/gemini-3-flash-preview",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-3-flash-preview",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-3-pro-image",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/gemini-3-pro-image",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-3-pro-image",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/gemini-3-pro-image",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-3.1-flash-image",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/gemini-3.1-flash-image",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "google/gemini-3.1-flash-image",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "google/gemini-3.1-flash-image",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-3.1-flash-image",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/gemini-3.1-flash-image",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-3.1-flash-lite",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/gemini-3.1-flash-lite",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "google/gemini-3.1-flash-lite",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "google/gemini-3.1-flash-lite",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "google/gemini-3.1-flash-lite",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-3.1-flash-lite",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-3.1-flash-lite-image",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/gemini-3.1-flash-lite-image",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "google/gemini-3.1-flash-lite-image",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "google/gemini-3.1-flash-lite-image",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-3.1-flash-lite-image",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/gemini-3.1-flash-lite-image",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-3.1-flash-live-preview",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/gemini-3.1-flash-live-preview",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "google/gemini-3.1-flash-live-preview",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "google/gemini-3.1-flash-live-preview",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-3.1-flash-live-preview",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "google/gemini-3.1-flash-live-preview",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-3.1-flash-tts-preview",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "google/gemini-3.1-flash-tts-preview",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-3.1-pro-preview",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/gemini-3.1-pro-preview",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "google/gemini-3.1-pro-preview",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "google/gemini-3.1-pro-preview",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "google/gemini-3.1-pro-preview",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-3.1-pro-preview",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-3.1-pro-preview-customtools",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/gemini-3.1-pro-preview-customtools",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "google/gemini-3.1-pro-preview-customtools",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "google/gemini-3.1-pro-preview-customtools",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "google/gemini-3.1-pro-preview-customtools",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-3.1-pro-preview-customtools",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-3.5-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/gemini-3.5-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "google/gemini-3.5-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "google/gemini-3.5-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "google/gemini-3.5-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-3.5-flash",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-3.5-flash-lite",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/gemini-3.5-flash-lite",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "google/gemini-3.5-flash-lite",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "google/gemini-3.5-flash-lite",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "google/gemini-3.5-flash-lite",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-3.5-flash-lite",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "google/gemini-3.5-live-translate-preview",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "google/gemini-3.5-live-translate-preview",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-3.5-live-translate-preview",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-3.6-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/gemini-3.6-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "google/gemini-3.6-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "google/gemini-3.6-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "google/gemini-3.6-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-3.6-flash",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-3.7-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/gemini-3.7-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "google/gemini-3.7-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "google/gemini-3.7-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "google/gemini-3.7-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-3.7-flash",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-3.8-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/gemini-3.8-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "google/gemini-3.8-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "google/gemini-3.8-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "google/gemini-3.8-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-3.8-flash",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-4-argon",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/gemini-4-argon",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "google/gemini-4-argon",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "google/gemini-4-argon",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "google/gemini-4-argon",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-4-argon",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-4-carbon",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/gemini-4-carbon",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "google/gemini-4-carbon",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "google/gemini-4-carbon",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "google/gemini-4-carbon",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-4-carbon",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-4-hydrogen",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/gemini-4-hydrogen",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "google/gemini-4-hydrogen",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "google/gemini-4-hydrogen",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "google/gemini-4-hydrogen",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-4-hydrogen",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-4-neon",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/gemini-4-neon",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "google/gemini-4-neon",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "google/gemini-4-neon",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "google/gemini-4-neon",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-4-neon",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-embedding-001",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-embedding-001",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-embedding-2",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/gemini-embedding-2",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "google/gemini-embedding-2",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "google/gemini-embedding-2",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "google/gemini-embedding-2",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-embedding-2",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-flash-latest",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/gemini-flash-latest",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "google/gemini-flash-latest",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "google/gemini-flash-latest",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "google/gemini-flash-latest",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-flash-latest",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-flash-lite-latest",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/gemini-flash-lite-latest",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "google/gemini-flash-lite-latest",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "google/gemini-flash-lite-latest",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "google/gemini-flash-lite-latest",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemini-flash-lite-latest",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemma-4-26b-a4b-it",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/gemma-4-26b-a4b-it",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemma-4-26b-a4b-it",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemma-4-31b-it",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/gemma-4-31b-it",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/gemma-4-31b-it",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/lyria-3-clip-preview",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/lyria-3-clip-preview",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/lyria-3-clip-preview",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "google/lyria-3-clip-preview",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/lyria-3-pro-preview",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "google/lyria-3-pro-preview",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "google/lyria-3-pro-preview",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "google/lyria-3-pro-preview",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "inception/mercury-2",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "inception/mercury-2",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "inception/mercury-2.5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "inception/mercury-2.5",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "inception/mercury-3",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "inception/mercury-3",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "inception/mercury-edit-2",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "inception/mercury-edit-2",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "meragpt/restyler-1",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "meragpt/restyler-1",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "meta/muse-ember-1.0",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "meta/muse-ember-1.0",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "meta/muse-ember-1.0",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "meta/muse-ember-1.0",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "meta/muse-ember-1.0",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "meta/muse-ember-1.0",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "meta/muse-spark-1.1",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "meta/muse-spark-1.1",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "meta/muse-spark-1.1",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "meta/muse-spark-1.1",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "meta/muse-spark-1.1",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "meta/muse-spark-1.1",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "meta/muse-spark-1.2",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "meta/muse-spark-1.2",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "meta/muse-spark-1.2",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "meta/muse-spark-1.2",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "meta/muse-spark-1.2",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "meta/muse-spark-1.2",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "meta/muse-spark-1.3",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "meta/muse-spark-1.3",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "meta/muse-spark-1.3",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "meta/muse-spark-1.3",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "meta/muse-spark-1.3",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "meta/muse-spark-1.3",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "meta/muse-wonder-1.0",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "meta/muse-wonder-1.0",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "meta/muse-wonder-1.0",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "meta/muse-wonder-1.0",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "meta/muse-wonder-1.0",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "meta/muse-wonder-1.0",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "minimax/MiniMax-M2",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "minimax/MiniMax-M2",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "minimax/MiniMax-M2.1",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "minimax/MiniMax-M2.1",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "minimax/MiniMax-M2.5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "minimax/MiniMax-M2.5",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "minimax/MiniMax-M2.5-highspeed",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "minimax/MiniMax-M2.5-highspeed",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "minimax/MiniMax-M2.7",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "minimax/MiniMax-M2.7",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "minimax/MiniMax-M2.7-highspeed",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "minimax/MiniMax-M2.7-highspeed",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "minimax/MiniMax-M3",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "minimax/MiniMax-M3",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "minimax/MiniMax-M3",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "minimax/MiniMax-M3",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "minimax/MiniMax-M3.1-Flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "minimax/MiniMax-M3.1-Flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "minimax/MiniMax-M3.1-Flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "minimax/MiniMax-M3.1-Flash",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "mistral/codestral-2508",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "mistral/codestral-2508",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "mistral/codestral-2508",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "mistral/codestral-latest",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "mistral/codestral-latest",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "mistral/codestral-latest",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "mistral/magistral-medium-latest",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "mistral/magistral-medium-latest",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "mistral/magistral-medium-latest",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "mistral/magistral-medium-latest",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "mistral/ministral-3-14b-instruct-2512",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "mistral/ministral-3-14b-instruct-2512",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "mistral/ministral-3-14b-instruct-2512",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "mistral/ministral-3-14b-instruct-2512",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "mistral/ministral-3-3b-instruct-2512",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "mistral/ministral-3-3b-instruct-2512",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "mistral/ministral-3-3b-instruct-2512",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "mistral/ministral-3-3b-instruct-2512",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "mistral/ministral-3-8b-instruct-2512",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "mistral/ministral-3-8b-instruct-2512",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "mistral/ministral-3-8b-instruct-2512",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "mistral/ministral-3-8b-instruct-2512",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "mistral/mistral-embed",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "mistral/mistral-embed",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "mistral/mistral-large-2512",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "mistral/mistral-large-2512",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "mistral/mistral-large-2512",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "mistral/mistral-large-2512",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "mistral/mistral-large-4",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "mistral/mistral-large-4",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "mistral/mistral-large-4",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "mistral/mistral-large-4",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "mistral/mistral-medium-2604",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "mistral/mistral-medium-2604",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "mistral/mistral-medium-2604",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "mistral/mistral-medium-2604",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "mistral/mistral-medium-latest",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "mistral/mistral-medium-latest",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "mistral/mistral-medium-latest",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "mistral/mistral-medium-latest",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "mistral/mistral-small-2603",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "mistral/mistral-small-2603",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "mistral/mistral-small-2603",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "mistral/mistral-small-2603",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "mistral/mistral-small-latest",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "mistral/mistral-small-latest",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "mistral/mistral-small-latest",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "mistral/mistral-small-latest",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "mistral/voxtral-mini-latest",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "mistral/voxtral-mini-latest",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "mistral/voxtral-mini-tts-latest",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "mistral/voxtral-mini-tts-latest",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "mistral/voxtral-small-2507",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "mistral/voxtral-small-2507",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "mistral/voxtral-small-2507",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "mistral/voxtral-small-2507",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "mistral/voxtral-small-latest",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "mistral/voxtral-small-latest",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "mistral/voxtral-small-latest",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "mistral/voxtral-small-latest",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "moonshotai/kimi-k2.6",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "moonshotai/kimi-k2.6",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "moonshotai/kimi-k2.6",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "moonshotai/kimi-k2.6",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "moonshotai/kimi-k2.7-code",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "moonshotai/kimi-k2.7-code",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "moonshotai/kimi-k2.7-code",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "moonshotai/kimi-k2.7-code",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "moonshotai/kimi-k3",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "moonshotai/kimi-k3",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "moonshotai/kimi-k3",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "moonshotai/kimi-k3",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "moonshotai/kimi-k3.1-pro",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "moonshotai/kimi-k3.1-pro",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "moonshotai/kimi-k3.1-pro",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "moonshotai/kimi-k3.1-pro",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "morph/auto",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "morph/auto",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "morph/morph-v3-fast",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "morph/morph-v3-fast",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "morph/morph-v3-large",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "morph/morph-v3-large",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "nvidia/google/google-paligemma",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "nvidia/google/google-paligemma",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "nvidia/google/google-paligemma",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "nvidia/llama-3.1-nemotron-safety-guard-8b-v3",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "nvidia/llama-3.1-nemotron-safety-guard-8b-v3",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "nvidia/llama-nemotron-embed-vl-1b-v2",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "nvidia/llama-nemotron-embed-vl-1b-v2",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "nvidia/llama-nemotron-embed-vl-1b-v2",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "nvidia/llama-nemotron-rerank-vl-1b-v2",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "nvidia/llama-nemotron-rerank-vl-1b-v2",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "nvidia/llama-nemotron-rerank-vl-1b-v2",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "nvidia/nemotron-3-ultra-550b-a55b",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "nvidia/nemotron-3-ultra-550b-a55b",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "nvidia/nemotron-3.5-content-safety",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "nvidia/nemotron-3.5-content-safety",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "nvidia/nemotron-3.5-content-safety",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "nvidia/nemotron-3.5-lightning",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "nvidia/nemotron-3.5-lightning",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "nvidia/nemotron-voicechat",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "nvidia/nemotron-voicechat",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "nvidia/nemotron-voicechat",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "nvidia/nvidia/active-speaker-detection",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "nvidia/nvidia/active-speaker-detection",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "nvidia/nvidia/bevformer",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "nvidia/nvidia/bevformer",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "nvidia/nvidia/cosmos-reason2-8b",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "nvidia/nvidia/cosmos-reason2-8b",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "nvidia/nvidia/cosmos-reason2-8b",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "nvidia/nvidia/cosmos-reason2-8b",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "nvidia/nvidia/cosmos-transfer2_5-2b",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "nvidia/nvidia/cosmos-transfer2_5-2b",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "nvidia/nvidia/cosmos-transfer2_5-2b",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "nvidia/nvidia/cosmos-transfer2_5-2b",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "nvidia/nvidia/magpie-tts-zeroshot",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "nvidia/nvidia/magpie-tts-zeroshot",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "nvidia/nvidia/magpie-tts-zeroshot",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "nvidia/nvidia/sparsedrive",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "nvidia/nvidia/sparsedrive",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "nvidia/nvidia/streampetr",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "nvidia/nvidia/streampetr",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "nvidia/nvidia/studiovoice",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "nvidia/nvidia/studiovoice",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "nvidia/nvidia/synthetic-video-detector",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "nvidia/nvidia/synthetic-video-detector",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "nvidia/qwen/qwen-image",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "nvidia/qwen/qwen-image",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "nvidia/qwen/qwen-image-edit",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "nvidia/qwen/qwen-image-edit",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "nvidia/qwen/qwen-image-edit",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/chatgpt-image-latest",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/chatgpt-image-latest",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/chatgpt-image-latest",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/chatgpt-image-latest",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-4.1",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-4.1",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "openai/gpt-4.1",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-4.1",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-4.1-mini",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-4.1-mini",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "openai/gpt-4.1-mini",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-4.1-mini",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-4o",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-4o",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "openai/gpt-4o",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-4o",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-4o-2024-08-06",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-4o-2024-08-06",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-4o-2024-08-06",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-4o-2024-11-20",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-4o-2024-11-20",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-4o-2024-11-20",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-4o-mini",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-4o-mini",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "openai/gpt-4o-mini",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-4o-mini",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5-mini",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-5-mini",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5-mini",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5-nano",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-5-nano",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5-nano",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5-pro",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-5-pro",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5-pro",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5.1",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-5.1",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5.1",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5.2",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-5.2",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5.2",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5.2-pro",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-5.2-pro",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5.2-pro",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5.3-codex",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-5.3-codex",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "openai/gpt-5.3-codex",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5.3-codex",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5.4",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-5.4",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "openai/gpt-5.4",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5.4",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5.4-mini",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-5.4-mini",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5.4-mini",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5.4-nano",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-5.4-nano",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5.4-nano",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5.4-pro",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-5.4-pro",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5.4-pro",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5.5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-5.5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "openai/gpt-5.5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5.5",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5.5-pro",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-5.5-pro",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "openai/gpt-5.5-pro",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5.5-pro",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5.6-cyber",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-5.6-cyber",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5.6-cyber",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5.6-luna",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-5.6-luna",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "openai/gpt-5.6-luna",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5.6-luna",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5.6-sol",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-5.6-sol",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "openai/gpt-5.6-sol",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5.6-sol",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5.6-terra",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-5.6-terra",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "openai/gpt-5.6-terra",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-5.6-terra",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-6-astra",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-6-astra",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "openai/gpt-6-astra",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-6-astra",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-6-astra-healthcare",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-6-astra-healthcare",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "openai/gpt-6-astra-healthcare",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-6-astra-healthcare",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-6-luna",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-6-luna",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "openai/gpt-6-luna",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-6-luna",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-6-sol",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-6-sol",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "openai/gpt-6-sol",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-6-sol",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-6.1-sol",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-6.1-sol",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "openai/gpt-6.1-sol",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-6.1-sol",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-6.1-sol-healthcare",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-6.1-sol-healthcare",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "openai/gpt-6.1-sol-healthcare",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-6.1-sol-healthcare",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-6.1-terra",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-6.1-terra",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "openai/gpt-6.1-terra",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-6.1-terra",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-6.2-astra",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-6.2-astra",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "openai/gpt-6.2-astra",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-6.2-astra",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-6.2-astra-healthcare",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-6.2-astra-healthcare",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "openai/gpt-6.2-astra-healthcare",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-6.2-astra-healthcare",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-6.2-sol",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-6.2-sol",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "openai/gpt-6.2-sol",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-6.2-sol",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-6.2-sol-healthcare",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-6.2-sol-healthcare",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "openai/gpt-6.2-sol-healthcare",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-6.2-sol-healthcare",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-image-1-mini",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-image-1-mini",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-image-1-mini",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-image-1-mini",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-image-1.5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-image-1.5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-image-1.5",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-image-1.5",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/gpt-image-2",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-image-2",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/gpt-image-2",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/o3",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/o3",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "openai/o3",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/o3",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/o3-pro",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "openai/o3-pro",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/o3-pro",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/text-embedding-3-large",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/text-embedding-3-large",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/text-embedding-3-small",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/text-embedding-3-small",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/text-embedding-ada-002",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "openai/text-embedding-ada-002",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "perplexity/sonar",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "perplexity/sonar",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "perplexity/sonar-deep-research",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "perplexity/sonar-deep-research",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "perplexity/sonar-pro",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "perplexity/sonar-pro",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "perplexity/sonar-pro",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "perplexity/sonar-reasoning-pro",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "perplexity/sonar-reasoning-pro",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "perplexity/sonar-reasoning-pro",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "poolside/laguna-m.1",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "poolside/laguna-m.1",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "poolside/laguna-s-2.1",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "poolside/laguna-s-2.1",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "poolside/laguna-xs-2.1",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "poolside/laguna-xs-2.1",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "reflection/beam-1.0-501b-a23b",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "reflection/beam-1.0-501b-a23b",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "sakana/fugu",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "sakana/fugu",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "sakana/fugu",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "sakana/fugu-ultra",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "sakana/fugu-ultra",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "sakana/fugu-ultra",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "sakana/sakana-namazu",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "sakana/sakana-namazu",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "sakana/sakana-namazu",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "sakana/sakana-namazu",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "sarvam/sarvam-105b",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "sarvam/sarvam-105b",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "stepfun/step-1o-turbo-vision",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "stepfun/step-1o-turbo-vision",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "stepfun/step-1o-turbo-vision",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "stepfun/step-1o-turbo-vision",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "stepfun/step-3.5-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "stepfun/step-3.5-flash",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "stepfun/step-3.5-flash-2603",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "stepfun/step-3.5-flash-2603",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "stepfun/step-3.7-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "stepfun/step-3.7-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "stepfun/step-3.7-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "stepfun/step-3.7-flash",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "stepfun/step-5-preview",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "stepfun/step-5-preview",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "stepfun/step-5-preview",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "stepfun/step-5-preview",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "stepfun/step-tts-2",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "stepfun/step-tts-2",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "stepfun/stepaudio-2.5-asr",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "stepfun/stepaudio-2.5-asr",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "stepfun/stepaudio-2.5-chat",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "stepfun/stepaudio-2.5-chat",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "stepfun/stepaudio-2.5-chat",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "stepfun/stepaudio-2.5-tts",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "stepfun/stepaudio-2.5-tts",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "thinkingmachines/inkling",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "thinkingmachines/inkling",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "thinkingmachines/inkling",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "thinkingmachines/inkling-2-mini",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "thinkingmachines/inkling-2-mini",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "thinkingmachines/inkling-2-mini",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "thinkingmachines/inkling-2-small",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "thinkingmachines/inkling-2-small",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "thinkingmachines/inkling-2-small",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "thinkingmachines/inkling-small",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "thinkingmachines/inkling-small",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "thinkingmachines/inkling-small",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "unbiased/pareto-26.10",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "unbiased/pareto-26.10",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "unbiased/pareto-26.10",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "upstage/solar-mini",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "upstage/solar-mini",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "upstage/solar-mini4",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "upstage/solar-mini4",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "upstage/solar-pro2",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "upstage/solar-pro2",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "upstage/solar-pro3",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "upstage/solar-pro3",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "upstage/solar-pro4",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "upstage/solar-pro4",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "vispark/vision-large",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "vispark/vision-large",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "vispark/vision-large",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "vispark/vision-large",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "vispark/vision-large",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "vispark/vision-large",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "vispark/vision-medium",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "vispark/vision-medium",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "vispark/vision-medium",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "vispark/vision-medium",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "vispark/vision-medium",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "vispark/vision-medium",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "vispark/vision-small",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "vispark/vision-small",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "vispark/vision-small",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "vispark/vision-small",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "vispark/vision-small",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "vispark/vision-small",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "vivgrid/viv-fast",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "vivgrid/viv-fast",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "vivgrid/viv-fast",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "xai/grok-4.20-0309-non-reasoning",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "xai/grok-4.20-0309-non-reasoning",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "xai/grok-4.20-0309-non-reasoning",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "xai/grok-4.20-0309-non-reasoning",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "xai/grok-4.20-0309-reasoning",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "xai/grok-4.20-0309-reasoning",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "xai/grok-4.20-0309-reasoning",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "xai/grok-4.20-0309-reasoning",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "xai/grok-4.20-multi-agent-0309",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "xai/grok-4.20-multi-agent-0309",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "xai/grok-4.20-multi-agent-0309",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "xai/grok-4.20-multi-agent-0309",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "xai/grok-4.3",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "xai/grok-4.3",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "xai/grok-4.3",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "xai/grok-4.3",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "xai/grok-4.5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "xai/grok-4.5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "xai/grok-4.5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "xai/grok-4.5",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "xai/grok-4.6",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "xai/grok-4.6",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "xai/grok-4.6",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "xai/grok-4.6",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "xai/grok-4.7",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "xai/grok-4.7",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "xai/grok-4.7",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "xai/grok-4.7",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "xai/grok-imagine-image",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "xai/grok-imagine-image",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "xai/grok-imagine-image",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "xai/grok-imagine-video",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "xai/grok-imagine-video",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "xai/grok-imagine-video",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "xai/grok-imagine-video",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "xai/grok-imagine-video-1.5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "xai/grok-imagine-video-1.5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "xai/grok-imagine-video-1.5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "xai/grok-imagine-video-1.5",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "xai/grok-imagine-video-1.5-lite",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "xai/grok-imagine-video-1.5-lite",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "xai/grok-imagine-video-1.5-lite",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "xiaomi/mimo-v2.6-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "xiaomi/mimo-v2.6-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "xiaomi/mimo-v2.6-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "xiaomi/mimo-v2.6-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "xiaomi/mimo-v2.6-flash",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "xiaomi/mimo-v2.6-pro",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "xiaomi/mimo-v2.6-pro",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "xiaomi/mimo-v2.6-pro",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "xiaomi/mimo-v2.6-pro",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "xiaomi/mimo-v2.6-pro",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "xiaomi/mimo-v2.6-pro-ultraspeed",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "xiaomi/mimo-v2.6-pro-ultraspeed",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "audio",
+   "ref_id": "xiaomi/mimo-v2.6-pro-ultraspeed",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "xiaomi/mimo-v2.6-pro-ultraspeed",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "xiaomi/mimo-v2.6-pro-ultraspeed",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "zhipuai/glm-4.5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "zhipuai/glm-4.5",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "zhipuai/glm-4.5-air",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "zhipuai/glm-4.5-air",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "zhipuai/glm-4.5-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "zhipuai/glm-4.5-flash",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "zhipuai/glm-4.5v",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "zhipuai/glm-4.5v",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "zhipuai/glm-4.5v",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "zhipuai/glm-4.5v",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "zhipuai/glm-4.6",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "zhipuai/glm-4.6",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "zhipuai/glm-4.6v",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "zhipuai/glm-4.6v",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "zhipuai/glm-4.6v",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "zhipuai/glm-4.6v",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "zhipuai/glm-4.6v-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "zhipuai/glm-4.6v-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "zhipuai/glm-4.6v-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "zhipuai/glm-4.6v-flash",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "zhipuai/glm-4.7",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "zhipuai/glm-4.7",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "zhipuai/glm-4.7-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "zhipuai/glm-4.7-flash",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "zhipuai/glm-4.7-flashx",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "zhipuai/glm-4.7-flashx",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "zhipuai/glm-5",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "zhipuai/glm-5",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "zhipuai/glm-5.1",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "zhipuai/glm-5.1",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "zhipuai/glm-5.2",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "zhipuai/glm-5.2",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "zhipuai/glm-5.3",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "zhipuai/glm-5.3",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "zhipuai/glm-5.3-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "zhipuai/glm-5.3-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "zhipuai/glm-5.3-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "zhipuai/glm-5.3-flash",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "zhipuai/glm-5.3-flash",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "zhipuai/glm-5.3-flashx-legal",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "zhipuai/glm-5.3-flashx-legal",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "zhipuai/glm-5.3-flashx-legal",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "zhipuai/glm-5.3-flashx-legal",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "zhipuai/glm-5.3-flashx-legal",
+   "side": "output",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "zhipuai/glm-5v-turbo",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "image",
+   "ref_id": "zhipuai/glm-5v-turbo",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "video",
+   "ref_id": "zhipuai/glm-5v-turbo",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "pdf",
+   "ref_id": "zhipuai/glm-5v-turbo",
+   "side": "input",
+   "source": "models.dev"
+  },
+  {
+   "kind": "text",
+   "ref_id": "zhipuai/glm-5v-turbo",
+   "side": "output",
+   "source": "models.dev"
+  }
+ ],
  "models": [
   {
    "creator": "openai",

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-08
+- Free and Anonymous in the Special filter and a Free and anonymous tab, input type icons and saved-model counts per endpoint.
+
 ## [0.34.2] - 2026-12-07
 - With Plan first off, menus, the Map panel and keys run in one press; the Map keys p and h, and a help window that lists every key.
 

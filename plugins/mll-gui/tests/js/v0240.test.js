@@ -57,7 +57,7 @@ test("AT1: okHref takes the targets and the old links; nothing looser", () => {
 // ---------------------------------------------------------------- AT2 the tab strip
 test("AT2: Discover's tabs, hashes and key moves (DOM-free)", () => {
   assert.deepStrictEqual(M.discover.TABS.map((t) => [t.id, t.label]),
-    [["endpoints", "Endpoints and hosts"], ["free", "Free models"], ["watchlist", "Watchlist"]]);
+    [["endpoints", "Endpoints and hosts"], ["free", "Free and anonymous"], ["watchlist", "Watchlist"]]);
   const ids = M.discover.TABS.map((t) => t.id);
   assert.strictEqual(M.discoverNextTab(ids, "endpoints", "ArrowRight"), "free");
   assert.strictEqual(M.discoverNextTab(ids, "watchlist", "ArrowRight"), "endpoints");
@@ -100,7 +100,8 @@ test("AT3: filterModels's special: none, any, one category, combined with the ot
 test("AT3: specialOptions: all, any special (N), then the categories present with counts, in the catalogue's order", () => {
   assert.deepStrictEqual(M.specialOptions(DOC), [
     { value: "", label: "all" }, { value: "*", label: "any special (3)" },
-    { value: "nokey_chat", label: "chat without a key (1)" }, { value: "free", label: "free offer (2)" },
+    // 0.35.0 (core 0.54.0): Anonymous and Free carry their explanation as the option's title (specialcat.js EXPLAIN)
+    { value: "nokey_chat", label: "chat without a key (1)", title: M.ANON_HELP + "." }, { value: "free", label: "free offer (2)", title: "Free: no cost." },
     { value: "watch:cyber", label: "watchlist: cyber (1)" }]);
   assert.deepStrictEqual(M.specialOptions({ special: DOC.special, models: [] }), [{ value: "", label: "all" }, { value: "*", label: "any special (0)" }]);
   assert.deepStrictEqual(M.specialOptions(null), [{ value: "", label: "all" }, { value: "*", label: "any special (0)" }]);
@@ -118,7 +119,7 @@ test("AT3: specialValue: a category no longer present falls back to any special"
 test("AT6: palette views use the Discover hashes; no #/special or #/endpoints hash", () => {
   const views = M.paletteItems([], {}).filter((i) => i.kind === "view");
   const pairs = views.map((v) => [v.label, v.hash]);
-  for (const p of [["Discover", "#/discover"], ["Endpoints and hosts", "#/discover/endpoints"], ["Free models", "#/discover/free"],
+  for (const p of [["Discover", "#/discover"], ["Endpoints and hosts", "#/discover/endpoints"], ["Free and anonymous models", "#/discover/free"],
                    ["Watchlist", "#/discover/watchlist"], ["Special models in the catalogue", "#/models/list/special"]]) {
     assert.ok(pairs.some((x) => x[0] === p[0] && x[1] === p[1]), p.join(" "));
   }

@@ -234,6 +234,13 @@ def create_app(lens: ModelLens | None = None) -> Starlette:
 
     # v0.33.0: free offers, read-only (the same documents as `free list/show/status --json`); model ids
     # carry `/` and `:`, so the offer is a query, not a path parameter. No update route (it sends requests).
+    def _endpoint_profiles() -> list:        # v0.54.0: the saved part of `free list`
+        out = []
+        for r in lens.store.list():
+            if r.get("kind") == "endpoint" and (p := lens.store.get(r["id"])) is not None:
+                out.append(p)
+        return out
+
     def _free_doc(call):
         try:
             return JSONResponse(call())
@@ -244,7 +251,7 @@ def create_app(lens: ModelLens | None = None) -> Starlette:
         from .free import views
         q = req.query_params
         return _free_doc(lambda: views.list_doc(q.get("provider"), q.get("source"),
-                                                q.get("all") in ("1", "true")))
+                                                q.get("all") in ("1", "true"), profiles=_endpoint_profiles()))
 
     async def free_offer(req):
         from .free import views

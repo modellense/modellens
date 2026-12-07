@@ -72,6 +72,11 @@ Backends
   v0.52.1 (KEYLESS_CHAT_MODES, not in STUB_MODES): keyless-chat (chat POSTs answer like chat-echo when they carry no
   Authorization/x-api-key header and a 403 "authentication failed" with a provider link (KEYLESS_CHAT_403) when they
   do; GETs as the plain stub), ratelimit-body (every chat POST gets a 400 {"message": "API rate limit exceeded"}).
+  v0.54.0 (GATEWAY_CHAT_MODES, not in STUB_MODES): gateway-cost (every 200 chat reply carries OpenRouter-style usage
+  accounting: `usage.cost` 0, `is_byok` false, `cost_details`), gateway-byok (cost 0 with `is_byok` true),
+  gateway-cost-paid (cost 0.00012, `is_byok` false), keyless-401 (a chat POST without a credential gets a 401
+  "missing api key"; keyed ones the plain stub's reply), keyless-429 (a chat POST without a credential gets a 429).
+  In these modes GET /_stub/seen returns [{"method", "path", "keyed"}] of every chat POST (tests assert no credential).
   v0.43.4 (CUT_MODES, not in STUB_MODES; field trial B1): cut-reply (every chat POST gets a 200 with its full
   Content-Length, half of the body, then the connection is closed: a transport error mid-reply; GETs as the plain stub).
   v0.31.0 (reference data; REFDATA_MODES, not in STUB_MODES): refdata-modelsdev (GET /api.json serves a trimmed copy
@@ -206,6 +211,8 @@ CUT_MODES = ("cut-reply",)
 # v0.52.1 (field trial): an endpoint that answers anonymous chats and refuses a key it does not
 # know, and a rate limit said only in the body. Not in STUB_MODES (route goldens enumerate those).
 KEYLESS_CHAT_MODES = ("keyless-chat", "ratelimit-body")
+GATEWAY_CHAT_MODES = ("gateway-cost", "gateway-byok", "gateway-cost-paid", "keyless-401", "keyless-429")   # v0.54.0
+GATEWAY_COST = {"gateway-cost": (0, False), "gateway-byok": (0, True), "gateway-cost-paid": (0.00012, False)}
 KEYLESS_CHAT_403 = {"message": "Forbidden: authentication failed. Please generate a new one at "
                                "https://keys.example/oauth/authorize?token=stub0"}
 RATELIMIT_BODY = {"message": "API rate limit exceeded"}
@@ -1010,7 +1017,7 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--mode", choices=STUB_MODES + nokey_modes() + CANARY_MODES + INDICATOR_MODES + SWEEP_MODES + TIMING_MODES
                     + REFDATA_MODES + VANISH_MODES + AA_MODES + FREE_MODES + GUARD_CURLY_MODES + CHAT_MODES + MEDIA_MODES
                     + LISTING_PATH_MODES + RDAP_MODES + REPLY_RETRY_MODES + REPLY_PROVIDER_MODES + CUT_MODES + PROXY_MODES
-                    + FAMILY_MODES + DRIFT_SEVERITY_MODES + KEYLESS_CHAT_MODES,
+                    + FAMILY_MODES + DRIFT_SEVERITY_MODES + KEYLESS_CHAT_MODES + GATEWAY_CHAT_MODES,
                     help="stub: edge-case mode")
     ap.add_argument("--leak-log", default=None, help="stub, mode leaky-reseller: append every prompt to this JSON-lines "
                                                      "file (v0.28.0)")
@@ -1575,6 +1582,13 @@ def make_stub_app(mode: str | None = None, max_requests: int = 1000, seed: int =
                 return JSONResponse(RATELIMIT_BODY, 400)
             if "authorization" in req.headers or "x-api-key" in req.headers:
                 return JSONResponse(KEYLESS_CHAT_403, 403)
+        if mode in GATEWAY_CHAT_MODES and req.method == "POST":     # v0.54.0
+            keyed = "authorization" in req.headers or "x-api-key" in req.headers
+            state.setdefault("seen", []).append({"method": "POST", "path": req.url.path, "keyed": keyed})
+            if mode == "keyless-401" and not keyed:
+                return _shaped(anthropic, 401, "authentication_error", "missing api key")
+            if mode == "keyless-429" and not keyed:
+                return _shaped(anthropic, 429, "rate_limit_error", "rate limited")
         if mode in CUT_MODES and req.method == "POST":        # v0.43.4: half a reply, then the connection closes
             return _CutReply()
         if mode == "retry-after" and not state.get("retry_sent"):     # v0.43.0: the run's first chat POST only
@@ -1688,6 +1702,10 @@ def make_stub_app(mode: str | None = None, max_requests: int = 1000, seed: int =
             return JSONResponse(body, headers=ANTHROPIC_HEADERS if anthropic else OPENAI_HEADERS)
         if mode == "passthrough":                              # v0.29.0
             return JSONResponse(body, headers=PASSTHROUGH_HEADERS)
+        if mode in GATEWAY_COST and isinstance(body, dict):   # v0.54.0: OpenRouter-style usage accounting
+            cost, byok = GATEWAY_COST[mode]
+            u = body.setdefault("usage", {}) if isinstance(body.get("usage", {}), dict) else {}
+            u.update({"cost": cost, "is_byok": byok, "cost_details": {"upstream_inference_cost": None}})
         return JSONResponse(body)
 
     async def chat(req: Request):
@@ -1697,6 +1715,8 @@ def make_stub_app(mode: str | None = None, max_requests: int = 1000, seed: int =
         return await handle(req, anthropic=True)
 
     async def other(req: Request):     # v0.16.0: unknown paths (service probes)
+        if mode in GATEWAY_CHAT_MODES and req.method == "GET" and req.url.path == "/_stub/seen":   # v0.54.0
+            return JSONResponse(state.get("seen", []))
         if mode in FREE_MODES and (r := free(req)) is not None:
             return r
         if mode in RDAP_MODES:                                  # v0.42.0: bootstrap + RDAP (rdap_reply)

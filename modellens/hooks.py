@@ -346,7 +346,8 @@ def make_plan(command: str, base_url: str, provider: str, model: str | None, api
 
 
 KEYLESS_STAGES = ("keyless", "listing paths (no key)",     # v0.41.0: stages sent without any credential
-                  "host details")                           # v0.42.0 (review M5): DNS and the RDAP registries
+                  "host details",                           # v0.42.0 (review M5): DNS and the RDAP registries
+                  "anonymous check", "free:anonymous-check")      # v0.54.0: the anonymous check
 # v0.42.0 (review M5): stages whose requests go somewhere other than the target; the plan document and text say where
 STAGE_DESTINATIONS = {"host details": "the resolver and the RDAP registries (not the endpoint)"}
 
@@ -531,8 +532,24 @@ def current_command() -> str:
     return ctx["command"] if ctx else "library"
 
 
+# v0.54.0: set around the anonymous check only (`unrecorded`): an unkeyed request bills nobody, so
+# its record never reaches a plugin (no mll-cost ledger row, no usage under the no-key alias)
+_UNRECORDED: contextvars.ContextVar[bool] = contextvars.ContextVar("mll_unrecorded", default=False)
+
+
+@contextlib.contextmanager
+def unrecorded():
+    tok = _UNRECORDED.set(True)
+    try:
+        yield
+    finally:
+        _UNRECORDED.reset(tok)
+
+
 def after(make_record: Callable[[str], RequestRecord]) -> None:
     """Deliver one request record (built only when someone listens). Never raises."""
+    if _UNRECORDED.get():
+        return
     ls = _listeners("after_request")
     if not ls:
         return

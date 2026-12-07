@@ -6,6 +6,7 @@ temporary home, in-process models.dev stub, plugins off)."""
 from __future__ import annotations
 
 import json
+import re
 
 import refdata_golden_capture as gc
 
@@ -17,9 +18,28 @@ F1_STEPS = {"update-sonnet-conflict", "show-sonnet-conflict", "show-sonnet-confl
             "status-after-conflict", "price-check-final"}
 
 
+# 0.54.0 (recorded exception): `refdata show` gains `inputs:`/`outputs:` lines and `mll show`
+# an `inputs:` line from models.dev's modalities (the shipped snapshot and the stub's trimmed record carry them). The
+# cut helper drops exactly those lines from text output before the comparison; the golden files are unchanged, `--json`
+# documents are compared whole, and a step may differ only by such lines.
+INPUT_LINES = re.compile(r"^  (?:inputs|outputs): [^\n]*\n", re.M)
+
+
+def cut_inputs(steps: dict) -> tuple[dict, int]:
+    """(steps with the 0.54.0 input lines cut from every text output, how many lines were cut)."""
+    out, n = {}, 0
+    for step, v in steps.items():
+        if isinstance(v, dict) and isinstance(v.get("out"), str) and "--json" not in (v.get("argv") or []):
+            text, k = INPUT_LINES.subn("", v["out"])
+            v, n = {**v, "out": text}, n + k
+        out[step] = v
+    return out, n
+
+
 def test_a6_refdata_commands_and_price_check_match_v0310():
     want = json.loads(gc.GOLDEN.read_text(encoding="utf-8"))
-    got = json.loads(gc.dumps(gc.capture()))
+    got, cut = cut_inputs(json.loads(gc.dumps(gc.capture())))
+    assert cut >= 3                     # the exception is exercised (refdata show and mll show print the lines)
     assert sorted(got) == sorted(want)
     upd = got["update-sonnet-conflict"]
     assert upd["exit"] == 1 and "stored models would go (fewer than half kept): source skipped" in upd["out"], upd

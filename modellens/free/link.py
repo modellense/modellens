@@ -12,6 +12,7 @@ from typing import Any
 
 from ..schemas import Evidence
 from . import CONFIDENCE, FIELD, SOURCE_PREFIX
+from .tiers import is_free
 
 
 def _same_base(a: str | None, b: str | None) -> bool:
@@ -59,6 +60,8 @@ def matching(offers: list[dict], sources: dict, location: str | None, model: str
         if o.get("status") != "current":
             continue
         if redistributable_only and not (sources.get(o["source"]) or {}).get("redistributable"):
+            continue
+        if not is_free(o):                 # v0.54.0: a `free: false` tiers row (unauth only) never links as free
             continue
         if offer_links(o, location, model, bases):
             out.append(o)

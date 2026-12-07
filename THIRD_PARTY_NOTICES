@@ -20,12 +20,13 @@ models.dev reference data (derived data shipped with the core, v0.31.0)
 
   path:        modellens/refdata/snapshot.json
                (models.dev's creator-provider rows: model ids, names, families, release and knowledge dates,
-               open-weights flags and base prices, beside ModelLens's own creators.yaml rows; built by
-               scripts/refdata_snapshot.py from the recorded reply below; also carries this notice)
+               open-weights flags, base prices and input/output modalities, beside ModelLens's own
+               creators.yaml rows; built by scripts/refdata_snapshot.py from the recorded reply below; also carries
+               this notice)
   source:      https://models.dev/api.json, one GET on 2026-11-26T07:04:17Z (owner-approved record,
                tests/fixtures/fld/records/modelsdev-2026-11-26/api.json.gz, sha256
                0a93fa52761a70bc4f96eaea50586c3e1abe477ec41cc9c99a0b639b8afad4ef); github.com/anomalyco/models.dev
-  sha256:      d437846e47f40dbce00650f0615aa7d8de948159a5cc8fc743bb35fb004b81ba (the snapshot as shipped)
+  sha256:      157cb5ce1d24ea9d013319ef86c0a33ba44459363b0ab5df80256fff19d62dd6 (the snapshot as shipped)
   licence:     MIT
   notice:      Copyright (c) 2025 models.dev
 

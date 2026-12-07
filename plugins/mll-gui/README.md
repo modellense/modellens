@@ -244,6 +244,37 @@ click, Enter or Space opens the tab, and each tab has its own link).
   run). The summary line counts the offers read and those shown with their profile; free tiers change. The cached list
   goes stale (and is read again on opening) when a profile, the free store or the overlay changed.
 
+## Free, Anonymous, saved models and input icons (0.35.0, needs modellens 0.54.0)
+
+Two words are shown and never mixed: **Free** means no cost; **Anonymous** means it works with no credentials at all (no
+API key, and no OAuth, Bearer token or other authorization header). Each badge's tooltip says how mll knows (a free
+offer per the listing, a free tier row, the gateway's usage field reporting cost 0; an anonymous check that answered on a
+date, or the provider's guide with its limits). A model can carry both. Evidence for a closer look; nothing is sent when
+a list is shown.
+
+- **Special filter.** The categories come from the core's one rule set (`plugin_api.special_categories`), each model with
+  its reason: the option's tooltip names the reasons, a Models list row's tooltip names its own. The filter offers
+  **Free** and **Anonymous** (plus the watchlist categories). The core also marks a model
+  whose models listing answered without a key; that stays in the data and is not a filter option.
+- **Discover → Free and anonymous** (the tab was Free models). Two groups: **Free models** (the **Saved models** first: the saved models the core puts in
+  the free category, each a link to its workspace and On the map; then the offers, with a saved model an offer links
+  named under that offer, never twice) and **Anonymous models** (the core's list, the free offers that are also
+  anonymous, and the saved Anonymous models). An offer's **Anonymous** cell shows the anonymous check's result in its
+  tooltip; a refused check is a dash (its tooltip text is also its accessible label, so screen readers read it). A model
+  that is both shows **Free · Anonymous**, in that order; **Where** is the full base URL. With no offers stored the tab says
+  "No offers stored yet. Run Update." The Map legend names **Anonymous** once; a model's hover line says whether chat or
+  a media input answered.
+- **Discover → Endpoints.** Each endpoint row and card shows **N saved** (saved profiles at that endpoint, counted by the
+  core's `location_key`); a click opens the Models list filtered to them (a note above the list with **Show all**).
+  Endpoints you probed that no endpoints.yaml names are listed under **Saved endpoints**, each with the same button.
+- **Watchlist.** The "profiles with no match" count is a button: the Models list without the listed profiles.
+- **Input icons.** What a model takes as input (`plugin_api.profile_inputs`: text, image, audio, video, PDF, from
+  models.dev, measured by `probe --media`, or a chat that answered) as small glyphs of our own in Models list rows, the
+  Map side panel's Info tab (with a one-line legend under it), Overview and the Free tab's saved rows. Each is an image
+  with a label and tooltip such as "Input: image (models.dev)"; a measured "no" is struck through ("Input: no audio
+  (measured)"). Free offers carry no icons (no exact offer-to-reference match is available to the GUI).
+- `drift --no-chat-check` is refused in Commands (it goes only with `--every`, which runs in a terminal).
+
 ## When the GUI process stops
 If the `mll gui` process stops (Ctrl-C, a kill), the page is covered by a dimmed, blurred screen: "The ModelLens GUI process has
 stopped. Waiting for it to start again…". The page underneath takes no clicks, keys or focus. It checks `GET /api/ping` every

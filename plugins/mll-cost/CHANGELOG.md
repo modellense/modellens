@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.1.11] - 2026-12-08
+- Requests sent without any credential carry no cost in the estimate.
+
 ## [0.1.10] - 2026-12-06
 - Clearer command help.
 

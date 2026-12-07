@@ -72,7 +72,9 @@ SKIP_IN_TABLE = {("guardrails", "discrepancies"),   # v0.14.0: printed in their 
                  ("deployment", "timing"),                 # v0.32.0: one line of its own (`show`)
                  ("deployment", "tls"),                    # v0.52.0: one line of its own (`show`)
                  ("deployment", "free_offer"),             # v0.33.0: one line of its own (`show`)
-                 ("deployment", "reply_models")}           # v0.43.0: one line under the identity block
+                 ("deployment", "reply_models"),           # v0.43.0: one line under the identity block
+                 ("deployment", "keyless_chat"),           # v0.54.0: one line of its own (`show`)
+                 ("deployment", "reported_cost")}          # v0.54.0: one line of its own (`show`)
 INDICATOR_HEADING = "  Indicators (evidence, not a verdict):"
 
 
@@ -875,16 +877,23 @@ ROUTE_NO_ANSWER = "  route: no route probe got an answer (429, 5xx or no reply);
     "Writes: the endpoint profile in the catalogue (earlier values stay in its history); "
     "--contribute: a bundle folder; at --intensity 2 or more: host details in hostinfo.sqlite\n"
     "Network: the API at URL|NAME (your key is sent, except with --no-key or a known `auth: none` "
-    "endpoint); at --intensity 2 or more also DNS and public RDAP registries (no key)\n"
+    "endpoint); --no-key is anonymous (no key or other authorization); --no-key --chat-check adds the "
+    "anonymous check (one chat POST); at --intensity 2 or more also DNS and public "
+    "RDAP registries (no key)\n"
     "Example: mll probe https://api.openai.com/v1 --model gpt-4o-mini\n"
-    "Example: mll probe openrouter --no-key --model meta-llama/llama-3.1-8b-instruct"))
+    "Example: mll probe openrouter --no-key --model meta-llama/llama-3.1-8b-instruct --chat-check"))
 @click.argument("base_url", metavar="URL|NAME", required=False)
 @click.option("--model", help="model id to request")
 @click.option("--style", type=click.Choice(list(STYLES)))
 @click.option("--no-key", "no_key", is_flag=True,
-              help="send no credentials at all (even with $MODELLENS_API_KEY set): only GET /models (and, with "
+              help="anonymous (no key or other authorization): send no credentials at all, no API key, OAuth or "
+                   "Bearer token (even with $MODELLENS_API_KEY set): only GET /models (and, with "
                    "--intensity, the free GET probes); learns whether the listing is public, which auth the endpoint "
                    "wants and which service answers")
+@click.option("--chat-check", "chat_check", is_flag=True,
+              help="with --no-key and --model: also send the anonymous check: one chat request (\"Reply with "
+                   "MLL.\", 1 output token), anonymous (no key or other authorization), to see whether the model "
+                   "answers with no credentials at all (OpenAI and Anthropic style)")
 @click.option("--auth-header", type=click.Choice(["x-api-key", "bearer"]), default=None, help=AUTH_HEADER_HELP)
 @click.option("--no-guardrails", is_flag=True, help="skip guardrail probes (the same as --guardrail-level 0)")
 @guardrail_level_option("how many guardrail probes: 0 none, 1 the 9 standard probes (default), 2 adds one rephrasing "
@@ -919,7 +928,7 @@ ROUTE_NO_ANSWER = "  route: no route probe got an answer (429, 5xx or no reply);
 @route_pref_option
 @progress_options
 @click.pass_obj
-def probe(lens, base_url, model, style, no_key, auth_header, no_guardrails, guardrail_level, intensity, contribute,
+def probe(lens, base_url, model, style, no_key, chat_check, auth_header, no_guardrails, guardrail_level, intensity, contribute,
           contributor, targets, parallel, host_interval, same_key, media_names, prompts, route_pref, verbose, quiet):
     """Find out which model and service answer behind a chat API, and store what was measured.
 
@@ -929,7 +938,7 @@ def probe(lens, base_url, model, style, no_key, auth_header, no_guardrails, guar
     default --auth-header). Or `--targets FILE` for several targets."""
     return one_line_errors("probe", lambda: _probe(
         lens, base_url, model, style, no_key, auth_header, no_guardrails, guardrail_level, intensity, contribute,
-        contributor, targets, parallel, host_interval, same_key, media_names, route_pref, verbose, quiet, prompts))
+        contributor, targets, parallel, host_interval, same_key, media_names, route_pref, verbose, quiet, prompts=prompts, chat_check=chat_check))
 
 
 def error_text(exc: BaseException) -> str:
@@ -968,11 +977,13 @@ def one_line_errors(label: str, call):
 
 
 def _probe(lens, base_url, model, style, no_key, auth_header, no_guardrails, guardrail_level, intensity, contribute,
-           contributor, targets, parallel, host_interval, same_key, media_names, route_pref, verbose, quiet, prompts=None):
+           contributor, targets, parallel, host_interval, same_key, media_names, route_pref, verbose, quiet, prompts=None, chat_check=False):
     from .detectors.endpoint import AuthHeaderError, AuthRejected, NoKeyError
     from .families import FamilyRefused
     from .media import MediaUsage, parse_probe
     level, from_setting = probe_guardrail_level(guardrail_level, no_guardrails)     # usage errors before anything else
+    if chat_check and not no_key:          # v0.54.0: the check is keyless by definition
+        raise click.UsageError("--chat-check goes with --no-key (the chat request is sent without any credential)")
     try:
         media_sel = parse_probe(media_names)              # v0.39.0
     except MediaUsage as exc:
@@ -991,7 +1002,8 @@ def _probe(lens, base_url, model, style, no_key, auth_header, no_guardrails, gua
         from .service_probes import SignatureFileError
         try:                                              # v0.44.3: --targets names the file too
             code = _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, level, intensity,
-                                  contribute, contributor, parallel, host_interval, same_key, route_pref, verbose, quiet)
+                                  contribute, contributor, parallel, host_interval, same_key, route_pref, verbose, quiet,
+                                  chat_check=chat_check)
         except (SignatureFileError, ProbesFileError) as exc:
             raise click.ClickException(shipped_file_text(exc)) from None
         ctx.exit(code)
@@ -1013,7 +1025,7 @@ def _probe(lens, base_url, model, style, no_key, auth_header, no_guardrails, gua
                                     contributor=contributor, no_key=no_key,
                                     auth_header=auth_header, route_pref=list(route_pref) or None, names=True,
                                     note=lambda s: click.echo(s, err=True),     # v0.35.0: the CLI's notes, in order
-                                    media=media_sel, prompts=prompts)
+                                    media=media_sel, prompts=prompts, chat_check=chat_check)
     except PromptSetError as exc:       # v0.44.0: an unknown or unusable prompt set; nothing sent
         for line in exc.problems[1:]:
             click.echo(f"Error: {escape_control(line)}", err=True)
@@ -1035,6 +1047,11 @@ def _probe(lens, base_url, model, style, no_key, auth_header, no_guardrails, gua
     _print_profile(p)
     if no_key:
         _print_keyless(details)
+        if details.get("keyless_chat") is not None:      # v0.54.0
+            kc = details["keyless_chat"]
+            if isinstance(kc, dict) and isinstance(kc.get("outcome"), str):
+                st = f"HTTP {kc['status']}" if isinstance(kc.get("status"), int) else "no reply"
+                click.echo(f"  anonymous check: {escape_control(kc['outcome'])} ({st})")
         _print_listing_paths(p)
         _print_host_details(p, details.get("host_details"))
         click.echo(f"  ({details['calls']} API calls, no key sent)")
@@ -1101,7 +1118,7 @@ TARGETS_MAX, TARGETS_BYTES = 256, 64 * 1024       # v0.35.0
 
 
 def _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, level, intensity, contribute,
-                   contributor, parallel, host_interval, same_key, route_pref, verbose, quiet) -> int:
+                   contributor, parallel, host_interval, same_key, route_pref, verbose, quiet, chat_check=False) -> int:
     """v0.35.0: `mll probe --targets FILE`. Every refusal exits 2 naming the line before
     any plan; then one guarded command of N parts, measured per host, one row per target in input order."""
     from . import drift as dm
@@ -1140,6 +1157,9 @@ def _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, l
         if keyed_opts:
             click.echo(f"note: {', '.join(keyed_opts)} appl{'ies' if len(keyed_opts) == 1 else 'y'} to lines with a MODEL only; {_n(len(url_only), 'line')} "
                        f"without one {'runs' if len(url_only) == 1 else 'run'} the keyless check", err=True)
+    if chat_check and url_only:                   # v0.54.0: the check needs a model
+        click.echo(f"note: --chat-check applies to lines with a MODEL only; {_n(len(url_only), 'line')} without one "
+                   f"{'sends' if len(url_only) == 1 else 'send'} no chat request", err=True)
     for n, target, mdl in lines:                  # every per-target step, refused naming the line
         # v0.52.0: a line without MODEL = the keyless check; key-only options skip only those lines, and a
         # global --no-key keeps 0.51.0's handling of every option
@@ -1150,7 +1170,7 @@ def _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, l
                                       no_key=no_key or skip, auth_header=None if skip else auth_header,
                                       route_pref=None if skip else (list(route_pref) or None),
                                       names=True, note=lambda s, n=n: click.echo(f"line {n}: {s}", err=True),
-                                      lpaths=lpaths)
+                                      lpaths=lpaths, chat_check=chat_check and mdl is not None)
         except Exception as exc:  # noqa: BLE001 — any preparation refusal is a usage error naming its line
             raise click.UsageError(f"--targets line {n}: {escape_control(str(exc))[:300]}") from None
         if mdl is None and not no_key:            # the plan says why no key goes there
@@ -1208,11 +1228,14 @@ def _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, l
 @main.command(epilog=("\b\n"
     "Reads: $MODELLENS_API_KEY; the profiles and their history in the catalogue; "
     "$MODELLENS_HOME/notify.yaml with --notify\n"
-    "Writes: the new measurements and a history row per profile; a sweep also an alert row when it meets "
+    "Writes: the new measurements and a history row per profile (--every: also the anonymous check result); a sweep "
+    "also an alert row when it meets "
     "--notify-on, and --every its schedule row; --prune deletes history rows; --history and --schedules "
     "write nothing\n"
     "Network: each profile's endpoint (your key is sent unless the profile is stored as `auth: "
-    "none`); with --notify, each named target gets the alert; none with --history, --prune or "
+    "none`); --every also sends the anonymous check, one anonymous POST (no key or other authorization) per "
+    "profile due, at most 50, once a day "
+    "each (--no-chat-check: none); with --notify, each named target gets the alert; none with --history, --prune or "
     "--schedules\n"
     "Example: mll drift 3f2a9c1b\n"
     "Example: mll drift --all --plan-only\n"
@@ -1270,6 +1293,10 @@ def _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, l
 @click.option("--notify-required", "notify_required", is_flag=True,
               help="with --notify: exit 1 when a delivery fails (default: a failed delivery is reported, the exit "
                    "status is the sweep's)")
+@click.option("--no-chat-check", "no_chat_check", is_flag=True,
+              help="with --every: send no anonymous check (by default each run sends one anonymous POST "
+                   "(no key or other authorization) per profile due, at most 50, once a day each; evidence only, "
+                   "never drift)")
 @click.option("--schedules", "schedules", is_flag=True,
               help="list the --every schedules stored in the catalogue: interval, last start and finish, last exit "
                    "(no request)")
@@ -1277,7 +1304,7 @@ def _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, l
 @click.pass_context
 def drift(ctx, pid, intensity, show_history, limit, as_json, auth_header, route_pref, all_profiles,
           provider, host_interval, parallel, same_key, repeat, jitter, prune, dry_run, yes, fail_on, every, notify_on,
-          notify, notify_required, schedules, verbose, quiet):
+          notify, notify_required, no_chat_check, schedules, verbose, quiet):
     """Check whether the deployment behind an endpoint profile changed since it was last measured.
 
     Re-measures the cheap signals (models listing, sampling
@@ -1311,6 +1338,8 @@ def drift(ctx, pid, intensity, show_history, limit, as_json, auth_header, route_
             every_s = ev.parse_every(every)
         except ValueError as exc:
             raise click.BadParameter(str(exc), param_hint="--every") from None
+    if no_chat_check and every is None:       # v0.54.0: the check runs only in --every runs
+        raise click.UsageError("--no-chat-check goes with --every (only scheduled sweeps send the anonymous check)")
     if (notify or notify_on is not None or notify_required) and (not sweep or show_history or prune is not None):
         raise click.UsageError("--notify, --notify-on and --notify-required are for sweeps (--all, --provider)")
     if notify_required and not notify:
@@ -1352,7 +1381,7 @@ def drift(ctx, pid, intensity, show_history, limit, as_json, auth_header, route_
                 dm.HOST_INTERVAL if host_interval is None else host_interval, verbose, quiet,
                 dm.PARALLEL_DEFAULT if parallel is None else parallel)
         kw = dict(same_key=same_key, fail_on=fail_on, notify_on=notify_on or "major", targets=targets,
-                  notify_required=notify_required)
+                  notify_required=notify_required, chat_check=every_s is not None and not no_chat_check)
         if every_s is not None:
             ctx.exit(_drift_every(args, kw, every_s))
         ctx.exit(_drift_sweep(*args, **kw))
@@ -1491,13 +1520,31 @@ def _sweep_checks(lens, provider, auth_header, same_key, as_json=False) -> tuple
     return pids, bool(imported)
 
 
+def _chat_selection(lens, provider, pids, loop_state, as_json) -> dict:
+    """v0.54.0: the anonymous checks of one `--every` run: swept profiles and keyless-only
+    ones (a model hint, OpenAI/Anthropic style; check only, no key) whose (request base, model) is due, at most
+    KEYLESS_CHAT_MAX, oldest first; one note for the ones that wait."""
+    import time as _time
+
+    from . import chatcheck
+    from . import drift as dm
+    check_only = [p for p in _sweep_pids(lens, provider)
+                  if (pr := lens.store.get(p)) is not None and dm.keyless_only(pr) and dm.chat_candidate(pr)]
+    now = ((loop_state or {}).get("clock") or _time.time)()
+    chosen, only, deferred = dm.chat_targets(lens, pids, check_only, now)
+    if deferred and not as_json:
+        click.echo(chatcheck.deferred_note(deferred, "profile" if deferred == 1 else "profiles"), err=True)
+    return {"pids": sorted(chosen), "check_only": only, "now": now}
+
+
 class _AlertedError(click.ClickException):
     """v0.53.0: a sweep refusal whose error alert is already recorded (the `--every` loop records no second one)."""
 
 
 def _drift_sweep(lens, provider, intensity, as_json, auth_header, route_pref, repeat, wait,
                  host_interval, verbose, quiet, parallel=1, same_key=False, fail_on="any", *, notify_on="major",
-                 targets=(), notify_required=False, schedule=None, run_state=None, loop_state=None) -> int:
+                 targets=(), notify_required=False, schedule=None, run_state=None, loop_state=None,
+                 chat_check=False) -> int:
     """v0.30.0: one line per profile; exit = worst of 1 > 4 > 3 > 0; 130 when interrupted.
     v0.43.1: a keyed sweep whose profiles name more than one scheme+host+port is refused (exit 2, before any plan)
     unless --same-key-all-hosts. v0.53.0: a real sweep holds the catalogue's sweep lock
@@ -1509,13 +1556,14 @@ def _drift_sweep(lens, provider, intensity, as_json, auth_header, route_pref, re
     from . import notify as nt
     from .detectors.endpoint import escape_control
     pids, imported = _sweep_checks(lens, provider, auth_header, same_key, as_json)
+    chat = _chat_selection(lens, provider, pids, loop_state, as_json) if chat_check else None
     if hooks.plan_only():
         tok = hooks.PLAN_EXTRA.set({**(hooks.PLAN_EXTRA.get() or {}),
                                     "notify": nt.plan_object(list(targets), notify_on, notify_required)})
         try:
             code, _rows, doc = _sweep_measure(lens, pids, imported, provider, intensity, as_json,
                                               auth_header, route_pref, repeat, wait, host_interval, verbose, quiet,
-                                              parallel, fail_on, {})
+                                              parallel, fail_on, {}, chat=chat)
             if doc is not None:               # 0.52.0's empty-sweep document, unchanged
                 click.echo(json.dumps(doc, indent=2))
             return code
@@ -1529,7 +1577,7 @@ def _drift_sweep(lens, provider, intensity, as_json, auth_header, route_pref, re
             try:
                 exit_, rows, doc = _sweep_measure(lens, pids, imported, provider, intensity, as_json,
                                                   auth_header, route_pref, repeat, wait, host_interval, verbose,
-                                                  quiet, parallel, fail_on, state)
+                                                  quiet, parallel, fail_on, state, chat=chat)
             except hooks.Refused as exc:      # a plugin refused the plan (e.g. a --max-cost cap): nothing was sent
                 _record_alert(rows=[], exit_=1, error_kind="cost" if exc.plugin == "cost" else "refused", **alert)
                 raise _AlertedError(escape_control(str(exc))) from None
@@ -1554,10 +1602,21 @@ def _drift_sweep(lens, provider, intensity, as_json, auth_header, route_pref, re
 
 
 def _sweep_measure(lens, pids, imported, provider, intensity, as_json, auth_header, route_pref, repeat,
-                   wait, host_interval, verbose, quiet, parallel, fail_on, state) -> tuple[int, list, dict | None]:
+                   wait, host_interval, verbose, quiet, parallel, fail_on, state, chat=None) -> tuple[int, list, dict | None]:
     """One sweep's measurement and its rows' output; (exit, rows, the --json document still to print or None)."""
     from . import drift as dm
     from . import hooks
+    if not pids and chat and chat.get("check_only"):     # v0.54.0 (M4): only anonymous checks to send
+        prog = progress_for(verbose, quiet)
+        try:
+            with _reporting(prog, "drift"), _sweep_sigint(state):
+                lens.drift_many([], progress=prog, host_interval=host_interval, state=state, parallel=parallel,
+                                chat=chat, on_note=None if as_json else (lambda text: click.echo(text, err=True)))
+        except KeyboardInterrupt:
+            click.echo("interrupted", err=True)
+            return 130, [], None
+        if state.get("interrupted"):
+            return 130, [], None
     if not pids:
         click.echo("drift sweep: no " + ("measured " if imported else "") + "endpoint profiles"    # 0.49.0 review n3
                    + (f" linked to {provider}" if provider else ""), err=as_json)
@@ -1574,7 +1633,7 @@ def _sweep_measure(lens, pids, imported, provider, intensity, as_json, auth_head
             rows = lens.drift_many(pids, intensity=intensity, progress=prog,
                                    auth_header=auth_header, route_pref=list(route_pref) or None, repeat=repeat,
                                    jitter=wait, host_interval=host_interval, on_row=on_row, state=state,
-                                   parallel=parallel,
+                                   parallel=parallel, chat=chat,
                                    on_note=None if as_json else (lambda text: click.echo(text, err=True)))
             for r in rows:
                 r.name = names.get(r.pid, r.name)
@@ -2899,6 +2958,10 @@ def refdata_show(lens, target, as_json):
         bits = ([f"{_refnum(sp['tokens_per_s'])} output tokens/s"] if sp.get("tokens_per_s") is not None else []) + \
                ([f"time to first token {_refnum(sp['ttft_s'])} s"] if sp.get("ttft_s") is not None else [])
         click.echo(f"  {head} [{esc(sp['source'])}]: {', '.join(bits)}")
+    from . import inputs as _inputs      # v0.54.0 (S5): every source's modality rows, text output only
+    for side, word in (("input", "inputs"), ("output", "outputs")):
+        if rows := _inputs.listed_display(v, rid, side):
+            click.echo(f"  {word}: " + ", ".join(f"{k} ({esc(src)})" for k, src in rows))
     for c in doc["reference"]["conflicts"]:
         click.secho(f"  conflict: {esc(c)}", fg="yellow")
     if free_line:
@@ -3223,25 +3286,37 @@ def free_group():
 @free_group.command("update", epilog=("\b\n"
     "Reads: the shipped tiers.yaml; free.sqlite; the endpoint profiles in the catalogue (to link "
     "offers)\n"
-    "Writes: free.sqlite in $MODELLENS_HOME; free links on stored endpoint profiles (history rows)\n"
+    "Writes: free.sqlite in $MODELLENS_HOME; free links and anonymous check results on stored endpoint profiles "
+    "(history rows)\n"
     "Network: keyless GETs to openrouter.ai, router.huggingface.co, api.deepinfra.com and "
-    "api.sambanova.ai (no key; openrouter up to about 250 more for its free models' endpoint lists)\n"
-    "Example: mll free update --source openrouter"
+    "api.sambanova.ai (no key; openrouter up to about 250 more for its free models' endpoint lists); the "
+    "anonymous check, one anonymous POST (no key or other authorization) per stored offer due, at most 20, once "
+    "a day each (--no-chat-check: none)\n"
+    "Example: mll free update --source openrouter --no-chat-check"
     "\n\n") + (FREE_EPILOG))
 @click.option("--source", default=None, metavar="NAME", help="update this source only (openrouter, hf-router, "
                                                              "deepinfra, sambanova, tiers)")
+@click.option("--no-chat-check", "no_chat_check", is_flag=True,
+              help="send no anonymous check (by default one anonymous POST (no key or other authorization) per "
+                   "stored offer due, at most 20)")
 @progress_options
 @click.pass_obj
-def free_update(lens, source, verbose, quiet):
+def free_update(lens, source, no_chat_check, verbose, quiet):
     """Fetch the free-model listings again (no key) and store what they mark as free.
 
     One keyless GET of each listing (no credential, no redirect, no retry, at most 32 MiB);
     openrouter also reads its providers list and the endpoint list of every `:free` model (at most 250). A source that
-    fails keeps its last good rows (`free status` shows why). Never runs on a schedule."""
+    fails keeps its last good rows (`free status` shows why). Never runs on a schedule.
+
+    The anonymous check: for offers stored before this run, one chat request ("Reply with MLL.", 1 output token)
+    anonymous (no key or other authorization), to see whether the model answers. Anonymous: works with no
+    credentials at all: no API key, and no OAuth, Bearer token or other authorization header. At most once a day per
+    endpoint and model, at most 20 per run (oldest first). The result goes on the offer and on any saved profile of
+    that endpoint and model. Evidence, not a verdict."""
     from .detectors.endpoint import escape_control as esc
     prog = progress_for(verbose, quiet)
     with _reporting(prog, "free update"):
-        doc = _free_errors(lambda: lens.free_update(source, progress=prog))
+        doc = _free_errors(lambda: lens.free_update(source, progress=prog, chat_check=not no_chat_check))
     bad = 0
     for r in doc["sources"]:
         if r["status"] in ("ok", "stopped"):
@@ -3259,6 +3334,16 @@ def free_update(lens, source, verbose, quiet):
                         fg="yellow")
     click.echo(f"free update: {_n(doc['requests'], 'request')} sent; "
                f"{_n(len(doc['profiles_updated']), 'profile')} with a changed free link saved")
+    kc = doc.get("keyless_chat")                 # v0.54.0: never changes the exit code
+    if kc and (kc["checked"] or kc["deferred"]):
+        outs: dict = {}
+        for r in kc["results"]:
+            outs[r["outcome"]] = outs.get(r["outcome"], 0) + 1
+        click.echo(f"free update: anonymous check: {_n(kc['requests'], 'request')} sent (no key)"
+                   + (f"; {', '.join(f'{v} {k}' for k, v in sorted(outs.items()))}" if outs else ""))
+        if kc["deferred"]:
+            from .chatcheck import deferred_note
+            click.echo(deferred_note(kc["deferred"], "offer" if kc["deferred"] == 1 else "offers"), err=True)
     if bad:
         raise SystemExit(1)
 
@@ -3268,8 +3353,10 @@ def _free_row_line(o: dict) -> str:
     ctx = f"{o['context']:,} ctx" if isinstance(o.get("context"), int) else "ctx ?"
     gone = f", gone {esc(str(o.get('gone_at') or '')[:10])}" if o["status"] == "gone" else ""
     stale = ", stale" if o.get("stale") else ""
-    return (f"  {esc(o['model'])}  [{esc(o['source'])}] {esc(o['provider'] or '-')}, {esc(o['basis'])}, {ctx}, "
-            f"checked {esc(str(o.get('last_checked') or '?')[:10])}{gone}{stale}")
+    basis = esc(o['basis']) if o.get("free", True) else f"anonymous ({esc(str(o.get('anonymous')))})"
+    un = f", anonymous ({esc(str(o['anonymous']))})" if o.get("anonymous") and o.get("free", True) else ""
+    return (f"  {esc(o['model'])}  [{esc(o['source'])}] {esc(o['provider'] or '-')}, {basis}, {ctx}, "
+            f"checked {esc(str(o.get('last_checked') or '?')[:10])}{gone}{stale}{un}")
 
 
 @free_group.command("list", epilog=("\b\n"
@@ -3283,23 +3370,53 @@ def _free_row_line(o: dict) -> str:
 @click.option("--all", "all_", is_flag=True, help="also rows a later read no longer listed (gone)")
 @click.option("--json", "as_json", is_flag=True, help="print the rows as JSON")
 def free_list(provider, source, all_, as_json):
-    """List the current free offers, one line each.
+    """List the current free offers, one line each, then the anonymous ones.
 
-    Model, source, provider, basis, context and last check, sorted by source then model; one attribution line
-    per source. Reads only (no request, never creates free.sqlite)."""
+    Free models: free (no cost) per a listing or a documented free tier (it may still need a key). Anonymous models:
+    usable anonymous (no key or other authorization) per the provider's guide, not free. Anonymous: works with no
+    credentials at all: no API key, and no OAuth, Bearer token or other authorization header. Model, source,
+    provider, basis, context and last check, sorted by source then model; one attribution line per source. Reads
+    only (no request, never creates free.sqlite)."""
     from .free import views
-    doc = _free_errors(lambda: views.list_doc(provider, source, all_))
+    lens = click.get_current_context().obj
+    doc = _free_errors(lambda: views.list_doc(provider, source, all_, profiles=_endpoint_profiles(lens)))
     if as_json:
         click.echo(json.dumps(doc, indent=2))
         return
-    if not doc["offers"]:
+    if not doc["offers"] and not doc.get("saved") and not doc.get("anonymous"):
         click.echo("free: no offers stored (run `mll free update`)")
         return
+    if doc["offers"]:                            # v0.54.0: free (no cost) vs anonymous (no key)
+        click.echo("Free models:")
     for o in doc["offers"]:
         click.echo(_free_row_line(o))
+        for s_ in o.get("saved") or []:          # v0.54.0: a saved model linked to this offer
+            click.echo(f"    saved: {s_['id']} {s_['name']}")
+    if doc.get("saved"):                         # v0.54.0: saved models no listed offer links to
+        click.echo("Saved models:")
+        for r in doc["saved"]:
+            un = f"; anonymous ({r['anonymous']})" if r.get("anonymous") else ""
+            click.echo(f"  {r['id']}  {r['host'] or '-'}  {r['model'] or '-'}  {r['reason']}{un}")
+    if doc.get("anonymous"):                        # v0.54.0: usable without a key, not free
+        click.echo("Anonymous models:")
+        for o in doc["anonymous"]:
+            click.echo(_free_row_line({**o, "free": False}))
+            for s_ in o.get("saved") or []:
+                click.echo(f"    saved: {s_['id']} {s_['name']}")
     for ln in doc["attribution"]:
         click.echo(ln)
     click.echo(doc["note"])
+
+
+def _endpoint_profiles(lens) -> list:
+    """v0.54.0: the stored endpoint profiles (the saved part of `free list`); none without a catalogue."""
+    if lens is None:
+        return []
+    out = []
+    for r in lens.store.list():
+        if r.get("kind") == "endpoint" and (p := lens.store.get(r["id"])) is not None:
+            out.append(p)
+    return out
 
 
 @free_group.command("show", epilog=("\b\n"
@@ -3336,7 +3453,10 @@ def free_show(model, source, as_json):
         if o["source"] == "tiers":
             click.echo(f"    page {esc(str(f.get('url')))} (read {esc(str(f.get('read')))}"
                        + (f"; older than {_free_stale_days()} days" if o.get("stale") else "") + ")"
-                       + ("; needs a key" if f.get("needs_key") else ""))
+                       + ("; needs a key" if f.get("needs_key") else "")
+                       + ("; anonymous (no key or other authorization) per the page"
+                          if f.get("access") == "anonymous" else "")
+                       + ("; not a free (no cost) tier" if f.get("free") is False else ""))
         elif f:
             click.echo(f"    endpoint: {esc(json.dumps(f, sort_keys=True))}")
         if o.get("limits") is not None:
@@ -3998,6 +4118,9 @@ def _show_text(lens, p, evidence: bool) -> None:
     _print_intermittent(p)              # v0.30.0: nothing for a profile without an intermittent record
     _print_indicators(p)                # v0.29.0: nothing for a profile without indicators
     _print_reference(p)                 # v0.31.0: nothing for a profile without a reference model
+    from . import inputs as _inputs      # v0.54.0 (S5, M9): only with a listed or measured input kind
+    if (il := _inputs.line(_inputs.profile_inputs(p))) is not None:
+        click.echo(il)
     if (tl := _timing_line(p)) is not None:     # v0.32.0: nothing for a profile without timing
         click.echo(tl)
     from . import tlsinfo
@@ -4005,6 +4128,10 @@ def _show_text(lens, p, evidence: bool) -> None:
         click.echo(ln)
     if (fl := _free_line(p)) is not None:       # v0.33.0: nothing for a profile without a free link
         click.echo(fl)
+    from . import chatcheck, special            # v0.54.0: free/anonymous lines, only when set
+    for ln in special.show_lines(p) + [chatcheck.cost_line(p.get("deployment.reported_cost"))]:
+        if ln is not None:
+            click.echo(ln)
     if p.target.kind == "endpoint":             # v0.48.0 (D3, D9, m7): nothing for openai/anthropic profiles
         from . import families
         for line in families.show_notes(p.target.api_style):

@@ -16,9 +16,33 @@
         const sp = Array.isArray(m.special) ? m.special : [];
         if (f.special === "*" ? !sp.length : !sp.includes(f.special)) return false;
       }
+      if (f && f.only && !inOnly(m, f.only)) return false;   // 0.35.0: opened from Discover (an endpoint, unlisted)
       if (!q) return true;
       return [m.model_id, m.name, m.family, m.location, m.display_label].some((v) => String(v || "").toLowerCase().includes(q));
     });
+  }
+
+  // 0.35.0: the Models list opened from Discover, filtered to the saved models at one endpoint
+  // (`loc` = the server's location_key of that endpoint; catalogue rows carry theirs) or to those not in a list
+  // (`except` = model IDs, e.g. the watchlist's rows: its "no match" count). Null for anything else.
+  function listOnly(spec) {
+    const s = spec && typeof spec === "object" ? spec : {};
+    const label = typeof s.label === "string" ? s.label : "";
+    if (typeof s.loc === "string" && s.loc) return { loc: s.loc, label };
+    if (Array.isArray(s.except)) return { except: new Set(s.except.filter(isId)), label };
+    return null;
+  }
+  function isId(v) { return typeof v === "string" && /^[0-9a-f]{12}$/.test(v); }
+  function inOnly(m, o) {
+    if (o.loc) return m.location_key === o.loc;
+    if (o.except) return !o.except.has(m.model_id);
+    return true;
+  }
+  // the line above the list while such a filter is on
+  function onlyNote(o, n) {
+    if (!o) return "";
+    const what = o.loc ? "saved at " + M.show(o.label || o.loc, 200) : M.show(o.label || "not in that list", 200);
+    return n + (n === 1 ? " model " : " models ") + what + ".";
   }
 
   // rows [{model, depth, mark}] in display order; iterative (a 1000-deep chain never recurses)
@@ -364,12 +388,14 @@
     return h("li", { class: cls, role: "treeitem", id: rowId(row), "aria-selected": st && st.selected ? "true" : "false",
                      "aria-level": String(row.depth + 1), "data-id": M.isModelId(m.model_id) ? m.model_id : "",
                      "aria-setsize": row.setsize ? String(row.setsize) : null, "aria-posinset": row.posinset ? String(row.posinset) : null,
-                     title: M.show(m.location, 300) },
+                     title: M.show(m.location, 300) + (M.specialTitle ? M.specialTitle(m) : "") },
       h("span", { class: "indent d" + Math.min(row.depth, 8), text: lin ? "└" : "" }),
       h("span", { class: "kind", text: M.show(m.kind, 20) }),
       M.monoBadge ? M.monoBadge(h, m) : null,                // 0.7.0 (N4): aria-hidden; the name stays in the text
       h("span", M.nameProps(M.displayName(m, m.family), "nm", 120)),    // 0.28.0: the "public listing" label
-      h("span", { class: "id", text: M.show(m.model_id, 40) + tail + (row.date ? "  · " + row.date : "") }));
+      h("span", { class: "id", text: M.show(m.model_id, 40) + tail + (row.date ? "  · " + row.date : "") }),
+      // 0.35.0: the input icons, only when something is known (st.sv: a test's SVG builder)
+      Array.isArray(m.inputs) && m.inputs.length ? M.inputIcons(h, (st && st.sv) || M.svgEl, m.inputs) : null);
   }
 
   // 0.32.0: sort the list by a stored date. "updated" = the profile's updated_at (its last
@@ -432,7 +458,7 @@
                 CLOSED_KEY, endpointLabel, folderOf, groupRows, catalogueRows, stepCursor, parentGroup, allGroupKeys,
                 loadClosed, saveClosed, renderGroupRow, rowId, MAX_CLOSED, latestOnly, withPositions, treeSearch, treeToggle,
                 treeSetAll, allButton, SORT_KEY, SORT_DEFAULT, sortParts, sortWith, sortToggle, sortText, sortDirLabel,
-                sortModels, sortDate, loadSort, saveSort };
+                sortModels, sortDate, loadSort, saveSort, listOnly, onlyNote };
   Object.assign(M, out);
   if (typeof module !== "undefined") module.exports = out;
 })(typeof window !== "undefined" ? window : globalThis);
