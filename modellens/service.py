@@ -398,9 +398,10 @@ class ModelLens:
     def upsert(self, target: Target, evidence) -> ModelProfile:
         return self._upsert(target, evidence)
 
-    def _upsert(self, target: Target, evidence, keep=None, scope=None) -> ModelProfile:
+    def _upsert(self, target: Target, evidence, keep=None, scope=None, before_save=None) -> ModelProfile:
         """`keep(e)`: further earlier evidence to keep (v0.19.0: plugin evidence a probe did not replace). `scope`
-        (v0.23.1): applied to the kept + new list of an existing profile (`probe` passes `_recon_scoped`)."""
+        (v0.23.1): applied to the kept + new list of an existing profile (`probe` passes `_recon_scoped`).
+        `before_save(p)` (v0.55.0): the merged profile just before it is saved; returns the profile to save."""
         existing = self.store.find_by_target(target.kind, target.location, target.model_hint,
                                              api_style=target.api_style)
         if existing:  # a rescan replaces automated evidence but keeps user corrections
@@ -424,6 +425,8 @@ class ModelLens:
             p.id, p.created_at, p.refinement_rounds = existing.id, existing.created_at, existing.refinement_rounds
         else:
             p = build_profile(target, self._with_reference(target, list(evidence), None))
+        if before_save is not None:
+            p = before_save(p)
         return self.store.save(p)
 
     # ---- v0.31.0: reference data
@@ -1283,7 +1286,8 @@ class ModelLens:
         profile = self._upsert(target, ev,
                                lambda e: (_plugin_source(e.source) and e.source not in replaced) or keep_keyless(e)
                                or keep_policy(e) or keep_media(e) or keep_paths(e),
-                               scope=self._recon_scoped)
+                               scope=self._recon_scoped,
+                               before_save=drift_mod.probe_exposure(self, existing, key, details))
         if prep.contribute:                           # CLI only (`--contribute DIR`)
             from . import __version__
             try:

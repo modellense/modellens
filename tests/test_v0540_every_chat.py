@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
 """v0.54.0: `drift --every` sends the anonymous check, without any
-credential, at most once a day per (request base, model), capped per run; never a drift signal, alert or exit change.
+credential, at most once a day per (request base, model), capped per run; never a drift signal, alert or exit change of its own (v0.55.0: only through the
+exposure signal, tests/test_v0550_drift_signals.py).
 Fake transports and an injected clock only: no network, no sleep."""
 from __future__ import annotations
 

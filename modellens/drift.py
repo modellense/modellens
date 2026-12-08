@@ -46,6 +46,15 @@ SEVERITY: dict[str, str] = {
     "listed": "major", "served id": "major", "prompt tokens": "major", "route": "major", "tokenizer": "major",
     "system fingerprint": "minor", "host": "minor", "server": "minor", "sampling control": "minor", "service": "minor",
 }
+# v0.55.0: two profile-level signals. They are outside SIGNALS and the generic
+# `compare` loop: compared only in a run that measured them, never listed as "not compared" (0.54.0 output unchanged).
+EXPOSURE = "exposure"                       # verdict.exposure's state: open | closed (unknown is never compared)
+CERT_SUBJECT, CERT_ISSUER = "certificate subject", "certificate issuer"
+CERT_SIGNALS = (CERT_SUBJECT, CERT_ISSUER)
+NO_ORG = "(no organisation)"
+CERT_SEVERAL_NOTE = "certificate: not compared (this run's connections showed more than one certificate)"
+DECIDED_CHECK = ("answered", "refused")     # the anonymous check results that decide (0.54.0 keep rule)
+SEVERITY.update({CERT_ISSUER: "minor", CERT_SUBJECT: "major", EXPOSURE: "major"})
 FAIL_ON = ("any", "major")
 MINOR_ONLY_LINE = "minor changes only (exit 0 under --fail-on major)"
 
@@ -53,10 +62,118 @@ MINOR_ONLY_LINE = "minor changes only (exit 0 under --fail-on major)"
 def severity_of(signal: str, a: Any = None, b: Any = None) -> str:
     """"major" or "minor" for one change of `signal` from `a` to `b` (raw signal values). Unknown signals are major; a
     tokenizer change is minor only when both sides matched the same reference id (deltas within its tolerance)."""
+    if signal == EXPOSURE:                 # E3: closed -> open major, open -> closed minor
+        return "minor" if b == "closed" else "major"
+    if signal == CERT_SUBJECT:             # M7: an organisation appearing or going (OV <-> DV) is minor
+        return "minor" if NO_ORG in (a, b) else "major"
     if signal == "tokenizer":
         same = isinstance(a, dict) and isinstance(b, dict) and a.get("id") and a.get("id") == b.get("id")
         return "minor" if same else "major"
     return SEVERITY.get(signal, "major")
+
+
+def exposure_state(p: Any) -> str | None:
+    """E1: "open" or "closed" from `verdict.exposure` (the `exposure:` line's rule), else None."""
+    from . import verdict
+    v = verdict.exposure(p) if p is not None else None
+    st = v.get("state") if isinstance(v, dict) else None
+    return st if st in ("open", "closed") else None
+
+
+def exposure_baseline(profile: Any, rows: list) -> str | None:
+    """Revision M4: the newest decided state: the profile's, else the newest history row's that is open or closed."""
+    st = exposure_state(profile)
+    if st is not None:
+        return st
+    for _, p in reversed(rows):
+        st = exposure_state(p)
+        if st is not None:
+            return st
+    return None
+
+
+def cert_values(tls: Any) -> dict[str, str]:
+    """C1': the two compared names of a `deployment.tls` value; nothing else of it is ever compared."""
+    if not isinstance(tls, dict):
+        return {}
+
+    def org(d: Any) -> str:
+        o = d.get("o") if isinstance(d, dict) else None
+        return str(o) if o else NO_ORG
+    return {CERT_SUBJECT: org(tls.get("subject")), CERT_ISSUER: org(tls.get("issuer"))}
+
+
+def profile_signals(p: Any) -> dict[str, str]:
+    """The profile-level signal values of one stored profile (history, prune, since)."""
+    from . import tlsinfo
+    out: dict[str, str] = {}
+    st = exposure_state(p)
+    if st is not None:
+        out[EXPOSURE] = st
+    out.update(cert_values(p.get(tlsinfo.FIELD)))
+    return out
+
+
+def profile_since(rows: list, sig: str, value: Any) -> str | None:
+    """`since` for a profile-level signal: rows without the value are skipped, never break the run."""
+    start = None
+    for ts, p in reversed(rows):
+        v = profile_signals(p).get(sig)
+        if v is None:
+            continue
+        if v == value:
+            start = ts
+        else:
+            break
+    return start
+
+
+def exposure_since(rows: list, value: str) -> str | None:
+    return profile_since(rows, EXPOSURE, value)
+
+
+def _profile_change(rows, stage, sig, a, b, key, measured_at) -> dict:
+    return {"signal": sig, "stage": stage, "from": _shown(a, key), "to": _shown(b, key),
+            "previous_since": profile_since(rows, sig, a) or "unknown date", "measured_at": measured_at,
+            "severity": severity_of(sig, a, b)}
+
+
+def compare_certificate(profile: Any, rows: list, tls: Any, seen: int, key: str | None, measured_at: str,
+                        out: "Comparison") -> None:
+    """C1-C3: only when this run kept TLS facts and the profile holds earlier ones (else nothing: a new baseline)."""
+    from . import tlsinfo
+    if not isinstance(tls, dict):
+        return
+    old = cert_values(profile.get(tlsinfo.FIELD))
+    if not old:
+        return
+    if seen > 1:
+        out.notes.append(CERT_SEVERAL_NOTE)
+        return
+    new = cert_values(tls)
+    for sig in CERT_SIGNALS:
+        if old[sig] == new[sig]:
+            out.unchanged.append(sig)
+        else:
+            out.changes.append(_profile_change(rows, "tls", sig, old[sig], new[sig], key, measured_at))
+
+
+def compare_exposure(base: str | None, after_profile: Any, rows: list, key: str | None, measured_at: str,
+                     out: "Comparison") -> None:
+    """E1-E3: `base` = the newest decided state before this run; `after_profile` = the profile with this run's
+    keyless evidence applied (rebuilt). Nothing when either side is undecided."""
+    after = exposure_state(after_profile)
+    if base is None or after is None:
+        return
+    if base == after:
+        out.unchanged.append(EXPOSURE)
+    else:
+        out.changes.append(_profile_change(rows, EXPOSURE, EXPOSURE, base, after, key, measured_at))
+
+
+def check_decided(prep: Any) -> bool:
+    r = getattr(prep, "chat_result", None)
+    return isinstance(r, dict) and r.get("outcome") in DECIDED_CHECK
 
 
 def stage_of(source: str) -> str | None:
@@ -386,6 +503,8 @@ class Measurement:
     not_served: Any = None              # ep.ModelNotServed when the model id is no longer served
     timings: list = field(default_factory=list)   # v0.32.0: the run's timed chat replies (never a signal)
     cost: list = field(default_factory=list)      # v0.54.0: `deployment.reported_cost` (never a signal)
+    tls: dict | None = None                       # v0.55.0 (C2): the TLS facts this run's client kept (base origin)
+    tls_seen: int = 0                             # distinct leaf certificates seen by this run's connections
 
 
 class NothingPlanned(ValueError):
@@ -533,11 +652,11 @@ def chat_targets(lens, pids: list[str], check_only: list[str], now: float, cap: 
 
 def prepare_check_only(lens, pid: str) -> Prepared:
     """M4: a keyless-only profile with a model hint: the check stage only (no key, no drift stage, never stored as a
-    drift run)."""
+    drift run). v0.55.0: its history rows give the exposure baseline."""
     profile = lens.get(pid)
     style = profile.target.api_style or ep.style_for(profile.target.location, None)
-    return Prepared(pid, profile, style, None, None, False, False, None, None, 0, None, [], auth_header=None, stages=[],
-                    listed_price=None, nokey=True, chat=True, check_only=True)
+    return Prepared(pid, profile, style, None, None, False, False, None, None, 0, None, _history(lens, pid),
+                    auth_header=None, stages=[], listed_price=None, nokey=True, chat=True, check_only=True)
 
 
 def send_chat(prep: Prepared, transport) -> None:
@@ -619,6 +738,7 @@ def _measure(lens, prep: Prepared, *, transport=None, progress=None, prog=None, 
         lev = ep.listing_only(client)
         m.now = {"listing": None if stage_failed("listing", lev, client) else lev}
         m.requests = client.http_requests
+        m.tls, m.tls_seen = client.tls, len(client.tls_seen)
         return m
     try:
         step("models")
@@ -669,6 +789,7 @@ def _measure(lens, prep: Prepared, *, transport=None, progress=None, prog=None, 
     m.requests = client.http_requests
     m.timings = list(client.timings)
     m.cost = ep.cost_evidence(client, m.measured_at)        # v0.54.0
+    m.tls, m.tls_seen = client.tls, len(client.tls_seen)    # v0.55.0 (C2)
     return m
 
 
@@ -691,6 +812,7 @@ def _compare(prep: Prepared, m: Measurement) -> tuple[Comparison, list[str]]:
                      "baseline")
     cmp = compare(prep.profile, prep.rows, cmp_now, prep.profile.target.model_hint, prep.n_int, prep.key,
                   m.measured_at)
+    compare_certificate(prep.profile, prep.rows, m.tls, m.tls_seen, prep.key, m.measured_at, cmp)   # v0.55.0 (C1)
     return cmp, notes
 
 
@@ -698,11 +820,20 @@ def store(lens, prep: Prepared, m: Measurement) -> Result:
     """Compare one run with the baseline and store it (the single-run rule, unchanged since v0.27.0)."""
     from . import routing
     profile, pid = prep.profile, prep.pid
+    base = exposure_baseline(profile, prep.rows) if check_decided(prep) else None   # v0.55.0 (E1, M4): before the run
     if prep.check_only:                            # v0.54.0 (M4): the check's evidence only, never a drift run
         _apply_chat(prep, profile)
+        ex = Comparison()
         if prep.chat_applied:
+            compare_exposure(base, _rebuilt_copy(profile), prep.rows, None, m.measured_at, ex)
+            # v0.55.0: the flip alone, so triage sees it: a later compared run with no
+            # flip clears an earlier record (as a keyed run does); a profile with no record never gets an empty one
+            if ex.changes or (ex.unchanged and profile.get("deployment.drift") is not None):
+                _replace_fields(profile, [Evidence(field="deployment.drift", value=ex.changes, confidence=0.9,
+                                                   source=SOURCE)])
             lens.store.save(rebuild(profile))
-        return Result(pid, EXIT_OK, [], [], [], {}, None, m.requests, notes=[CHECK_ONLY_NOTE])
+        return Result(pid, EXIT_DRIFT if ex.changes else EXIT_OK, ex.changes, ex.unchanged, [], {}, None, m.requests,
+                      notes=[CHECK_ONLY_NOTE])
     if m.not_served is not None:
         st = record_not_served(lens, profile, m.not_served, m.measured_at, SOURCE)
         return Result(pid, EXIT_NOT_SERVED, [], [], [], {}, st, m.requests)
@@ -725,8 +856,13 @@ def store(lens, prep: Prepared, m: Measurement) -> Result:
         profile.evidence = routing.with_routing_findings(profile.evidence, [*items, *m.gnotes]) if (items or m.gnotes or any(
             str(x).startswith(routing.FINDING) for x in profile.get("deployment.listing_findings") or [])) \
             else profile.evidence
+    _apply_chat(prep, profile)                     # v0.54.0: stored with the drift result, never compared itself
+    if base is not None:                           # v0.55.0 (E2, M2): once per command, after the check is applied
+        compare_exposure(base, _rebuilt_copy(profile), prep.rows, prep.key, measured_at, cmp)
     compared = len(cmp.changes) + len(cmp.unchanged)
     extra = [Evidence(field="deployment.drift_checked_at", value=measured_at, confidence=0.9, source=SOURCE)]
+    if isinstance(m.tls, dict):                    # v0.55.0 (C2): latest wins, as a probe's (else the stored one stays)
+        extra += tls_evidence(m.tls, m.tls_seen, measured_at)
     extra += timing_evidence(m.timings, measured_at)
     extra += m.cost                                # v0.54.0: never compared, latest wins
     if compared:                                   # review F11: nothing compared is not "no drift"
@@ -741,11 +877,23 @@ def store(lens, prep: Prepared, m: Measurement) -> Result:
     if any(e.field == INTERMITTENT for e in profile.evidence):     # v0.30.0: a run that stored replaces the record
         profile.evidence = [e for e in profile.evidence if e.field != INTERMITTENT]
     _replace_fields(profile, extra)
-    _apply_chat(prep, profile)                     # v0.54.0: stored with the drift result, never compared
     lens.store.save(rebuild(profile))
     code = EXIT_DRIFT if cmp.changes else EXIT_OK if compared else EXIT_ERROR
     return Result(pid, code, cmp.changes, cmp.unchanged, cmp.not_compared, cmp.listing_info, st, m.requests,
                   notes=run_notes + cmp.notes)
+
+
+def _rebuilt_copy(profile: ModelProfile) -> ModelProfile:
+    return rebuild(profile.model_copy(deep=True))
+
+
+def tls_evidence(tls: dict, seen: int, measured_at: str) -> list[Evidence]:
+    """The `measure:tls` item of a drift run, built as `detect_endpoint` builds a probe's (`others` included)."""
+    from . import tlsinfo
+    tv = dict(tls)
+    if seen > 1:
+        tv["others"] = seen - 1
+    return [tlsinfo.evidence(tv, measured_at)]
 
 
 def run(lens, pid: str, *, intensity: int | None = None, transport=None,
@@ -906,7 +1054,7 @@ def store_repeated(lens, prep: Prepared, ms: list[Measurement]) -> Result:
             counts.setdefault(sig, [0, 0])[1] += 1
     if len(served) < n:
         counts["model status"] = [n - len(served), n]
-    order = [s for sigs in SIGNALS.values() for s in sigs] + ["model status"]
+    order = [s for sigs in SIGNALS.values() for s in sigs] + [s for s in CERT_SIGNALS if s in counts] + ["model status"]
     sig_info = {s: {"changed": counts[s][0], "compared": counts[s][1]} for s in order if s in counts}
     intermittent = {s: f"{v['changed']}/{v['compared']}" for s, v in sig_info.items() if 0 < v["changed"] < v["compared"]}
     total = sum(m.requests for m in ms)
@@ -920,7 +1068,7 @@ def store_repeated(lens, prep: Prepared, ms: list[Measurement]) -> Result:
         pick = next((m for m, cmp, _ in reversed(cmps)
                      if changed <= {c["signal"] for c in cmp.changes} | set(cmp.unchanged)), cmps[-1][0])
         res = store(lens, prep, pick)
-        stored = "replaced" if changed else "normal"
+        stored = "replaced" if changed or res.changes else "normal"       # an exposure flip too
     else:
         last_m, last_cmp, last_notes = cmps[-1]
         seen, changes = set(), []
@@ -930,14 +1078,22 @@ def store_repeated(lens, prep: Prepared, ms: list[Measurement]) -> Result:
                     seen.add((c["signal"], c["to"]))
                     changes.append(c)
         profile = prep.profile
+        base = exposure_baseline(profile, prep.rows) if check_decided(prep) else None     # v0.55.0 (M2): once
+        ex = Comparison()
         _replace_fields(profile, [
             Evidence(field="deployment.drift_checked_at", value=last_m.measured_at, confidence=0.9, source=SOURCE),
             Evidence(field=INTERMITTENT, value=intermittent, confidence=0.9, source=SOURCE),
             *timing_evidence(pooled, last_m.measured_at)])
         if not prep.nokey:                     # v0.34.0 (C3): a no-key run is reported, never stored
             _apply_chat(prep, profile)         # v0.54.0
+            compare_exposure(base, _rebuilt_copy(profile), prep.rows, prep.key, last_m.measured_at, ex)
+            if ex.changes:                     # the flip is recorded as in a normal run
+                _replace_fields(profile, [Evidence(field="deployment.drift", value=ex.changes, confidence=0.9,
+                                                   source=SOURCE)])
             lens.store.save(rebuild(profile))  # the baseline evidence plus bookkeeping: one history row
+        changes += ex.changes
         unchanged = [s for s, v in sig_info.items() if v["compared"] and not v["changed"] and s != "model status"]
+        unchanged += ex.unchanged
         not_compared = [s for s in order[:-1] if s not in sig_info or not sig_info[s]["compared"]]
         res = Result(prep.pid, EXIT_DRIFT, changes, unchanged, not_compared, last_cmp.listing_info, None, 0,
                      notes=last_notes + last_cmp.notes)
@@ -995,12 +1151,14 @@ def _finish(lens, prep: Prepared, name: str, ms: list, err: str | None, interrup
         return SweepRow(prep.pid, name, "error", EXIT_ERROR, error=f"{type(exc).__name__}: {exc}")
     _store_chat_safe(lens, prep)
     if prep.check_only:
+        if res.changes:                            # v0.55.0: an exposure flip is a drift row
+            return SweepRow(prep.pid, name, "drift", res.code, result=res)
         return SweepRow(prep.pid, name, "chat check", EXIT_OK, result=res)
     return SweepRow(prep.pid, name, _status_of(res), res.code, result=res)
 
 
 def _store_chat_safe(lens, prep: Prepared) -> None:
-    """v0.54.0: a failure to store the check never changes the row (the check is never an exit code)."""
+    """v0.54.0: a failure to store the check never changes the row."""
     try:
         store_chat(lens, prep)
     except Exception:  # noqa: BLE001
@@ -1008,7 +1166,8 @@ def _store_chat_safe(lens, prep: Prepared) -> None:
 
 
 def chat_note(row: SweepRow, prep: Prepared | None) -> str:
-    """The stderr note of a check-only profile (never a row, an alert or an exit code)."""
+    """The stderr note of a check-only profile (v0.55.0: a row, an alert and an exit code only through an exposure
+    flip)."""
     v = (prep.chat_result or {}) if prep is not None else {}
     what = v.get("outcome") or row.status
     st = f" (HTTP {v['status']})" if isinstance(v.get("status"), int) else ""
@@ -1085,7 +1244,7 @@ def run_many(lens, pids: list[str], *, intensity: int | None = None, transport=N
         user_row = on_row
 
         def on_row(row, _user=user_row):              # noqa: F811 — check-only profiles: a note, never a row
-            if row.pid in only:
+            if row.pid in only and row.status != "drift":     # v0.55.0 (M6): an exposure flip prints its row
                 if on_note and not hooks.plan_only():
                     on_note(chat_note(row, only[row.pid]))
             elif _user:
@@ -1119,7 +1278,7 @@ def run_many(lens, pids: list[str], *, intensity: int | None = None, transport=N
                                  progress=progress, prog=prog, repeat=repeat, jitter=jitter,
                                  host_interval=host_interval, on_row=on_row, state=state, rng=rng, parallel=parallel)
             _spread_chat(lens, preps)
-            return early + [r for r in rows if r.pid not in only]
+            return early + [r for r in rows if r.pid not in only or r.status == "drift"]
         rows = list(early)
 
         def paced_sleep(seconds: float) -> bool:
@@ -1197,7 +1356,7 @@ def run_many(lens, pids: list[str], *, intensity: int | None = None, transport=N
             if on_row:
                 on_row(row)
     _spread_chat(lens, preps)
-    return [r for r in rows if r.pid not in only]
+    return [r for r in rows if r.pid not in only or r.status == "drift"]     # a flip is a row
 
 
 def _spread_chat(lens, preps: list) -> None:
@@ -1333,6 +1492,11 @@ def prune_selection(rows: list[tuple[int, str, ModelProfile | None]], keep: int,
                 if sig in last and last[sig][0] != vals[sig]:
                     kept.update((rid, last[sig][1]))
                 last[sig] = (vals[sig], rid)
+        for sig, v in profile_signals(prof).items():   # v0.55.0: the change row and its predecessor
+            if sig in last and last[sig][0] != v:
+                kept.update((rid, last[sig][1]))
+            last[sig] = (v, rid)
+            newest[sig] = rid
     kept.update(newest.values())
     return kept
 
@@ -1368,6 +1532,31 @@ def on_probe(lens, existing: ModelProfile | None, new_ev: list[Evidence], model:
     return out
 
 
+def probe_exposure(lens, existing: ModelProfile | None, key: str | None, details: dict):
+    """v0.55.0 (E2): a keyed probe of an existing profile compares the exposure state of the merged
+    profile as it is about to be stored (keyless evidence kept or replaced) with the newest decided earlier state. A
+    change joins this probe's `deployment.drift` record and `details["drift"]`. Returns `_upsert`'s `before_save`."""
+    if existing is None:
+        return None
+    rows = _history(lens, existing.id)
+    base = exposure_baseline(existing, rows)
+    if base is None:
+        return None
+
+    def hook(p: ModelProfile) -> ModelProfile:
+        cmp = Comparison()
+        compare_exposure(base, p, rows, key, _now(), cmp)
+        if not cmp.changes:
+            return p
+        details["drift"] = [*(details.get("drift") or []), *cmp.changes]
+        rec = [e for e in p.evidence if e.field == "deployment.drift"]
+        value = [*(rec[-1].value if rec and isinstance(rec[-1].value, list) else []), *cmp.changes]
+        p.evidence = [e for e in p.evidence if e.field != "deployment.drift"] + [
+            Evidence(field="deployment.drift", value=value, confidence=0.9, source=PROBE_SOURCE)]
+        return rebuild(p)
+    return hook
+
+
 def history(lens, pid: str, limit: int | None = None) -> list[dict]:
     """Each signal's value changes over the stored runs, with the date of the run that first showed the new value.
     No request is sent."""
@@ -1389,6 +1578,10 @@ def history(lens, pid: str, limit: int | None = None) -> list[dict]:
                     a, b = last[sig], v
                     out.append({"signal": sig, "from": _shown(a, None), "to": _shown(b, None), "at": ts})
                 last[sig] = v
+        for sig, v in profile_signals(prof).items():   # v0.55.0: exposure and certificate names
+            if sig in last and last[sig] != v:
+                out.append({"signal": sig, "from": _shown(last[sig], None), "to": _shown(v, None), "at": ts})
+            last[sig] = v
     return out
 
 

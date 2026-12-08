@@ -287,7 +287,8 @@ def test_exposure_line_from_the_check():
         assert any(w["field"] == "deployment.keyless_chat" for w in e["why"]), e["why"]
 
 
-# ---------------------------------------------------------------- AT11: never a drift signal; refine refuses it
+# ---------------------------------------------------------------- AT11: no drift stage of its own (v0.55.0: the exposure
+# signal reads it through verdict.exposure); refine refuses it
 def test_at11_measured_only_and_not_a_drift_signal(env, monkeypatch):
     tmp, lens = env
     run(tmp, ["probe", URL, "--model", MODEL, "--no-key", "--chat-check"], monkeypatch, Stub("gateway-cost"))

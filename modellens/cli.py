@@ -1280,7 +1280,8 @@ def _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, l
 @click.option("--yes", "-y", is_flag=True, help="with --prune: do not ask (required when there is no terminal)")
 @click.option("--fail-on", "fail_on", type=click.Choice(["any", "major"]), default=None,
               help="which drift exits 3: any change (default), or only a major one (served id, listing, prompt tokens, "
-                   "route); minor-only drift then exits 0. The changes are stored either way")
+                   "route, an endpoint newly open without a key, another certificate subject organisation); "
+                   "minor-only drift then exits 0. The changes are stored either way")
 @click.option("--every", "every", default=None, metavar="INTERVAL",
               help="sweeps: keep running in this terminal and sweep again every INTERVAL (15m to 7d, e.g. 6h) until "
                    "Ctrl-C; after the Mac wakes it runs one catch-up sweep, never one per missed slot")
@@ -1308,7 +1309,9 @@ def drift(ctx, pid, intensity, show_history, limit, as_json, auth_header, route_
     """Check whether the deployment behind an endpoint profile changed since it was last measured.
 
     Re-measures the cheap signals (models listing, sampling
-    check, service probes) and compares them with the previous ones. Exit status: 0 no drift, 3 drift, 4 the
+    check, service probes) and compares them with the previous ones; it also compares the certificate's
+    issuer and subject organisation, and (in --every runs, through the anonymous check) whether the endpoint answers
+    without a key. Exit status: 0 no drift, 3 drift, 4 the
     model id is no longer served, 1 error (also when nothing could be compared); a sweep (--all, --provider) exits with
     the worst of 1 > 4 > 3 > 0, 130 when interrupted. Each change is graded major or minor; `--fail-on major` exits 0
     when every change is minor."""
@@ -1606,17 +1609,27 @@ def _sweep_measure(lens, pids, imported, provider, intensity, as_json, auth_head
     """One sweep's measurement and its rows' output; (exit, rows, the --json document still to print or None)."""
     from . import drift as dm
     from . import hooks
+    flips: list = []
     if not pids and chat and chat.get("check_only"):     # v0.54.0 (M4): only anonymous checks to send
         prog = progress_for(verbose, quiet)
         try:
             with _reporting(prog, "drift"), _sweep_sigint(state):
-                lens.drift_many([], progress=prog, host_interval=host_interval, state=state, parallel=parallel,
-                                chat=chat, on_note=None if as_json else (lambda text: click.echo(text, err=True)))
+                flips = lens.drift_many([], progress=prog, host_interval=host_interval, state=state, parallel=parallel,
+                                        chat=chat, on_row=None if as_json else (lambda row: click.echo("  " + row.line())),
+                                        on_note=None if as_json else (lambda text: click.echo(text, err=True)))
         except KeyboardInterrupt:
             click.echo("interrupted", err=True)
             return 130, [], None
         if state.get("interrupted"):
             return 130, [], None
+    if not pids and flips:                    # v0.55.0: an exposure flip of a keyless-only profile
+        for r in flips:
+            if r.result is not None:
+                r.result.fail_on = fail_on
+        exit_ = dm.worst(r.exit for r in flips)
+        doc = ({"profiles": len(flips), "code": dm.worst(r.code for r in flips), "stopped": None,
+                "rows": [r.as_dict() for r in flips], "exit": exit_} if as_json else None)
+        return exit_, flips, doc
     if not pids:
         click.echo("drift sweep: no " + ("measured " if imported else "") + "endpoint profiles"    # 0.49.0 review n3
                    + (f" linked to {provider}" if provider else ""), err=as_json)

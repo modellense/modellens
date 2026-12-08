@@ -2,6 +2,9 @@
 
 All notable changes to ModelLens (core) are listed here. Plugins keep their own changelogs under `plugins/`.
 
+## [0.55.0] - 2026-12-08
+- Exposure and certificate organisation changes as drift signals.
+
 ## [0.54.0] - 2026-12-08
 - The anonymous check and the Free and Anonymous labels, input types from models.dev, Kilo and OVHcloud entries, and test time limits.
 

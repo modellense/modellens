@@ -345,9 +345,14 @@ def test_at8_line_shapes():
 
 
 def test_at10_drift_never_compares_tls():
+    """v0.55.0 (owner roadmap 227): only the issuer and subject organisation names are drift signals
+    (profile-level, `drift.cert_values`); the fingerprint, serial, dates, protocol and cipher never are."""
     from modellens import drift
     assert all("tls" not in s for sigs in drift.STAGES.values() for s in (sigs if isinstance(sigs, (list, tuple)) else [sigs]))
     assert "tls" not in drift.SEVERITY
+    v = drift.cert_values({"subject": {"cn": "a", "o": "S"}, "issuer": {"cn": "b", "o": "I"}, "sha256": "x",
+                           "serial": "1", "not_after": "2027-01-01", "version": "TLSv1.3", "cipher": "c"})
+    assert v == {"certificate subject": "S", "certificate issuer": "I"}
 
 
 # ---------------------------------------------------------------- M3: the transport keeps its settings

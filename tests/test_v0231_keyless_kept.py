@@ -69,9 +69,10 @@ class Lens0230(ModelLens):
     after `_keyless_kept`, so it mirrors 0.23.0 only where that filter drops nothing (intensity 0, a new target, no
     keyless evidence), which is where these tests use it."""
 
-    def _upsert(self, target, evidence, keep=None, scope=None):
-        replaced = {e.source for e in evidence}
-        return ModelLens._upsert(self, target, evidence, lambda e: _plugin_source(e.source) and e.source not in replaced)
+    def _upsert(self, target, evidence, keep=None, scope=None, before_save=None):
+        replaced = {e.source for e in evidence}     # 0.55.0: the exposure hook passes through (it reads, never keeps)
+        return ModelLens._upsert(self, target, evidence, lambda e: _plugin_source(e.source) and e.source not in replaced,
+                                 before_save=before_save)
 
 
 def lens(tmp_path, cls=ModelLens, name="db.sqlite"):
