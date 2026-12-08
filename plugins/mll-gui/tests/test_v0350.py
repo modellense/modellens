@@ -208,8 +208,8 @@ def test_no_new_static_file():
     assert names == set(server.SCRIPTS) | set(server.HEAD_SCRIPTS)
 
 
-def test_requires_modellens_0_54_0():
-    assert '"modellens>=0.54.0"' in (ROOT / "pyproject.toml").read_text()
+def test_requires_modellens_0_54_0():          # 0.36.0: core 0.56.0 (import aimap --expect-sha256)
+    assert '"modellens>=0.56.0"' in (ROOT / "pyproject.toml").read_text()
 
 
 def test_changelog_and_readme():

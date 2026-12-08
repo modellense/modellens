@@ -16,6 +16,7 @@ from modellens.detectors import endpoint as ep
 from modellens.schemas import Evidence
 from modellens.service import ModelLens
 from modellens.testing import FakeAPI
+from root_paths_off import _pre_0560_root_paths  # noqa: F401,E402  (recorded exception v0.56.0)
 
 URL = "http://127.0.0.1:1/v1"
 ODD_KEY = "mysecretkeyvalue-ABCDEFGH"          # no known key shape: only the literal key can find it

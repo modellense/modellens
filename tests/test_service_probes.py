@@ -18,6 +18,7 @@ from modellens import cli, service_probes as sp
 from modellens.detectors import endpoint as ep
 from modellens.service import ModelLens
 from modellens.testing import FakeAPI
+from root_paths_off import _pre_0560_root_paths  # noqa: F401,E402  (recorded exception v0.56.0)
 
 ROOT = Path(__file__).resolve().parents[1]
 URL = "http://127.0.0.1:1/v1"

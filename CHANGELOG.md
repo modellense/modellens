@@ -2,6 +2,9 @@
 
 All notable changes to ModelLens (core) are listed here. Plugins keep their own changelogs under `plugins/`.
 
+## [0.56.0] - 2026-12-08
+- Server versions from Ollama- and vLLM-style endpoints, a host line in `mll show`, and a checked AIMap import.
+
 ## [0.55.0] - 2026-12-08
 - Exposure and certificate organisation changes as drift signals.
 

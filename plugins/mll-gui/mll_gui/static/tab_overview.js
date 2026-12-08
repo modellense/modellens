@@ -261,7 +261,7 @@
       if (!M.locationLine) return;
       M.clear(line).append(M.locationLine(M.el, { model: m, row, host: reply, home, ctx, onRefresh: () => fillHost(),
         onHost: hb ? () => hb.scrollIntoView({ block: "start", behavior: "smooth" }) : null }));
-      const vl = M.verdictLines ? M.verdictLines(M.el, m.verdicts) : null;     // 0.31.0: answering, exposure
+      const vl = M.verdictLines ? M.verdictLines(M.el, m.verdicts, reply) : null;   // 0.31.0: answering, exposure; 0.36.0 (H3): + the Host line
       if (vl) line.append(vl);
       // 0.35.0: the input icons (model reply `inputs`), with their one-line legend as the title
       const ic = M.inputIcons(M.el, M.svgEl, m.inputs);

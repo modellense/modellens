@@ -114,4 +114,9 @@ def test_190_show_json_and_text_carry_no_contacts(env):  # noqa: F811
     for args in (("show", p.id), ("show", p.id, "--format", "json"), ("show", p.id, "--evidence")):
         r = invoke(env["tmp"], *args)
         assert r.exit_code == 0, r.output
-        assert not any(k in r.stdout for k in (*KEPT, TS.RDAP_CITY[0], *map(str, TS.RDAP_ASNS))), args
+        # Recorded exception v0.56.0 (row 229, "storing AS numbers is fine"): the text views'
+        # `host:` summary line carries the AS numbers; `--format json` carries none (not added). Contacts and city stay out.
+        asns = () if args[-1] != "json" else tuple(map(str, TS.RDAP_ASNS))
+        assert not any(k in r.stdout for k in (*KEPT, TS.RDAP_CITY[0], *asns)), args
+        if args[-1] != "json":
+            assert "AS" + str(TS.RDAP_ASNS[0]) in r.stdout, args

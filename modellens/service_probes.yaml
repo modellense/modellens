@@ -440,3 +440,8 @@ listing_paths:
   - {id: model_info, path: /model/info, base: root}
   - {id: info, path: /info, base: root}
   - {id: props, path: /props, base: root}
+  # v0.56.0 (V1, roadmap 228): server self-description of local servers (shape-classified, never by vendor); /api/ps
+  # lists the models loaded now: its row only, never the catalogue (listing_paths.LOADED_IDS)
+  - {id: api_version, path: /api/version, base: root}
+  - {id: api_ps, path: /api/ps, base: root}
+  - {id: version, path: /version, base: root}

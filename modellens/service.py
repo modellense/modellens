@@ -943,7 +943,8 @@ class ModelLens:
                 counts[status] += 1
                 rows.append({"status": status, "id": (p.id if p else (existing.id if existing else None)),
                              "location": (existing.target.location if existing else rec.location), "model": model})
-        return {"aimap_import_version": 1, "tool": aimap.TOOL, "dry_run": dry_run, "files": loaded.files,
+        return {"aimap_import_version": 1, "tool": aimap.TOOL, "dry_run": dry_run, "sha256": loaded.sha256,
+                "files": loaded.files,
                 "records": loaded.documents, "counts": counts, "skipped": dict(sorted(skipped.items())),
                 "profiles": rows}
 

@@ -22,6 +22,7 @@ from modellens import service_probes as sp
 from modellens.detectors import endpoint as ep
 from modellens.service import ModelLens
 from modellens.store import Store
+from root_paths_off import _pre_0560_root_paths  # noqa: F401,E402  (recorded exception v0.56.0)
 
 ROOT = Path(__file__).resolve().parents[1]
 KEY = "sk-route-pref-test-0123456789abcdef"

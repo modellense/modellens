@@ -12,7 +12,7 @@ from modellens import cli, listing_paths as lp, service_probes as sp
 from modellens.detectors import endpoint as ep
 from tests.test_v0410_listing_paths import BASE, KEY, Stub, lens  # noqa: F401  (fixture)
 
-N = 13
+N = 16      # v0.56.0 (recorded exception): 13 -> 16 shipped paths
 
 
 # ---------------------------------------------------------------- AT1 L1/L2
@@ -68,8 +68,8 @@ def test_at2_dict_host_is_not_uniform(lens):
 # ---------------------------------------------------------------- AT3 L4
 def test_at3_shipped_paths_and_plan():
     paths = [p.path for p in sp.load().listing_paths]
-    assert paths[7:] == ["/openai/v1/models", "/v1beta/models", "/api/v0/models", "/model/info", "/info", "/props"]
-    assert len(paths) == N and lp.MAX_PATHS == 24 and "/api/ps" not in paths
+    assert paths[7:13] == ["/openai/v1/models", "/v1beta/models", "/api/v0/models", "/model/info", "/info", "/props"]
+    assert len(paths) == N and lp.MAX_PATHS == 24 and paths[13:] == ["/api/version", "/api/ps", "/version"]   # v0.56.0
     assert len(lp.applicable(sp.load().listing_paths, BASE, "openai")) == N
     assert lp.applicable(sp.load().listing_paths, BASE + "/v1", "openai") == []
     assert ep.keyless_plan_text(1, N) == f"probe: at least {N + 1} HTTP requests (keyless 1, listing paths (no key) {N})"

@@ -17,6 +17,7 @@ from modellens.refine import add_user_corrections, rebuild
 from modellens.schemas import Evidence
 from modellens.service import ModelLens, _plugin_source
 from modellens.testing import FakeAPI
+from root_paths_off import _pre_0560_root_paths  # noqa: F401,E402  (recorded exception v0.56.0)
 
 ROOT = Path(__file__).resolve().parents[1]
 REC = ROOT / "tests/fixtures/fld/records/keyless-models-2026-11-20"

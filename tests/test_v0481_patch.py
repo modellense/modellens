@@ -41,6 +41,11 @@ class StageLog(Progress):
 # ---------------------------------------------------------------- 196: --no-key on the families
 @pytest.mark.parametrize("style", ("responses", "gemini"))
 def test_196_no_key_with_nothing_to_send_is_refused(lens, style, tmp_path, monkeypatch):
+    # v0.56.0 (recorded exception): a base with a path now has three keyless root GETs to send under --no-key
+    prep = lens.prepare_probe(url(style), MODELS[style], style, no_key=True)
+    assert sum(s.requests_max for s in prep.stages) == 3
+    from modellens import listing_paths as lp
+    monkeypatch.setattr(lp, "ROOT_KEYLESS", {})                        # without them: the 0.48.1 refusal, unchanged
     with pytest.raises(ep.NoKeyError, match="nothing to send without a key"):
         lens.prepare_probe(url(style), MODELS[style], style, no_key=True)
     monkeypatch.setattr(ep, "requests_transport", Refuse())

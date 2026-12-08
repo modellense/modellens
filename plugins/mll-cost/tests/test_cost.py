@@ -508,7 +508,9 @@ def test_011_m6_a_keyless_plan_costs_nothing_and_a_cap_never_refuses_it(tmp_path
     api = FakeAPI()
     r = run(["probe", PUBLIC, "--no-key", "--max-cost", "0.01"], api, monkeypatch, tmp_path)
     assert r.exit_code == 0, r.output
-    assert len(api.log) == 1 and api.log[0][0] == "GET"
+    # core 0.56.0: a /v1 base also sends the three keyless root GETs (/version, /api/version,
+    # /api/ps); still GETs only, still priced at $0 and never refused by the cap.
+    assert len(api.log) == 4 and all(entry[0] == "GET" for entry in api.log)
 
 
 def test_011_a_token_stage_without_a_price_still_refuses():

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-08
+- Import scan with a dry run first, and a Host line on Overview and the Map.
+
 ## [0.35.0] - 2026-12-08
 - Free and Anonymous in the Special filter and a Free and anonymous tab, input type icons and saved-model counts per endpoint.
 

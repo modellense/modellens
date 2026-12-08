@@ -32,6 +32,7 @@ from . import modaccess
 from .analysis import NO_MODEL, Analysis, AnalysisError
 from .chatflows import ChatFlows
 from .modflows import ModFlows
+from .importflows import ImportFlows
 from .promptflows import PromptFlows
 from .proxyflows import DELAYS as PROXY_DELAYS, MAX_WAIT as PROXY_MAX_WAIT, ProxyFlows
 from .reads import ID_RE, NotInCatalogue, Reads, Workbench, clean_location, norm_url, saved_endpoint_rows
@@ -95,6 +96,8 @@ PROXY_ROUTES = {"/api/proxy/start": "start", "/api/proxy/confirm": "confirm", "/
                 "/api/proxy/remove/dry-run": "remove_dry_run", "/api/proxy/remove/confirm": "remove_confirm"}
 PROXY_AFTER = re.compile(r"[0-9]{1,18}")
 PROXY_WAIT = re.compile(r"[0-9]{1,2}(?:\.[0-9]{1,3})?")
+# 0.36.0: New analysis → Import scan (`mll import aimap`): dry run → one-time token → confirm
+IMPORT_ROUTES = {"/api/import/dry-run": "dry_run", "/api/import/confirm": "confirm"}
 MOD_ROUTES = {"/api/modify/dry-run": "dry_run", "/api/modify/apply": "apply", "/api/edit-search/run": "search_run",
               "/api/edit-search/apply": "search_apply", "/api/directions/dry-run": "directions_dry_run",
               "/api/directions/confirm": "directions_confirm"}
@@ -239,6 +242,7 @@ class App:
         self.flows = Flows(self.runner, self.reads, self.tree)
         self.chat = ChatFlows(self.runner, self.reads)             # 0.8.0
         self.prompts = PromptFlows(self.runner, self.tree)         # 0.19.0
+        self.imports = ImportFlows(self.runner, self.tree)         # 0.36.0
         # 0.20.0: the proxy slot, independent of the run and analysis slots; the child's
         # stdin is a kept-open pipe (the proxy stops when the GUI process ends, however it ends)
         if proxy_runner is None:
@@ -607,7 +611,7 @@ class Handler(BaseHTTPRequestHandler):
         u = urlsplit(self.path)
         path = u.path
         if path in POST_ROUTES or path in MOD_ROUTES or path in CHAT_ROUTES or path in PROMPT_ROUTES or \
-                path in PROXY_ROUTES or path == "/api/analysis" or \
+                path in PROXY_ROUTES or path in IMPORT_ROUTES or path == "/api/analysis" or \
                 (path.startswith("/api/jobs/") and path.endswith("/stop")):
             return self._error(405, "runs only by POST", {"Allow": "POST"})
         if path in FILES:
@@ -864,6 +868,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, getattr(self.app.prompts, PROMPT_ROUTES[path])(body))
             if path in PROXY_ROUTES:
                 return self._json(200, getattr(self.app.proxy, PROXY_ROUTES[path])(body))
+            if path in IMPORT_ROUTES:
+                return self._json(200, getattr(self.app.imports, IMPORT_ROUTES[path])(body))
             if path.startswith("/api/jobs/") and path.endswith("/stop"):
                 job_id = path[len("/api/jobs/"):-len("/stop")]
                 job, owner = self._job_of(job_id)

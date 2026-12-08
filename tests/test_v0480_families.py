@@ -33,6 +33,8 @@ MODELS = {"responses": "gpt-5-mini", "gemini": "gemini-2.5-flash", "ollama": "qw
 SWITCH = {"responses": "reasoning", "gemini": "thinkingConfig", "ollama": "think"}
 
 
+ROOT_PATHS = ("/api/version", "/api/ps", "/version")      # v0.56.0: keyless at the origin root
+
 def _server():
     if "mll_test_server" not in sys.modules:
         spec = importlib.util.spec_from_file_location("mll_test_server", ROOT / "scripts" / "test_server.py")
@@ -173,7 +175,10 @@ def test_2_probe_per_family(lens, style):
     assert f["deployment.reply_models"].value["replies"] > 0
     assert f.get("deployment.timing") is not None
     assert p.target.api_style == style
-    hdrs = [h for _, _, h, _ in st.log]
+    # v0.56.0: a base with a path also gets three keyless GETs at the origin root; never with any credential
+    root = [h for _, path, h, _ in st.log if path in ROOT_PATHS]
+    assert all(not ({k.lower() for k in h} & {"authorization", "x-api-key", "x-goog-api-key"}) for h in root)
+    hdrs = [h for _, path, h, _ in st.log if path not in ROOT_PATHS]
     if style == "gemini":
         assert all(h.get("x-goog-api-key") == KEY and "authorization" not in h for h in hdrs)
         assert all("key=" not in path for _, path, _, _ in st.log)

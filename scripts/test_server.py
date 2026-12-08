@@ -108,6 +108,9 @@ Backends
   v0.46.0: paths-uniform (every GET but /models 405 with one body, /models 401: a host that answers every path alike),
   paths-info (/info -> {"model_id":…} (TGI-style), /model/info -> {"data":[{"model_name":…}]} (LiteLLM-style),
   /v1beta/models -> {"models":[{"name":…}],"nextPageToken":…}; the rest 404). SYNTHETIC ids only.
+  v0.56.0: paths-version (/api/version and /version -> {"version":…}, /api/ps -> {"models":[{"name","model",…}]} (the
+  loaded models), /api/tags as paths-tags; the rest 404), paths-version-hostile (a 10 KiB version, a key-shaped one, one
+  with control characters, a number), paths-version-uniform (every GET but /models one 200 {"version":…} body).
   v0.42.0 (host details; RDAP_MODES, not in STUB_MODES; point mll at it with MODELLENS_RDAP_BOOTSTRAP_URL=
   http://127.0.0.1:<port>/rdap/ and a MODELLENS_RESOLVER_OVERRIDE naming documentation addresses): /rdap/ipv4.json,
   ipv6.json, dns.json (RFC 9224 bootstrap files naming this stub's /rdap/rir-a/, /rdap/rir-b/ and /rdap/reg/), RFC 9083
@@ -221,7 +224,10 @@ SERVED_PROVIDER = "StubServedBy"
 # goldens enumerate those).
 PATHS_INFO_MODEL = "stub-tgi-model"
 PATHS_LITELLM_MODELS = ["stub-llm-a", "stub-llm-b"]
-LISTING_PATH_MODES = ("paths-dict", "paths-tags", "paths-hostile", "paths-uniform", "paths-info")
+LISTING_PATH_MODES = ("paths-dict", "paths-tags", "paths-hostile", "paths-uniform", "paths-info", "paths-version",
+                      "paths-version-hostile", "paths-version-uniform")      # v0.56.0: the three version modes
+PATHS_VERSION = {"/api/version": "0.5.1", "/version": "0.6.3"}            # v0.56.0: Ollama-like and vLLM-like (SYNTHETIC)
+PATHS_PS_MODELS = ("llama3:8b",)
 PATHS_DICT_MODELS = ("acme.text-alpha-v1:0", "acme.text-beta-v1:0", "acme.embed-gamma-v1:0")
 PATHS_DICT_PROFILES = ("us.acme.text-alpha-v1:0", "eu.acme.text-alpha-v1:0")
 PATHS_TAGS_MODELS = ("llama3:8b", "qwen2.5:0.5b")
@@ -562,6 +568,29 @@ def paths_reply(mode: str, method: str, path: str, keyed: bool, redirect_to: str
         if path == "/models":
             return 401, _json.dumps({"error": "unauthorized"}).encode(), {}
         return 405, _json.dumps({"detail": "Method Not Allowed"}).encode(), {}
+    if mode == "paths-version":                    # v0.56.0: an Ollama-like root plus a vLLM-like /version
+        if path in PATHS_VERSION:
+            return 200, _json.dumps({"version": PATHS_VERSION[path]}).encode(), {}
+        if path == "/api/ps":
+            return 200, _json.dumps({"models": [{"name": m, "model": m, "size": 1, "expires_at": "2026-12-08T00:00:00Z"}
+                                                for m in PATHS_PS_MODELS]}).encode(), {}
+        if path == "/api/tags":
+            return 200, _json.dumps({"models": [{"name": m, "size": 1} for m in PATHS_TAGS_MODELS]}).encode(), {}
+        return nf
+    if mode == "paths-version-hostile":            # v0.56.0: versions that must never be printed or stored raw
+        if path == "/api/version":
+            return 200, _json.dumps({"version": "9" * 10240}).encode(), {}
+        if path == "/version":
+            return 200, _json.dumps({"version": PATHS_KEY_SHAPED}).encode(), {}
+        if path == "/info":
+            return 200, _json.dumps({"version": "1.0\x1b[31mred"}).encode(), {}
+        if path == "/props":
+            return 200, _json.dumps({"version": 2}).encode(), {}
+        return nf
+    if mode == "paths-version-uniform":            # v0.56.0: one versioned body for every path (a catch-all route)
+        if path == "/models":
+            return 401, _json.dumps({"error": "unauthorized"}).encode(), {}
+        return 200, _json.dumps({"version": "1.0.0", "status": "ok"}).encode(), {}
     if mode == "paths-info":
         if path == "/info":
             return 200, _json.dumps({"model_id": PATHS_INFO_MODEL, "max_input_tokens": 4096}).encode(), {}

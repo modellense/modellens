@@ -9,6 +9,7 @@
 //  - Endpoint: Advanced's probe flow exactly (review M2): the keyless check (/api/keyless; 0.17.0: run by Plan) → /api/plan with
 //    check/keyless_check/acks (the body from advanced.planBody) → the warnings to tick → Confirm.
 //  - Local model: `scan PATH` through /api/run (the server checks the path).
+//  - Import scan (0.36.0): `mll import aimap` as dry run → token → Import N profiles (stepbutton.js, always two steps).
 //  - List: a pasted or imported (FileReader, read in the page) targets list as /api/plan's `targets_text` (≤ 60 KiB of
 //    UTF-8); no keyless check (review M1); the server writes the file and owns it.
 // Elements only through el()/textContent.
@@ -17,7 +18,9 @@
   const M = root.MLL = root.MLL || {};
   const HAS_DOM = typeof document !== "undefined";
   const TARGETS_MAX = 60 * 1024;
-  const MODES = [{ id: "endpoint", label: "Endpoint" }, { id: "local", label: "Local model" }, { id: "list", label: "List" }];
+  const MODES = [{ id: "endpoint", label: "Endpoint" }, { id: "local", label: "Local model" }, { id: "list", label: "List" },
+                 { id: "import", label: "Import scan" }];      // 0.36.0
+  const IMPORT_MAX = 8;
   const PROBE = { path: ["probe"], label: "probe" };
 
   // ---------------------------------------------------------------- bodies (DOM-free)
@@ -74,6 +77,75 @@
     if (!String(text || "").trim()) return "paste or import a list: one `URL|NAME` or `URL|NAME MODEL` per line";
     if (n > TARGETS_MAX) return "the list is " + n + " bytes; at most " + TARGETS_MAX + " (60 KiB)";
     return null;
+  }
+
+  // ---------------------------------------------------------------- 0.36.0: Import scan (DOM-free parts)
+  // `mll import aimap` writes profiles, so it is always two steps (stepbutton.js kind "step": Plan first off never skips
+  // it): Dry run (POST /api/import/dry-run {paths}, the job's end carries a token and the counts) → Import N profiles
+  // (POST /api/import/confirm {token}). The server checks every path and the files' identity again at confirm.
+  function importPaths(list) {
+    return (Array.isArray(list) ? list : []).filter((p) => typeof p === "string").map((p) => p.trim()).filter(Boolean).slice(0, IMPORT_MAX);
+  }
+  function importCount(s) {
+    const c = (s && s.counts) || {};
+    return (Number(c.new) || 0) + (Number(c.updated) || 0);
+  }
+  function importLabels(n) {
+    return { first: "Dry run", busy: "Dry run…", run: "Import " + n + (n === 1 ? " profile" : " profiles"), running: "Importing…",
+             again: "Dry run again" };
+  }
+  // the dry run's (or the import's) counts, skipped reasons, files and profiles; text only
+  function importSummaryNode(h, s) {
+    if (!s || typeof s !== "object") return null;
+    const c = s.counts || {};
+    const row = (k, v) => h("tr", {}, h("td", { text: M.show(k, 120) }), h("td", { text: String(Number(v) || 0) }));
+    const counts = h("table", { class: "ev-table import-counts" }, h("tr", {}, h("th", { text: "Profiles" }), h("th", { text: "Count" })),
+      ["new", "updated", "unchanged"].map((k) => row(k, c[k])),
+      Object.keys(s.skipped || {}).map((k) => row("skipped: " + k, s.skipped[k])));
+    const files = Array.isArray(s.files) && s.files.length ? h("table", { class: "ev-table import-files" },
+      h("tr", {}, h("th", { text: "File" }), h("th", { text: "Records" }), h("th", { text: "LLM records" })),
+      s.files.map((f) => h("tr", {}, h("td", { text: M.show(f.name, 200) }), h("td", { text: String(Number(f.records) || 0) }),
+                                     h("td", { text: String(Number(f.llm_records) || 0) })))) : null;
+    const ps = Array.isArray(s.profiles) ? s.profiles : [];
+    const profiles = ps.length ? h("table", { class: "ev-table import-profiles" },
+      h("tr", {}, h("th", { text: "Status" }), h("th", { text: "ID" }), h("th", { text: "Where" }), h("th", { text: "Model" })),
+      ps.map((p) => h("tr", {}, h("td", { text: M.show(p.status, 20) }), h("td", { text: M.show(p.id || "-", 12) }),
+                                h("td", { text: M.show(p.location, 300) }), h("td", { text: M.show(p.model || "", 300) })))) : null;
+    const more = Number(s.profiles_total) > ps.length ? h("p", { class: "muted small", text: "first " + ps.length + " of " + Number(s.profiles_total) + " profiles shown" }) : null;
+    // 0.36.0 browser check: say whether this is the dry run (nothing written) or the import that wrote it
+    const n = (k) => Number(c[k]) || 0;
+    const what = (s.dry_run === true ? "Dry run: nothing written yet; Import would add " : "Imported: added ") + n("new") +
+      ", updated " + n("updated") + ", unchanged " + n("unchanged") + ".";
+    return h("div", { class: "import-summary" }, h("p", { class: "import-caption", text: what }), counts, files, profiles, more);
+  }
+  // the step button's options; v: {paths(), show(summary), done(job), refused(text), api, watchJob}
+  function importStepOptions(v) {
+    let count = 0;
+    const no = (t) => { if (v.refused) v.refused(t); return null; };
+    return {
+      name: "Import scan", labels: () => importLabels(count),
+      first: async (ctl) => {
+        count = 0;
+        const ps = importPaths(v.paths());
+        if (!ps.length) return no("add at least one file (an absolute path)");
+        const r = await v.api("POST", "/api/import/dry-run", { paths: ps });
+        if (r.status !== 200) return no(M.show((r.data && r.data.error) || ("HTTP " + r.status), 400));
+        ctl.job(r.data.job);
+        const d = await v.watchJob(r.data.job, r.data.cmdline, "Dry run: mll import aimap");
+        if (!d) return null;
+        if (d.summary) { count = importCount(d.summary); v.show(d.summary); }
+        if (d.error) return no(M.show(d.error, 400));
+        return typeof d.token === "string" && d.token ? d.token : null;
+      },
+      second: async (tok, ctl) => {
+        const r = await v.api("POST", "/api/import/confirm", { token: tok });
+        if (r.status !== 200) { no(M.show((r.data && r.data.error) || ("HTTP " + r.status), 400)); return; }
+        ctl.job(r.data.job);
+        const d = await v.watchJob(r.data.job, r.data.cmdline, "mll import aimap");
+        if (d && d.error) no(M.show(d.error, 400));
+        if (v.done) v.done(d);
+      },
+    };
   }
 
   // ---------------------------------------------------------------- 0.17.0: the automatic keyless check (DOM-free)
@@ -305,6 +377,39 @@
     return M.el("div", { class: "field" }, M.el("label", { for: id, text: label }), input, hint ? M.el("div", { class: "hint", text: hint }) : null);
   }
 
+  // 0.36.0: up to 8 path fields (+ Browse…), Dry run → the counts → Import N profiles
+  function importBody() {
+    const el = M.el;
+    const list = el("div", { class: "import-paths" });
+    const review = el("div", { class: "import-review" });
+    const say = el("p", { class: "bad small", "aria-live": "polite" });
+    let n = 0;
+    const add = () => {
+      if (n >= IMPORT_MAX) return;
+      const id = "new-import-" + n;
+      n++;
+      list.append(field(id, "AIMap export file " + n + (n === 1 ? " (absolute path) *" : " (absolute path)"),
+                        W().pathField(el, id, { placeholder: "/path/to/endpoints.jsonl", class: "import-path" })));
+      addBtn.disabled = n >= IMPORT_MAX;
+    };
+    const addBtn = el("button", { type: "button", class: "small-btn", text: "Add file", onclick: add });
+    const acts = el("div", { class: "actions" });
+    const box = el("div", { class: "import-form" },
+      el("p", { class: "muted small", text: "Reads AIMap endpoint exports you hold (REST pages, one document, mongoexport JSON Lines or --jsonArray) and makes one endpoint profile per endpoint and model. Sends nothing. The dry run shows what would be written; nothing is written until you press Import. Files inside mll's own home folder are refused." }),
+      list, el("div", { class: "actions" }, addBtn), acts, say, review);
+    add();
+    const paths = () => Array.from(list.querySelectorAll("input.import-path")).map((x) => x.value);
+    const v = { paths, api: (a, b, c) => M.api(a, b, c), watchJob: (id, cmd, title) => M.watchJob(id, cmd, title),
+                show: (s) => { M.clear(review); const nd = importSummaryNode(el, s); if (nd) review.append(nd); },
+                refused: (t) => { say.textContent = t; M.clear(review); },   // browser check: no stale table beside a refusal
+                done: (d) => { if (M.reloadCatalogue) M.reloadCatalogue(); if (d && d.summary) { M.clear(review); const nd = importSummaryNode(el, d.summary); if (nd) review.append(nd); } } };
+    const o = importStepOptions(v);
+    const first = o.first;
+    o.first = (ctl) => { say.textContent = ""; M.clear(review); return first(ctl); };
+    M.stepButton.local(acts, Object.assign(o, { watch: [list], onStale: () => { M.clear(review); say.textContent = ""; } }));
+    return box;
+  }
+
   // probe's list-mode bounds from command_tree() (/api/tree's `list_mode`); the CLI's own if the tree lacks them
   const LIST_FALLBACK = { parallel: { name: "parallel", kind: "int", min: 1, max: 32, default: null },
                           host_interval: { name: "host_interval", kind: "float", min: 0, max: 3600, default: null } };
@@ -330,6 +435,7 @@
               "runs `mll scan PATH`: reads the files, sends nothing; mll's own home folder is refused. Browse… lists this machine's folders."),
         el("div", { class: "actions" }, el("button", { type: "button", class: "primary", text: "Scan", onclick: doScan })));
     }
+    if (mode === "import") return importBody();
     if (mode === "list") {
       const sp = ns.specs || listSpecs([]);
       return el("div", {},
@@ -391,7 +497,7 @@
     body.addEventListener("input", changed);
     body.addEventListener("change", changed);
     container.append(el("h2", { text: "New analysis" }),
-      el("p", { class: "muted", text: "Probe an endpoint, scan a local model, or probe a list of endpoints. Anything that sends requests is planned first; nothing is sent until you press Run (with Plan first off, Run now plans and runs in one click and still stops at the plan on any warning)." }),
+      el("p", { class: "muted", text: "Probe an endpoint, scan a local model, probe a list of endpoints, or import a scan. Anything that sends requests is planned first; nothing is sent until you press Run (with Plan first off, Run now plans and runs in one click and still stops at the plan on any warning)." }),
       tabs, body, el("div", { id: "new-acks" }), el("p", { id: "new-status", class: "status", "aria-live": "polite" }));
     updateHint();
     updateConfirm();
@@ -415,7 +521,7 @@
 
   if (M.onConsoleChange) M.onConsoleChange(() => { if (HAS_DOM) updateConfirm(); });
 
-  M.newAnalysis = { TARGETS_MAX, MODES, endpointValues, endpointPlanBody, keylessBody, localBody, listPlanBody, listProblem, listTitle,
+  M.newAnalysis = { TARGETS_MAX, MODES, IMPORT_MAX, importPaths, importCount, importLabels, importSummaryNode, importStepOptions, endpointValues, endpointPlanBody, keylessBody, localBody, listPlanBody, listProblem, listTitle,
                     targetsBytes, mount, needsCheck, planHint, targetHost, endpointFlow, listSpecs, NOKEY_HINT, openGuided,
                     guidedState: () => ({ guided: ns.guided, pending: ns.pending, mode: ns.mode }) };
   if (typeof module !== "undefined") module.exports = M.newAnalysis;

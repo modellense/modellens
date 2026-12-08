@@ -10,6 +10,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import math
+import hashlib
 import os
 import re
 import stat
@@ -69,6 +70,12 @@ class Loaded:
     records: list[Record] = field(default_factory=list)
     skipped: dict[str, int] = field(default_factory=dict)
     documents: int = 0
+    digests: list[bytes] = field(default_factory=list)      # v0.56.0: SHA-256 of each file's parsed bytes
+
+    @property
+    def sha256(self) -> str:
+        """v0.56.0 (G1): SHA-256 over the per-file SHA-256s of the bytes parsed, in argument order."""
+        return hashlib.sha256(b"".join(self.digests)).hexdigest()
 
     def skip(self, reason: str, n: int = 1) -> None:
         self.skipped[reason] = self.skipped.get(reason, 0) + n
@@ -341,6 +348,8 @@ def load(paths: list, names: list[str] | None = None) -> Loaded:
     for i, p in enumerate(paths):
         name = names[i] if names else str(p)
         data = read_file(Path(p), name)
+        dg = hashlib.sha256(data).digest()          # v0.56.0 (G1): of the very bytes parsed below
+        out.digests.append(dg)
         total += len(data)
         if total > MAX_TOTAL_BYTES:
             raise AimapError(name, f"the files together are larger than {MAX_TOTAL_BYTES} bytes")
@@ -353,5 +362,5 @@ def load(paths: list, names: list[str] | None = None) -> Loaded:
         for d in docs:
             extract(d, out)
         out.files.append({"name": Path(name).name, "shape": shape, "records": len(docs),
-                          "llm_records": len(out.records) - before})
+                          "llm_records": len(out.records) - before, "sha256": dg.hex()})
     return out

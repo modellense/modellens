@@ -1058,9 +1058,43 @@
     }
     return out;
   }
-  function verdictLines(h, v) {
+  // 0.36.0: "Host: <registry country> · AS<n>[, …] <network name> · <holder org>" from a
+  // /api/model/<id>/host reply (the core's allow-listed RDAP values); null without host details. AS values only when each
+  // reads /^(AS)?[0-9]{1,10}$/ (AS added), at most 3; network name and holder cut to 80 characters for display.
+  const AS_RE = /^(?:AS)?([0-9]{1,10})$/;
+  function hostSummary(reply) {
+    const r = isObj(reply) ? reply : {};
+    if (r.available !== true || !isObj(r.doc) || !isObj(r.doc.details)) return null;
+    const d = r.doc.details;
+    const rd = arr(d.addresses).map((a) => (isObj(a) && isObj(a.rdap) ? a.rdap : null)).filter(Boolean);
+    let cc = arr(d.countries).map(str).filter(Boolean);
+    if (!cc.length) cc = Array.from(new Set(rd.map((x) => str(x.country)).filter(Boolean)));
+    const asns = [];
+    for (const x of rd) for (const a of arr(x.asns)) {
+      const m = AS_RE.exec(String(typeof a === "number" || typeof a === "string" ? a : ""));
+      const v = m ? "AS" + m[1] : null;
+      if (v && !asns.includes(v) && asns.length < 3) asns.push(v);
+    }
+    const first = rd[0] || {};
+    const cut = (v) => { const t = str(v); return t.length > 80 ? M.show(t.slice(0, 79), 80) + "…" : M.show(t, 80); };
+    const net = cut(first.name), holder = cut(first.holder);
+    const parts = [];
+    if (cc.length) parts.push(M.show(cc.join(", "), 80));
+    const network = [asns.join(", "), net].filter(Boolean).join(" ");
+    if (network) parts.push(network);
+    if (holder) parts.push(holder);
+    return parts.length ? parts.join(" · ") : null;
+  }
+  function hostSummaryLine(h, reply) {
+    const t = hostSummary(reply);
+    if (t === null) return null;
+    return h("div", { class: "verdict-line verdict-host" }, h("span", { class: "loc-label", text: "Host" }),
+      h("span", { class: "verdict-text", text: t }), h("span", { class: "muted small", text: "(" + NOTE + ")" }));
+  }
+  function verdictLines(h, v, host) {
     const rows = verdictModel(v);
-    if (!rows.length) return null;
+    const hl = hostSummaryLine(h, host);
+    if (!rows.length && !hl) return null;
     return h("div", { class: "verdicts" }, rows.map((r) => h("div", { class: "verdict-line verdict-" + r.kind },
       h("span", { class: "loc-label", text: r.head }),
       h("span", { class: "verdict-text", text: r.text }),
@@ -1069,7 +1103,7 @@
       h("span", { class: "muted small", text: VERDICT_SUFFIX }),
       h("details", { class: "verdict-why" }, h("summary", { text: "Why" }),
         r.why.length ? h("ul", {}, r.why.map((t) => h("li", { text: t }))) : null,
-        h("p", { class: "muted small", text: r.would })))));
+        h("p", { class: "muted small", text: r.would })))), hl);
   }
 
   const out = { lookupValues, runLookup, hostFacts, hostBlock, hostLine, hostLineNodes, endpointRows, renderEndpoints, measuredText,
@@ -1079,7 +1113,7 @@
                 ENDPOINT_FETCH_TITLE: FETCH_TITLE, ENDPOINT_STATS_TABLE_KEY: TABLE_KEY,
                 ENDPOINTS_VIEW_KEY: VIEW_KEY,
                 ENDPOINT_COLS: COLS, ENDPOINT_MAX_ROWS: MAX_ROWS, HOST_NOTE: NOTE,
-                urlParts, endpointChips, endpointBadges, locationLine, verdictModel, verdictLines, VERDICT_SUFFIX,
+                urlParts, endpointChips, endpointBadges, locationLine, verdictModel, verdictLines, VERDICT_SUFFIX, hostSummary, hostSummaryLine,
                 savedButton, savedEndpointRows, renderSavedEndpoints };
   Object.assign(M, out);
   M.endpointsView = { mount, load, lookupTyped, showPane };

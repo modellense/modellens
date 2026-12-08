@@ -482,6 +482,14 @@ def _print_verdicts(p, evidence: bool) -> None:
     from . import verdict
     from .detectors.endpoint import escape_control as esc
     a, x = verdict.answering(p), verdict.exposure(p)
+    _print_verdict_lines(p, a, x, evidence, esc)
+    if p.target.kind == "endpoint":              # v0.56.0 (roadmap 229): host facts in the first look
+        from . import hostinfo
+        if (hl := hostinfo.summary_line(hostinfo.host_of(p.target.location))) is not None:
+            click.echo(hl)
+
+
+def _print_verdict_lines(p, a, x, evidence: bool, esc) -> None:
     for label, d, text in (("answering", a, answering_text(a) if a else ""),
                            ("exposure", x, f"{x['label']} {VERDICT_SUFFIX}" if x else "")):
         if not d:
@@ -3095,6 +3103,15 @@ IMPORT_EPILOG = ("Local: reads your files and sends no request. Imported data is
                  "descriptions, geolocation, headers, banners, raw scan data.")
 
 
+def _sha256_arg(v):
+    """v0.56.0 (G1): 64 lowercase hex characters, else a usage error (exit 2)."""
+    if v is None:
+        return None
+    if not re.fullmatch(r"[0-9a-f]{64}", v):
+        raise click.BadParameter("64 lowercase hex characters")
+    return v
+
+
 @main.group("import", epilog=IMPORT_EPILOG)
 def import_group():
     """Import scan data from other tools into profiles (local, no request): aimap."""
@@ -3111,8 +3128,10 @@ def import_group():
 @click.option("--max", "max_profiles", type=click.IntRange(1, 100_000), default=10_000, show_default=True,
               help="profiles written (new or updated) at most; the rest are counted as over --max")
 @click.option("--json", "as_json", is_flag=True, help="one JSON document")
+@click.option("--expect-sha256", "expect", callback=lambda c, p, v: _sha256_arg(v), metavar="HEX",
+              help="import only when the files' digest (the `sha256` a --json dry run printed) is unchanged; else exit 2")
 @click.pass_obj
-def import_aimap(lens, files, dry_run, max_profiles, as_json):
+def import_aimap(lens, files, dry_run, max_profiles, as_json, expect):
     """Turn AIMap endpoint exports (files you hold) into endpoint profiles.
 
     Takes GET /api/endpoints pages, one endpoint document, mongoexport JSON Lines or --jsonArray; makes one endpoint profile per (endpoint, model) of the LLM servers (ollama, openai_compat, huggingface,
@@ -3125,6 +3144,9 @@ def import_aimap(lens, files, dry_run, max_profiles, as_json):
     except aimap.AimapError as exc:
         click.echo(f"Error: {esc(exc.name)[:300]}: {exc.reason} (nothing imported)", err=True)
         raise SystemExit(1) from None
+    if expect is not None and loaded.sha256 != expect:     # v0.56.0 (G1): checked on the bytes parsed, before any write
+        click.echo("Error: the files changed since the dry run (their sha256 differs); nothing imported", err=True)
+        raise SystemExit(2)
     doc = lens.import_aimap(loaded, dry_run=dry_run, max_profiles=max_profiles)
     if as_json:
         click.echo(json.dumps(doc, indent=2, ensure_ascii=False))
@@ -4149,10 +4171,7 @@ def _show_text(lens, p, evidence: bool) -> None:
         from . import families
         for line in families.show_notes(p.target.api_style):
             click.echo(f"  note: {line}")
-    if p.target.kind == "endpoint":             # v0.42.0 (m5): only when hostinfo.sqlite has a row for the host
-        from . import hostinfo
-        if (hl := hostinfo.host_line(hostinfo.host_of(p.target.location))) is not None:
-            click.echo(hl)
+    # v0.56.0: the host line moved to the first look (`_print_verdicts`, `hostinfo.summary_line`)
     note = lens.unverified_note(p)
     if note:
         click.secho(f"  WARNING: {note}", fg="yellow", bold=True)

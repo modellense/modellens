@@ -969,6 +969,46 @@ def host_line(host: str | None) -> str | None:
     return f"  host: {addrs} · {who} · addresses the resolver gave on {esc(str(v['looked_at'] or '?'))[:10]}"
 
 
+ASN_SHOWN = 3
+
+
+def _asns(values) -> list[str]:
+    """v0.56.0 (note): stored AS numbers re-checked on print: integers 1-4294967295 only, at most ASN_SHOWN."""
+    out = []
+    for x in values if isinstance(values, list) else []:
+        if isinstance(x, int) and not isinstance(x, bool) and 1 <= x <= 4294967295:
+            out.append(f"AS{x}")
+        if len(out) == ASN_SHOWN:
+            break
+    return out
+
+
+def summary_line(host: str | None) -> str | None:
+    """v0.56.0 (review M2; roadmap 229): `mll show`'s host line in the first look: `host_line`'s text with
+    the address holder's network (AS numbers, then the network name) before the date. Display only: never stored,
+    exported, planned or sent to REST; the probe's own output keeps `host_line`."""
+    if not host:
+        return None
+    v = view(host)
+    if v is None:
+        return None
+    base = host_line(host)
+    first = next((a["rdap"] for a in v["addresses"] if a["rdap"]), None)
+    if base is None or not first:
+        return base
+    esc = ep.escape_control
+    asns = _asns(first.get("asns"))
+    raw = first.get("name") if isinstance(first.get("name"), str) and first.get("name") else None
+    name = esc(raw[:60]) if raw else None              # cut before escaping
+    if name and name in base:                          # host_line already names it when there is no holder (n1)
+        name = None
+    if not asns and not name:
+        return base
+    net = "network " + " ".join(x for x in (", ".join(asns), name) if x)
+    head, sep, tail = base.rpartition(" · addresses the resolver gave on ")
+    return f"{head} · {net}{sep}{tail}" if sep else f"{base} · {net}"
+
+
 # ---------------------------------------------------------------- v0.47.0 statistics (review M5)
 
 STATS_CAP = 50

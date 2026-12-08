@@ -74,7 +74,9 @@ EXCLUDED_SUB = {("prompts", "import"): "owned by the Prompt sets view (#/prompts
                 ("proxy", "remove"): "owned by Monitor → Proxy (#/monitor/proxy)",
                 # 0.34.2 (core 0.53.0): a removal flow and a send the GUI does not plan
                 ("alerts", "remove"): "removing alerts is a terminal command: `mll alerts remove`",
-                ("notify", "test"): "a test delivery is sent from the terminal: `mll notify test NAME`"}
+                ("notify", "test"): "a test delivery is sent from the terminal: `mll notify test NAME`",
+                # 0.36.0 (backlog 215): a bulk write of profiles from typed paths: dry run → token → confirm
+                ("import", "aimap"): "owned by New analysis → Import scan (#/new)"}
 
 
 def excluded_reason(cmd: dict) -> str | None:

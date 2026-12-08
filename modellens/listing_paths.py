@@ -27,13 +27,20 @@ ID_RE = re.compile(r"^[a-z0-9_]{1,40}$")
 PATH_RE = re.compile(r"^/[A-Za-z0-9/_.-]{1,79}$")
 BASES = ("root", "any")
 ENTRY_KEYS = {"id", "path", "base"}
-MAX_PATHS = 24                    # shipped + overlay (v0.46.0: 16 -> 24; 14 shipped)
+MAX_PATHS = 24                    # shipped + overlay (v0.46.0: 16 -> 24; v0.56.0: 16 shipped)
 OVERLAY_FILE = "listing_paths.yaml"
 OVERLAY_MAX_BYTES = 64 * 1024
 ID_KEYS = ("id", "modelId", "model_id", "model", "name", "inferenceProfileId", "slug", "model_name")   # v0.46.0: model_name
 NOT_LIST_KEYS = ("error", "errors", "messages", "detail")         # never a listing
 NEXT_KEYS = ("nextToken", "next", "next_page", "nextPageToken")   # a paged reply (page 1 only is read)
 INFO_KEYS = ("model_id", "model_alias")                           # v0.46.0 (L5): one served model, not a listing
+VERSION_RE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$")    # v0.56.0 (V2): a server's own version string
+LOADED_IDS = ("api_ps",)          # v0.56.0 (review M3): the models loaded now, never the catalogue
+# v0.56.0 ("Yes, keyless only", 2026-12-08): the one recorded exception to the 0.41.0 rule "every path is
+# relative to the request base, never above it". For a base with a path (e.g. host/v1) these three shipped entries are
+# also sent at the origin root, in the keyless part only: never with the key, never from the overlay (id and path must
+# both match), never in the keyed part.
+ROOT_KEYLESS = {"api_version": "/api/version", "api_ps": "/api/ps", "version": "/version"}
 UNIFORM_MIN = 3                                                   # v0.46.0 (L3)
 UNIFORM_EXEMPT = (404, 410)                                       # an identical "not found" is the honest answer
 AUTH_WORDS = ("unauthori", "forbidden", "credential", "signature", "api key", "api-key", "missing authentication")
@@ -86,6 +93,7 @@ class Result:
     id_key: str | None = None
     ids: list[str] = field(default_factory=list)
     model: str | None = None                    # v0.46.0 (L5): `server info` only
+    version: str | None = None                  # v0.56.0 (V2): `server info` only
 
 
 # ---------------------------------------------------------------- validation (G1, M1, m3, m4)
@@ -205,11 +213,13 @@ def overlay_status() -> tuple[Path, int | None] | None:
 
 # ---------------------------------------------------------------- which paths apply (M1)
 
-def applicable(paths, base_url: str, style: str, keep_own: bool = False) -> list[Planned]:
+def applicable(paths, base_url: str, style: str, keep_own: bool = False, root_keyless: bool = False) -> list[Planned]:
     """The listing paths sent to this base, in order: relative to the request base (no query, no user info), `root`
-    entries only when the request base has no path, an entry starting with the base's own last segment skipped, and
+    entries only when the request base has no path (except `root_keyless`, below), an entry starting with the base's own last segment skipped, and
     the URL checked under the base as requests would send it (anything else is never sent and never counted).
-    `keep_own` (v0.48.1, backlog 196): under --no-key no models stage runs, so a family's own listing path stays."""
+    `keep_own` (v0.48.1, backlog 196): under --no-key no models stage runs, so a family's own listing path stays.
+    `root_keyless` (v0.56.0): for a base with a path, the `ROOT_KEYLESS` entries go to the origin root instead
+    of being skipped; the caller passes it for the keyless part only."""
     from . import families
     from .detectors.endpoint import prepared_under_base, request_base
     fam = families.get(style)
@@ -224,8 +234,13 @@ def applicable(paths, base_url: str, style: str, keep_own: bool = False) -> list
     base_path = u.path.rstrip("/")
     base = urlunsplit((u.scheme, netloc, base_path, "", ""))
     out = []
+    origin = urlunsplit((u.scheme, netloc, "", "", ""))
     for p in paths:
         if p.base == "root" and segs:
+            if root_keyless and ROOT_KEYLESS.get(p.id) == p.path:
+                url = urlunsplit((u.scheme, netloc, p.path, "", ""))
+                if prepared_under_base(origin, url):
+                    out.append(Planned(p.id, p.path, url, p.path))
             continue
         if segs and p.path.strip("/").split("/")[0] == segs[-1]:
             continue
@@ -243,7 +258,8 @@ def parts(paths, base_url: str, style: str, intensity: int, keyed: bool, no_key:
     """(keyless part, keyed part): keyless at intensity >= 1 or always under --no-key; keyed at intensity >= 2 with a
     key (never under --no-key)."""
     planned = applicable(paths, base_url, style, keep_own=no_key)
-    nokey = planned if (no_key or intensity >= 1) else []
+    rooted = applicable(paths, base_url, style, keep_own=no_key, root_keyless=True)    # v0.56.0 (Q3): keyless only
+    nokey = rooted if (no_key or intensity >= 1) else []
     key = planned if (not no_key and keyed and intensity >= 2) else []
     return nokey, key
 
@@ -254,6 +270,16 @@ def _clean_id(v: str, keys) -> str | None:
     from .detectors.endpoint import escape_control
     s = escape_control(scrub(v, keys))
     return s if 0 < len(s) <= ID_MAX else None
+
+
+def _clean_version(v: Any, keys) -> str | None:
+    """v0.56.0 (V2): a version string as the server reported it: scrub → escape, then kept only when unchanged by both
+    and VERSION_RE matches (≤ 64 characters, no space or control character); anything else None."""
+    from .detectors.endpoint import escape_control
+    if not isinstance(v, str) or len(v) > 64:
+        return None
+    s = escape_control(scrub(v, keys))
+    return s if s == v and VERSION_RE.fullmatch(s) else None
 
 
 def _clean_key(v: str | None, keys) -> str | None:
@@ -321,9 +347,13 @@ def _classify(status: int | None, headers: dict | None, data: Any, key: str | No
         return Result("other", status)
     items, list_key = _items(data)
     if items is None:
-        if isinstance(data, dict) and (mk := next((k for k in INFO_KEYS if isinstance(data.get(k), str)), None)):
-            if (model := _clean_id(data[mk], [key])) is not None:
-                return Result("server info", status, id_key=mk, model=model)
+        if isinstance(data, dict):
+            mk = next((k for k in INFO_KEYS if isinstance(data.get(k), str)), None)
+            model = _clean_id(data[mk], [key]) if mk else None
+            version = _clean_version(data.get("version"), [key])          # v0.56.0 (V2)
+            if model is not None or version is not None:
+                return Result("server info", status, id_key=mk if model is not None else None, model=model,
+                              version=version)
         return Result("other", status)
     list_key = _clean_key(list_key, [key])
     if not items:
@@ -385,6 +415,8 @@ def run_part(client: Any, planned: list[Planned], keyed: bool) -> PartRun:
             row["id_key"] = res.id_key
         if res.model is not None:
             row["model"] = res.model
+        if res.version is not None:
+            row["version"] = res.version
         run.rows.append(row)
         run.results.append((pl, res))
         if res.cls == "rate limited":
@@ -417,8 +449,10 @@ def uniform(rows: list[dict], digests: list[str | None]) -> bool:
     st = next(iter(statuses)) if len(statuses) == 1 else None
     if not isinstance(st, int) or st in UNIFORM_EXEMPT:      # a transport error (no status) is never uniform
         return False
-    return not any(r.get("class") in LISTING_CLASSES + ("listing (empty)", "server info", "error", "rate limited")
-                   for r in rows)                          # failures and 429s are never "alike"
+    return not any(r.get("class") in LISTING_CLASSES + ("listing (empty)", "error", "rate limited")
+                   or (r.get("class") == "server info" and r.get("model") is not None)
+                   for r in rows)    # failures and 429s are never "alike"; v0.56.0 (review M1): a
+    #                                  version alone is not a served model, so a catch-all route keeps its note
 
 
 def uniform_text(rows: list[dict]) -> str:
@@ -431,7 +465,7 @@ def uniform_text(rows: list[dict]) -> str:
 def _model_listed(run: PartRun, model: str | None) -> str | None:
     if not model:
         return None
-    return next((pl.sent for pl, r in run.results if model in r.ids), None)
+    return next((pl.sent for pl, r in run.results if pl.id not in LOADED_IDS and model in r.ids), None)
 
 
 def evidence(runs: list[PartRun], model: str | None, have_models: bool) -> list[Evidence]:
@@ -451,7 +485,7 @@ def evidence(runs: list[PartRun], model: str | None, have_models: bool) -> list[
         return out
     for run in sorted(runs, key=lambda r: r.auth != "key"):
         for pl, r in run.results:
-            if r.cls in LISTING_CLASSES and r.ids:
+            if r.cls in LISTING_CLASSES and r.ids and pl.id not in LOADED_IDS:     # v0.56.0 (review M3)
                 part = "key" if run.auth == "key" else "no key"
                 src = f"{SOURCE_PREFIX}{pl.sent}"
                 note = f"listed at GET {pl.sent} ({part}); below a /models listing"
@@ -506,8 +540,11 @@ def line(row: dict) -> str:
         text += f", {n} item{'' if n == 1 else 's'}" + (f" under {where}" if where else "")
     elif cls == "listing (empty)" and row.get("list_key"):
         text += f" under {row['list_key']}"
-    elif cls == "server info" and isinstance(row.get("model"), str):
-        text += f", serves {row['model']}"
+    elif cls == "server info" and (isinstance(row.get("model"), str) or isinstance(row.get("version"), str)):
+        if isinstance(row.get("model"), str):
+            text += f", serves {row['model']}"
+        if isinstance(row.get("version"), str):       # v0.56.0 (V3)
+            text += f", version {row['version']}"
     elif st is not None:
         text += f" (HTTP {st})"
     return esc(text)

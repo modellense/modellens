@@ -24,7 +24,9 @@ BASE = "http://testserver"
 SHIPPED = ["/foundation-models", "/inference-profiles", "/api/tags", "/api/v1/models", "/v1/models", "/openai/models",
            "/public/v1/models",
            # v0.46.0 (L4): six more root paths
-           "/openai/v1/models", "/v1beta/models", "/api/v0/models", "/model/info", "/info", "/props"]
+           "/openai/v1/models", "/v1beta/models", "/api/v0/models", "/model/info", "/info", "/props",
+           # v0.56.0 (V1, recorded exception): three server self-description paths
+           "/api/version", "/api/ps", "/version"]
 N = len(SHIPPED)
 
 
@@ -123,7 +125,7 @@ def test_at1_duplicates_refuse_and_the_shipped_file_validates():
     with pytest.raises(sp.SignatureFileError):
         sp.validate(_doc([{"id": "a", "path": "/x"}, {"id": "b", "path": "/x"}]))
     spec = sp.load()
-    assert [p.path for p in spec.listing_paths] == SHIPPED and N == 13     # 46.0 (L4): 7 -> 13
+    assert [p.path for p in spec.listing_paths] == SHIPPED and N == 16     # 46.0 (L4): 7 -> 13; v0.56.0: 16
     assert spec.listing_paths[6] == lp.ListingPath("public_v1_models", "/public/v1/models", "root")
     assert {p.base for p in spec.listing_paths} == {"root"}
 
@@ -160,8 +162,8 @@ def test_at1_overlay_adds_skips_and_warns(tmp_path, monkeypatch):
         assert [p.path for p in paths] == SHIPPED and len(warns) == 1 and "overlay ignored" in warns[0]
     _overlay(home, "listing_paths:\n" + "".join(f"  - {{id: p{i}, path: /p{i}}}\n" for i in range(12)))
     paths, warns = lp.load()
-    assert len(paths) == lp.MAX_PATHS and paths[-1].path == "/p10"      # v0.46.0: 13 shipped + 11 of 12
-    assert len(warns) == 1 and "1 listing path(s) past the limit of 24 dropped" in warns[0]
+    assert len(paths) == lp.MAX_PATHS and paths[-1].path == "/p7"       # v0.56.0: 16 shipped + 8 of 12
+    assert len(warns) == 1 and "4 listing path(s) past the limit of 24 dropped" in warns[0]
 
 
 def test_at1_overlay_read_once_per_command(tmp_path, monkeypatch):
