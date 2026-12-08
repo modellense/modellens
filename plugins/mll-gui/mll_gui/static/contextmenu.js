@@ -176,7 +176,7 @@
   const FORM_ITEMS = ["show", "probe", "drift", "evaluate"];      // refine: inline editing in Overview (2026-11-29)
   function modelItems(m, o) {
     const id = m.model_id, ctx = o.ctx;
-    const tabs = M.tabsFor ? M.tabsFor(m.kind, Boolean(o.modify)) : [];
+    const tabs = M.tabsFor ? M.tabsFor(m.kind, Boolean(o.modify), m.opaque === true) : [];
     const go = (tab) => () => { location.hash = M.modelHash(id, tab); };
     const sel = o.sel && o.sel !== id ? o.sel : null;
     const actions = ACTIONS.filter((a) => a[3].includes(m.kind));

@@ -270,7 +270,7 @@ def test_theme_js_is_allow_listed_and_nothing_else_new():
     assert server.SCRIPTS == ("core.js", "serverwatch.js", "router.js", "keys.js", "header.js", "runbutton.js", "catalogue.js", "drawer.js", "widgets.js", "dupes.js", "tab_overview.js",
                               "tab_evidence.js", "tab_history.js", "tab_weights.js", "tab_evals.js", "tab_modify.js",
                               "tab_chat.js", "compare.js", "advanced.js", "stepbutton.js", "free.js", "discover.js", "specialcat.js",
-                              "watchlist.js", "monogram.js", "history.js", "shell.js", "newanalysis.js", "wizard.js", "prompts.js", "proxy.js",
+                              "watchlist.js", "opaque.js", "monogram.js", "history.js", "shell.js", "newanalysis.js", "wizard.js", "prompts.js", "proxy.js",
                               "monitor.js", "palette.js", "contextmenu.js", "map.js", "world.js", "endpoints.js", "workspace.js")
     # 0.4.0; 0.6.0: palette.js; 0.7.0: monogram/history/shell/newanalysis; 0.8.0: tab_chat.js; 0.10.0: special.js,
     # watchlist.js; 0.12.0: specialcat.js (A3), contextmenu.js (A2), map.js (A1); tab_actions.js gone (A5); 0.15.0: endpoints.js; 0.20.0: proxy.js

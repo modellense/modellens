@@ -367,9 +367,9 @@
     st.model = m; st.sel = id;
     st.cursor = st.rows.findIndex((x) => x.model && x.model.model_id === id);
     paintRows();
-    const moved = M.tabRedirect(m.kind, tab, st.modify.loaded);   // 0.28.0 (review n1): replaced once, before the tabs
-    if (moved) { tab = moved; history.replaceState(null, "", M.modelHash(id, moved)); st.scrollTo = "weights-modify"; }
-    const tabs = M.tabsFor(m.kind, st.modify.loaded);
+    const moved = M.tabRedirect(m.kind, tab, st.modify.loaded, m.opaque === true);   // 0.28.0 (review n1): replaced once, before the tabs
+    if (moved) { tab = moved; history.replaceState(null, "", M.modelHash(id, moved)); if (moved === "weights") st.scrollTo = "weights-modify"; }
+    const tabs = M.tabsFor(m.kind, st.modify.loaded, m.opaque === true);   // 0.38.0: no Weights for an opaque file
     if (!tabs.some((t) => t.id === tab)) tab = "overview";
     st.tab = tab;
     const w = work();
@@ -379,7 +379,8 @@
     const rm = el("span", { class: "mhead-remove" });
     w.append(el("div", { id: "changed-bar", class: "flag", hidden: true }),
       el("div", { class: "mhead" }, M.monoBadge(el, m), el("h2", M.nameProps(M.displayName(m, ""), "", 200)), el("code", { text: m.model_id }), copy, rm,
-        el("span", { class: "chip", text: show(m.kind, 20) }), m.family ? el("span", { class: "chip", text: "family: " + show(m.family, 60) }) : null,
+        el("span", { class: "chip", text: show(m.kind, 20) }),
+        m.opaque === true ? el("span", { class: "chip chip-opaque", title: "mll cannot read this file's format", text: "opaque" }) : null, m.family ? el("span", { class: "chip", text: "family: " + show(m.family, 60) }) : null,
         el("span", { class: "muted", text: show(m.location, 400) })),
       el("p", { class: "muted small", text: "updated " + show(m.updated_at, 40) }));
     if (M.stepButton) {
@@ -622,7 +623,7 @@
       else if (a.action === "theme" && M.toggleTheme) M.toggleTheme();
       else if (a.action === "compare" && st.sel && st.second) location.hash = M.compareHash(st.sel, st.second);
       else if (a.action === "tab" && st.model) {
-        const t = M.tabByNumber(st.model.kind, st.modify.loaded, a.n);
+        const t = M.tabByNumber(st.model.kind, st.modify.loaded, a.n, st.model.opaque === true);
         if (t) location.hash = M.modelHash(st.model.model_id, t);
       }
     });

@@ -70,7 +70,8 @@ CORE_SOURCE_PREFIXES = frozenset({
     "refdata",                   # v0.31.0: reference data (refdata:user, refdata:name-match)
     "free",                      # v0.33.0: the free link (free:<source>)
     "catalogue",                 # v0.41.0: listing paths (catalogue:paths:none|key, catalogue:<path>)
-    "aimap"})                    # v0.49.0: imported AIMap scan data (aimap:scan)
+    "aimap",                     # v0.49.0: imported AIMap scan data (aimap:scan)
+    "opaque"})                   # v0.58.0: opaque model files (opaque:header|hash|manifest)
 # v0.49.0: imported third-party evidence. A field with any other item drops these before the vote: they never
 # outvote (or noisy-OR with) mll's own evidence, a user correction included; they decide a field only when alone.
 EXTERNAL_PREFIXES = ("aimap:",)
@@ -132,7 +133,8 @@ EXTERNAL_SCAN = "deployment.external_scan"   # v0.49.0: imported only (`mll impo
 TLS = "deployment.tls"                       # v0.52.0 (T4): measured from the handshake; refine exits 2
 KEYLESS_CHAT = "deployment.keyless_chat"     # v0.54.0: measured by the anonymous check; refine exits 2
 REPORTED_COST = "deployment.reported_cost"   # v0.54.0: from the replies' usage field; refine exits 2
-MEASURED_ONLY = (LISTING_PATHS, REPLY_MODELS, EXTERNAL_SCAN, TLS, KEYLESS_CHAT, REPORTED_COST)
+OPAQUE_FIELDS = ("file.size_bytes", "file.sha256", "file.entropy", "file.opaque")   # v0.58.0: read, not claimed
+MEASURED_ONLY = (LISTING_PATHS, REPLY_MODELS, EXTERNAL_SCAN, TLS, KEYLESS_CHAT, REPORTED_COST) + OPAQUE_FIELDS
 MEASURED_ONLY_PREFIXES = ("custom.",)       # v0.44.0: answers to the user's prompt sets
 REPLY_IDS_NAMED = 5                          # model ids named in the routing indicator's text
 INDICATOR_KINDS = ("passthrough", "listing_contradiction", "price_below_reference", "routing", "exposure")

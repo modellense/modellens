@@ -16,7 +16,7 @@
   const HEX12 = /^[0-9a-f]{12}$/;
   const PREFIX = /^[0-9a-f]{4,11}$/;
   const BAD = { view: "error", error: "not a valid link" };
-  const DISCOVER_TABS = ["endpoints", "free", "watchlist"];     // 0.24.0: discover.js's TABS, same order
+  const DISCOVER_TABS = ["endpoints", "free", "watchlist", "opaque"];   // 0.24.0: discover.js's TABS, same order; 0.38.0: opaque
   const FREE_SUBTABS = ["free", "anonymous"];                  // 0.37.0: free.js's SUBTABS
   const SPECIAL_ID = "[a-z_]+(?::[a-z_]+)?";                   // 0.24.0: a catalogue special category id (watch:cyber)
   const MONITOR_TABS = ["proxy", "drift"];                     // 0.29.0: monitor.js's TABS, same order
@@ -24,18 +24,21 @@
 
   // owner (2026-11-29): the number keys follow the tabs this model shows, 1, 2, 3, … with no gaps
   // 0.28.0: a file model's Modify is a section of its Weights tab, not a tab
-  function tabsFor(kind, modifyLoaded) {
-    return TABS.filter((t) => (!t.kind || t.kind === kind) && (!t.modify || (modifyLoaded && kind !== "file")))
+  // 0.38.0 (core, review 5): an opaque file shows no Weights (nothing can be read)
+  function tabsFor(kind, modifyLoaded, opaque) {
+    return TABS.filter((t) => (!t.kind || t.kind === kind) && (!t.modify || (modifyLoaded && kind !== "file"))
+                              && !(opaque && t.id === "weights"))
       .map((t, i) => Object.assign({}, t, { n: i + 1 }));
   }
   // 0.28.0 (review n1): the tab an old link names that this model draws elsewhere (file + modify → weights),
   // replaced once by the workspace before the tabs are drawn; null = keep the link as it is
-  function tabRedirect(kind, tab, modifyLoaded) {
+  function tabRedirect(kind, tab, modifyLoaded, opaque) {
+    if (opaque && (tab === "weights" || tab === "modify")) return "overview";   // 0.38.0: an opaque file has neither
     return kind === "file" && tab === "modify" && modifyLoaded ? "weights" : null;
   }
 
-  function tabByNumber(kind, modifyLoaded, n) {
-    const t = tabsFor(kind, modifyLoaded).find((x) => x.n === n);
+  function tabByNumber(kind, modifyLoaded, n, opaque) {
+    const t = tabsFor(kind, modifyLoaded, opaque).find((x) => x.n === n);
     return t ? t.id : null;
   }
 

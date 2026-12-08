@@ -1,0 +1,22 @@
+# v0.58.0 (plan): model file formats mll lists but cannot read (an inventory only: name, size,
+# SHA-256, a format label and an entropy class; no decryption, no weight analysis). One row per format:
+#   id: [a-z0-9-]+ (unique); label: shown in show/GUI; extensions: lower case, with the dot;
+#   magic: hex bytes at offset 0 (optional); version_byte: offset of a version byte after the magic (optional, needs magic);
+#   label_versioned: label with {v} for that byte (needs version_byte); exactly one of
+#   verified: "<tests/fixtures/fld/... record>" or unverified: true (+ source).
+# A row without a magic labels by extension only and never names a vendor (1).
+version: 1
+formats:
+  - id: bytenn
+    label: "ByteNN (header version {v})"
+    label_versioned: {3: "ByteNN v3", 4: "ByteNN v4"}
+    extensions: [".bytenn"]
+    magic: "424d00"
+    version_byte: 3
+    unverified: true
+    source: "owner report 2026-12-08: BM\\0 followed by a version byte (03, 04); not checked against a recorded file"
+  - id: model-unknown
+    label: "unrecognised .model file"
+    extensions: [".model"]
+    unverified: true
+    source: "extension only; .model is used by many tools, so no vendor is named"

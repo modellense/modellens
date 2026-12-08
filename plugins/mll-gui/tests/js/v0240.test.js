@@ -57,13 +57,13 @@ test("AT1: okHref takes the targets and the old links; nothing looser", () => {
 // ---------------------------------------------------------------- AT2 the tab strip
 test("AT2: Discover's tabs, hashes and key moves (DOM-free)", () => {
   assert.deepStrictEqual(M.discover.TABS.map((t) => [t.id, t.label]),
-    [["endpoints", "Endpoints and hosts"], ["free", "Free and anonymous"], ["watchlist", "Watchlist"]]);
+    [["endpoints", "Endpoints"], ["free", "Free"], ["watchlist", "Watchlist"], ["opaque", "Unreadable models"]]);   // 0.38.0 (O7/O8)
   const ids = M.discover.TABS.map((t) => t.id);
   assert.strictEqual(M.discoverNextTab(ids, "endpoints", "ArrowRight"), "free");
-  assert.strictEqual(M.discoverNextTab(ids, "watchlist", "ArrowRight"), "endpoints");
-  assert.strictEqual(M.discoverNextTab(ids, "endpoints", "ArrowLeft"), "watchlist");
+  assert.strictEqual(M.discoverNextTab(ids, "opaque", "ArrowRight"), "endpoints");
+  assert.strictEqual(M.discoverNextTab(ids, "endpoints", "ArrowLeft"), "opaque");
   assert.strictEqual(M.discoverNextTab(ids, "free", "Home"), "endpoints");
-  assert.strictEqual(M.discoverNextTab(ids, "free", "End"), "watchlist");
+  assert.strictEqual(M.discoverNextTab(ids, "free", "End"), "opaque");
   assert.strictEqual(M.discoverNextTab(ids, "free", "Enter"), null);
   assert.strictEqual(M.discoverNextTab(ids, "nope", "ArrowRight"), null);
   assert.strictEqual(M.discoverHash("free"), "#/discover/free");
@@ -119,8 +119,8 @@ test("AT3: specialValue: a category no longer present falls back to any special"
 test("AT6: palette views use the Discover hashes; no #/special or #/endpoints hash", () => {
   const views = M.paletteItems([], {}).filter((i) => i.kind === "view");
   const pairs = views.map((v) => [v.label, v.hash]);
-  for (const p of [["Discover", "#/discover"], ["Endpoints and hosts", "#/discover/endpoints"], ["Free and anonymous models", "#/discover/free"],
-                   ["Watchlist", "#/discover/watchlist"], ["Special models in the catalogue", "#/models/list/special"]]) {
+  for (const p of [["Discover", "#/discover"], ["Discover: Endpoints", "#/discover/endpoints"], ["Discover: Free", "#/discover/free"],
+                   ["Discover: Watchlist", "#/discover/watchlist"], ["Discover: Unreadable models", "#/discover/opaque"], ["Special models in the catalogue", "#/models/list/special"]]) {
     assert.ok(pairs.some((x) => x[0] === p[0] && x[1] === p[1]), p.join(" "));
   }
   assert.ok(!views.some((v) => /^#\/(special|endpoints|free)\b/.test(v.hash)));

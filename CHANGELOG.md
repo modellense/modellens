@@ -2,6 +2,9 @@
 
 All notable changes to ModelLens (core) are listed here. Plugins keep their own changelogs under `plugins/`.
 
+## [0.58.0] - 2026-12-08
+- List model files that cannot be read (encrypted or vendor formats) by size, SHA-256 and format.
+
 ## [0.57.0] - 2026-12-08
 - Probe every stored endpoint in one go, and an anonymous free check when no key is set.
 

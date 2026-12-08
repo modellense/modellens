@@ -232,6 +232,9 @@ PUBLIC_LISTING = "public listing"
 
 
 def display_label(p) -> str | None:
+    # 0.38.0 (browser check): an opaque file with no name shows its file name, not its model ID (a display label only)
+    if p is not None and p.target.kind == "file" and not p.get("identity.name") and _opaque(p):
+        return os.path.basename(str(p.target.location))[:120] or None
     if p is None or p.target.kind != "endpoint" or p.target.model_hint or p.get("identity.name"):
         return None
     return PUBLIC_LISTING if p.get("deployment.auth") == PUBLIC_LISTING else None
@@ -401,6 +404,13 @@ def _core_special(p, sctx: dict, rules, runs) -> list[dict] | None:
             for c in cats or [] if isinstance(c, dict) and isinstance(c.get("id"), str)]
 
 
+def _opaque(p) -> bool:
+    """0.38.0 (core): True for an opaque file profile (`plugin_api.opaque_row` gives a row); False on an
+    older core without the accessor (capability check) or for any other profile."""
+    fn = getattr(plugin_api, "opaque_row", None)
+    return fn is not None and p is not None and fn(p) is not None
+
+
 def _inputs(p) -> list | None:
     """0.35.0 (core 0.54.0): `plugin_api.profile_inputs` ([{kind, state, source}], derived at read time,
     never stored); None on an older core without it (capability check)."""
@@ -482,6 +492,10 @@ def _editable(field: str, p) -> dict:
         return {"user": user, "editable": False, "locked": "a measurement no user correction overrides"}
     if field in r.DERIVED_ONLY:
         return {"user": user, "editable": False, "locked": "derived from stored evidence on every rebuild"}
+    # 0.38.0: the measured-only fields (listing paths, reply models, TLS, custom prompts, an opaque file's size, hash,
+    # entropy and flag): `refine` refuses them, so the page offers no edit (it did, then refine exited 2)
+    if field in getattr(r, "MEASURED_ONLY", ()) or field.startswith(tuple(getattr(r, "MEASURED_ONLY_PREFIXES", ()))):
+        return {"user": user, "editable": False, "locked": "a measurement: probe or scan again to change it"}
     return {"user": user, "editable": True}
 
 
@@ -534,6 +548,7 @@ class Workbench:
         self.reads = reads
         self.keys = keys
         self._lin: dict[str, tuple] = {}    # id -> (updated_at, parent, field, vendor, watchlist digest, badges)
+        self._opq: dict[str, tuple] = {}    # 0.38.0: id -> (updated_at, opaque row or None)
         self._cache_lock = threading.Lock()
 
     @property
@@ -550,6 +565,32 @@ class Workbench:
         if p is None:
             raise NotInCatalogue("not in this catalogue")
         return p
+
+    # ---- 0.38.0 (core, review 4): Discover → Unreadable models
+    def opaque(self) -> dict:
+        """Rows from `plugin_api.opaque_row` over the stored profiles (stored values only, no file access), cached per
+        profile by `updated_at`; {"available": False} with a core that lacks the accessor."""
+        row_of = getattr(plugin_api, "opaque_row", None)
+        if row_of is None:
+            return {"available": False, "rows": []}
+        with self.lock:
+            rows = [r for r in self.store.list() if r["kind"] == "file"]
+        out = []
+        with self._cache_lock:
+            ids = {r["id"] for r in rows}
+            for k in [k for k in self._opq if k not in ids]:
+                del self._opq[k]
+            for r in rows:
+                hit = self._opq.get(r["id"])
+                if hit is None or hit[0] != r["updated_at"]:
+                    with self.lock:
+                        p = self.store.get(r["id"])
+                    hit = (r["updated_at"], row_of(p) if p is not None else None)
+                    self._opq[r["id"]] = hit
+                if hit[1] is not None:
+                    out.append(dict(hit[1], location=clean_location(hit[1]["location"]),
+                                    folder=clean_location(hit[1]["folder"])))
+        return {"available": True, "rows": out, "home": os.path.expanduser("~")}
 
     # ---- catalogue
     def catalogue(self) -> dict:
@@ -580,7 +621,8 @@ class Workbench:
                            display_label(p),                                # 0.28.0 (D9, review m4): decided here
                            ckey,                                            # 0.35.0: special context + refdata stamp
                            _core_special(p, sctx, rules, runs),             # 0.35.0 (S4): None = the old rule
-                           _inputs(p))                                      # 0.35.0 (S5)
+                           _inputs(p),                                      # 0.35.0 (S5)
+                           _opaque(p))                                      # 0.38.0 (core)
                     self._lin[r["id"]] = hit
                 out.append({"model_id": r["id"], "kind": r["kind"], "family": r["family"], "name": r["name"],
                             "location": clean_location(r["location"]), "updated_at": r["updated_at"],
@@ -591,7 +633,10 @@ class Workbench:
                     out[-1]["vendor"] = hit[3]
                 if len(hit) > 11 and hit[11]:    # 0.28.0 (D9): the display label, only when the rule holds
                     out[-1]["display_label"] = hit[11]
-                badges = list(hit[5]) + (["parent_removed"] if out[-1]["parent_missing"] else [])
+                if len(hit) > 15 and hit[15]:    # 0.38.0: an opaque file (no Weights tab, the map's "?" badge)
+                    out[-1]["opaque"] = True
+                badges = list(hit[5]) + (["parent_removed"] if out[-1]["parent_missing"] else []) \
+                    + (["opaque"] if out[-1].get("opaque") else [])
                 if badges:                       # map view markers (experimental)
                     out[-1]["badges"] = badges
                 if hit[13] is not None:          # 0.35.0 (S4): the core's rule set, each category with its reason
@@ -677,6 +722,7 @@ class Workbench:
                 "evidence_count": len(p.evidence),
                 **({"display_label": lab} if (lab := display_label(p)) else {}),
                 **_verdicts(p),
+                **({"opaque": True} if _opaque(p) else {}),
                 **({"inputs": ins} if (ins := _inputs(p)) is not None else {})}
 
     def evidence(self, pid: str, offset=None, limit=None) -> dict:

@@ -268,9 +268,14 @@ def test_at2_pty_shell_use_chat_ctrl_c_history(tmp_path):
             assert read_until(b"you> ", 15), buf[-500:]
             os.write(fd, b"secret-turn-text\r")
             assert read_until(b"echo 1: secret-turn-text", 15), buf[-800:]
+            # Ctrl-C only once the chat waits at its next prompt, never in the gap between the reply and the prompt
+            end = time.time() + 60
+            while time.time() < end and b"you> " not in buf[buf.index(b"echo 1: secret-turn-text"):]:
+                read_until(b"\x00", 0.2)
+            assert b"you> " in buf[buf.index(b"echo 1: secret-turn-text"):], buf[-500:]
             n = len(buf)
             os.write(fd, b"\x03")
-            assert read_until(b"interrupted", 10), buf[-500:]
+            assert read_until(b"interrupted", 60), buf[-500:]
             buf_after = buf[n:]
             assert read_until(b"mll (", 10) or b"mll (" in buf_after, buf[-500:]
             os.write(fd, b"exit\r")

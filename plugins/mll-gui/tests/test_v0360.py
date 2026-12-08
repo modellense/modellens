@@ -292,4 +292,4 @@ def test_scripts_changelog_and_requirement():
     log = (ROOT / "CHANGELOG.md").read_text()
     sect = log.split("## [0.36.0]", 1)[1].split("\n## [", 1)[0]
     assert sum(1 for ln in sect.splitlines() if ln.startswith("- ")) <= 5
-    assert "modellens>=0.57.0" in (ROOT / "pyproject.toml").read_text()
+    assert "modellens>=0.58.0" in (ROOT / "pyproject.toml").read_text()

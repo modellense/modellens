@@ -230,5 +230,5 @@ def test_m5_new_scripts_allow_listed_and_under_the_bans(name):
 
 
 def test_version_floor_and_changelog_heading():
-    assert re.search(r'"modellens>=0\.57\.0"', (ROOT / "pyproject.toml").read_text())     # ModelLens.correct, REST refine; 0.35.0: core 0.54.0
+    assert re.search(r'"modellens>=0\.58\.0"', (ROOT / "pyproject.toml").read_text())     # ModelLens.correct, REST refine; 0.35.0: core 0.54.0
     assert "\n## [Unreleased]\n" in (ROOT / "CHANGELOG.md").read_text()

@@ -471,6 +471,7 @@ table.versions { max-width: 32em; }
 .b-indicators { --b: light-dark(#c2410c, #fb923c); }
 .b-drift { --b: light-dark(#7c3aed, #a78bfa); } .b-watchlist { --b: light-dark(#a16207, #facc15); }
 .b-parent_removed { --b: light-dark(#475569, #94a3b8); }
+.b-opaque { --b: light-dark(#0f766e, #5eead4); }   /* 0.38.0: an opaque file */
 .map-svg .node .badge circle { fill: var(--b); stroke: var(--bg); stroke-width: 1.5; }
 .map-svg .node .badge text { fill: var(--bg); font-size: 9.5px; font-weight: 800; font-family: var(--font); pointer-events: none; }
 .map-svg.very-far .node .badge circle { r: 11px; }
@@ -986,3 +987,14 @@ tr.fx-ev-row > td > .fx-ev-body { margin: 0 0 var(--s2) var(--s3, 16px); }
 /* 0.35.0: saved-model counts on Endpoints rows and cards; the Anonymous cell on Free offers */
 .badge.saved { margin-left: 6px; cursor: pointer; background: none; }
 td.anon { color: var(--badge-ok); font-weight: 600; }
+
+/* 0.38.0 (core): Discover → Unreadable models, the opaque badge and facts line */
+.op-group { margin: 1em 0; }
+.op-group h4 { margin: 0.4em 0; font-family: var(--font-mono); font-weight: 600; overflow-wrap: anywhere; }
+.op-table { border-collapse: collapse; width: 100%; }
+.op-table th, .op-table td { text-align: left; padding: 0.25em 0.6em; border-bottom: 1px solid var(--line); vertical-align: top; }
+.op-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.op-table td.op-high { font-weight: 600; }
+#op-filter { min-width: 20em; }
+.loc-opaque { display: flex; gap: 0.5em; align-items: baseline; flex-wrap: wrap; margin-top: 0.3em; }
+.loc-facts { font-family: var(--font-mono); font-size: 0.9em; }

@@ -382,6 +382,7 @@
     { id: "drift", glyph: "Δ", label: "drift detected" },
     { id: "watchlist", glyph: "W", label: "watchlist hit" },
     { id: "parent_removed", glyph: "↑", label: "parent removed" },
+    { id: "opaque", glyph: "?", label: "opaque: format unreadable" },   // 0.38.0 (core)
   ];
   function badgesOf(m) {
     const have = new Set(Array.isArray(m && m.badges) ? m.badges : []);
@@ -632,7 +633,7 @@
       [["", "All"], ["file", "Files"], ["endpoint", "Endpoints"]].map(([v, t]) => el("button", { type: "button", role: "radio", "data-k": v, "aria-checked": v === S.kind ? "true" : "false", text: t })));
     const linBtn = el("button", { type: "button", class: "tog", "aria-pressed": S.lineage ? "true" : "false", text: "Lineage" });
     const flagBtn = el("button", { type: "button", class: "tog", "aria-pressed": S.flagged ? "true" : "false", text: "Badges only",
-                                   title: "Show only models with a badge: indicators, drift, watchlist hit, parent removed" });
+                                   title: "Show only models with a badge: indicators, drift, watchlist hit, parent removed, opaque file" });
     const specBtn = el("button", { type: "button", class: "tog", "aria-pressed": S.special ? "true" : "false", text: "Special only",
                                    title: "Show only special models: Free, Anonymous (no credentials at all), watchlist hit (as the catalogue's Special filter)" });
     const zoomOut = el("button", { type: "button", class: "icon", "aria-label": "Zoom out (-)", title: "Zoom out (-)", text: "−" });

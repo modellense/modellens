@@ -8,7 +8,9 @@
 "use strict";
 (function (root) {
   const M = root.MLL = root.MLL || {};
-  const TABS = [{ id: "endpoints", label: "Endpoints and hosts" }, { id: "free", label: "Free and anonymous" }, { id: "watchlist", label: "Watchlist" }];
+  // 0.38.0 (core): a fourth tab, Unreadable models; shorter labels (routes and ids unchanged)
+  const TABS = [{ id: "endpoints", label: "Endpoints" }, { id: "free", label: "Free" }, { id: "watchlist", label: "Watchlist" },
+                { id: "opaque", label: "Unreadable models" }];
 
   function discoverHash(tab) { return "#/discover/" + (TABS.some((t) => t.id === tab) ? tab : "endpoints"); }
 
@@ -47,6 +49,7 @@
     container.append(el("h2", { text: "Discover" }), strip, panel);
     if (cur === "watchlist") return M.watchlist.mount(panel, ctx);
     if (cur === "free") return M.free.mount(panel, ctx, sub);
+    if (cur === "opaque") return M.opaqueView.mount(panel, ctx);
     return M.endpointsView.mount(panel, ctx);
   }
 

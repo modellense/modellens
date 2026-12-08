@@ -784,7 +784,7 @@ def test_R1_ctrl_c_during_use_scan_keeps_the_shell(env, monkeypatch, tmp_path):
 
     def slow_scan(path):
         started.set()
-        time.sleep(30)                                   # interrupted by the SIGINT below
+        time.sleep(120)                                  # interrupted by the SIGINT below
         return []
     monkeypatch.setattr(env["lens"], "scan", slow_scan)
     lines = iter([f"use {c}", "list", "exit"])
@@ -793,10 +793,18 @@ def test_R1_ctrl_c_during_use_scan_keeps_the_shell(env, monkeypatch, tmp_path):
     s, out, err = new_shell(env)
 
     def fire():                                          # 0.57.0 (T1): on the scan's start, not after a fixed delay
-        if started.wait(60):
-            os.kill(os.getpid(), signal.SIGINT)
-    threading.Thread(target=fire, daemon=True).start()
-    assert s.loop(backend="input") == 0                  # still running: `list` and `exit` were read
+        if started.wait(120):                            # 0.58.0: to the main thread itself; a process-wide kill may
+            signal.pthread_kill(threading.main_thread().ident, signal.SIGINT)   # land on this thread and leave
+                                                         # the main thread's sleep running to its end (community run)
+    # 0.58.0: a background shell (the community build's tag hook) starts pytest with SIGINT ignored, and Python then
+    # installs no KeyboardInterrupt handler: the test sets it for its own run
+    old = signal.signal(signal.SIGINT, signal.default_int_handler)
+    try:
+        threading.Thread(target=fire, daemon=True).start()
+        rc = s.loop(backend="input")
+    finally:
+        signal.signal(signal.SIGINT, old)
+    assert rc == 0                                       # still running: `list` and `exit` were read
     assert "interrupted" in err.getvalue() and "tiny-b" in out.getvalue()
 
 

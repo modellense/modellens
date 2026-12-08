@@ -190,11 +190,11 @@ test("m2: pollTriage stops when the view is gone; returns the finished document"
 test("AT7: palette: Monitor and Drift & triage always, Monitor: Proxy only with mll-proxy; no #/proxy hash", () => {
   const views = (g) => M.paletteItems(g, {}).filter((i) => i.kind === "view");
   const plain = views([]).map((v) => [v.label, v.hash]);
-  const iw = plain.findIndex((v) => v[0] === "Watchlist");
+  const iw = plain.findIndex((v) => v[0] === "Discover: Unreadable models");
   assert.deepStrictEqual(plain.slice(iw + 1, iw + 3), [["Monitor", "#/monitor"], ["Monitor: Drift & triage", "#/monitor/drift"]]);
   assert.ok(!plain.some((v) => v[0] === "Monitor: Proxy"));
   const wp = views(WITH_PROXY).map((v) => [v.label, v.hash]);
-  const jw = wp.findIndex((v) => v[0] === "Watchlist");
+  const jw = wp.findIndex((v) => v[0] === "Discover: Unreadable models");
   assert.deepStrictEqual(wp.slice(jw + 1, jw + 4), [["Monitor", "#/monitor"], ["Monitor: Proxy", "#/monitor/proxy"],
                                                    ["Monitor: Drift & triage", "#/monitor/drift"]]);
   for (const g of [[], WITH_PROXY]) {

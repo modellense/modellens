@@ -53,6 +53,7 @@ PROFILE_FIELDS = (
     "architecture.input_features", "architecture.embedding_dim",
     "security.pickle_unsafe", "security.pickle_globals", "security.dangerous_globals", "security.findings",
     "exposure.findings",                                                                            # v0.28.0
+    "file.size_bytes", "file.sha256", "file.entropy", "file.opaque",   # v0.58.0: opaque model files (inventory only)
 )
 
 

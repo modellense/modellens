@@ -101,9 +101,10 @@ def _worth_reporting(paths: list[Path]) -> bool:
     return False
 
 
-def discover(root: str | Path) -> list[Path]:
+def discover(root: str | Path, opaque: bool = True, stats: dict | None = None) -> list[Path]:
     """Return model 'units': a model file, or a directory holding one model (HF-style folder,
-    or a folder of PyTorch checkpoints with at least one readable tensor)."""
+    or a folder of PyTorch checkpoints with at least one readable tensor). v0.58.0: with `opaque`, also each file of
+    `opaque_formats.yaml` that is not inside a folder unit and is not a tokenizer file (review 9)."""
     root = Path(root)
     if root.is_file():
         return [root]
@@ -119,12 +120,39 @@ def discover(root: str | Path) -> list[Path]:
         elif _worth_reporting([p for p in files if p.suffix in PICKLE_EXTS]):
             units.append(d)  # a folder of torch checkpoints (e.g. SpeechBrain)
         units.extend(p for p in files if p.suffix in {".gguf", ".onnx"})
+    if opaque:
+        units += _opaque_units(root, [u for u in units if u.is_dir()], stats)
     return units
 
 
-def detect_path(path: str | Path) -> list[Evidence]:
+def _opaque_units(root: Path, folders: list[Path], stats: dict | None) -> list[Path]:
+    from . import opaque
+    out = []
+    for p in sorted(root.rglob("*")):
+        if not opaque.is_candidate(p):
+            continue
+        try:
+            if p.is_fifo() or not p.is_file():          # follows a link: a link to a folder or device is not a unit
+                continue
+        except OSError:
+            continue
+        if _skipped(p.parent, root) or any(f == p.parent or f in p.parents for f in folders):
+            continue
+        if opaque.is_tokenizer_file(p):
+            if stats is not None:
+                stats["tokenizer"] = stats.get("tokenizer", 0) + 1
+            continue
+        out.append(p)
+    return out
+
+
+def detect_path(path: str | Path, opaque: bool = True, progress=None) -> list[Evidence]:
     path = Path(path)
     ev: list[Evidence] = hf_cache_evidence(path)
+    if opaque and not path.is_dir():
+        from . import opaque as op
+        if op.is_candidate(path) and not op.is_tokenizer_file(path):    # v0.58.0 (review 9: a file root too)
+            return ev + op.read_unit(path, progress=progress)
     if path.is_dir():
         for name in SIDE_FILES:
             if (path / name).exists():

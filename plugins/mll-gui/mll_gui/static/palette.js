@@ -16,9 +16,10 @@
   const VIEWS = [{ id: "view-models", label: "Models", hash: "#/models" }, { id: "view-map", label: "Map", hash: "#/models/map" },
                  { id: "view-list", label: "List", hash: "#/models/list" },
                  { id: "view-discover", label: "Discover", hash: "#/discover" },        // 0.24.0: was Special + Endpoints
-                 { id: "view-endpoints", label: "Endpoints and hosts", hash: "#/discover/endpoints" },
-                 { id: "view-free", label: "Free and anonymous models", hash: "#/discover/free" },
-                 { id: "view-watchlist", label: "Watchlist", hash: "#/discover/watchlist" },
+                 { id: "view-endpoints", label: "Discover: Endpoints", hash: "#/discover/endpoints" },      // 0.38.0 (O8): shorter names
+                 { id: "view-free", label: "Discover: Free", hash: "#/discover/free" },
+                 { id: "view-watchlist", label: "Discover: Watchlist", hash: "#/discover/watchlist" },
+                 { id: "view-opaque", label: "Discover: Unreadable models", hash: "#/discover/opaque" },   // 0.38.0 (O7)
                  { id: "view-special-cat", label: "Special models in the catalogue", hash: "#/models/list/special" },   // 0.24.0 (D3): the filter; 0.25.0: under the List
                  { id: "view-prompts", label: "Prompt sets", hash: "#/prompts" },       // 0.19.0: custom probe prompts
                  { id: "view-new", label: "New analysis", hash: "#/new" },              // 0.23.0: key n
@@ -42,7 +43,7 @@
   function paletteItems(groups, opts) {
     const o = opts || {};
     // 0.20.0: the Proxy view only when mll-proxy's commands are in the tree; 0.29.0: under Monitor, after Discover's views
-    const at = VIEWS.findIndex((v) => v.id === "view-watchlist") + 1;
+    const at = VIEWS.findIndex((v) => v.id === "view-opaque") + 1   // 0.38.0: after the last Discover view;
     const proxy = Boolean(M.proxyView && M.proxyView.proxyLoaded(groups));
     const views = [...VIEWS.slice(0, at), ...MONITOR_VIEWS.filter((v) => proxy || !v.proxy), ...VIEWS.slice(at)];
     const items = views.map((v) => ({ kind: "view", id: v.id, label: v.label, hint: "view", hash: v.hash }));

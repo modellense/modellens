@@ -924,7 +924,7 @@
                               autocomplete: "off", spellcheck: "false", maxlength: "2048", value: st.filter.q });
     url.addEventListener("input", () => { st.filter.q = url.value; paint(); });
     url.addEventListener("keydown", (ev) => { if (ev.key === "Enter") ev.preventDefault(); });
-    container.append(el("h3", { text: "Endpoints and hosts" }),   // 0.24.0: inside Discover's panel
+    container.append(el("h3", { text: "Endpoints" }),   // 0.24.0: inside Discover's panel
       el("p", { class: "muted", text: "The known endpoints (shipped and $MODELLENS_HOME/endpoints.yaml) with the host details `mll endpoints " +
         "lookup` kept. Measured region = the " + NOTE + "; a difference from the listed region is evidence, not a " +
         "verdict. The filter box only filters; Fetch host details (DNS and RDAP queries to public registries, no key) runs at once in the console." }),
@@ -1014,9 +1014,14 @@
         pane.hidden = false;
         if (M.widgets) M.widgets.browsePane(pane, { readOnly: true, start: folderOfPath(m.location) || null, close, fill: () => {} });
       };
+      // 0.38.0 (core): an opaque file gets a badge and its facts line (size, hash, format, entropy)
+      const facts = M.opaqueFacts ? M.opaqueFacts(m.fields) : null;
       return h("div", { class: "loc-line" + (compact ? " compact" : "") },
         h("div", { class: "loc-main" }, h("span", { class: "loc-label", text: "Path" }),
           h("code", { class: "loc-url", title: M.show(m.location, 2000), text: M.show(M.homePath(m.location, o.home), 2000) })),
+        facts ? h("div", { class: "loc-opaque" },
+          h("span", { class: "chip chip-opaque", title: "mll cannot read this file's format: no weights, layers or parameters", text: "opaque" }),
+          h("span", { class: "loc-facts", title: facts.sha256 || "", text: facts.text })) : null,
         h("div", { class: "loc-actions" },
           btn("⧉", "Copy path", "Copy the full path", () => copyText(m.location)),
           btn("▸", "Show in folder browser", "Opens the folder browser at the file's folder (read-only: nothing is chosen)", browse)),

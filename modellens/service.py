@@ -1018,7 +1018,7 @@ class ModelLens:
                 "profiles": rows}
 
     # ---- detection
-    def scan(self, path: str) -> list[ModelProfile]:
+    def scan(self, path: str, opaque: bool = True, progress=None) -> list[ModelProfile]:
         # absolute, not resolve(): HF cache snapshot files are symlinks into blobs/, and the
         # cache path (models--org--name/snapshots/rev) is evidence we must keep
         root = Path(os.path.abspath(Path(path).expanduser()))
@@ -1026,10 +1026,11 @@ class ModelLens:
             raise NotFound(f"path not found: {root}")
         out = []
         self.last_scan_errors = []
+        self.last_scan_stats = {}         # v0.58.0 (review 8): {"tokenizer": N} files skipped as tokenizer files
         files.clear_checkpoint_cache()  # results never carry over between scans
-        for unit in files.discover(root):
+        for unit in files.discover(root, opaque=opaque, stats=self.last_scan_stats):
             try:  # one unreadable model never aborts a scan (review M1)
-                ev = files.detect_path(unit)
+                ev = files.detect_path(unit, opaque=opaque, progress=progress)
             except Exception as exc:  # noqa: BLE001
                 err = f"{type(exc).__name__}: {str(exc)[:200]}"
                 self.last_scan_errors.append(f"{unit}: {err}")
@@ -1038,8 +1039,27 @@ class ModelLens:
                 except OSError:
                     ev = []
             if ev:
-                out.append(self.upsert(Target(kind="file", location=str(unit)), ev))
+                target = Target(kind="file", location=str(unit))
+                same = self._opaque_unchanged(target, ev)    # v0.58.0 (review 3): an unchanged opaque file writes nothing
+                out.append(same if same is not None else self.upsert(target, ev))
         return out
+
+    def _opaque_unchanged(self, target: Target, evidence) -> ModelProfile | None:
+        """v0.58.0 (review 3): the stored opaque profile when this scan's evidence equals its automated
+        evidence (field, value, source, confidence, note); None otherwise (it is then saved as any rescan)."""
+        from .detectors.opaque import is_opaque_profile
+        if not any(e.field == "file.opaque" for e in evidence):
+            return None
+        existing = self.store.find_by_target("file", target.location, None)
+        if existing is None or not is_opaque_profile(existing):
+            return None
+        auto = sorted(e.source for e in existing.evidence    # 1: derived:* is rebuilt from the compared items
+                      if not e.source.startswith(("opaque:", "hf_cache:", "user", "derived:")))
+        if auto and not all(s.startswith(KEEP_ON_RESCAN) for s in auto):
+            return None
+        key = lambda e: (e.field, repr(e.value), e.source, e.confidence, e.note)    # noqa: E731
+        old = sorted(key(e) for e in existing.evidence if e.source.startswith(("opaque:", "hf_cache:")))
+        return existing if old == sorted(key(e) for e in evidence) else None
 
     def resolve_endpoint_name(self, value: str, note=None):
         """v0.21.0 (owner checkpoint 3), moved from the CLI in v0.35.0: an argument containing `://` is a URL
@@ -1621,7 +1641,7 @@ class ModelLens:
             raise ValueError(f"cannot correct {', '.join(bad)}: security and exposure findings are measurements "
                              "no user correction overrides")
         if bad := sorted(k for k in names if k in MEASURED_ONLY):     # v0.41.0: set and unset
-            raise ValueError(f"cannot correct {', '.join(bad)}: listing paths are measured bookkeeping (probe again)")
+            raise ValueError(f"cannot correct {', '.join(bad)}: measured bookkeeping (probe or scan again)")
         if bad := sorted(k for k in names if k.startswith(MEASURED_ONLY_PREFIXES)):      # v0.44.0
             raise ValueError(f"cannot correct {', '.join(bad)}: answers to your prompt sets are measured (probe again "
                              "with --prompts)")
@@ -1893,6 +1913,8 @@ class ModelLens:
         if p:
             if p.target.kind != "file":
                 raise ValueError("forensics needs weight files; this profile is an endpoint")
+            if p.get("file.opaque"):        # v0.58.0: an inventory entry, nothing to inspect
+                raise ValueError("this file's format cannot be read (opaque): nothing to inspect")
             return p.target.location, p
         if Path(ref).expanduser().exists():
             # absolute, not resolve(): an HF cache snapshot file is a symlink to an extension-less blob, and

@@ -44,9 +44,9 @@ STATIC = Path(__file__).resolve().parent / "static"
 # 0.2.0: an explicit allow-list of the static files (flat folder, no directory serving)
 SCRIPTS = ("core.js", "serverwatch.js", "router.js", "keys.js", "header.js", "runbutton.js", "catalogue.js", "drawer.js", "widgets.js", "dupes.js", "tab_overview.js", "tab_evidence.js",
            "tab_history.js", "tab_weights.js", "tab_evals.js", "tab_modify.js", "tab_chat.js",
-           "compare.js", "advanced.js", "stepbutton.js", "free.js", "discover.js", "specialcat.js", "watchlist.js", "monogram.js", "history.js", "shell.js",
+           "compare.js", "advanced.js", "stepbutton.js", "free.js", "discover.js", "specialcat.js", "watchlist.js", "opaque.js", "monogram.js", "history.js", "shell.js",
            "newanalysis.js", "wizard.js", "prompts.js", "proxy.js", "monitor.js", "palette.js", "contextmenu.js", "map.js", "world.js", "endpoints.js", "workspace.js")
-# 0.34.0: serverwatch.js (the "GUI stopped" screen, right after core.js); 0.30.0: world.js (the generated Natural Earth outlines, before endpoints.js which draws them); 0.29.0: monitor.js (the Monitor view: Proxy, Drift & triage); 0.24.0: discover.js (was special.js: the Discover view); 0.23.0: header.js (the Options menu, the local-only badge); 0.20.0: proxy.js (the Proxy view); 0.19.0: wizard.js (the guided probe), prompts.js (the Prompt sets view); 0.17.0: widgets.js (switches, sliders, folder browser), dupes.js (catalogue duplicates); 0.15.0: endpoints.js (host details); 0.4.0: free.js; 0.6.0: palette.js; 0.7.0: monogram..newanalysis; 0.8.0: tab_chat; 0.10.0: special.js, watchlist.js
+# 0.38.0: opaque.js (Discover → Unreadable models); 0.34.0: serverwatch.js (the "GUI stopped" screen, right after core.js); 0.30.0: world.js (the generated Natural Earth outlines, before endpoints.js which draws them); 0.29.0: monitor.js (the Monitor view: Proxy, Drift & triage); 0.24.0: discover.js (was special.js: the Discover view); 0.23.0: header.js (the Options menu, the local-only badge); 0.20.0: proxy.js (the Proxy view); 0.19.0: wizard.js (the guided probe), prompts.js (the Prompt sets view); 0.17.0: widgets.js (switches, sliders, folder browser), dupes.js (catalogue duplicates); 0.15.0: endpoints.js (host details); 0.4.0: free.js; 0.6.0: palette.js; 0.7.0: monogram..newanalysis; 0.8.0: tab_chat; 0.10.0: special.js, watchlist.js
 # 0.2.3: loaded in <head> without defer, before the stylesheet (sets the theme before the body is parsed); 0.9.0: splash.js
 # decides there whether this tab shows the start-up splash
 HEAD_SCRIPTS = ("theme.js", "splash.js")
@@ -642,6 +642,10 @@ class Handler(BaseHTTPRequestHandler):
                 if set(q) - {"name"} or len(q.get("name") or []) != 1:
                     raise Refusal(400, "one name only")
                 return self._capture_get(path, lambda: self.app.prompts.show(q["name"][0]))
+            if path == "/api/reads/opaque":                # 0.38.0 (core): in process, stored values only
+                if u.query:
+                    raise Refusal(400, "no parameters")
+                return self._json(200, self.app.wb.opaque())
             if path == "/api/reads/lists":
                 return self._json(200, self.app.lists())
             if path == "/api/ping":                        # 0.34.0: in process, no lock, no subprocess

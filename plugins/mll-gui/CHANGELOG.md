@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-08
+- Discover → Unreadable models, and simpler tab names.
+
 ## [0.37.0] - 2026-12-08
 - Probe all in New analysis, Free and Anonymous sub-tabs, and a world map that follows the country bars.
 

@@ -1,4 +1,4 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
 """ModelLens: identify and refine AI models."""
-__version__ = "0.57.0"
+__version__ = "0.58.0"

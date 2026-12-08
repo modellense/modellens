@@ -80,13 +80,13 @@ test("AT7: #/special and its tabs parse; #/special/x is bad; #/free is unchanged
 test("AT7: the tab strip's key moves (DOM-free): ←/→ wrap, Home/End, anything else is nothing", () => {
   // 0.24.0: the strip is Discover's (discover.js; was special.js), same behaviour
   const ids = M.discover.TABS.map((t) => t.id);
-  assert.deepStrictEqual(ids, ["endpoints", "free", "watchlist"]);
+  assert.deepStrictEqual(ids, ["endpoints", "free", "watchlist", "opaque"]);   // 0.38.0: opaque
   assert.strictEqual(M.discoverNextTab(ids, "endpoints", "ArrowRight"), "free");
   assert.strictEqual(M.discoverNextTab(ids, "free", "ArrowRight"), "watchlist");
-  assert.strictEqual(M.discoverNextTab(ids, "watchlist", "ArrowRight"), "endpoints");
-  assert.strictEqual(M.discoverNextTab(ids, "endpoints", "ArrowLeft"), "watchlist");
+  assert.strictEqual(M.discoverNextTab(ids, "opaque", "ArrowRight"), "endpoints");
+  assert.strictEqual(M.discoverNextTab(ids, "endpoints", "ArrowLeft"), "opaque");
   assert.strictEqual(M.discoverNextTab(ids, "watchlist", "Home"), "endpoints");
-  assert.strictEqual(M.discoverNextTab(ids, "free", "End"), "watchlist");
+  assert.strictEqual(M.discoverNextTab(ids, "free", "End"), "opaque");
   assert.strictEqual(M.discoverNextTab(ids, "free", "Enter"), null);
   assert.strictEqual(M.discoverNextTab(ids, "nope", "ArrowRight"), null);
   assert.strictEqual(M.discoverHash("watchlist"), "#/discover/watchlist");
@@ -168,14 +168,15 @@ test("AT7: palette VIEWS: Map, Workbench, Special and its tabs, Commands with th
   const views = shown.filter((i) => i.kind === "view");
   assert.deepStrictEqual(views.map((i) => [i.label, i.hash]),
     [["Models", "#/models"], ["Map", "#/models/map"], ["List", "#/models/list"],   // 0.25.0: Models (was Map, Workbench)
-     ["Discover", "#/discover"], ["Endpoints and hosts", "#/discover/endpoints"],
-     ["Free and anonymous models", "#/discover/free"], ["Watchlist", "#/discover/watchlist"],
+     ["Discover", "#/discover"], ["Discover: Endpoints", "#/discover/endpoints"],
+     ["Discover: Free", "#/discover/free"], ["Discover: Watchlist", "#/discover/watchlist"],
+     ["Discover: Unreadable models", "#/discover/opaque"],
      ["Monitor", "#/monitor"], ["Monitor: Drift & triage", "#/monitor/drift"],   // 0.29.0: Monitor
      ["Special models in the catalogue", "#/models/list/special"],   // 0.24.0
      ["Prompt sets", "#/prompts"],     // 0.19.0
      ["New analysis", "#/new"], ["Probe all", "#/new/all"], ["Status", "#/status"], ["Commands", "#/commands"]]);   // 0.23.0: was Advanced
   assert.ok(views.every((v) => M.okHref(v.hash)));
-  assert.strictEqual(shown.findIndex((i) => i.kind === "action"), 15);   // 0.37.0: + Probe all; 0.29.0: + Monitor, Monitor: Drift & triage
+  assert.strictEqual(shown.findIndex((i) => i.kind === "action"), 16);   // 0.38.0: + Discover: Unreadable models; 0.37.0: + Probe all; 0.29.0: + Monitor, Monitor: Drift & triage
 });
 
 // ---------------------------------------------------------------- 0.11.0: listing rows

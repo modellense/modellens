@@ -20,9 +20,14 @@ def script(tmp_path, name, body):
     return p
 
 
+# 0.38.0: a child started from a background shell (the community build's tag hook) inherits SIGINT ignored, and Python
+# then never installs its KeyboardInterrupt handler, so Stop's SIGINT did nothing there. The child resets it first.
+SIGINT_DEFAULT = "import signal as _s\n_s.signal(_s.SIGINT, _s.default_int_handler)\n"
+
+
 def runner(tmp_path, body, **kw):
     from mll_gui import jobs
-    s = script(tmp_path, "child.py", body)
+    s = script(tmp_path, "child.py", SIGINT_DEFAULT + textwrap.dedent(body))
     kw.setdefault("delays", SHORT)
     return jobs.Runner(env={"PATH": os.environ.get("PATH", ""), "MODELLENS_API_KEY": "sk-job-test-abcdefghijklmnop"},
                        key="sk-job-test-abcdefghijklmnop", prefix=[sys.executable, str(s)], **kw)

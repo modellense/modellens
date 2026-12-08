@@ -155,7 +155,7 @@
   // Watchlist. A unified row: {model, id, name, saved, where, source, provider, context, last_checked, status, usable,
   // free, freeTitle, anon ({text, title, anon} | null), offer (the listed offer, for Probe this / Check) | null, gone}
   const COLUMNS = ["Model", "Where", "Source", "Provider", "Context", "Last checked", "Status", "Usable", "Labels", "Inputs", "Actions"];
-  const SUBTABS = [{ id: "free", label: "Free" }, { id: "anonymous", label: "Anonymous" }];
+  const SUBTABS = [{ id: "free", label: "Free models" }, { id: "anonymous", label: "Anonymous models" }];   // 0.38.0 (O8): the tab is "Free"
   const NO_KEY_CHECK = "Check (no key)";
   const CHECK_TITLE = "Sends one request with your key (1 output token) to the offer's provider; plan first.";
   const CHECK_ANON_TITLE = "Known anonymous: Check runs the anonymous check (one request, no credentials sent); plan first.";
@@ -420,7 +420,7 @@
       for (const v of vals) src.append(el("option", { value: v, text: M.show(v, 40) }));
     });
     const upd = el("div", { class: "actions free-update" }, el("label", {}, "Update ", src));
-    container.append(el("h3", { text: "Free and anonymous models" }),   // 0.24.0: inside Discover's panel; 0.37.0: two sub-tabs
+    container.append(el("h3", { text: "Free" }),   // 0.24.0: inside Discover's panel; 0.37.0: two sub-tabs
       el("p", { class: "muted", text: "What the provider listings mark as free, as stored by `mll free update`. Free " +
         "tiers change and may log or train on prompts (see each offer's data policy in `mll free show`). Refresh " +
         "reads the stored rows (no request); Update, Probe this and Check plan first, then run when you press Run." }),
@@ -430,7 +430,7 @@
         el("label", {}, "Source ", el("select", { id: "free-source" })),
         el("label", {}, gone, " show gone"), el("label", {}, "Sort ", sort)),
       upd, el("p", { id: "free-msg", class: "muted" }),
-      el("div", { id: "free-tabs", class: "console-tabs discover-tabs free-subtabs", role: "tablist", "aria-label": "Free and anonymous" },
+      el("div", { id: "free-tabs", class: "console-tabs discover-tabs free-subtabs", role: "tablist", "aria-label": "Free models and anonymous models" },
         SUBTABS.map((t) => el("button", { type: "button", role: "tab", id: "free-tab-" + t.id, "data-sub": t.id, "aria-controls": "free-out",
                                           "aria-selected": t.id === st.sub ? "true" : "false", tabindex: t.id === st.sub ? "0" : "-1",
                                           text: t.label, onclick: () => chooseSub(t.id) }))),

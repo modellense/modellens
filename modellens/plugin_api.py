@@ -247,6 +247,30 @@ def profile_verdicts(profile) -> dict:
     return {"answering": verdict.answering(profile), "exposure": verdict.exposure(profile)}
 
 
+def opaque_row(profile) -> dict | None:
+    """v0.58.0 (review 4; api 2 addition, read-only): one inventory row for an opaque file profile, else None:
+    {"id", "name", "name_from_manifest", "format", "entropy", "size_bytes", "sha256" (None when too large to hash),
+    "location", "folder"}. Stored values only (scrubbed and cut, not escaped). Never raises; reads no store."""
+    try:
+        import os
+        from .detectors.opaque import SOURCE_MANIFEST, is_opaque_profile
+        if not is_opaque_profile(profile):
+            return None
+        loc = str(profile.target.location)
+        manifest = next((e.value for e in reversed(profile.evidence)
+                         if e.field == "identity.name" and e.source == SOURCE_MANIFEST and isinstance(e.value, str)), None)
+        name = profile.get("identity.name") if manifest else None
+        stem = os.path.basename(loc)
+        size, sha = profile.get("file.size_bytes"), profile.get("file.sha256")
+        return {"id": profile.id, "name": str(name or manifest or stem)[:120], "name_from_manifest": bool(manifest),
+                "format": str(profile.get("architecture.format") or "")[:120], "entropy": profile.get("file.entropy"),
+                "size_bytes": size if isinstance(size, int) else None,
+                "sha256": sha if isinstance(sha, str) and len(sha) == 64 else None,
+                "location": loc, "folder": os.path.dirname(loc)}
+    except Exception:  # noqa: BLE001 — never raises (any other object)
+        return None
+
+
 def profile_inputs(profile) -> list[dict]:
     """v0.54.0 (api 2 addition, read-only): what the model takes as input, derived at read time
     (`modellens.inputs`): [{"kind": "text"|"image"|"audio"|"video"|"pdf", "state": "yes"|"no", "source":

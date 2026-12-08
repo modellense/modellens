@@ -59,7 +59,8 @@ def value_lines(val, indent: int = ITEM_INDENT) -> list[str]:
     return [" " * indent + escape_control(json.dumps(x, ensure_ascii=False)) for x in val]
 
 
-SKIP_IN_TABLE = {("guardrails", "discrepancies"),   # v0.14.0: printed in their own section
+SKIP_IN_TABLE = {("file", "size_bytes"), ("file", "sha256"), ("file", "entropy"), ("file", "opaque"),   # v0.58.0
+                 ("guardrails", "discrepancies"),   # v0.14.0: printed in their own section
                  ("deployment", "listing_paths"),        # v0.41.0: its own block (`_print_listing_paths`)
                  # v0.17.0 (review M10): bookkeeping, and drift has its own section
                  ("deployment", "drift"), ("deployment", "drift_checked_at"), ("deployment", "sigprobe_intensity"),
@@ -408,6 +409,9 @@ def _print_profile(p, lookup=None, *, show: bool = False, evidence: bool = False
     click.secho(f"\n[{p.id}] {p.target.kind}: {loc}", bold=True)
     if show:                                # v0.50.0 (review m4): `mll show` only, under the header
         _print_verdicts(p, evidence)
+    if p.get("file.opaque"):                # v0.58.0: an opaque file's inventory line, under the header
+        click.echo(opaque_line(p))
+        click.echo("  unreadable by mll: no weights, layers or parameters can be read")
     summary = p.summary()
     if "exposure" in summary:              # v0.28.0: exposure findings right after the security section
         order = [s for s in summary if s != "exposure"]
@@ -446,6 +450,26 @@ def _print_profile(p, lookup=None, *, show: bool = False, evidence: bool = False
     if replies is not None:
         click.echo(replies)
     _print_custom(p)
+
+
+def size_text(n: int) -> str:
+    for unit, div in (("GiB", 1024 ** 3), ("MiB", 1024 ** 2), ("KiB", 1024)):
+        if n >= div:
+            return f"{n / div:.1f} {unit}"
+    return f"{n} B"
+
+
+def opaque_line(p) -> str:
+    """v0.58.0: `file: 12.4 MiB · sha256 3f2a…9c1d · ByteNN v4 · entropy high (first 64 KiB)`."""
+    from .detectors.endpoint import escape_control
+    size, sha = p.get("file.size_bytes"), p.get("file.sha256")
+    parts = [size_text(size) if isinstance(size, int) else "size unknown",
+             f"sha256 {sha[:4]}…{sha[-4:]}" if isinstance(sha, str) and len(sha) == 64 else "not hashed (too large)"]
+    if fmt := p.get("architecture.format"):
+        parts.append(escape_control(str(fmt))[:80])
+    if ent := p.get("file.entropy"):
+        parts.append(f"entropy {ent} (first 64 KiB)" if ent != "unknown" else "entropy unknown (file too small)")
+    return "  file: " + " · ".join(parts)
 
 
 VERDICT_SUFFIX = "(evidence, not a verdict)"
@@ -758,16 +782,25 @@ def report_cleaning(lens) -> None:
 
 
 @main.command(epilog=("\b\n"
-    "Reads: the file or folder you name (weight file headers, config, tokenizer and model card files)\n"
+    "Reads: the file or folder you name (headers, config, tokenizer, model card; unreadable files: 64 KiB + SHA-256)\n"
     "Writes: one profile per model found, in the catalogue (the files themselves are never changed)\n"
     "Network: none\n"
     "Example: mll scan ~/models/Qwen2.5-0.5B-Instruct"))
 @click.argument("path")
+@click.option("--no-opaque", is_flag=True,
+              help="do not list model files mll cannot read (.model, .bytenn: name, size, SHA-256 and format only)")
 @click.pass_obj
-def scan(lens, path):
-    """Find the models in a file or folder and add each one to the catalogue."""
-    ps = lens.scan(path)
-    click.echo(f"{len(ps)} model(s) found")
+def scan(lens, path, no_opaque):
+    """Find the models in a file or folder and add each one to the catalogue. Model files whose format mll cannot read
+    (an opaque file: encrypted, compressed or a vendor's own format) are listed too, with their size, SHA-256 and a
+    format label; nothing in them is decrypted or analysed."""
+    say = (lambda m: click.echo(m, err=True)) if progress_level(False, False) != "quiet" and sys.stderr.isatty() else None
+    ps = lens.scan(path, opaque=not no_opaque, progress=say)
+    n_opaque = sum(1 for p in ps if p.get("file.opaque"))
+    tok = getattr(lens, "last_scan_stats", {}).get("tokenizer", 0)
+    extra = [f"{n_opaque} opaque"] if n_opaque else []
+    extra += [f"{tok} skipped as tokenizer files"] if tok else []
+    click.echo(f"{len(ps)} model(s) found" + (f" ({', '.join(extra)})" if extra else ""))
     for err in getattr(lens, "last_scan_errors", []):
         click.secho(f"  skipped: {err}", fg="yellow")
     for p in ps:

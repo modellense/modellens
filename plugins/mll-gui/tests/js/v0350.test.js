@@ -174,7 +174,7 @@ test("AT10: the Anonymous models group: the core's list, free offers that are al
   assert.strictEqual(M.anonRows({ unauth: [{ model: "m" }] }, []).length, 0);      // only the core's `anonymous` key
   const free = read("free.js");
   // 0.37.0: two sub-tabs, Free and Anonymous (were two headings, one under the other)
-  assert.deepStrictEqual(M.SUBTABS.map((t) => t.label), ["Free", "Anonymous"]);
+  assert.deepStrictEqual(M.SUBTABS.map((t) => t.label), ["Free models", "Anonymous models"]);   // 0.38.0 (O8): the tab is "Free"
   assert.ok(!free.includes('h4", { text: "Free models"') && !free.includes('"Anonymous models", title'));
 });
 
