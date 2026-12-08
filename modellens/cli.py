@@ -3547,8 +3547,8 @@ def free_status(as_json):
 
 @free_group.command("check", epilog=("\b\n"
     "Reads: $MODELLENS_API_KEY; free.sqlite\n"
-    "Writes: the result (`usable`) per offer in free.sqlite; never the reply text\n"
-    "Network: the endpoint of each offer's source, at most 5 requests (your key is sent there only)\n"
+    "Writes: the result per offer in free.sqlite (`usable`, or the anonymous result); never the reply text\n"
+    "Network: the endpoint of each offer's source, at most 5 requests (your key is sent there only; none without a key)\n"
     "Example: mll free check meta-llama/llama-3.3-70b-instruct:free"
     "\n\n") + ("MODEL: the provider's model id, matched exactly (not a profile ID). One check of "
                                     "an openrouter `:free` model uses one of its 50 free requests a day (under 10 "
@@ -3559,7 +3559,10 @@ def free_status(as_json):
 @progress_options
 @click.pass_obj
 def free_check(lens, model, source, provider, verbose, quiet):
-    """Check that a free model answers: one tiny keyed request per offer of MODEL.
+    """Check that a free model answers: one tiny request per offer of MODEL.
+
+    Without a key ($MODELLENS_API_KEY unset), or for an offer already known to answer without one, the
+    request carries no credential at all (the anonymous check) and its result is stored as the anonymous result.
 
     Sends one keyed, minimal chat request per current offer of MODEL ("Reply with MLL.", max_tokens 1, no retry, no
     redirect; at most 5) to the endpoint of the offer's source, and store whether it answered (`usable`: answered, 402,
@@ -3570,19 +3573,31 @@ def free_check(lens, model, source, provider, verbose, quiet):
     from .detectors.endpoint import credential_origin, escape_control as esc, origin_text
     targets = _free_errors(lambda: lens.free_check_targets(model, source, provider))
     key = os.environ.get("MODELLENS_API_KEY")
-    foreign = fr.foreign_key(key, {t["endpoint"] for t in targets})
+    keyed = [t for t in targets if lens.free_check_mode(t, key) == "keyed"]   # v0.57.0
+    foreign = fr.foreign_key(key, {t["endpoint"] for t in keyed})
     if foreign:                      # fix round m6: refused before the credentials line
         raise click.ClickException(esc(foreign))
     if not hooks.plan_only():        # where the key goes, on every run (plan-only prints its own lines)
         for t in targets:
-            click.echo(f"credentials: {origin_text(credential_origin(t['base'], 'openai', key))}")
+            mode = lens.free_check_mode(t, key)
+            click.echo("credentials: " + (origin_text(credential_origin(t['base'], 'openai', key)) if mode == "keyed"
+                                          else "none (needs a key: not sent)" if mode == "needs_key"
+                                          else "none (anonymous check)"))
     prog = progress_for(verbose, quiet)
     with _reporting(prog, "free check"):
         doc = _free_errors(lambda: lens.free_check(model, source, provider, progress=prog))
     for r in doc["results"]:
+        head = f"free check: {esc(model)} [{esc(r['source'])}] {esc(r['provider'] or '-')}: "
+        if r.get("mode") == "needs_key":
+            click.echo(head + "needs a key (MODELLENS_API_KEY is not set; nothing sent)")
+            continue
+        if r.get("mode") == "anonymous":
+            nk = r.get("nokey") or {}
+            click.echo(head + f"anonymous check {esc(str(nk.get('outcome')))}"
+                       + (" (a key is needed: none was sent)" if nk.get("outcome") == "refused" else ""))
+            continue
         u = r["usable"]
-        click.echo(f"free check: {esc(model)} [{esc(r['source'])}] {esc(r['provider'] or '-')}: {esc(u['status'])}"
-                   + (f" ({esc(str(u['note']))})" if u.get("note") else ""))
+        click.echo(head + esc(u['status']) + (f" ({esc(str(u['note']))})" if u.get("note") else ""))
     click.echo(f"free check: {_n(doc['requests'], 'request')} sent")
 
 

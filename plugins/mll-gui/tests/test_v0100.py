@@ -108,7 +108,7 @@ def test_at6_static_bans_hold_for_both_scripts():
 
 
 def test_at6_version_floor_is_core_0_37_0():
-    assert re.search(r'"modellens>=0\.56\.0"', (ROOT / "pyproject.toml").read_text())   # 0.35.0: core 0.54.0 (special_categories, profile_inputs)
+    assert re.search(r'"modellens>=0\.57\.0"', (ROOT / "pyproject.toml").read_text())   # 0.35.0: core 0.54.0 (special_categories, profile_inputs)
 
 
 # ---------------------------------------------------------------- AT6: the analysis kind

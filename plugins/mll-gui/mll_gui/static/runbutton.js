@@ -187,7 +187,9 @@
     if (sw) sw.addEventListener("click", () => setPlanFirst(!planFirst, true));
   }
 
-  M.runButton = { PF_KEY, readPlanFirst, writePlanFirst, requestsText, costText, runLabel, stepLabels, state, pressOk, paint, current,
+  // 0.37.0: the page's one storage handle for the run switches (Plan first; Probe all's Use my key,
+  // kept by newanalysis.js through it: that script never names the storage itself)
+  M.runButton = { storage, PF_KEY, readPlanFirst, writePlanFirst, requestsText, costText, runLabel, stepLabels, state, pressOk, paint, current,
                   onPlanFirstChange, actionTitle, RUN_AT_ONCE, setPlanFirst, learnDefault, init };
   if (typeof module !== "undefined") module.exports = M.runButton;
 })(typeof window !== "undefined" ? window : globalThis);

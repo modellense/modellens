@@ -38,7 +38,7 @@
                pending: f.pending === "keyless" && typeof f.job !== "string" ? "keyless-wait" : f.pending,
                warnings: f.token ? [] : f.warnings, ticked: M.tickedCount(f.warnings, f.ticks),
                refused: f.refused, token: f.token, stale: Boolean(e && e.stale), shown, armed: f.armed,
-               planFirst: deps.planFirst ? deps.planFirst() !== false : true, canSkip: kind === "plan", doc: f.doc, digest: f.digest, count: f.count,
+               planFirst: deps.planFirst ? deps.planFirst() !== false : true, canSkip: kind === "plan" && o.canSkip !== false, doc: f.doc, digest: f.digest, count: f.count,
                typedNeeded: needTyped, typedOk: needTyped && f.typed.trim() === want };
     }
 
@@ -84,7 +84,10 @@
       f.pending = "plan"; changed();
       let r;
       try {
-        if (o.path[0] === "probe") {
+        if (typeof o.body === "function") {
+          // 0.37.0 (review minor): a page's own plan body (Probe all) on its own route; no keyless check
+          r = await deps.api("POST", o.route || "/api/plan", A.withSkip(o.body(values, acks), skip, expect));
+        } else if (o.path[0] === "probe") {
           const keySet = await A.keySet();
           const need = values.no_key !== true && keySet !== false && A.keylessStyle(values.style);
           if (need && !f.check) { f.pending = "keyless"; say("keyless check (no credentials): see the console"); }

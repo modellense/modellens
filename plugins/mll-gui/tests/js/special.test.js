@@ -173,9 +173,9 @@ test("AT7: palette VIEWS: Map, Workbench, Special and its tabs, Commands with th
      ["Monitor", "#/monitor"], ["Monitor: Drift & triage", "#/monitor/drift"],   // 0.29.0: Monitor
      ["Special models in the catalogue", "#/models/list/special"],   // 0.24.0
      ["Prompt sets", "#/prompts"],     // 0.19.0
-     ["New analysis", "#/new"], ["Status", "#/status"], ["Commands", "#/commands"]]);   // 0.23.0: was Advanced
+     ["New analysis", "#/new"], ["Probe all", "#/new/all"], ["Status", "#/status"], ["Commands", "#/commands"]]);   // 0.23.0: was Advanced
   assert.ok(views.every((v) => M.okHref(v.hash)));
-  assert.strictEqual(shown.findIndex((i) => i.kind === "action"), 14);   // 0.29.0: + Monitor, Monitor: Drift & triage
+  assert.strictEqual(shown.findIndex((i) => i.kind === "action"), 15);   // 0.37.0: + Probe all; 0.29.0: + Monitor, Monitor: Drift & triage
 });
 
 // ---------------------------------------------------------------- 0.11.0: listing rows

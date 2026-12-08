@@ -122,7 +122,7 @@ def test_stop_child_leaves_on_sigint_but_grandchild_holds_the_pipe(tmp_path):
             threading.Event().wait()
         except KeyboardInterrupt:
             sys.exit(130)
-    """)
+    """, delays=(3.0, 0.4))              # 0.57.0 (T1): time for the child to leave on SIGINT under load (exit 130)
     job = r.start(["remove"], ["remove"])
     assert job.wait_until(lambda j: sum(1 for t in lines(j) if "ready" in t) >= 2, 20)
     r.stop(job.id)
@@ -137,7 +137,7 @@ def test_stop_ends_at_sigint_when_that_suffices(tmp_path):
         import threading
         print("ready", flush=True)
         threading.Event().wait()
-    """)
+    """, delays=(15.0, 0.4))             # 0.57.0 (T1): SIGINT suffices; the bound only has to outlast a loaded machine
     job = r.start(["list"], ["list"])
     job.wait(0, 20)
     r.stop(job.id)

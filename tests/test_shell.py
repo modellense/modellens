@@ -780,15 +780,22 @@ def test_AT15_cli_import_does_not_load_prompt_toolkit():
 def test_R1_ctrl_c_during_use_scan_keeps_the_shell(env, monkeypatch, tmp_path):
     c, _ = make_model(tmp_path / "slowscan", name="tiny-c")
 
+    started = threading.Event()
+
     def slow_scan(path):
-        time.sleep(5)
+        started.set()
+        time.sleep(30)                                   # interrupted by the SIGINT below
         return []
     monkeypatch.setattr(env["lens"], "scan", slow_scan)
     lines = iter([f"use {c}", "list", "exit"])
     import builtins
     monkeypatch.setattr(builtins, "input", lambda prompt="": next(lines))
     s, out, err = new_shell(env)
-    _sigint_after(1.0)
+
+    def fire():                                          # 0.57.0 (T1): on the scan's start, not after a fixed delay
+        if started.wait(60):
+            os.kill(os.getpid(), signal.SIGINT)
+    threading.Thread(target=fire, daemon=True).start()
     assert s.loop(backend="input") == 0                  # still running: `list` and `exit` were read
     assert "interrupted" in err.getvalue() and "tiny-b" in out.getvalue()
 

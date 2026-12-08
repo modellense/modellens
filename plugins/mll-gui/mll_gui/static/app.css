@@ -856,6 +856,16 @@ button.ep-bar:hover { background: var(--hover); }
 .ep-country.q5, .ep-swatch.q5 { fill: var(--map-5); background: var(--map-5); }
 .ep-country[role="button"] { cursor: pointer; }
 .ep-country[role="button"]:hover, .ep-country[role="button"]:focus-visible { stroke: var(--fg); stroke-width: 1.5px; outline: none; }
+/* 0.37.0 (browser check): Probe all's key hosts, one per line */
+.pa-host-box { border: 1px solid var(--line); border-radius: 6px; padding: var(--s2); margin: var(--s1) 0 var(--s2); max-width: 44em; }
+.pa-host-head { display: flex; align-items: center; gap: var(--s3); margin-bottom: var(--s1); }
+.pa-host-table { width: 100%; border-collapse: collapse; }
+.pa-host-table th, .pa-host-table td { text-align: left; padding: 3px var(--s2); border-top: 1px solid var(--line); }
+.pa-host-table .num { text-align: right; }
+.pa-host-table .pa-tick { width: 3em; }
+/* 0.37.0: a country lit from its bar, or a bar lit from its shape */
+.ep-country.hl { stroke: var(--fg); stroke-width: 2px; filter: brightness(1.12); }
+.ep-bar.hl { background: var(--hover); outline: 1px solid var(--accent); outline-offset: -1px; }
 .ep-map-legend { list-style: none; margin: var(--s1) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px var(--s3); font-size: var(--fs-sm); color: var(--fg); }
 .ep-map-legend .ep-swatch.q0 { border: 1px solid var(--line); }
 .ep-map-missing { margin: var(--s1) 0 0; }

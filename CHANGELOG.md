@@ -2,6 +2,9 @@
 
 All notable changes to ModelLens (core) are listed here. Plugins keep their own changelogs under `plugins/`.
 
+## [0.57.0] - 2026-12-08
+- Probe every stored endpoint in one go, and an anonymous free check when no key is set.
+
 ## [0.56.0] - 2026-12-08
 - Server versions from Ollama- and vLLM-style endpoints, a host line in `mll show`, and a checked AIMap import.
 

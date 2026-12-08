@@ -19,7 +19,9 @@
   const HAS_DOM = typeof document !== "undefined";
   const TARGETS_MAX = 60 * 1024;
   const MODES = [{ id: "endpoint", label: "Endpoint" }, { id: "local", label: "Local model" }, { id: "list", label: "List" },
+                 { id: "all", label: "Probe all" },            // 0.37.0
                  { id: "import", label: "Import scan" }];      // 0.36.0
+  const KEYED_KEY = "mll-gui.probe-all.keyed";
   const IMPORT_MAX = 8;
   const PROBE = { path: ["probe"], label: "probe" };
 
@@ -53,6 +55,7 @@
   function listPlanBody(f, acks, skip, expect) {
     const v = {};
     if (f.no_key) v.no_key = true;
+    if (f.no_key && f.chat_check) v.chat_check = true;     // 0.37.0: only with --no-key
     if (f.parallel) v.parallel = String(f.parallel);
     if (f.host_interval) v.host_interval = String(f.host_interval);
     const body = { path: ["probe"], values: v, targets_text: String(f.targets_text || ""), acks: acks || [] };
@@ -180,6 +183,49 @@
       (check) => M.advanced.withSkip(endpointPlanBody(Object.assign({}, f, { keyless_first: need }), acks, check), skip, expect), deps, reuse);
   }
 
+  // ---------------------------------------------------------------- 0.37.0 (review M1): Probe all (DOM-free)
+  // the switch's stored state: "on" = use the key (keyed parts for the ticked hosts), anything else = anonymous
+  function keyedStored(storage) {
+    try { return Boolean(storage) && storage.getItem(KEYED_KEY) === "on"; } catch (e) { return false; }
+  }
+  function saveKeyed(storage, on) {
+    try { if (storage) storage.setItem(KEYED_KEY, on ? "on" : "off"); } catch (e) { /* private mode: not kept */ }
+  }
+  function probeAllQuery(keyed, hosts) {
+    return "/api/probe-all?keyed=" + (keyed ? "1" : "0") + (hosts || []).map((h) => "&host=" + encodeURIComponent(h)).join("");
+  }
+  // the plan body of one part: the client names the part and the digest it saw, never the lines
+  function probeAllBody(st, n, acks) {
+    const b = { keyed: Boolean(st.keyed), part: n, digest: String(st.doc && st.doc.digest || ""), chat_check: Boolean(st.chat),
+                acks: acks || [] };
+    if (st.keyed) b.hosts = Array.from(st.hosts || []).sort();
+    return b;
+  }
+  // Tick all = exactly the offered key hosts (each still its own keyed part, planned first); off = none
+  function tickAll(keyHosts, on) {
+    return new Set(on ? (keyHosts || []).map((h) => h.origin) : []);
+  }
+  function allTicked(ticked, keyHosts) {
+    const kh = keyHosts || [];
+    return kh.length > 0 && kh.every((h) => ticked.has(h.origin));
+  }
+  const SKIP_TEXT = { imported: "imported only (never measured by mll)", unclean: "a location that cannot be sent to",
+                      duplicate: "duplicates", nothing_keyless: "nothing to send without a key" };
+  function probeAllSummary(d) {
+    if (!d || !Array.isArray(d.parts)) return "";
+    const parts = d.parts, anon = parts.filter((p) => p.kind === "anonymous"), keyed = parts.filter((p) => p.kind === "keyed");
+    const lines = (xs) => xs.reduce((a, p) => a + (Number(p.count) || 0), 0);
+    let t = (d.profiles || 0) + " endpoint profiles: " + lines(anon) + " probed without a key in " + anon.length +
+      (anon.length === 1 ? " part" : " parts");
+    if (keyed.length) t += ", " + lines(keyed) + " with your key in " + keyed.length + (keyed.length === 1 ? " part" : " parts") +
+      " (one host each)";
+    const sk = Object.entries(d.skipped || {}).filter(([, n]) => n > 0).map(([k, n]) => n + " " + (SKIP_TEXT[k] || k));
+    if (sk.length) t += ". Skipped: " + sk.join(", ");
+    if (d.key_elsewhere) t += ". Your key looks like a " + M.show(d.key_vendor, 40) + " key, so " + d.key_elsewhere +
+      " profile(s) on other hosts run without it";
+    return t + ".";
+  }
+
   // ---------------------------------------------------------------- the page
   const ns = { mode: "endpoint", check: null, token: null, entry: null, warnings: [], keySet: null, specs: null,
                guided: false, pending: null,       // 0.19.0: the guided probe, and a prefill waiting for the next mount
@@ -192,6 +238,7 @@
   function form() {
     if (ns.mode === "endpoint" && ns.guided && M.wizard) return M.wizard.currentFields();
     return { base_url: $v("new-base"), model: $v("new-model"), no_key: W().isOn(M.$("new-nokey")),
+             chat_check: W().isOn(M.$("new-chatcheck")),
              path: $v("new-path"), targets_text: $v("new-targets"), parallel: W().readSlider(M.$("new-parallel")),
              host_interval: W().readSlider(M.$("new-interval")) };
   }
@@ -410,6 +457,95 @@
     return box;
   }
 
+  // 0.37.0: the Probe all form: the Use my key switch, the hosts to tick, Chat check, then one row per part
+  // with its own Plan/Run button (a keyed part is always planned first)
+  const pa = { keyed: false, chat: false, hosts: new Set(), doc: null, done: new Set(), seq: 0 };
+  function probeAllForm() {
+    const el = M.el;
+    const store = M.runButton && M.runButton.storage ? M.runButton.storage() : null;
+    pa.keyed = ns.keySet !== false && keyedStored(store);
+    const out = el("div", { class: "probe-all-out" });
+    const hostsBox = el("div", { class: "probe-all-hosts" });
+    const keySw = W().switchNode(el, { id: "pa-keyed", text: "Use my key", label: "Use my key", checked: pa.keyed,
+      onchange: (on) => { pa.keyed = on; saveKeyed(store, on); keyHint.textContent = keyHintText(); load(); } });
+    if (ns.keySet === false) keySw.disabled = true;
+    const chatSw = W().switchNode(el, { id: "pa-chat", text: "Chat check", label: "Chat check", checked: pa.chat,
+      onchange: (on) => { pa.chat = on; load(); } });
+    const say = el("p", { class: "status small", "aria-live": "polite" });
+    // browser check: the hint follows the switch (it said "Off = …" while on)
+    const keyHintText = () => ns.keySet === false ? "No key is set (MODELLENS_API_KEY), so every part runs without one."
+      : pa.keyed ? "On: your key goes only to the hosts you tick below; everything else runs without it."
+      : "Off = anonymous: no part sends a key.";
+    const keyHint = el("div", { class: "hint", text: keyHintText() });
+    async function load() {
+      const seq = ++pa.seq;
+      M.clear(out); M.clear(hostsBox);
+      M.loading(out, "the parts", { label: "reading the catalogue…" });
+      let r;
+      try { r = await M.api("GET", probeAllQuery(pa.keyed, Array.from(pa.hosts))); } finally { if (seq === pa.seq) M.clear(out); }
+      if (seq !== pa.seq) return;
+      if (r.status !== 200) { say.textContent = M.show(r.data && r.data.error, 300); return; }
+      pa.doc = r.data;
+      say.textContent = "";
+      paintHosts(); paintParts();
+    }
+    function paintHosts() {
+      M.clear(hostsBox);
+      const kh = pa.keyed && pa.doc && Array.isArray(pa.doc.key_hosts) ? pa.doc.key_hosts : [];
+      if (!pa.keyed) return;
+      if (!kh.length) { hostsBox.append(el("p", { class: "muted small", text: "No host is eligible for your key: only hosts mll already probed with a key are offered." })); return; }
+      hostsBox.append(el("p", { class: "small", text: "Send your key only to the hosts you tick (each runs as its own part, planned first):" }));
+      const tickAllSw = W().switchNode(el, { id: "pa-tick-all", text: "Tick all", label: "Tick all hosts", checked: allTicked(pa.hosts, kh),
+        onchange: (on) => { pa.hosts = tickAll(kh, on); load(); } });
+      const rows = kh.map((h) => {
+        const box = el("input", { type: "checkbox", class: "pa-host", checked: pa.hosts.has(h.origin),
+                                  "aria-label": "Send your key to " + M.show(h.origin, 200) });
+        box.addEventListener("change", (ev) => { ev.stopPropagation(); if (box.checked) pa.hosts.add(h.origin); else pa.hosts.delete(h.origin); load(); });
+        return el("tr", { class: "pa-host-row" }, el("td", { class: "pa-tick" }, box), el("td", { text: M.show(h.origin, 200) }),
+                  el("td", { class: "num", text: String(h.profiles) }));
+      });
+      const head = el("tr", {}, el("th", { text: "Key" }), el("th", { text: "Host" }), el("th", { class: "num", text: "Profiles" }));
+      hostsBox.append(el("div", { class: "pa-host-box" },
+        el("div", { class: "pa-host-head" }, tickAllSw, el("span", { class: "muted small", text: pa.hosts.size + " of " + kh.length + " ticked" })),
+        el("table", { class: "pa-host-table" }, el("thead", {}, head), el("tbody", {}, rows))));
+    }
+    function paintParts() {
+      M.clear(out);
+      const d = pa.doc;
+      // a part that ran changes the catalogue, so the next plan may answer 409: Read again fetches the parts afresh
+      out.append(el("p", { class: "muted" }, probeAllSummary(d) + " ",
+        el("button", { type: "button", class: "small-btn pa-reread", text: "Read again", title: "read the catalogue's parts again (no request is sent)",
+                       onclick: () => load() })));
+      if (!d.parts.length) { out.append(el("p", { class: "muted", text: "Nothing to probe." })); return; }
+      const head = el("tr", {}, ["Part", "Sends", "Style", "Host", "Lines", "With a model", ""].map((t) => el("th", { text: t })));
+      const rows = d.parts.map((p) => {
+        const cell = el("td", { class: "pa-run" });
+        const tr = el("tr", { class: pa.done.has(d.digest + ":" + p.n) ? "done" : "" },
+          el("td", { text: String(p.n) + (pa.done.has(d.digest + ":" + p.n) ? " ✓" : "") }),
+          el("td", { text: p.kind === "keyed" ? "your key" : "no key" + (pa.chat && p.chat_ok ? " + chat check" : "") }),
+          el("td", { text: M.show(p.style, 20) }), el("td", { text: p.origin ? M.show(p.origin, 200) : "several" }),
+          el("td", { text: String(p.count) }), el("td", { text: String(p.with_model) }), cell);
+        M.stepButton.plan(cell, { path: ["probe"], name: "Part " + p.n, values: () => ({}), route: "/api/probe-all/plan",
+          body: (v, acks) => probeAllBody(pa, p.n, acks), canSkip: p.kind !== "keyed",
+          onDone: () => { pa.done.add(d.digest + ":" + p.n); if (M.reloadCatalogue) M.reloadCatalogue(); } });
+        return tr;
+      });
+      out.append(M.evTable(el, head, rows));
+    }
+    const box = el("div", { class: "probe-all" },
+      el("p", { class: "muted small", text: "Probes every endpoint profile in the catalogue, in parts of at most 256 lines. Without your key: profiles first probed without one, and everything while Use my key is off. With your key: only the hosts you tick, one host per part, each part planned first. Imported scans are skipped." }),
+      el("div", { class: "field" }, el("label", { class: "sw-row" }, keySw),
+         keyHint),
+      hostsBox,
+      el("div", { class: "field" }, el("label", { class: "sw-row" }, chatSw),
+         el("div", { class: "hint", text: "Parts without a key: one extra chat request per line with a MODEL, sent without any credential (OpenAI and Anthropic styles)." })),
+      say, out);
+    box.addEventListener("change", (ev) => ev.stopPropagation());
+    box.addEventListener("input", (ev) => ev.stopPropagation());
+    load();
+    return box;
+  }
+
   // probe's list-mode bounds from command_tree() (/api/tree's `list_mode`); the CLI's own if the tree lacks them
   const LIST_FALLBACK = { parallel: { name: "parallel", kind: "int", min: 1, max: 32, default: null },
                           host_interval: { name: "host_interval", kind: "float", min: 0, max: 3600, default: null } };
@@ -436,6 +572,7 @@
         el("div", { class: "actions" }, el("button", { type: "button", class: "primary", text: "Scan", onclick: doScan })));
     }
     if (mode === "import") return importBody();
+    if (mode === "all") return probeAllForm();
     if (mode === "list") {
       const sp = ns.specs || listSpecs([]);
       return el("div", {},
@@ -444,6 +581,7 @@
               "at most 60 KiB; blank lines and # comments are skipped; a URL with user:password@ is refused. A line without MODEL is the keyless check of its host: no credential is sent to it. One key goes to one host only (--same-key-all-hosts is not offered)."),
         field("new-file", "Import a file (read in this page)", el("input", { type: "file", id: "new-file", accept: ".txt,text/plain", onchange: importFile })),
         switchField("new-nokey", "--no-key (send no credential)"),
+        switchField("new-chatcheck", "--chat-check (with --no-key: one chat request without any credential per line with a MODEL)"),
         field("new-parallel-range", "--parallel N", W().sliderNode(el, "new-parallel", sp.parallel, "--parallel")),
         field("new-interval-range", "--host-interval S", W().sliderNode(el, "new-interval", sp.host_interval, "--host-interval"),
               "0–10 s on the slider; the box takes an exact value. Untouched = the command's default (nothing sent)."),
@@ -497,7 +635,7 @@
     body.addEventListener("input", changed);
     body.addEventListener("change", changed);
     container.append(el("h2", { text: "New analysis" }),
-      el("p", { class: "muted", text: "Probe an endpoint, scan a local model, probe a list of endpoints, or import a scan. Anything that sends requests is planned first; nothing is sent until you press Run (with Plan first off, Run now plans and runs in one click and still stops at the plan on any warning)." }),
+      el("p", { class: "muted", text: "Probe an endpoint, scan a local model, probe a list of endpoints or the whole catalogue, or import a scan. Anything that sends requests is planned first; nothing is sent until you press Run (with Plan first off, Run now plans and runs in one click and still stops at the plan on any warning)." }),
       tabs, body, el("div", { id: "new-acks" }), el("p", { id: "new-status", class: "status", "aria-live": "polite" }));
     updateHint();
     updateConfirm();
@@ -506,7 +644,8 @@
   // whether MODELLENS_API_KEY is set (Advanced's read of /api/start); unknown on any failure (the check runs, the server decides)
   async function loadKeySet() { ns.keySet = await M.advanced.keySet(); }
 
-  async function mount(container) {
+  async function mount(container, mode) {
+    if (mode === "all") ns.mode = "all";        // 0.37.0: #/new/all opens Probe all
     ns.token = null; ns.entry = null; ns.warnings = []; ns.check = null; ns.refused = false; ns.planDoc = null; ns.planDigest = null; ns.armed = false;
     if (ns.pending && M.wizard) { M.wizard.load(ns.pending); ns.mode = "endpoint"; ns.guided = true; }
     ns.pending = null;
@@ -516,12 +655,12 @@
       await loadKeySet();
     } catch (e) { /* defaults stay */ }
     if (!container.isConnected) return;
-    if (ns.mode === "list" || (ns.mode === "endpoint" && ns.guided)) render(container); else updateHint();     // the list's sliders take the tree's bounds; 0.19.0: the wizard reads keySet and the tree
+    if (ns.mode === "list" || ns.mode === "all" || (ns.mode === "endpoint" && ns.guided)) render(container); else updateHint();     // the list's sliders take the tree's bounds; 0.19.0: the wizard reads keySet and the tree
   }
 
   if (M.onConsoleChange) M.onConsoleChange(() => { if (HAS_DOM) updateConfirm(); });
 
-  M.newAnalysis = { TARGETS_MAX, MODES, IMPORT_MAX, importPaths, importCount, importLabels, importSummaryNode, importStepOptions, endpointValues, endpointPlanBody, keylessBody, localBody, listPlanBody, listProblem, listTitle,
+  M.newAnalysis = { tickAll, allTicked, KEYED_KEY, keyedStored, saveKeyed, probeAllQuery, probeAllBody, probeAllSummary, TARGETS_MAX, MODES, IMPORT_MAX, importPaths, importCount, importLabels, importSummaryNode, importStepOptions, endpointValues, endpointPlanBody, keylessBody, localBody, listPlanBody, listProblem, listTitle,
                     targetsBytes, mount, needsCheck, planHint, targetHost, endpointFlow, listSpecs, NOKEY_HINT, openGuided,
                     guidedState: () => ({ guided: ns.guided, pending: ns.pending, mode: ns.mode }) };
   if (typeof module !== "undefined") module.exports = M.newAnalysis;

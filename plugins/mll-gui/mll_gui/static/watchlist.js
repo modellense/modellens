@@ -74,7 +74,7 @@
         const nameAttrs = dn.label ? { class: "name-label", title: M.NAME_LABEL_TITLE } : {};
         const action = listing
           ? (listingProbe(r) ? h("button", { type: "button", "data-probe": String(i), text: "Probe this" }) : null)
-          : (id ? h("a", { href: "#/models/map/" + id, text: "On the map", title: "Probe from the side panel (plan → confirm)" }) : null);
+          : M.onMapLink(h, id);      // 0.37.0: the shared link
         return h("tr", {},
           listing ? h("td", {}, h("div", { text: name }), h("div", { class: "muted small", text: listingLine(r) }))
                   : h("td", {}, id ? h("a", Object.assign({ href: "#/model/" + id, text: name }, nameAttrs)) : name),

@@ -22,6 +22,7 @@
                  { id: "view-special-cat", label: "Special models in the catalogue", hash: "#/models/list/special" },   // 0.24.0 (D3): the filter; 0.25.0: under the List
                  { id: "view-prompts", label: "Prompt sets", hash: "#/prompts" },       // 0.19.0: custom probe prompts
                  { id: "view-new", label: "New analysis", hash: "#/new" },              // 0.23.0: key n
+                 { id: "view-probe-all", label: "Probe all", hash: "#/new/all" },       // 0.37.0
                  { id: "view-status", label: "Status", hash: "#/status" },              // 0.23.0
                  { id: "view-commands", label: "Commands", hash: "#/commands" }];       // 0.23.0: was Advanced
   // 0.29.0: Monitor and its tabs, after Discover's views; Monitor: Proxy only with mll-proxy (was "Proxy", #/proxy)

@@ -812,9 +812,21 @@ class ModelLens:
             # the provider's `/providers` slug (the `pin:` value `free show` prints); none without one
             pin = o.get("pin") if (o["source"] == "openrouter" and o["basis"] == "free_id" and o["provider"]
                                    and not o["provider"].startswith(fr.NOT_CHECKED)) else None
+            from .free.views import anonymous_kind
             out.append({"source": o["source"], "model": o["model"], "provider": o["provider"],
-                        "endpoint": e.name, "base": fsrc.base_url(e.name), "pin": pin})
+                        "endpoint": e.name, "base": fsrc.base_url(e.name), "pin": pin,
+                        # v0.57.0: an offer known to answer without a key gets the anonymous check
+                        "anonymous": anonymous_kind(o) is not None,
+                        "needs_key": bool((o.get("facts") or {}).get("needs_key"))})
         return out
+
+    @staticmethod
+    def free_check_mode(target: dict, key: str | None) -> str:
+        """v0.57.0: "anonymous" (no credential of any kind) without a key or for an offer known anonymous,
+        else "keyed" (the key only to the offer's own endpoint)."""
+        if not key and target.get("needs_key") and not target.get("anonymous"):
+            return "needs_key"                # review minor: the tier says a key is needed; nothing is sent
+        return "anonymous" if not key or target.get("anonymous") else "keyed"
 
     def free_check(self, model: str, source: str | None = None, provider: str | None = None, *,
                    api_key: str | None = None, transport=None, progress=None) -> dict:
@@ -825,19 +837,44 @@ class ModelLens:
 
         from . import free as fr
         from .free import store as fst
+        from . import chatcheck as cc
         targets = self.free_check_targets(model, source, provider)
         key = api_key or os.environ.get("MODELLENS_API_KEY") or None
-        foreign = fr.foreign_key(key, {t["endpoint"] for t in targets})
+        for t in targets:
+            t["mode"] = self.free_check_mode(t, key)
+        foreign = fr.foreign_key(key, {t["endpoint"] for t in targets if t["mode"] == "keyed"})
         if foreign:
             raise ValueError(foreign)
+        skipped = [{**t, "usable": None, "nokey": None} for t in targets if t["mode"] == "needs_key"]
+        targets = [t for t in targets if t["mode"] != "needs_key"]
+        if not targets:
+            raise ValueError("MODELLENS_API_KEY is not set and every offer of this model needs a key; nothing sent")
+        # the anonymous check carries no provider pin, so one request per request base answers for every
+        # offer of that base and model (as `free update` does); keyed checks stay one per offer (each pinned)
+        units: list[tuple[str, dict]] = []
+        bases: set = set()
+        for t in targets:
+            if t["mode"] == "keyed":
+                units.append(("keyed", t))
+            elif t["base"] not in bases:
+                bases.add(t["base"])
+                units.append(("anonymous", t))
         plans = [hooks.make_plan("free check", t["base"], "openai", model, key,
                                  [hooks.stage("free:check", 1, 1, [fr.CHECK_PROMPT], fr.CHECK_MAX_TOKENS)],
-                                 (i + 1, len(targets))) for i, t in enumerate(targets)]
+                                 (i + 1, len(units))) if kind == "keyed" else
+                 hooks.make_plan("free check", t["base"], "openai", model, None,
+                                 [hooks.stage(cc.FREE_STAGE, 1, 1, [fr.CHECK_PROMPT], fr.CHECK_MAX_TOKENS)],
+                                 (i + 1, len(units)), no_key="anonymous check")     # trial 0.57.0: never "--no-key"
+                 for i, (kind, t) in enumerate(units)]
         results, sent = [], 0
         with hooks.command_parts("free check", plans):
-            if not key:
-                raise ValueError("MODELLENS_API_KEY is not set: free check sends a keyed request; nothing sent")
+            anon = [t for t in targets if t["mode"] == "anonymous"]
+            if anon:
+                results += self._free_check_anonymous(anon, model, transport, progress)
+                sent += sum(1 for r in results if r.get("sent"))
             for t in targets:
+                if t["mode"] != "keyed":
+                    continue
                 body = fr.check_body(model)
                 if t["pin"]:
                     body["provider"] = {"only": [t["pin"]], "allow_fallbacks": False}
@@ -857,11 +894,43 @@ class ModelLens:
             con = fst.connect_rw()
             try:
                 for r in results:
-                    fst.set_usable(con, r["source"], r["model"], r["provider"], r["usable"])
+                    if r["mode"] == "keyed":
+                        fst.set_usable(con, r["source"], r["model"], r["provider"], r["usable"])
             finally:
                 con.close()
-        return {"model": model, "results": [{k: r[k] for k in ("source", "provider", "endpoint", "usable")}
-                                             for r in results], "requests": sent}
+        return {"model": model, "results": [{k: r.get(k) for k in ("source", "provider", "endpoint", "mode", "usable",
+                                                                    "nokey")} for r in results + skipped],
+                "requests": sent}
+
+    def _free_check_anonymous(self, targets: list[dict], model: str, transport, progress) -> list[dict]:
+        """v0.57.0: the anonymous check of each target (`chatcheck.send`: no credential, the pinned body, 1
+        output token, no redirect, no retry, no provider pin), written as `free update` writes it: the offer's `nokey`
+        and the stored profiles of that base and model; never `usable`."""
+        from datetime import datetime, timezone
+
+        from . import chatcheck as cc
+        from . import service_probes as sp
+        from .free import store as fst
+        try:
+            spec = sp.load()
+        except Exception:  # noqa: BLE001
+            spec = None
+        out = []
+        groups: dict[str, list[dict]] = {}
+        for t in targets:                     # one request per request base (no provider pin)
+            groups.setdefault(t["base"], []).append(t)
+        for base, group in groups.items():
+            client = cc.client(base, model, "openai", transport, progress)
+            res = cc.send(client, datetime.now(timezone.utc).timestamp())
+            v = cc.value(res)
+            con = fst.connect_rw()
+            try:
+                fst.set_nokey(con, [(t["source"], t["model"], t["provider"]) for t in group], v)
+            finally:
+                con.close()
+            cc.apply_profiles(self, cc.base_key(base, "openai"), model, res, spec)
+            out += [{**t, "usable": None, "nokey": v, "sent": k == 0 and client.http_requests > 0} for k, t in enumerate(group)]
+        return out
 
     # ---- v0.49.0: imported scan data (plan)
     @staticmethod

@@ -51,6 +51,19 @@ WARNING_TEXT = {
 }
 
 
+# 0.37.0: Probe all
+PROBE_ALL_HOST = re.compile(r"https?://[A-Za-z0-9.\-\[\]:]{1,300}:[0-9]{1,5}")
+PROBE_ALL_HOSTS_MAX = 256
+PROBE_ALL_NEEDS = "Probe all needs modellens 0.57.0 or later"
+
+
+class _StoreView:
+    """The gui command's store as the `lens` argument of `plugin_api.probe_all` (it reads `lens.store` only)."""
+
+    def __init__(self, store):
+        self.store = store
+
+
 def ack_of(wid: str, text: str) -> str:
     """0.32.0: a tick names the warning and the text the person saw: `<id>:<12 hex>`; a changed text is a new
     tick."""
@@ -764,6 +777,69 @@ class Flows:
             problem = str(res.get("problem") or "the list could not be read")[:300]
             line = res.get("line")
             raise Refusal(400, f"Line {line}: {problem}" if isinstance(line, int) else problem[:1].upper() + problem[1:])
+
+    # ---- 0.37.0 (review M1): Probe all. The parts come from the core (`plugin_api.probe_all`), read
+    # under reads.lock from the gui command's store; the client names a part by number and digest, never its lines
+    PROBE_ALL_KEYS = {"keyed", "hosts", "part", "digest", "chat_check", "acks", "skip_plan", "expect_plan"}
+
+    @staticmethod
+    def probe_all_hosts(hosts) -> tuple:
+        if hosts is None:
+            return ()
+        if not isinstance(hosts, list) or len(hosts) > PROBE_ALL_HOSTS_MAX or \
+                not all(isinstance(h, str) and PROBE_ALL_HOST.fullmatch(h) for h in hosts):
+            raise Refusal(400, "hosts must be a list of origins (scheme://host:port)")
+        return tuple(hosts)
+
+    def probe_all_doc(self, keyed: bool, hosts: tuple) -> dict:
+        fn = getattr(plugin_api, "probe_all", None)
+        if fn is None:
+            raise Refusal(503, PROBE_ALL_NEEDS)
+        with self.reads.lock:
+            return fn(_StoreView(self.reads.store), keyed=bool(keyed), hosts=hosts)
+
+    def probe_all_summary(self, keyed: bool, hosts: tuple) -> dict:
+        doc = self.probe_all_doc(keyed, hosts)
+        out = {k: v for k, v in doc.items() if k != "parts"}
+        out["parts"] = [{k: v for k, v in p.items() if k != "lines"} for p in doc.get("parts", [])]
+        return out
+
+    def probe_all_plan(self, body: dict) -> dict:
+        self._only(body, self.PROBE_ALL_KEYS)
+        keyed = body.get("keyed")
+        if not isinstance(keyed, bool):
+            raise Refusal(400, "keyed must be true or false")
+        hosts = self.probe_all_hosts(body.get("hosts"))
+        n, digest = body.get("part"), body.get("digest")
+        if not isinstance(n, int) or isinstance(n, bool) or not isinstance(digest, str) or \
+                not re.fullmatch(r"[0-9a-f]{64}", digest):
+            raise Refusal(400, "part must be a number and digest the parts' digest (64 hex characters)")
+        chat = body.get("chat_check", False)
+        if not isinstance(chat, bool):
+            raise Refusal(400, "chat_check must be true or false")
+        doc = self.probe_all_doc(keyed, hosts)
+        if doc.get("digest") != digest:
+            raise Refusal(409, "the catalogue changed since the parts were read: read them again")
+        parts = doc.get("parts") or []
+        if not 1 <= n <= len(parts):
+            raise Refusal(400, f"part must be 1 to {len(parts)}")
+        part = parts[n - 1]
+        if part["kind"] == "keyed" and body.get("skip_plan") not in (None, False):
+            raise Refusal(400, "a part that sends your key is always planned first: press Plan")
+        values: dict = {"style": part["style"]}             # always explicit: a stored style is never re-guessed
+        if part["kind"] == "anonymous":
+            values["no_key"] = True
+            if chat and part.get("chat_ok"):
+                values["chat_check"] = True
+        elif part.get("auth_header"):
+            values["auth_header"] = part["auth_header"]
+        inner = {"path": ["probe"], "values": values, "targets_text": "\n".join(part["lines"]) + "\n",
+                 "acks": body.get("acks") if isinstance(body.get("acks"), list) else []}
+        for k in ("skip_plan", "expect_plan"):
+            if k in body:
+                inner[k] = body[k]
+        out = self.plan(inner)
+        return {**out, "part": n, "kind": part["kind"], "origin": part.get("origin")}
 
     def _known_origins(self) -> set:
         eps, _ = self._endpoints()

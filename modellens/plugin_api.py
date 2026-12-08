@@ -105,6 +105,16 @@ def targets_check(text: str) -> dict:
             "targets": [{"line": n, "target": t, "model": m, "keyless": m is None} for n, t, m in rows]}
 
 
+def probe_all(lens, keyed: bool = False, hosts=()) -> dict:
+    """v0.57.0 (api 2 addition, read-only): every stored endpoint profile as `--targets` parts
+    (`probeall.build`): anonymous parts (`--no-key`) and, when `keyed` and MODELLENS_API_KEY is set, keyed parts of one
+    credential origin each, only for the origins in `hosts` the person ticked among `key_hosts` (profiles mll measured
+    with a key; a key whose shape names a vendor: that vendor's origins only). Sends nothing; the key is read here and
+    never returned."""
+    from . import probeall
+    return probeall.build(lens, keyed=bool(keyed), hosts=tuple(hosts or ()))
+
+
 def core_version() -> str:
     """v0.25.0: the core's version (`modellens.__version__`). A function, so a plugin
     can test for it with `getattr(plugin_api, "core_version", None)` and degrade on an older core."""

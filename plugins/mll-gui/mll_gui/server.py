@@ -84,7 +84,8 @@ NO_MODEL_ANALYSIS = re.compile(r"^/api/analysis/([a-z-]{1,40})$")     # 0.4.0 (M
 WB_OTHER = re.compile(r"^/api/(evals|modjobs)/([^/]*)$")
 POST_ROUTES = {"/api/run": "run", "/api/plan": "plan", "/api/confirm": "confirm", "/api/keyless": "keyless",
                "/api/remove/dry-run": "remove_dry_run", "/api/remove/confirm": "remove_confirm",
-              "/api/shell/parse": "shell_parse"}      # 0.7.0: parsing only, never a subprocess
+              "/api/shell/parse": "shell_parse",      # 0.7.0: parsing only, never a subprocess
+               "/api/probe-all/plan": "probe_all_plan"}           # 0.37.0
 # 0.8.0: the Chat tab; the session id travels only in these POST bodies and the confirm reply
 CHAT_ROUTES = {"/api/chat/plan": "plan", "/api/chat/confirm": "confirm", "/api/chat/send": "send",
                "/api/chat/stop": "stop", ATTACH_PATH: "attach", "/api/chat/detach": "detach"}    # 0.14.0: attach, detach
@@ -728,6 +729,10 @@ class Handler(BaseHTTPRequestHandler):
                 if q:
                     raise Refusal(400, "no parameters")
                 return app.endpoint_stats()
+            if path == "/api/probe-all":                     # 0.37.0: in-process, never a capture
+                if set(q) - {"keyed", "host"} or one(q, "keyed") not in (None, "0", "1"):
+                    raise Refusal(400, "parameters: keyed=0|1, host=<origin> (repeated)")
+                return app.flows.probe_all_summary(one(q, "keyed") == "1", app.flows.probe_all_hosts(q.get("host")))
             if path == "/api/modify/status":
                 return app.modify_status()
             if path == "/api/resolve":

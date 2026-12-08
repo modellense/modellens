@@ -65,7 +65,8 @@ test("free.js: no parenthetical count, the no-offers line, the tab and palette l
   const free = read("free.js");
   assert.ok(!free.includes("an offer's own saved models are named under it)"));
   assert.strictEqual(M.NO_OFFERS, "No offers stored yet. Run Update.");
-  assert.ok(/if \(!st\.offers\.length\) out\.append/.test(free) && /if \(st\.offers\.length\) out\.append\(t\)/.test(free));
+  // 0.37.0: the no-offers line only when nothing is shown; no empty table
+  assert.ok(/else if \(!st\.offers\.length && !rows\.length\) out\.append/.test(free) && /if \(rows\.length\) \{/.test(free));
   assert.ok(read("discover.js").includes('{ id: "free", label: "Free and anonymous" }'));
   assert.ok(read("palette.js").includes('label: "Free and anonymous models"'));
 });

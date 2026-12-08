@@ -736,7 +736,7 @@
   function renderMap(h, s, model, onPick, world) {
     const pick = (cc) => { if (onPick) onPick(cc); };
     const path = (x) => x.count
-      ? s("path", { class: "ep-country q" + x.cls, d: x.d, role: "button", tabindex: "0", "aria-label": M.show(x.label, 200),
+      ? s("path", { class: "ep-country q" + x.cls, d: x.d, role: "button", tabindex: "0", "aria-label": M.show(x.label, 200), "data-cc": M.show(x.cc, 8),
                     onclick: () => pick(x.cc),
                     onkeydown: (ev) => { if (ev.key === "Enter" || ev.key === " ") { if (ev.preventDefault) ev.preventDefault(); pick(x.cc); } } },
           s("title", { text: M.show(x.label + " (" + NOTE + ")", 300) }))
@@ -754,6 +754,29 @@
     return h("div", { class: "ep-map-box" }, svgNode, legend, missing, cut);
   }
 
+  // 0.37.0: hovering or focusing a country's bar (code, bar, count and share) lights
+  // its shape on the map, and a shape lights its bar; class `hl` only (CSS draws it), nothing sent, no timers
+  function hlCode(node) {
+    const n = node && typeof node.closest === "function" ? node.closest("[data-cc], .ep-bar[data-search]") : null;
+    if (!n) return "";
+    return str(n.getAttribute("data-cc") || n.getAttribute("data-search")).trim().toUpperCase();
+  }
+  function mapHighlight(wrap, cc) {
+    if (!wrap || typeof wrap.querySelectorAll !== "function") return 0;
+    let lit = 0;
+    for (const n of wrap.querySelectorAll(".ep-country[data-cc], .ep-bar[data-search]")) {
+      const on = !!cc && str(n.getAttribute("data-cc") || n.getAttribute("data-search")).trim().toUpperCase() === cc;
+      if (n.classList) n.classList.toggle("hl", on);
+      if (on) lit += 1;
+    }
+    return lit;
+  }
+  function hlProps() {
+    const over = (ev) => mapHighlight(ev.currentTarget, hlCode(ev.target));
+    const out = (ev) => { if (!ev.relatedTarget || !hlCode(ev.relatedTarget)) mapHighlight(ev.currentTarget, ""); };
+    return { onmouseover: over, onfocusin: over, onmouseout: out, onfocusout: out };
+  }
+
   // opts: {table: bool, svg: (tag, props, ...kids) builder, world: the outlines (default M.WORLD; null = no map)};
   // onPick(value) fills the filter box
   function renderStats(h, doc, onPick, opts) {
@@ -765,7 +788,7 @@
     const body = model.sections.map((sec) => h("section", { class: "ep-stat ep-stat-" + sec.kind + (map && sec.key === "by_country" ? " ep-stat-wide" : "") },
       h("h4", { text: sec.title + (sec.key === "shared" ? " (" + sec.note + ")" : "") }),
       o.table && sec.kind !== "list" ? renderTable(h, sec, onPick)
-        : map && sec.key === "by_country" ? h("div", { class: "ep-map-wrap" }, renderBars(h, sec, onPick), renderMap(h, s, map, onPick, world))
+        : map && sec.key === "by_country" ? h("div", Object.assign({ class: "ep-map-wrap" }, hlProps()), renderBars(h, sec, onPick), renderMap(h, s, map, onPick, world))
         : sec.kind === "bars" ? renderBars(h, sec, onPick)
         : sec.kind === "donut" ? renderDonut(h, s, sec, onPick)
         : sec.kind === "stack" ? renderStack(h, sec)
@@ -886,13 +909,15 @@
     const sortSel = el("select", { id: "ep-sort", "aria-label": "sort endpoints" },
       COLS.map((c) => el("option", { value: c.key, text: "sort: " + c.label, selected: st.filter.sort === c.key })));
     sortSel.addEventListener("change", () => { st.filter.sort = sortSel.value; st.filter.desc = false; paint(); });
-    const viewSw = el("div", { class: "modes", role: "radiogroup", "aria-label": "endpoints view" },
-      VIEWS.map((v) => el("button", { type: "button", role: "radio", class: "small-btn" + (st.view === v ? " active" : ""), "data-view": v,
-                                      "aria-checked": st.view === v ? "true" : "false", text: v === "cards" ? "Cards" : "Table",
-                                      onclick: () => { st.view = v; saveView(storage(), v);
-                                                       for (const b of viewSw.querySelectorAll("button")) { const on = b.getAttribute("data-view") === v;
-                                                         b.classList.toggle("active", on); b.setAttribute("aria-checked", on ? "true" : "false"); }
-                                                       paint(); } })));
+    // 0.37.0: Cards/Table is one switch, the look of Statistics' "Show as table" and
+    // the header's Dark switch (role switch, track and knob); on = Table; the stored choice keeps its 0.17.0 key and values
+    const viewSw = el("button", { type: "button", id: "ep-view-switch", class: "switch", role: "switch",
+                                  "aria-checked": st.view === "table" ? "true" : "false", title: "show the endpoints as a table instead of cards",
+                                  onclick: () => { const v = st.view === "table" ? "cards" : "table";
+                                                   st.view = v; saveView(storage(), v);
+                                                   viewSw.setAttribute("aria-checked", v === "table" ? "true" : "false");
+                                                   paint(); } },
+      el("span", { class: "track", "aria-hidden": "true" }, el("span", { class: "knob" })), el("span", { text: "Table view" }));
     // 0.22.0 (G2): the box only filters (nothing is sent on typing or on Enter); a URL, host or IP that matches nothing
     // gets a Fetch host details offer under the count
     const url = el("input", { type: "search", id: "ep-url", placeholder: "Filter by name, IP, country, city, provider, ASN, contact",
@@ -1111,7 +1136,7 @@
                 flag, countryName, ccText, endpointHaystack: haystack, statsSections, renderStats, ENDPOINT_STATS_KEY: STATS_KEY,
                 statsModel, graphModel, mapModel, renderMap, MAP_BINS, measuredRegion, fetchTarget, emptyRow, ENDPOINT_COUNTRY_GROUPS: COUNTRY_GROUPS,
                 ENDPOINT_FETCH_TITLE: FETCH_TITLE, ENDPOINT_STATS_TABLE_KEY: TABLE_KEY,
-                ENDPOINTS_VIEW_KEY: VIEW_KEY,
+                ENDPOINTS_VIEW_KEY: VIEW_KEY, hlCode, mapHighlight, hlProps,
                 ENDPOINT_COLS: COLS, ENDPOINT_MAX_ROWS: MAX_ROWS, HOST_NOTE: NOTE,
                 urlParts, endpointChips, endpointBadges, locationLine, verdictModel, verdictLines, VERDICT_SUFFIX, hostSummary, hostSummaryLine,
                 savedButton, savedEndpointRows, renderSavedEndpoints };

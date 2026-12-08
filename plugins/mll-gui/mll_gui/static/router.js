@@ -17,6 +17,7 @@
   const PREFIX = /^[0-9a-f]{4,11}$/;
   const BAD = { view: "error", error: "not a valid link" };
   const DISCOVER_TABS = ["endpoints", "free", "watchlist"];     // 0.24.0: discover.js's TABS, same order
+  const FREE_SUBTABS = ["free", "anonymous"];                  // 0.37.0: free.js's SUBTABS
   const SPECIAL_ID = "[a-z_]+(?::[a-z_]+)?";                   // 0.24.0: a catalogue special category id (watch:cyber)
   const MONITOR_TABS = ["proxy", "drift"];                     // 0.29.0: monitor.js's TABS, same order
   function monitorHash(tab) { return MONITOR_TABS.includes(tab) ? "#/monitor/" + tab : "#/monitor"; }
@@ -70,9 +71,11 @@
       return { view: "compare", a: seg[1], b: seg[2] };
     }
     // 0.24.0: Discover = Endpoints and hosts (default), Free models, Watchlist
-    if (seg[0] === "discover" && seg.length <= 2) {
+    if (seg[0] === "discover" && seg.length <= 3) {
       const tab = seg.length === 1 ? "endpoints" : seg[1];
       if (!DISCOVER_TABS.includes(tab)) return BAD;
+      // 0.37.0: Free and anonymous has two sub-tabs, #/discover/free[/free|/anonymous]
+      if (seg.length === 3) return tab === "free" && FREE_SUBTABS.includes(seg[2]) ? { view: "discover", tab, sub: seg[2] } : BAD;
       return { view: "discover", tab };
     }
     // 0.24.0: the old Endpoints, Free and Special links, each replaced once (the targets never redirect)
@@ -85,6 +88,7 @@
       return BAD;
     }
     if (seg[0] === "new" && seg.length === 1) return { view: "new" };        // 0.7.0: New analysis
+    if (seg[0] === "new" && seg.length === 2 && seg[1] === "all") return { view: "new", mode: "all" };   // 0.37.0 (P5): Probe all
     if (seg[0] === "prompts" && seg.length === 1) return { view: "prompts" }; // 0.19.0: Prompt sets
     // 0.29.0: Monitor = Proxy, Drift & triage; a bare #/monitor picks its default tab (not rewritten); the old
     // #/proxy link is replaced once (the target never redirects)

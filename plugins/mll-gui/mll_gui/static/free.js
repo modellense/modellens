@@ -130,7 +130,7 @@
       const saved = (Array.isArray(o.saved) ? o.saved : []).filter((x) => x && okId(x.id));
       for (const x of saved) seen.add(x.id);
       out.push({ model: str(o.model), where: str(o.target) || str(o.endpoint) || [str(o.provider), str(o.source)].filter(Boolean).join(" · "), title: anonTitle(o),
-                 saved, id: null, free: list.indexOf(o) < 0 });
+                 saved, id: null, free: list.indexOf(o) < 0, offer: o });     // 0.37.0: the offer, for the shared columns and actions
     }
     for (const r of savedFree(d).filter((x) => anonKind(x))) {     // a saved free model that is also anonymous
       if (seen.has(r.id)) continue;
@@ -150,71 +150,124 @@
     return out;
   }
 
-  // a saved model's name as a link to its workspace, plus On the map
-  function savedLinks(h, id, name) {
-    return [h("a", { href: "#/model/" + id, text: M.show(name || id, 200) }), " ",
-            h("a", { class: "muted small", href: "#/models/map/" + id, text: "On the map" })];
+  // ---------------------------------------------------------------- 0.37.0: one table shape
+  // Owner 2026-12-08: Free and Anonymous are two sub-tabs with the same columns; "On the map" sits in Actions, as in the
+  // Watchlist. A unified row: {model, id, name, saved, where, source, provider, context, last_checked, status, usable,
+  // free, freeTitle, anon ({text, title, anon} | null), offer (the listed offer, for Probe this / Check) | null, gone}
+  const COLUMNS = ["Model", "Where", "Source", "Provider", "Context", "Last checked", "Status", "Usable", "Labels", "Inputs", "Actions"];
+  const SUBTABS = [{ id: "free", label: "Free" }, { id: "anonymous", label: "Anonymous" }];
+  const NO_KEY_CHECK = "Check (no key)";
+  const CHECK_TITLE = "Sends one request with your key (1 output token) to the offer's provider; plan first.";
+  const CHECK_ANON_TITLE = "Known anonymous: Check runs the anonymous check (one request, no credentials sent); plan first.";
+  const CHECK_NOKEY_TITLE = "No API key is set: Check runs the anonymous check instead (one request, no credentials sent); plan first.";
+  const NEEDS_KEY = "needs a key";
+  const NEEDS_KEY_TITLE = "This offer needs an API key: set MODELLENS_API_KEY and start mll gui again. Nothing is sent without one.";
+
+  function needsKey(o) { return !!(o && o.facts && typeof o.facts === "object" && o.facts.needs_key === true) && !anonKind(o); }
+  // the Check control of one offer: {text, title} for a button, or {text, title, none: true} for plain text; null = no Check
+  // keySet: true | false | undefined (unknown: the plain keyed wording)
+  function checkControl(o, keySet) {
+    if (!checkValues(o)) return null;
+    if (keySet === false && needsKey(o)) return { text: NEEDS_KEY, title: NEEDS_KEY_TITLE, none: true };
+    if (keySet === false) return { text: NO_KEY_CHECK, title: CHECK_NOKEY_TITLE };
+    if (anonKind(o)) return { text: "Check", title: CHECK_ANON_TITLE };
+    return { text: "Check", title: CHECK_TITLE };
+  }
+
+  function statusText(o) {
+    return o.status === "gone" ? "gone " + M.show(str(o.gone_at).slice(0, 10), 20) : (o.stale ? "current (stale tier)" : M.show(o.status, 20));
+  }
+  function fromOffer(o) {
+    return { model: str(o.model), id: null, name: "", saved: (Array.isArray(o.saved) ? o.saved : []).filter((x) => x && okId(x.id)),
+             where: str(o.target) || str(o.endpoint), source: str(o.source), provider: str(o.provider),
+             context: typeof o.context === "number" ? String(o.context) : "", last_checked: day(o.last_checked),
+             status: statusText(o), usable: usableText(o.usable), free: true, freeTitle: FREE_WHAT + ".",
+             anon: nokeyBadge(o), offer: o, gone: o.status === "gone" };
+  }
+  function fromSaved(r, rowOf) {
+    const m = typeof rowOf === "function" ? rowOf(r.id) : null;
+    const anon = anonKind(r) ? { text: ANON, title: anonTitle(r), anon: true }
+      : (m && Array.isArray(m.special) && (m.special.includes("nokey_chat") || m.special.includes("nokey_media")))
+        ? { text: ANON, title: ANON_WHAT + ".", anon: true } : null;
+    return { model: str(r.model), id: r.id, name: str(r.name) || str(r.model), saved: [], where: whereOf(r, rowOf), source: "saved",
+             provider: "", context: "", last_checked: "", status: "", usable: "", free: true,
+             freeTitle: FREE_WHAT + (r.reason ? ". " + M.show(sentence(r.reason), 300) : "") + ".", anon, offer: null, gone: false };
+  }
+  // an anonRows() row
+  function fromAnon(r) {
+    const base = r.offer ? fromOffer(r.offer) : { model: str(r.model), id: r.id, name: str(r.name), saved: [], where: "", source: r.id ? "saved" : "",
+      provider: "", context: "", last_checked: "", status: "", usable: "", offer: null, gone: false };
+    return Object.assign(base, { saved: r.saved || base.saved, where: str(r.where) || base.where, free: !!r.free, freeTitle: FREE_WHAT + ".",
+                                 anon: { text: ANON, title: r.title, anon: true }, id: r.id || null, name: str(r.name) || base.name });
+  }
+
+  function labelsCell(h, r) {
+    const out = [];
+    if (r.free) out.push(badge(h, FREE, r.freeTitle || FREE_WHAT + "."));       // 0.35.0: Free before Anonymous
+    if (r.anon && r.anon.anon) out.push(out.length ? " " : null, badge(h, ANON, r.anon.title));
+    else if (r.anon) out.push(out.length ? " " : null, h("span", { class: "muted", text: r.anon.text, title: r.anon.title, "aria-label": r.anon.title }));
+    return h("td", {}, out);
+  }
+  function modelCell(h, r) {
+    const head = r.id ? h("a", { href: "#/model/" + r.id, text: M.show(M.displayName({ name: r.name, model_hint: r.model }, r.id).text, 200) })
+      : h("div", { class: "cell", text: M.show(r.model || "-", 300) });
+    const saved = r.saved && r.saved.length ? h("div", { class: "small" }, "saved: ", r.saved.flatMap((x, k) =>
+      [k ? ", " : null, h("a", { href: "#/model/" + x.id, text: M.show(str(x.name) || x.id, 120) })])) : null;
+    return h("td", { class: "long" }, head, saved);
+  }
+  function actionsCell(h, r, i, keySet) {
+    const o = r.offer, kids = [];
+    if (o && probeValues(o)) kids.push(h("button", { type: "button", "data-tab": "probe", "data-id": String(i), text: "Probe this" }));
+    const c = o ? checkControl(o, keySet) : null;
+    if (c) kids.push(kids.length ? " " : null, c.none ? h("span", { class: "muted small needs-key", text: c.text, title: c.title })
+      : h("button", { type: "button", "data-tab": "check", "data-id": String(i), text: c.text, title: c.title }));
+    if (r.id) kids.push(kids.length ? " " : null, M.onMapLink(h, r.id));
+    return h("td", {}, kids);
+  }
+  // rows: unified rows; rowOf(id) = the catalogue row (input icons); sv = the SVG builder; opts.keySet
+  function renderRows(h, rows, rowOf, sv, opts) {
+    const keySet = opts && opts.keySet;
+    const dash = (v) => (v ? v : "-");          // a missing value reads "-"
+    return M.evTable(h, h("tr", {}, COLUMNS.map((t) => h("th", { text: t }))),
+      rows.map((r, i) => h("tr", { class: r.gone ? "gone" : "" },
+        modelCell(h, r), M.longCell(h, dash(M.show(r.where || "", 300))),
+        h("td", { text: dash(M.show(r.source, 40)) }), M.longCell(h, dash(M.show(r.provider || "", 200))),
+        h("td", { text: dash(r.context) }), h("td", { text: dash(M.show(r.last_checked, 20)) }),
+        h("td", { text: dash(r.status) }), h("td", { text: dash(r.usable) }),
+        labelsCell(h, r), h("td", {}, iconsFor(h, rowOf, r.id, sv)), actionsCell(h, r, i, keySet))));
   }
   function iconsFor(h, rowOf, id, sv) {
     const m = okId(id) && typeof rowOf === "function" ? rowOf(id) : null;
     return m && M.inputItems(m.inputs).length ? M.inputIcons(h, sv, m.inputs) : null;
   }
   function badge(h, text, title) { return h("span", { class: "badge", text, title }); }
-  // rows: savedFree(doc); rowOf(id) = the catalogue row (for the input icons); sv = the SVG builder
-  function renderSaved(h, rows, rowOf, sv) {
-    const head = ["Saved model", "Where", "Model ID", "", "Inputs"];
-    return M.evTable(h, h("tr", {}, head.map((t) => h("th", { text: t }))),
-      rows.map((r) => {
-        const m = typeof rowOf === "function" ? rowOf(r.id) : null;
-        const anon = anonKind(r) || (m && Array.isArray(m.special) && (m.special.includes("nokey_chat") || m.special.includes("nokey_media")));
-        return h("tr", {},
-          h("td", {}, savedLinks(h, r.id, str(r.name) || str(r.model))),
-          M.longCell(h, M.show(whereOf(r, rowOf), 300)), M.longCell(h, M.show(r.model || "", 300)),
-          h("td", {}, badge(h, FREE, FREE_WHAT + (r.reason ? ". " + M.show(sentence(r.reason), 300) : "") + "."),
-            anon ? [" ", badge(h, ANON, anonKind(r) ? anonTitle(r) : ANON_WHAT + ".")] : null),
-          h("td", {}, iconsFor(h, rowOf, r.id, sv)));
-      }));
+  // the Free tab: saved free models first, then the offers (filtered); the Anonymous tab: anonRows (offer rows filtered)
+  function freeTabRows(doc, offers, filter, rowOf) {
+    return savedFree(doc).map((r) => fromSaved(r, rowOf)).concat(freeRows(offers, filter).map(fromOffer));
   }
-  function renderAnon(h, rows, rowOf, sv) {
-    const head = ["Model", "Where", "", "Inputs"];
-    return M.evTable(h, h("tr", {}, head.map((t) => h("th", { text: t }))),
-      rows.map((r) => h("tr", {},
-        h("td", {}, r.id ? savedLinks(h, r.id, M.displayName({ name: r.name, model_hint: r.model }, r.id).text) : h("div", { text: M.show(r.model || "-", 300) }),
-          r.saved.length ? h("div", { class: "small" }, "saved: ", r.saved.flatMap((x, k) =>
-            [k ? ", " : null, h("a", { href: "#/model/" + x.id, text: M.show(str(x.name) || x.id, 120) })])) : null),
-        M.longCell(h, M.show(r.where || "", 300)),
-        h("td", {}, r.free ? [badge(h, FREE, FREE_WHAT + "."), " "] : null, badge(h, ANON, r.title)),   // 0.35.0: Free · Anonymous everywhere
-        h("td", {}, iconsFor(h, rowOf, r.id, sv)))));
+  function anonTabRows(doc, models, filter) {
+    const f = filter || {};
+    return anonRows(doc, models).filter((r) => !r.offer || ((!f.provider || str(r.offer.provider) === f.provider)
+      && (!f.source || str(r.offer.source) === f.source))).map(fromAnon);
   }
-
-  function renderFree(h, rows) {
-    const head = ["Model", "Source", "Provider", "Basis", "Context", "Last checked", "Status", "Usable", ANON, ""];
-    return M.evTable(h, h("tr", {}, head.map((t) => h("th", { text: t }))),
-      rows.map((o, i) => h("tr", { class: o.status === "gone" ? "gone" : "" },
-        // 0.35.0: a saved model this offer links is named under it (never again in the saved list)
-        Array.isArray(o.saved) && o.saved.some((x) => x && okId(x.id))
-          ? h("td", { class: "long" }, h("div", { class: "cell", text: M.show(o.model, 300) }),
-              h("div", { class: "small" }, "saved: ", o.saved.filter((x) => x && okId(x.id))
-                .flatMap((x, k) => [k ? ", " : null, h("a", { href: "#/model/" + x.id, text: M.show(str(x.name) || x.id, 120) })])))
-          : M.longCell(h, M.show(o.model, 300)),
-        h("td", { text: M.show(o.source, 40) }),
-        M.longCell(h, M.show(o.provider || "-", 200)), h("td", { text: M.show(o.basis, 20) }),
-        h("td", { text: typeof o.context === "number" ? String(o.context) : "?" }),
-        h("td", { text: M.show(str(o.last_checked).slice(0, 10), 20) }),
-        h("td", { text: o.status === "gone" ? "gone " + M.show(str(o.gone_at).slice(0, 10), 20) :
-                          (o.stale ? "current (stale tier)" : M.show(o.status, 20)) }),
-        h("td", { text: usableText(o.usable) }),
-        (() => { const b = nokeyBadge(o); return h("td", b ? { text: b.text, title: b.title, "aria-label": b.title,
-                                                              class: b.anon ? "anon" : "muted" } : { text: "" }); })(),
-        h("td", {}, probeValues(o) ? h("button", { type: "button", "data-tab": "probe", "data-id": String(i),
-                                                   text: "Probe this" }) : null,
-          checkValues(o) ? h("button", { type: "button", "data-tab": "check", "data-id": String(i),
-                                         text: "Check" }) : null))));
+  // the 0.35.0 names kept as thin wrappers (one table shape now)
+  function renderSaved(h, rows, rowOf, sv, opts) { return renderRows(h, rows.map((r) => fromSaved(r, rowOf)), rowOf, sv, opts); }
+  function renderAnon(h, rows, rowOf, sv, opts) { return renderRows(h, rows.map(fromAnon), rowOf, sv, opts); }
+  function renderFree(h, rows, opts) { return renderRows(h, rows.map(fromOffer), null, null, opts); }
+  function subtabHash(sub) { return sub === "anonymous" ? "#/discover/free/anonymous" : "#/discover/free"; }
+  function nextSubtab(cur, key) {
+    const i = SUBTABS.findIndex((t) => t.id === cur);
+    if (key === "ArrowRight") return SUBTABS[(i + 1) % SUBTABS.length].id;
+    if (key === "ArrowLeft") return SUBTABS[(i + SUBTABS.length - 1) % SUBTABS.length].id;
+    if (key === "Home") return SUBTABS[0].id;
+    if (key === "End") return SUBTABS[SUBTABS.length - 1].id;
+    return null;
   }
 
   // ---------------------------------------------------------------- the view (browser only)
   const st = { offers: null, doc: null, as_of: null, filter: { provider: "", source: "", showGone: false,
-                                                               sort: "model" }, ctx: null, box: null };
+                                                               sort: "model" }, ctx: null, box: null,
+              sub: "free", keySet: undefined };        // 0.37.0: the sub-tab and whether a key is set (/api/start)
 
   async function fetchAll(name) {
     const items = [];
@@ -279,38 +332,66 @@
     fillSelect(M.$("free-source"), f.sources, st.filter.source);
     st.filter.provider = M.$("free-provider").value;
     st.filter.source = M.$("free-source").value;
-    const rows = freeRows(st.offers, st.filter);
     const out = M.clear(M.$("free-out"));
-    // 0.35.0: two groups, "Free models" (no cost) and "Anonymous models" (no key
-    // or other authorization); the saved models first; showing a row sends nothing
+    // 0.37.0: two sub-tabs, Free (no cost) and Anonymous (no key or other
+    // authorization), each one table of the same columns (G2); the saved models first; showing a row sends nothing
     const rowOf = st.ctx && st.ctx.row ? st.ctx.row : null;
-    const saved = savedFree(st.doc);
-    out.append(M.el("h4", { text: "Free models", title: FREE_WHAT + "." }));
-    if (saved.length) out.append(M.el("p", { class: "muted small", text: saved.length + " saved " + (saved.length === 1 ? "model" : "models") }),
-                                 renderSaved(M.el, saved, rowOf, M.svgEl));
-    if (!st.offers.length) out.append(M.el("p", { class: "muted", text: NO_OFFERS }));
-    else out.append(M.el("p", { class: "muted", text: rows.length + " of " + st.offers.length + " offers" }));
-    const t = renderFree(M.el, rows);
-    t.addEventListener("click", (ev) => {
-      const b = ev.target.closest("button");
-      if (!b) return;
-      const o = rows[Number(b.getAttribute("data-id"))];
-      if (!o) return;
-      const probe = b.getAttribute("data-tab") === "probe";
-      const v = probe ? probeValues(o) : checkValues(o);
-      if (v) rowAction(probe ? ["probe"] : ["free", "check"], v, (probe ? "Probe " : "Check ") + M.show(o.model, 80) +
-                       (o.provider ? " (" + M.show(o.provider, 40) + ")" : "") + ":");
-    });
-    if (st.offers.length) out.append(t);
-    out.append(M.el("div", { class: "free-act" }));
-    for (const a of (st.offers.length && st.doc && st.doc.attribution) || []) out.append(M.el("p", { class: "muted small", text: M.show(a, 400) }));
-    if (st.offers.length && st.doc && st.doc.note) out.append(M.el("p", { class: "warn small", text: M.show(st.doc.note, 400) }));
     const models = st.ctx && st.ctx.ids && rowOf ? Array.from(st.ctx.ids()).map(rowOf).filter(Boolean) : [];
-    const an = anonRows(st.doc, models);
-    out.append(M.el("h4", { text: "Anonymous models", title: ANON_WHAT + "." }),
-      M.el("p", { class: "muted small", text: an.length ? ANON_WHAT + ". Often rate limited; not the same as Free." :
-                                                         "No anonymous model is known yet." }),
-      an.length ? renderAnon(M.el, an, rowOf, M.svgEl) : null);
+    const freeRowsNow = freeTabRows(st.doc, st.offers, st.filter, rowOf);
+    const anonNow = anonTabRows(st.doc, models, st.filter);
+    paintTabs(freeRowsNow.length, anonNow.length);
+    const anon = st.sub === "anonymous";
+    const rows = anon ? anonNow : freeRowsNow;
+    if (anon) out.append(M.el("p", { class: "muted small", text: anonNow.length ? ANON_WHAT + ". Often rate limited; not the same as Free." :
+                                                             "No anonymous model is known yet." }));
+    else if (!st.offers.length && !rows.length) out.append(M.el("p", { class: "muted", text: NO_OFFERS }));
+    else {
+      const saved = savedFree(st.doc).length, shown = rows.length - saved;
+      out.append(M.el("p", { class: "muted", text: (saved ? saved + " saved " + (saved === 1 ? "model" : "models") + " · " : "") +
+                                                  shown + " of " + st.offers.length + " offers" }));
+    }
+    if (st.keySet === false && !anon) out.append(M.el("p", { class: "muted small", text: "No API key is set: Check runs the anonymous check (no credentials sent); an offer that needs a key says so." }));
+    if (rows.length) {
+      const t = renderRows(M.el, rows, rowOf, M.svgEl, { keySet: st.keySet });
+      t.addEventListener("click", (ev) => {
+        const b = ev.target.closest("button");
+        if (!b) return;
+        const r = rows[Number(b.getAttribute("data-id"))];
+        const o = r && r.offer;
+        if (!o) return;
+        const probe = b.getAttribute("data-tab") === "probe";
+        const v = probe ? probeValues(o) : checkValues(o);
+        if (v) rowAction(probe ? ["probe"] : ["free", "check"], v, (probe ? "Probe " : "Check ") + M.show(o.model, 80) +
+                         (o.provider ? " (" + M.show(o.provider, 40) + ")" : "") + ":");
+      });
+      out.append(t);
+    }
+    out.append(M.el("div", { class: "free-act" }));
+    for (const a of (!anon && st.offers.length && st.doc && st.doc.attribution) || []) out.append(M.el("p", { class: "muted small", text: M.show(a, 400) }));
+    if (!anon && st.offers.length && st.doc && st.doc.note) out.append(M.el("p", { class: "warn small", text: M.show(st.doc.note, 400) }));
+  }
+
+  // the sub-tab strip (role tablist; arrows, Home and End move between the two; the hash follows without a remount)
+  function paintTabs(nFree, nAnon) {
+    const strip = M.$("free-tabs");
+    if (!strip) return;
+    const panel = M.$("free-out");
+    if (panel) panel.setAttribute("aria-labelledby", "free-tab-" + st.sub);
+    for (const b of strip.querySelectorAll("[role=tab]")) {
+      const id = b.getAttribute("data-sub"), on = id === st.sub;
+      b.setAttribute("aria-selected", on ? "true" : "false");
+      b.tabIndex = on ? 0 : -1;
+      const n = id === "anonymous" ? nAnon : nFree;
+      b.textContent = (id === "anonymous" ? ANON : FREE) + (typeof n === "number" ? " (" + n + ")" : "");
+    }
+  }
+  function chooseSub(id, focus) {
+    if (!SUBTABS.some((t) => t.id === id)) return;
+    st.sub = id;
+    if (typeof history !== "undefined" && history.replaceState) history.replaceState(null, "", subtabHash(id));
+    paint();
+    if (!st.offers) paintTabs();
+    if (focus) { const b = st.box && st.box.querySelector('[role=tab][data-sub="' + id + '"]'); if (b) b.focus(); }
   }
 
   // 0.26.1: a row's Probe this / Check puts the one Plan/Run button under the table, labelled with the offer;
@@ -323,9 +404,10 @@
     c.btn.focus();
   }
 
-  function mount(container, ctx) {
+  function mount(container, ctx, sub) {
     st.ctx = ctx;
     st.box = container;
+    st.sub = sub === "anonymous" ? "anonymous" : "free";
     const el = M.el;
     const sort = el("select", { id: "free-sort", "aria-label": "sort" });
     for (const [k, label] of Object.entries(SORTS)) sort.append(el("option", { value: k, text: label }));
@@ -338,7 +420,7 @@
       for (const v of vals) src.append(el("option", { value: v, text: M.show(v, 40) }));
     });
     const upd = el("div", { class: "actions free-update" }, el("label", {}, "Update ", src));
-    container.append(el("h3", { text: "Free and anonymous models" }),   // 0.24.0: inside Discover's panel; 0.35.0: two groups
+    container.append(el("h3", { text: "Free and anonymous models" }),   // 0.24.0: inside Discover's panel; 0.37.0: two sub-tabs
       el("p", { class: "muted", text: "What the provider listings mark as free, as stored by `mll free update`. Free " +
         "tiers change and may log or train on prompts (see each offer's data policy in `mll free show`). Refresh " +
         "reads the stored rows (no request); Update, Probe this and Check plan first, then run when you press Run." }),
@@ -347,7 +429,24 @@
         el("label", {}, "Provider ", el("select", { id: "free-provider" })),
         el("label", {}, "Source ", el("select", { id: "free-source" })),
         el("label", {}, gone, " show gone"), el("label", {}, "Sort ", sort)),
-      upd, el("p", { id: "free-msg", class: "muted" }), el("div", { id: "free-out" }));
+      upd, el("p", { id: "free-msg", class: "muted" }),
+      el("div", { id: "free-tabs", class: "console-tabs discover-tabs free-subtabs", role: "tablist", "aria-label": "Free and anonymous" },
+        SUBTABS.map((t) => el("button", { type: "button", role: "tab", id: "free-tab-" + t.id, "data-sub": t.id, "aria-controls": "free-out",
+                                          "aria-selected": t.id === st.sub ? "true" : "false", tabindex: t.id === st.sub ? "0" : "-1",
+                                          text: t.label, onclick: () => chooseSub(t.id) }))),
+      el("div", { id: "free-out", role: "tabpanel", "aria-labelledby": "free-tab-" + st.sub }));     // review n3
+    M.$("free-tabs").addEventListener("keydown", (ev) => {
+      const n = nextSubtab(st.sub, ev.key);
+      if (!n) return;
+      ev.preventDefault();
+      chooseSub(n, true);
+    });
+    // C2: whether a key is set decides the Check wording (the shared /api/start reply; unknown = the keyed wording)
+    const start = M.header && M.header.startShared ? M.header.startShared(M) : M.api("GET", "/api/start");
+    Promise.resolve(start).then((r) => {
+      const k = r && r.status === 200 && r.data && typeof r.data.key_set === "boolean" ? r.data.key_set : undefined;
+      if (k !== st.keySet) { st.keySet = k; if (st.box && st.box.isConnected) paint(); }
+    }).catch(() => {});
     M.stepButton.plan(upd, { path: ["free", "update"], values: () => (src.value ? { source: src.value } : {}), name: "Update",
                              watch: [src], onDone: () => { if (st.box && st.box.isConnected) load(false); } });
     const changed = () => {
@@ -366,7 +465,9 @@
     if (st.box && st.box.isConnected && Array.isArray(path) && path.join(" ") === "free update") load(false);
   };
 
-  const out = { freeRows, freeFilters, probeValues, checkValues, renderFree, SORTS,
+  const out = { freeRows, freeFilters, probeValues, checkValues, renderFree, SORTS, COLUMNS, SUBTABS, checkControl, needsKey,
+                fromOffer, fromSaved, fromAnon, renderRows, freeTabRows, anonTabRows, subtabHash, nextSubtab,
+                NO_KEY_CHECK, NEEDS_KEY, NEEDS_KEY_TITLE, CHECK_NOKEY_TITLE, CHECK_ANON_TITLE,
                 ANON_WHAT, NO_OFFERS, sentence, whereOf, nokeyBadge, anonKind, savedFree, anonRows, renderSaved, renderAnon };
   Object.assign(M, out);
   M.free = { mount, load };

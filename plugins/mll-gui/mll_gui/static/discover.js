@@ -24,7 +24,7 @@
   }
 
   // ---------------------------------------------------------------- the view (browser only)
-  function mount(container, ctx, tab) {
+  function mount(container, ctx, tab, sub) {
     const el = M.el;
     const cur = TABS.some((t) => t.id === tab) ? tab : "endpoints";
     const ids = TABS.map((t) => t.id);
@@ -46,7 +46,7 @@
     const panel = el("div", { id: "discover-panel", role: "tabpanel", "aria-labelledby": "discover-tab-" + cur });
     container.append(el("h2", { text: "Discover" }), strip, panel);
     if (cur === "watchlist") return M.watchlist.mount(panel, ctx);
-    if (cur === "free") return M.free.mount(panel, ctx);
+    if (cur === "free") return M.free.mount(panel, ctx, sub);
     return M.endpointsView.mount(panel, ctx);
   }
 

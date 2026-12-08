@@ -455,11 +455,11 @@
     }
     if (r.view === "new") {                     // 0.7.0 (N1): New analysis
       setNav("new");
-      return M.newAnalysis.mount(work());
+      return M.newAnalysis.mount(work(), r.mode);
     }
     if (r.view === "discover") {                // 0.24.0: Endpoints and hosts, Free models, Watchlist
       setNav("discover");
-      return M.discover.mount(work(), ctx, r.tab);
+      return M.discover.mount(work(), ctx, r.tab, r.sub);
     }
     if (r.view === "monitor") {                 // 0.29.0: Proxy (0.20.0's view, nested) and Drift & triage
       setNav("monitor");

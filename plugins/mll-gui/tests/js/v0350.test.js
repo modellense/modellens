@@ -39,7 +39,7 @@ test("AT10: input icons: role img, aria-label = title, our own glyphs, a measure
   const node = M.inputIcons(h, sv, items);
   const icons = find(node, (n) => n.props.role === "img");
   assert.deepStrictEqual(icons.map((n) => n.props["aria-label"]),
-    ["Input: text (chat)", "Input: image (models.dev)", "Input: no audio (measured)"]);
+    ["Input: text (chat)", "Input: image", "Input: no audio (measured)"]);
   for (const n of icons) assert.strictEqual(n.props.title, n.props["aria-label"]);
   const no = icons[2];
   assert.ok(/\bno\b/.test(no.props.class));
@@ -144,12 +144,13 @@ test("AT10: Free tab offer cell: Anonymous with the how in the title; a refused 
   assert.strictEqual(M.nokeyBadge(OFFER), null);
   for (const b of [meas, doc, ref]) assert.ok(!/free|unauth|needs a key|\(documented\)|\(measured/i.test(b.text));
   const t = M.renderFree(h, M.freeRows([Object.assign({}, OFFER, { nokey: { outcome: "answered", at: "2026-12-08" } })], {}));
-  assert.ok(find(t, (n) => n.tag === "th").some((n) => n.props.text === "Anonymous"));
+  // 0.37.0: one Labels column holds Free and Anonymous (was an "Anonymous" column)
+  assert.ok(find(t, (n) => n.tag === "th").some((n) => n.props.text === "Labels"));
   // the outcome is read out, not only in the title ("-" alone says nothing to a screen reader)
   const rt = M.renderFree(h, M.freeRows([Object.assign({}, OFFER, { nokey: { outcome: "refused", at: "2026-12-08" } })], {}));
-  const dash = find(rt, (n) => n.tag === "td" && n.props.text === "-")[0];
+  const dash = find(rt, (n) => n.tag === "span" && n.props.text === "-")[0];
   assert.ok(dash && dash.props["aria-label"] === dash.props.title && dash.props.title.includes("refused"));
-  assert.ok(find(t, (n) => n.tag === "td" && n.props.text === "Anonymous" && n.props.title.startsWith(ANON)).length === 1);
+  assert.ok(find(t, (n) => n.props.class === "badge" && n.props.text === "Anonymous" && n.props.title.startsWith(ANON)).length === 1);
 });
 
 test("AT10: the Anonymous models group: the core's list, free offers that are also anonymous, saved Anonymous models", () => {
@@ -172,7 +173,9 @@ test("AT10: the Anonymous models group: the core's list, free offers that are al
   assert.deepStrictEqual(both.map((r) => [r.id, r.free]), [[C, true]]);
   assert.strictEqual(M.anonRows({ unauth: [{ model: "m" }] }, []).length, 0);      // only the core's `anonymous` key
   const free = read("free.js");
-  assert.ok(free.includes('"Free models"') && free.includes('"Anonymous models"'));
+  // 0.37.0: two sub-tabs, Free and Anonymous (were two headings, one under the other)
+  assert.deepStrictEqual(M.SUBTABS.map((t) => t.label), ["Free", "Anonymous"]);
+  assert.ok(!free.includes('h4", { text: "Free models"') && !free.includes('"Anonymous models", title'));
 });
 
 // ---------------------------------------------------------------- S4 Discover → Endpoints and Watchlist

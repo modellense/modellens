@@ -34,7 +34,7 @@
 
   // 0.23.0: #/commands[/…] and #/status; #/advanced[/…] stays valid (it redirects)
   function okHref(v) {
-    return typeof v === "string" && /^#\/(model\/[0-9a-f]{12}(\/[a-z]+)?|compare\/[0-9a-f]{12}\/[0-9a-f]{12}|(advanced|commands)(\/[a-z0-9-]+)*|status|free|special(\/free|\/watchlist|\/catalogue)?|endpoints|discover(\/endpoints|\/free|\/watchlist)?|new|prompts|proxy|monitor(\/proxy|\/drift)?|map(\/[0-9a-f]{12})?|work(\/special(\/[a-z_]+(:[a-z_]+)?)?)?|models(\/map(\/[0-9a-f]{12})?|\/list(\/special(\/[a-z_]+(:[a-z_]+)?)?)?)?)?$/.test(v);
+    return typeof v === "string" && /^#\/(model\/[0-9a-f]{12}(\/[a-z]+)?|compare\/[0-9a-f]{12}\/[0-9a-f]{12}|(advanced|commands)(\/[a-z0-9-]+)*|status|free|special(\/free|\/watchlist|\/catalogue)?|endpoints|discover(\/endpoints|\/free(\/free|\/anonymous)?|\/watchlist)?|new(\/all)?|prompts|proxy|monitor(\/proxy|\/drift)?|map(\/[0-9a-f]{12})?|work(\/special(\/[a-z_]+(:[a-z_]+)?)?)?|models(\/map(\/[0-9a-f]{12})?|\/list(\/special(\/[a-z_]+(:[a-z_]+)?)?)?)?)?$/.test(v);
   }
 
   // 0.14.0 (review M3): the only other link/source value: an audio reply served by the GUI's token
@@ -215,7 +215,7 @@
 
   // ---- 0.35.0: what a model takes as input (`inputs` = plugin_api.profile_inputs: [{kind, state:
   // yes|no, source: models.dev|measured|chat}]) as small glyphs of our own (no font icons, no third-party artwork). Each
-  // is role=img with an aria-label and a title ("Input: image (models.dev)"); a measured "no" is struck through and
+  // is role=img with an aria-label and a title ("Input: image"; 0.37.0: models.dev is not named); a measured "no" is struck through and
   // says so ("Input: no image (measured)"). Evidence only: a "no" is only ever measured.
   const INPUT_KINDS = ["text", "image", "audio", "video", "pdf"];
   const GLYPHS = {
@@ -231,8 +231,10 @@
   function inputItems(items) {
     return (Array.isArray(items) ? items : []).filter((i) => i && INPUT_KINDS.includes(i.kind) && (i.state === "yes" || i.state === "no"));
   }
+  // 0.37.0: the reference data's own name is not repeated in every tooltip
+  const QUIET_SOURCES = ["models.dev"];
   function inputLabel(i) {
-    const src = typeof i.source === "string" && i.source ? " (" + show(i.source, 40) + ")" : "";
+    const src = typeof i.source === "string" && i.source && !QUIET_SOURCES.includes(i.source) ? " (" + show(i.source, 40) + ")" : "";
     return "Input: " + (i.state === "no" ? "no " : "") + i.kind + src;
   }
   // h: the HTML builder, sv: the SVG builder (M.svgEl in the page; the tests pass fakes); null when nothing is known
@@ -246,6 +248,11 @@
            GLYPHS[i.kind].map(([tag, a]) => sv(tag, Object.assign({}, a))),
            no ? sv("line", { class: "strike", x1: "1.5", y1: "14.5", x2: "14.5", y2: "1.5" }) : null));
     }));
+  }
+  // 0.37.0: the one "On the map" link (Watchlist, Free and anonymous), always in the Actions column
+  const ON_MAP_TITLE = "Open this model on the map; probe it from the side panel, which plans first";
+  function onMapLink(h, id) {
+    return isModelId(id) ? h("a", { class: "map-link", href: "#/models/map/" + id, text: "On the map", title: ON_MAP_TITLE }) : null;
   }
   function inputText(items) { return inputItems(items).map(inputLabel).join("; "); }
 
@@ -267,7 +274,7 @@
   const out = { MAX_TEXT, show, isModelId, modelHash, compareHash, okHref, okMedia, okDownload, pct, confidence, longCell, evTable, el, $, clear, api, setStyleHeight,
                 REPLAY_TITLE, REPLAY_OFF, splashOn, brandTitle, replaySplash,
                 NAME_LABEL_TITLE, displayName, nameProps, homePath, loadingTree, loading, svgNode,
-                svgEl, INPUT_KINDS, INPUT_LEGEND, inputItems, inputLabel, inputIcons, inputText,
+                svgEl, INPUT_KINDS, INPUT_LEGEND, inputItems, inputLabel, inputIcons, inputText, ON_MAP_TITLE, onMapLink,
                 warningText, ackId, tickedCount, tickHeading, tickHint };
   Object.assign(M, out);
   if (typeof module !== "undefined") module.exports = out;

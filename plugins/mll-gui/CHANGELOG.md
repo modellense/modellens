@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-08
+- Probe all in New analysis, Free and Anonymous sub-tabs, and a world map that follows the country bars.
+
 ## [0.36.0] - 2026-12-08
 - Import scan with a dry run first, and a Host line on Overview and the Map.
 
