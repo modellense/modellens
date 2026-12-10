@@ -41,6 +41,8 @@ LATEST_WINS = ("forensics.", "eval.", "behavior.", "security.", "analysis.",
                "deployment.reference_model", "deployment.reference_price", "deployment.price_ratio",
                "deployment.timing",            # v0.32.0: the latest run's speed, not a vote
                "deployment.tls",               # v0.52.0: the latest probe's TLS certificate details
+               "deployment.api_routes",        # v0.59.0: the latest probe's API-route rows
+               "deployment.text_provenance",   # v0.59.0: the latest probe's watermark signals
                "deployment.free_offer",        # v0.33.0: the free link, replaced whole on every apply
                "deployment.media_support",     # v0.39.0: one merged item per media run, not a vote
                "deployment.listing_paths",     # v0.41.0: per auth part, the latest run that sent it
@@ -134,7 +136,10 @@ TLS = "deployment.tls"                       # v0.52.0 (T4): measured from the h
 KEYLESS_CHAT = "deployment.keyless_chat"     # v0.54.0: measured by the anonymous check; refine exits 2
 REPORTED_COST = "deployment.reported_cost"   # v0.54.0: from the replies' usage field; refine exits 2
 OPAQUE_FIELDS = ("file.size_bytes", "file.sha256", "file.entropy", "file.opaque")   # v0.58.0: read, not claimed
-MEASURED_ONLY = (LISTING_PATHS, REPLY_MODELS, EXTERNAL_SCAN, TLS, KEYLESS_CHAT, REPORTED_COST) + OPAQUE_FIELDS
+API_ROUTES = "deployment.api_routes"         # v0.59.0: measured by a probe; refine exits 2
+TEXT_PROVENANCE = "deployment.text_provenance"   # v0.59.0: measured from the probe's replies; refine exits 2
+MEASURED_ONLY = (LISTING_PATHS, REPLY_MODELS, EXTERNAL_SCAN, TLS, KEYLESS_CHAT, REPORTED_COST, API_ROUTES,
+                 TEXT_PROVENANCE) + OPAQUE_FIELDS
 MEASURED_ONLY_PREFIXES = ("custom.",)       # v0.44.0: answers to the user's prompt sets
 REPLY_IDS_NAMED = 5                          # model ids named in the routing indicator's text
 INDICATOR_KINDS = ("passthrough", "listing_contradiction", "price_below_reference", "routing", "exposure")

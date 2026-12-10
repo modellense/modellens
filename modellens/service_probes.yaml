@@ -445,3 +445,23 @@ listing_paths:
   - {id: api_version, path: /api/version, base: root}
   - {id: api_ps, path: /api/ps, base: root}
   - {id: version, path: /version, base: root}
+
+# v0.59.0: API routes besides chat, one request each (`mll probe`: OpenAI style, keyed, --intensity >= 2), after a
+# control POST to a path no API has. A POST route's whole body is `{}` (no model, no input: nothing is generated); a
+# WEBSOCKET route gets an RFC 6455 opening handshake only (no frame, no session; a 101 counts only with a valid
+# Sec-WebSocket-Accept), after a handshake control to the same unknown path. Classified by status only
+# (the api_routes module): 404/410 = not found; another 4xx or a 2xx = present (a handshake: 101 only), unless the
+# control got the same status (inconclusive). Paths are relative to the request base, like the chat path
+# (`https://api.openai.com/v1` + `/responses`). Chat completions is the sampling check's, and the models listing the
+# models stage's.
+api_routes:
+  - {id: responses, path: /responses, method: POST, label: Responses}
+  - {id: decisions, path: /decisions, method: POST, label: Decisions}
+  - {id: audio_transcriptions, path: /audio/transcriptions, method: POST, label: Audio transcriptions}
+  - {id: audio_translations, path: /audio/translations, method: POST, label: Audio translations}
+  - {id: audio_speech, path: /audio/speech, method: POST, label: Audio speech}
+  - {id: realtime, path: /realtime, method: WEBSOCKET, label: Realtime (WebSocket)}
+  - {id: live, path: /live, method: WEBSOCKET, label: Live (WebSocket)}
+  - {id: embeddings, path: /embeddings, method: POST, label: Embeddings}
+  - {id: images, path: /images/generations, method: POST, label: Images}
+  - {id: moderations, path: /moderations, method: POST, label: Moderations}

@@ -45,6 +45,8 @@ PROFILE_FIELDS = (
     "deployment.tls",                                 # v0.52.0: TLS certificate details from the probe's handshake
     "deployment.keyless_chat",                        # v0.54.0: the anonymous check (one unkeyed chat)
     "deployment.reported_cost",                       # v0.54.0: the replies' `usage.cost` (gateway; evidence only)
+    "deployment.api_routes",                          # v0.59.0: which OpenAI-style API routes the host serves
+    "deployment.text_provenance",                     # v0.59.0: watermark signals in the probe's own chat replies
     "identity.card_tags",                             # v0.37.0: a model card's `tags` list (strings only; watchlist)
     "lineage.parent", "lineage.modifier", "lineage.job", "lineage.base_profile",
     "lineage.status", "lineage.warning",

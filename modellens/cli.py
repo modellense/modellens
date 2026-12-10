@@ -72,6 +72,8 @@ SKIP_IN_TABLE = {("file", "size_bytes"), ("file", "sha256"), ("file", "entropy")
                  ("deployment", "reference_model"), ("deployment", "reference_price"), ("deployment", "price_ratio"),
                  ("deployment", "timing"),                 # v0.32.0: one line of its own (`show`)
                  ("deployment", "tls"),                    # v0.52.0: one line of its own (`show`)
+                 ("deployment", "text_provenance"),        # v0.59.0: one line of its own (`show`)
+                 ("deployment", "api_routes"),             # v0.59.0: its own block (`show`)
                  ("deployment", "free_offer"),             # v0.33.0: one line of its own (`show`)
                  ("deployment", "reply_models"),           # v0.43.0: one line under the identity block
                  ("deployment", "keyless_chat"),           # v0.54.0: one line of its own (`show`)
@@ -4208,6 +4210,12 @@ def _show_text(lens, p, evidence: bool) -> None:
         click.echo(tl)
     from . import tlsinfo
     for ln in tlsinfo.line(p.get("deployment.tls"), evidence):    # v0.52.0: nothing for a profile without it
+        click.echo(ln)
+    from . import provenance
+    for ln in provenance.line(p.get(provenance.FIELD), evidence):   # v0.59.0: nothing for a profile without it
+        click.echo(ln)
+    from . import api_routes
+    for ln in api_routes.line(p.get("deployment.api_routes")):    # v0.59.0: nothing for a profile without it
         click.echo(ln)
     if (fl := _free_line(p)) is not None:       # v0.33.0: nothing for a profile without a free link
         click.echo(fl)

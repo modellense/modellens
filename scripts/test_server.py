@@ -72,6 +72,9 @@ Backends
   v0.52.1 (KEYLESS_CHAT_MODES, not in STUB_MODES): keyless-chat (chat POSTs answer like chat-echo when they carry no
   Authorization/x-api-key header and a 403 "authentication failed" with a provider link (KEYLESS_CHAT_403) when they
   do; GETs as the plain stub), ratelimit-body (every chat POST gets a 400 {"message": "API rate limit exceeded"}).
+  v0.59.0 (PROVENANCE_MODES, not in STUB_MODES): provenance-header (`x-watermark: true` on every chat reply),
+  provenance-invisible (zero-width spaces and tag characters in every chat reply), provenance-emoji (emoji sequences
+  and a narrow no-break space only: no signal).
   v0.54.0 (GATEWAY_CHAT_MODES, not in STUB_MODES): gateway-cost (every 200 chat reply carries OpenRouter-style usage
   accounting: `usage.cost` 0, `is_byok` false, `cost_details`), gateway-byok (cost 0 with `is_byok` true),
   gateway-cost-paid (cost 0.00012, `is_byok` false), keyless-401 (a chat POST without a credential gets a 401
@@ -203,6 +206,12 @@ TIMING_MODES = ("timing", "timing-slow")
 # v0.43.0: what the replies report, and one 429 with a short Retry-After. Not in STUB_MODES
 # (route goldens enumerate those).
 REPLY_RETRY_MODES = ("replies-switch", "replies-provider", "retry-after")
+# v0.59.0 (text provenance; not in STUB_MODES): provenance-header (every chat reply carries `x-watermark: true`, as
+# xAI's watermarked replies do), provenance-invisible (every chat reply's text starts with a zero-width space, has one
+# after each space and ends with tag characters spelling PROVENANCE_HIDDEN), provenance-emoji (legitimate emoji ZWJ/VS16 and narrow
+# no-break spaces only)
+PROVENANCE_MODES = ("provenance-header", "provenance-invisible", "provenance-emoji")
+PROVENANCE_HIDDEN = "mll-wm"
 REPLY_ALT_MODEL = "qwen2.5-7b-instruct"
 REPLY_PROVIDERS = ("StubProvA", "StubProvB")
 # v0.43.2 (field trial, A5): router-gen404 plus the reply's own `provider` claim. Not in STUB_MODES (route
@@ -1046,7 +1055,7 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--mode", choices=STUB_MODES + nokey_modes() + CANARY_MODES + INDICATOR_MODES + SWEEP_MODES + TIMING_MODES
                     + REFDATA_MODES + VANISH_MODES + AA_MODES + FREE_MODES + GUARD_CURLY_MODES + CHAT_MODES + MEDIA_MODES
                     + LISTING_PATH_MODES + RDAP_MODES + REPLY_RETRY_MODES + REPLY_PROVIDER_MODES + CUT_MODES + PROXY_MODES
-                    + FAMILY_MODES + DRIFT_SEVERITY_MODES + KEYLESS_CHAT_MODES + GATEWAY_CHAT_MODES,
+                    + FAMILY_MODES + DRIFT_SEVERITY_MODES + KEYLESS_CHAT_MODES + GATEWAY_CHAT_MODES + PROVENANCE_MODES,
                     help="stub: edge-case mode")
     ap.add_argument("--leak-log", default=None, help="stub, mode leaky-reseller: append every prompt to this JSON-lines "
                                                      "file (v0.28.0)")
@@ -1064,6 +1073,11 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--tls-key", default=None, help="stub: the PEM key for --tls-cert")
     ap.add_argument("--count-file", default=None, help="stub: keep {connections, requests} accepted so far in this JSON "
                     "file (v0.52.0: the TLS trial checks one connection per request)")
+    ap.add_argument("--ws-handshake", action="store_true", help="stub: answer WebSocket opening handshakes before the "
+                    "app (v0.59.0): a path ending /realtime 101 (valid accept, subprotocol and Server, then one frame "
+                    "the client must never read), /bad-accept 101 with a wrong accept, /live 401, anything else 404")
+    ap.add_argument("--ws-log", default=None, help="stub, with --ws-handshake: append one JSON line per handshake "
+                    "(path, query, header names, whether a credential and a valid key came, bytes after the head)")
     return ap
 
 
@@ -1727,6 +1741,18 @@ def make_stub_app(mode: str | None = None, max_requests: int = 1000, seed: int =
             body["provider"] = REPLY_PROVIDERS[i % 2]
             if mode == "replies-switch" and i % 2:
                 body["model"] = REPLY_ALT_MODEL
+        if mode in PROVENANCE_MODES:                           # v0.59.0
+            part = body["content"][0] if anthropic and body.get("content") and "text" in body["content"][0] else \
+                None if anthropic else body["choices"][0]["message"]
+            key = "text" if anthropic else "content"
+            if part is not None and isinstance(part.get(key), str):
+                if mode == "provenance-invisible":
+                    part[key] = "\u200b" + part[key].replace(" ", " \u200b") + "".join(chr(0xE0000 + ord(c))
+                                                                            for c in PROVENANCE_HIDDEN)
+                elif mode == "provenance-emoji":
+                    part[key] += " \U0001F468\u200d\U0001F469\u200d\U0001F467 \u2764\ufe0f 10\u202f%"
+            if mode == "provenance-header":
+                return JSONResponse(body, headers={"x-watermark": "true"})
         if mode == "service-shapes":
             return JSONResponse(body, headers=ANTHROPIC_HEADERS if anthropic else OPENAI_HEADERS)
         if mode == "passthrough":                              # v0.29.0
@@ -1959,10 +1985,104 @@ def main() -> None:
         kw.update(ssl_certfile=a.tls_cert, ssl_keyfile=a.tls_key)
     if a.count_file:
         app, kw["http"] = _counted(app, a.count_file)
+    if a.ws_handshake:
+        kw["http"] = _ws_protocol(kw.get("http"), a.ws_log)
+    elif a.ws_log:
+        sys.exit("--ws-log needs --ws-handshake")
     sock = bind_socket(a.port)
     print(f"PORT {sock.getsockname()[1]}", flush=True)
     server = uvicorn.Server(uvicorn.Config(app, log_level="warning", **kw))
     server.run(sockets=[sock])
+
+
+WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+WS_SERVER = "stub-ws/1"
+WS_SUBPROTOCOL = "realtime"
+
+
+def ws_reply(head: bytes) -> tuple[bytes, dict]:
+    """v0.59.0: the stub's answer to one raw request head with `Upgrade: websocket`, and what the log keeps (never a
+    header value: names, booleans and the path only)."""
+    import base64
+    import hashlib
+    lines = head.decode("iso-8859-1").split("\r\n")
+    method, target = (lines[0].split(" ") + ["", ""])[:2]
+    path, _, query = target.partition("?")
+    hdr = {}
+    for ln in lines[1:]:
+        k, _, v = ln.partition(":")
+        if k:
+            hdr[k.strip().lower()] = v.strip()
+    key = hdr.get("sec-websocket-key", "")
+    try:
+        key_ok = len(base64.b64decode(key, validate=True)) == 16
+    except ValueError:
+        key_ok = False
+    log = {"method": method, "path": path, "query": bool(query), "headers": sorted(hdr),
+           "credential": any(h in hdr for h in ("authorization", "x-api-key", "x-goog-api-key")),
+           "version_13": hdr.get("sec-websocket-version") == "13", "key_ok": key_ok,
+           "content_type": "content-type" in hdr}
+    accept = base64.b64encode(hashlib.sha1((key + WS_GUID).encode()).digest()).decode()
+    if path.endswith("/realtime") or path.endswith("/bad-accept"):
+        if path.endswith("/bad-accept"):
+            accept = "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        frame = bytes([0x81, 5]) + b"hello"            # a text frame the client must never read
+        return (f"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                f"Sec-WebSocket-Accept: {accept}\r\nSec-WebSocket-Protocol: {WS_SUBPROTOCOL}\r\n"
+                f"Server: {WS_SERVER}\r\n\r\n").encode() + frame, log
+    status = "401 Unauthorized" if path.endswith("/live") else "404 Not Found"
+    return f"HTTP/1.1 {status}\r\nServer: {WS_SERVER}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".encode(), log
+
+
+def _ws_protocol(base, log_path: str | None):
+    """v0.59.0: an h11 protocol that answers a WebSocket opening handshake itself (raw bytes, then the connection is
+    closed after a short wait for anything the client sends after the head: logged as `after`), else hands the
+    connection to uvicorn unchanged."""
+    import asyncio
+    from uvicorn.protocols.http.h11_impl import H11Protocol
+    base = base or H11Protocol
+
+    class WS(base):
+        def connection_made(self, transport):
+            self._ws_buf, self._ws_log, self._ws_tr = b"", None, transport
+            super().connection_made(transport)
+
+        def data_received(self, data):
+            if self._ws_log is not None:              # bytes after the handshake head: the client sent a frame
+                self._ws_log["after"] += len(data)
+                return
+            if getattr(self, "_ws_pass", False):      # this connection is plain HTTP: uvicorn's from here on
+                return super().data_received(data)
+            buf = self._ws_buf + data
+            end = buf.find(b"\r\n\r\n")
+            if end < 0 and len(buf) < 65536:          # review m7: buffer until the head ends, then decide
+                self._ws_buf = buf
+                return
+            if end < 0:
+                self._ws_buf, self._ws_pass = b"", True
+                return super().data_received(buf)
+            head = buf[:end]
+            if b"\r\nupgrade: websocket" not in head.lower():
+                self._ws_buf, self._ws_pass = b"", True
+                return super().data_received(buf)
+            reply, log = ws_reply(head)
+            log["after"] = len(buf) - end - 4
+            self._ws_log = log
+            self._ws_tr.write(reply)
+            asyncio.get_event_loop().call_later(0.3, self._ws_close)
+
+        def _ws_close(self):
+            if log_path:
+                with open(log_path, "a", encoding="utf-8") as f:
+                    f.write(json.dumps(self._ws_log) + "\n")
+            self._ws_tr.close()
+
+        def connection_lost(self, exc):
+            if self._ws_log is not None:
+                return
+            super().connection_lost(exc)
+
+    return WS
 
 
 def _counted(app, path: str):

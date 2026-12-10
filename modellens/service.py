@@ -28,6 +28,8 @@ KEEP_ON_RESCAN = ("user", "forensics:", "eval:", "gate:", "modellens:",
                   "aimap:")      # v0.49.0: imported scan data stays until the next import replaces it
 TLS_SOURCE = "measure:tls"                           # v0.52.0: tlsinfo.SOURCE
 COST_SOURCE = "measure:cost"                         # v0.54.0: endpoint.COST_SOURCE
+ROUTES_SOURCE = "measure:api_routes"                 # v0.59.0: api_routes.SOURCE
+PROVENANCE_SOURCE = "measure:provenance"             # v0.59.0: provenance.SOURCE
 CUSTOM_PREFIX = "probe:custom:"                      # v0.44.0: prompt_sets.SOURCE_PREFIX
 MAX_EXPOSURE, EXPOSURE_CHARS = 200, 300            # v0.28.0: exposure findings per source, characters per finding
 _CAMPAIGN_CHARS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789-")
@@ -410,6 +412,8 @@ class ModelLens:
             new_custom = {e.source for e in evidence if e.source.startswith(CUSTOM_PREFIX)}
             new_tls = any(e.source == TLS_SOURCE for e in evidence)
             new_cost = any(e.source == COST_SOURCE for e in evidence)
+            new_routes = any(e.source == ROUTES_SOURCE for e in evidence)
+            new_prov = any(e.source == PROVENANCE_SOURCE for e in evidence)
             kept = [e for e in existing.evidence if e.source.startswith(KEEP_ON_RESCAN) or (keep and keep(e))
                     or e.field.startswith("exposure.")        # v0.28.0: exposure findings survive every rescan
                     # v0.44.0: a set's answers stay until a run that sent the whole set replaces them
@@ -418,6 +422,10 @@ class ModelLens:
                     or (e.source == TLS_SOURCE and not new_tls)
                     # v0.54.0: the reported cost stays until a run whose replies carried the field
                     or (e.source == COST_SOURCE and not new_cost)
+                    # v0.59.0: API-route rows stay until a probe that sent the stage replaces them
+                    or (e.source == ROUTES_SOURCE and not new_routes)
+                    # v0.59.0: text provenance stays until a probe that scanned a chat reply replaces it
+                    or (e.source == PROVENANCE_SOURCE and not new_prov)
                     or e.source == INDICATORS_SOURCE]         # v0.29.0: lends its first-seen dates to the rebuild
             merged = kept + list(evidence)
             merged = scope(merged) if scope else merged
@@ -1218,16 +1226,20 @@ class ModelLens:
         if fam is not None and ep.effective_auth_header(style, auth_header, None) == ep.NO_AUTH:
             keyed = False
         lp_n = tuple(len(x) for x in lp.parts(lpaths, base_url, style, intensity, keyed))
+        from . import api_routes as ar      # v0.59.0
+        n_rt = ar.count(spec.api_routes, base_url, style, intensity, keyed)
         stages = ep.probe_stages(guardrails, style, sp.count(intensity, style), level,
                                  keyless=n_kl, data_policy=n_dp, generation=pref is not None,
-                                 media=tuple(media), paths_nokey=lp_n[0], paths_key=lp_n[1], custom=custom)
+                                 media=tuple(media), paths_nokey=lp_n[0], paths_key=lp_n[1], custom=custom,
+                                 routes=n_rt)
         host = self._host_stage(stages, base_url, intensity)
         return ProbePrep(**common, style=style, no_key=False, stages=stages, host=host,
                          listed_price=self._listed_price(base_url, model, style),
                          plan_text=ep.plan_line("probe", ep.probe_expected(spec, style, guardrails,
                                                                            intensity, level, pref is not None,
                                                                            tuple(media), lp_n,
-                                                                           len(custom.probes) if custom else 0)),
+                                                                           len(custom.probes) if custom else 0,
+                                                                           n_rt)),
                          level=level, guardrails=guardrails, pref=pref, contribute=contribute,
                          contributor=contributor, media=tuple(media), custom=custom)
 

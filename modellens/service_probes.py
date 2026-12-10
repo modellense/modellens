@@ -7,7 +7,8 @@
 
 Safety: GET/POST only; paths relative to the base URL, checked on the final URL (same origin, under the base path by
 whole segments); never a redirect; POST only to the chat, count-tokens or completions path with a body of at most
-4 KB and at most 1 output token. Contribution bundles are scrubbed, checked again, and written 0600 with O_EXCL.
+4 KB and at most 1 output token (v0.59.0: the `api_routes` stage, the api_routes module, POSTs only the empty
+object `{}`). Contribution bundles are scrubbed, checked again, and written 0600 with O_EXCL.
 """
 from __future__ import annotations
 
@@ -116,6 +117,7 @@ class Spec:
     probes: list[Probe]
     matches: list[Match]
     listing_paths: list = field(default_factory=list)     # v0.41.0: listing_paths.ListingPath entries
+    api_routes: list = field(default_factory=list)        # v0.59.0: api_routes.ApiRoute entries
 
 
 @dataclass
@@ -381,8 +383,8 @@ def _match(d: Any, i: int, probe_ids: set[str]) -> Match:
 
 
 def validate(doc: Any) -> Spec:
-    if not isinstance(doc, dict) or set(doc) - {"version", "probes", "matches", "listing_paths"}:
-        _fail("top level must hold version, probes, matches (and listing_paths) only")
+    if not isinstance(doc, dict) or set(doc) - {"version", "probes", "matches", "listing_paths", "api_routes"}:
+        _fail("top level must hold version, probes, matches (and listing_paths, api_routes) only")
     if type(doc.get("version")) is not int or doc.get("version") != 1:      # v0.43.4 (B4): not `true`
         _fail("version must be 1")
     raw_p, raw_m = doc.get("probes"), doc.get("matches")
@@ -401,7 +403,12 @@ def validate(doc: Any) -> Spec:
         paths = lp.validate(doc.get("listing_paths"))
     except lp.ListingPathError as exc:
         _fail(str(exc))
-    return Spec(probes=probes, matches=matches, listing_paths=paths)
+    from . import api_routes as ar             # v0.59.0: validated with the file, before any request
+    try:
+        routes = ar.validate(doc.get("api_routes"))
+    except ar.ApiRouteError as exc:
+        _fail(str(exc))
+    return Spec(probes=probes, matches=matches, listing_paths=paths, api_routes=routes)
 
 
 def load(path: str | Path | None = None) -> Spec:

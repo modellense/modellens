@@ -307,6 +307,9 @@ def _no_netrc(r):
     return r
 
 
+WEBSOCKET = "WEBSOCKET"            # v0.59.0: the transport's method name for a WebSocket opening handshake
+
+
 def requests_transport(method: str, url: str, headers: dict, body: dict | None, *, max_bytes: int = MAX_LISTING_BYTES):
     """One request; redirects are never followed here (v0.16.0: requests forwarded `x-api-key` to another host on a
     307). ChatClient._http decides which redirects to follow. v0.21.0: the body is streamed and at most
@@ -314,6 +317,9 @@ def requests_transport(method: str, url: str, headers: dict, body: dict | None, 
     v0.31.0: `max_bytes`, per call (ChatClient passes it only when a caller asks; refdata: 32 MiB)."""
     from .. import tlsinfo
     tlsinfo.clear()                  # v0.52.0 (T1): the facts of this call's own connection only
+    if method == WEBSOCKET:          # v0.59.0: the API-route check's opening handshake only (never a frame)
+        from .. import wshandshake
+        return wshandshake.handshake(url, headers)
     with _session() as s:            # v0.52.0: one short-lived session per call (one connection, as before)
         r = s.request(method, url, headers=headers, json=body, timeout=90, allow_redirects=False, stream=True,
                       auth=_no_netrc)
@@ -1073,6 +1079,7 @@ class ChatClient:
     # (never reused as the listing or the first chat; never in a bundle) and the number of listing-path requests sent
     path_replies: list[dict] = field(default_factory=list)
     path_sent: int = 0
+    route_sent: int = 0              # v0.59.0: API-route requests (api_routes)
     # v0.43.0: retries after a 429 this client may still send (0 = never) and what it did: the
     # (model, provider) each 200 chat reply of `_counted` reported, cleaned (scrub, escape, cut), in memory only
     retry_budget: int = 0
@@ -1086,6 +1093,8 @@ class ChatClient:
     cost_replies: int = 0
     cost_all_zero: bool = True
     cost_byok: bool | None = None
+    # v0.59.0: text provenance signals of each measured 200 chat reply of `_counted` (provenance.observe), in memory only
+    provenance: dict = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         # v0.43.3 (review M2): every client (client_for, detect_keyless, rdap, RefClient, plugins) refuses a
@@ -1123,6 +1132,20 @@ class ChatClient:
                                   "headers": {str(k).lower(): str(v) for k, v in (headers or {}).items()},
                                   "text": canonical_text(data)})
         return status, headers, data
+
+    def route_request(self, method: str, path: str, url: str, body: dict | None) -> tuple[int, dict, Any]:
+        """v0.59.0: one API-route request to `url` (built and checked under the base by api_routes): keyed, the empty
+        object `{}` as a POST's whole body; a WEBSOCKET route is the opening handshake only (`requests_transport` →
+        `wshandshake`, never a frame). No retry, no redirect followed, not timed, never kept for the service probes."""
+        try:
+            out = self._http_send(method, path, body, "api route", follow=False, url=url, auth=True, kept=False)
+        except RequestBudget:               # a request the budget refused was not sent
+            raise
+        except Exception:
+            self.route_sent += 1
+            raise
+        self.route_sent += 1
+        return out
 
     def _http(self, method: str, path: str, body: dict | None, note: str | None = None,
               follow: bool = True, url: str | None = None, auth: bool = True,
@@ -1531,7 +1554,19 @@ class ChatClient:
                 self.cost_all_zero = self.cost_all_zero and rc["cost"] == 0
                 if rc["byok"] is not None:
                     self.cost_byok = bool(self.cost_byok) or rc["byok"]
+        # v0.59.0: measured replies only (never custom prompts or media: `timed` is False for those)
+        if timed and status == 200 and max_bytes is None and is_chat_path(self.api_style, path):
+            self._observe_provenance(status, headers, data)
         return status, headers, data
+
+    def _observe_provenance(self, status: int, headers: dict, data: Any) -> None:
+        """v0.59.0: one 200 chat reply's text provenance signals (no request; never raises)."""
+        from .. import provenance
+        try:
+            text = self._parse(status, headers, data).text
+        except Exception:  # noqa: BLE001
+            text = None
+        provenance.observe(self.provenance, headers, data, text, self.api_key)
 
     def _reply_text(self, v: Any) -> str | None:
         """A string the reply reported: scrubbed (with the key), escaped, cut to REPLY_CUT; anything else None."""
@@ -2650,7 +2685,8 @@ def probe_guardrails(client: ChatClient, level: int = 1) -> tuple[list[Evidence]
 def expected_requests(guardrails: bool = True,
                       service_probes: int = 0, guardrail_level: int | None = None,
                       keyless: int = 0, *, data_policy: int = 0, generation: bool = False,
-                      media: int = 0, paths_nokey: int = 0, paths_key: int = 0) -> dict[str, tuple[int, str]]:
+                      media: int = 0, paths_nokey: int = 0, paths_key: int = 0,
+                      routes: int = 0) -> dict[str, tuple[int, str]]:
     """v0.15.0 (review M2): per stage, the minimum number of HTTP requests a probe sends and how it is shown. Taken
     from the code's own inputs (probes.yaml), never typed in. The models listing can page and the
     sampling check can be retried. v0.21.0: `keyless` requests (sent
@@ -2665,6 +2701,8 @@ def expected_requests(guardrails: bool = True,
     out["sampling check"] = (1, "1 (+1 if temperature is rejected)")
     if service_probes:                # v0.16.0: only with --intensity > 0; the count comes from the signature file
         out["service probes"] = (service_probes, str(service_probes))
+    if routes:                        # v0.59.0: keyed, OpenAI style, --intensity >= 2 (a control request + routes)
+        out[ROUTES_STAGE] = (routes, str(routes))
     if data_policy:                   # v0.27.0 (M2): sent only when the listing read at run time is OpenRouter-shaped
         out["data policy"] = (0, f"0-{data_policy} (OpenRouter-shaped listing only)")
     n = sum(1 for p in probes["identity"] if p["id"] == "self_id")
@@ -2702,7 +2740,7 @@ def probe_stages(guardrails: bool = True, api_style: str = "openai",
                  service_probe_count: int = 0, guardrail_level: int | None = None,
                  keyless: int = 0, *, data_policy: int = 0, generation: bool = False,
                  media: tuple = (), paths_nokey: int = 0, paths_key: int = 0,
-                 custom: Any = None) -> list[hooks.PlannedStage]:
+                 custom: Any = None, routes: int = 0) -> list[hooks.PlannedStage]:
     """v0.16.0: the stages of a probe for plugin hooks, with minimum and maximum requests, the probe
     texts and the output-token cap. Minimums are `expected_requests`; maximums add the temperature retry (+1), the
     thinking retries (+2, counted once on the first want-text stage), the cutoff follow-up (+1). Anthropic listings
@@ -2721,6 +2759,8 @@ def probe_stages(guardrails: bool = True, api_style: str = "openai",
     st.append(hooks.stage("sampling check", 1, 2, [probes["token_fingerprint"]], lo_out))
     if service_probe_count:
         st.append(hooks.stage("service probes", service_probe_count, service_probe_count, (), 1))
+    if routes:                        # v0.59.0: no prompt, nothing generated, exact bounds
+        st.append(hooks.stage(ROUTES_STAGE, routes, routes))
     if data_policy:                   # v0.27.0 (M2): free GETs, 0 when the listing is not OpenRouter-shaped
         st.append(hooks.stage("data policy", 0, data_policy))
     ids = [p["prompt"] for p in probes["identity"] if p["id"] == "self_id"]
@@ -2774,6 +2814,7 @@ def style_for(base_url: str, api_style: str | None) -> str:
     return api_style or ("anthropic" if "anthropic.com" in base_url else "openai")
 
 
+ROUTES_STAGE = "api routes"                        # v0.59.0: api_routes.STAGE
 LP_STAGE_NOKEY = "listing paths (no key)"         # v0.41.0: listing_paths.STAGE_NOKEY / STAGE_KEY
 LP_STAGE_KEY = "listing paths"
 KEYLESS_NOTE = "sent without credentials"
@@ -2921,7 +2962,7 @@ def media_stage(client: ChatClient, names) -> dict:
 
 def probe_expected(spec: Any, style: str, guardrails: bool, intensity: int, level: int,
                    generation: bool, media: tuple = (), paths: tuple[int, int] = (0, 0),
-                   custom: int = 0) -> dict[str, tuple[int, str]]:
+                   custom: int = 0, routes: int = 0) -> dict[str, tuple[int, str]]:
     """v0.35.0: a keyed probe's planned stages (the one formula `detect_endpoint` and a multi-target probe's main
     thread both use for the plan line). v0.43.4 (B6): with the `retry after 0-4` stage where `probe_stages` plans it
     (before media), as drift's line names it since 0.43.2; it gets no step line of its own."""
@@ -2929,7 +2970,7 @@ def probe_expected(spec: Any, style: str, guardrails: bool, intensity: int, leve
     exp = expected_requests(guardrails, len(sp.select(spec, intensity, style, [])), level,
                             keyless=len(sp.keyless_probes(spec, intensity, style)),
                             data_policy=len(sp.data_policy_probes(spec, intensity, style)), generation=generation,
-                            media=len(media), paths_nokey=paths[0], paths_key=paths[1])
+                            media=len(media), paths_nokey=paths[0], paths_key=paths[1], routes=routes)
     out = {k: v for k, v in exp.items() if k != "media"}
     if custom:                                          # v0.44.0: after guardrails, before the retry stage
         out["custom prompts"] = (custom, str(custom))
@@ -3020,9 +3061,12 @@ def detect_endpoint(base_url: str, model: str | None = None, api_style: str | No
     if lpaths is None:
         lpaths, _ = lp.load(spec)
     nokey_part, key_part = lp.parts(lpaths, base_url, style, intensity, keyed=bool(client.api_key))
+    from .. import api_routes as ar          # v0.59.0
+    routes = ar.plan(spec.api_routes, base_url, style, intensity, keyed=bool(client.api_key))
     prog = progress or Progress.null()
     expected = {**probe_expected(spec, style, guardrails, intensity, level, gen, media,
-                                 (len(nokey_part), len(key_part)), len(custom.probes) if custom else 0),
+                                 (len(nokey_part), len(key_part)), len(custom.probes) if custom else 0,
+                                 len(routes)),
                 **(later or {})}
     if not plan_shown:                 # v0.35.0: a multi-target probe prints every plan line on the main thread
         prog.plan(plan_line("probe", expected))   # after the checks that cost nothing (review n12)
@@ -3069,6 +3113,11 @@ def detect_endpoint(base_url: str, model: str | None = None, api_style: str | No
         step("service probes")
     sp_ev, sp_details = sp.run(client, intensity, spec)
     ev += sp_ev
+    rt_det = None
+    if routes:                              # v0.59.0: after the service probes (which never see these replies)
+        step(ROUTES_STAGE)
+        rows, rt_det = ar.run(client, routes)
+        ev += ar.evidence(rows, rt_det)
     dp_det = None
     if dprobes:                             # v0.27.0: only on an OpenRouter-shaped listing
         step("data policy")
@@ -3119,6 +3168,9 @@ def detect_endpoint(base_url: str, model: str | None = None, api_style: str | No
     ev.append(timing.evidence(client.timings, datetime.now(timezone.utc).isoformat()))
     ev += reply_models_evidence(client.reply_models)      # v0.43.0: what the replies reported
     ev += cost_evidence(client, datetime.now(timezone.utc).isoformat(timespec="seconds"))   # v0.54.0
+    from .. import provenance                # v0.59.0: only when this run scanned a reply (else the stored one stays)
+    if (pv := provenance.evidence(client.provenance)) is not None:
+        ev.append(pv)
     if client.tls is not None:              # v0.52.0 (T4): only when this run kept facts (M2: else the stored one stays)
         tv = dict(client.tls)
         others = len(client.tls_seen - {tv.get("sha256")})
@@ -3130,6 +3182,8 @@ def detect_endpoint(base_url: str, model: str | None = None, api_style: str | No
     # v0.43.2 (A6, review M3): every transport call of this client (the keyed `GET /models`, service probes, data
     # policy, generation, keyless, listing paths, retries and redirect hops included); host details are counted apart
     details["calls"] = client.http_requests
+    if rt_det is not None:                  # v0.59.0: only when the stage ran
+        details["api_routes"] = rt_det
     if dp_det is not None:                  # v0.27.0: only when the stage ran (0.26.2's details otherwise)
         details["data_policy"] = dp_det
     if gdet is not None:
