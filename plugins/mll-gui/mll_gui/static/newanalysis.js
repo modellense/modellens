@@ -58,6 +58,7 @@
     if (f.no_key && f.chat_check) v.chat_check = true;     // 0.37.0: only with --no-key
     if (f.parallel) v.parallel = String(f.parallel);
     if (f.host_interval) v.host_interval = String(f.host_interval);
+    if (f.intensity !== undefined && f.intensity !== null && f.intensity !== "" && f.intensity !== "0") v.intensity = String(f.intensity);   // 0.39.0
     const body = { path: ["probe"], values: v, targets_text: String(f.targets_text || ""), acks: acks || [] };
     return M.advanced.withSkip(body, skip === true, expect);   // 0.26.0; 0.32.0: expect_plan with it
   }
@@ -198,6 +199,8 @@
   function probeAllBody(st, n, acks) {
     const b = { keyed: Boolean(st.keyed), part: n, digest: String(st.doc && st.doc.digest || ""), chat_check: Boolean(st.chat),
                 acks: acks || [] };
+    const lv = M.intensity ? M.intensity.level(st.intensity) : null;     // 0.39.0: 0 = the CLI default, never sent
+    if (lv) b.intensity = lv;
     if (st.keyed) b.hosts = Array.from(st.hosts || []).sort();
     return b;
   }
@@ -230,7 +233,17 @@
   const ns = { mode: "endpoint", check: null, token: null, entry: null, warnings: [], keySet: null, specs: null,
                guided: false, pending: null,       // 0.19.0: the guided probe, and a prefill waiting for the next mount
                // 0.26.0: the one button's state
-               busy: null, job: null, keylessJob: null, refused: false, planDoc: null, planDigest: null, armed: false };
+               busy: null, job: null, keylessJob: null, refused: false, planDoc: null, planDigest: null, armed: false,
+               intensity: null };     // 0.39.0: one value for Endpoint, List and Probe all; first the Options default
+  // the page's intensity: the Options default until the user picks one here
+  function pageIntensity() {
+    if (ns.intensity === null) ns.intensity = M.intensity ? M.intensity.current() : 0;
+    return ns.intensity;
+  }
+  function intensityField(id, onchange) {
+    return M.el("div", { class: "field" }, M.el("label", { for: id, text: "--intensity N" }),
+      M.intensity.node(M.el, { id, value: pageIntensity(), onchange: (n) => { ns.intensity = n; if (onchange) onchange(n); } }));
+  }
   const W = () => M.widgets;
 
   function $v(id) { const n = M.$(id); return n ? n.value : ""; }
@@ -240,7 +253,8 @@
     return { base_url: $v("new-base"), model: $v("new-model"), no_key: W().isOn(M.$("new-nokey")),
              chat_check: W().isOn(M.$("new-chatcheck")),
              path: $v("new-path"), targets_text: $v("new-targets"), parallel: W().readSlider(M.$("new-parallel")),
-             host_interval: W().readSlider(M.$("new-interval")) };
+             host_interval: W().readSlider(M.$("new-interval")),
+             intensity: M.intensity ? M.intensity.formValue(pageIntensity()) : "" };
   }
 
   function setStatus(t) { const s = M.$("new-status"); if (s) s.textContent = t; }
@@ -526,7 +540,7 @@
           el("td", { text: M.show(p.style, 20) }), el("td", { text: p.origin ? M.show(p.origin, 200) : "several" }),
           el("td", { text: String(p.count) }), el("td", { text: String(p.with_model) }), cell);
         M.stepButton.plan(cell, { path: ["probe"], name: "Part " + p.n, values: () => ({}), route: "/api/probe-all/plan",
-          body: (v, acks) => probeAllBody(pa, p.n, acks), canSkip: p.kind !== "keyed",
+          body: (v, acks) => probeAllBody(Object.assign({}, pa, { intensity: pageIntensity() }), p.n, acks), canSkip: p.kind !== "keyed",
           onDone: () => { pa.done.add(d.digest + ":" + p.n); if (M.reloadCatalogue) M.reloadCatalogue(); } });
         return tr;
       });
@@ -537,6 +551,7 @@
       el("div", { class: "field" }, el("label", { class: "sw-row" }, keySw),
          keyHint),
       hostsBox,
+      intensityField("pa-int", () => { if (pa.doc) paintParts(); }),     // 0.39.0: a new level drops every part's plan
       el("div", { class: "field" }, el("label", { class: "sw-row" }, chatSw),
          el("div", { class: "hint", text: "Parts without a key: one extra chat request per line with a MODEL, sent without any credential (OpenAI and Anthropic styles)." })),
       say, out);
@@ -582,6 +597,7 @@
         field("new-file", "Import a file (read in this page)", el("input", { type: "file", id: "new-file", accept: ".txt,text/plain", onchange: importFile })),
         switchField("new-nokey", "--no-key (send no credential)"),
         switchField("new-chatcheck", "--chat-check (with --no-key: one chat request without any credential per line with a MODEL)"),
+        intensityField("new-list-int"),
         field("new-parallel-range", "--parallel N", W().sliderNode(el, "new-parallel", sp.parallel, "--parallel")),
         field("new-interval-range", "--host-interval S", W().sliderNode(el, "new-interval", sp.host_interval, "--host-interval"),
               "0–10 s on the slider; the box takes an exact value. Untouched = the command's default (nothing sent)."),
@@ -599,6 +615,7 @@
       field("new-base", "Endpoint (URL or known name) *", el("input", { type: "text", id: "new-base", list: "dl-endpoints", autocomplete: "off", placeholder: "URL|NAME" })),
       field("new-model", "--model MODEL", el("input", { type: "text", id: "new-model", autocomplete: "off" })),
       switchField("new-nokey", "--no-key (send no credential)", NOKEY_HINT),
+      intensityField("new-int"),
       el("div", { class: "actions" }, el("button", { type: "button", class: "primary", id: "new-confirm", text: "Plan", onclick: press })),
       el("p", { id: "new-plan-hint", class: "hint" }));
   }
@@ -608,7 +625,7 @@
     changed();
     if (on && M.wizard) {           // the form's target carries over into the wizard's first step
       const f = form();
-      M.wizard.load({ base_url: f.base_url, model: f.model, no_key: f.no_key });
+      M.wizard.load({ base_url: f.base_url, model: f.model, no_key: f.no_key, intensity: f.intensity });
     }
     ns.guided = Boolean(on);
     if (ns.container) render(ns.container);

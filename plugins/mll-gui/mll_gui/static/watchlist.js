@@ -239,7 +239,12 @@
       // 0.26.1: the one Plan/Run button under the table, labelled with the listing; nothing is sent until Run
       const strip = M.clear(out.querySelector(".wl-act"));
       const prefix = "Probe " + M.show(v.model || "", 80) + ":";
-      M.stepButton.plan(strip, { path: ["probe"], values: () => v, prefix, name: prefix.replace(/:$/, "") }).btn.focus();
+      // 0.39.0: the intensity control beside the button (first the Options default)
+      const ctl = M.intensity ? M.intensity.node(M.el, { id: "wl-int", value: M.intensity.current() }) : null;
+      if (ctl) strip.append(M.el("div", { class: "field" }, M.el("label", { for: "wl-int", text: "--intensity N" }), ctl));
+      const vals = ctl ? () => M.intensity.withLevel(v, M.intensity.read(ctl.querySelector("select"))) : () => v;
+      M.stepButton.plan(strip, { path: ["probe"], values: vals, ownIntensity: Boolean(ctl), watch: ctl ? [ctl] : [], prefix,
+                                 name: prefix.replace(/:$/, "") }).btn.focus();
     });
     out.append(t, M.el("div", { class: "wl-act" }));
     for (const w of list(st.doc.warnings)) out.append(M.el("p", { class: "warn small", text: M.show(w, 400) }));

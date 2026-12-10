@@ -51,6 +51,20 @@ WARNING_TEXT = {
 }
 
 
+def intensity_of(path, args) -> dict:
+    """0.39.0: a probe plan's reply names its intensity, read from the argv it was planned with (the CLI
+    default 0 when none is on it); any other command gets nothing."""
+    if list(path) != ["probe"]:
+        return {}
+    for a in args:
+        if isinstance(a, str) and a.startswith("--intensity="):
+            try:
+                return {"intensity": int(a.split("=", 1)[1])}
+            except ValueError:
+                return {}
+    return {"intensity": 0}
+
+
 # 0.37.0: Probe all
 PROBE_ALL_HOST = re.compile(r"https?://[A-Za-z0-9.\-\[\]:]{1,300}:[0-9]{1,5}")
 PROBE_ALL_HOSTS_MAX = 256
@@ -591,7 +605,7 @@ class Flows:
         if doc is None:
             raise self._no_document(cap)
         common = {"plan": doc, "cmdline": argv.cmdline(b.args()), "cost": cost_text(doc),
-                  "stderr": self._stderr(cap), "stored_auth": self._stored_auth(b)}
+                  "stderr": self._stderr(cap), "stored_auth": self._stored_auth(b), **intensity_of(cmd["path"], b.args())}
         if cap.code != 0:
             if doc.get("refused"):
                 raise Refusal(409, "refused at plan time; nothing was sent", refused=doc["refused"], exit=cap.code,
@@ -747,7 +761,8 @@ class Flows:
                     raise Refusal(400, plain, exit=cap.code)
                 raise self._no_document(cap)
             common = {"plan": doc, "cmdline": argv.cmdline(b.args()),
-                      "cost": cost_text(doc), "stderr": self._stderr(cap), "stored_auth": {}, **key_hosts(doc)}
+                      "cost": cost_text(doc), "stderr": self._stderr(cap), "stored_auth": {}, **key_hosts(doc),
+                      **intensity_of(["probe"], b.args())}
             if cap.code != 0:
                 if doc.get("refused"):
                     raise Refusal(409, "refused at plan time; nothing was sent", refused=doc["refused"],
@@ -780,7 +795,8 @@ class Flows:
 
     # ---- 0.37.0 (review M1): Probe all. The parts come from the core (`plugin_api.probe_all`), read
     # under reads.lock from the gui command's store; the client names a part by number and digest, never its lines
-    PROBE_ALL_KEYS = {"keyed", "hosts", "part", "digest", "chat_check", "acks", "skip_plan", "expect_plan"}
+    PROBE_ALL_KEYS = {"keyed", "hosts", "part", "digest", "chat_check", "acks", "skip_plan", "expect_plan",
+                      "intensity"}                    # 0.39.0: every part at this intensity
 
     @staticmethod
     def probe_all_hosts(hosts) -> tuple:
@@ -817,6 +833,9 @@ class Flows:
         chat = body.get("chat_check", False)
         if not isinstance(chat, bool):
             raise Refusal(400, "chat_check must be true or false")
+        level = body.get("intensity", 0)
+        if isinstance(level, bool) or not isinstance(level, int) or not 0 <= level <= 9:
+            raise Refusal(400, "intensity must be a whole number 0-9")
         doc = self.probe_all_doc(keyed, hosts)
         if doc.get("digest") != digest:
             raise Refusal(409, "the catalogue changed since the parts were read: read them again")
@@ -833,6 +852,8 @@ class Flows:
                 values["chat_check"] = True
         elif part.get("auth_header"):
             values["auth_header"] = part["auth_header"]
+        if level:                                         # 0 = the CLI default: never on the argv
+            values["intensity"] = str(level)
         inner = {"path": ["probe"], "values": values, "targets_text": "\n".join(part["lines"]) + "\n",
                  "acks": body.get("acks") if isinstance(body.get("acks"), list) else []}
         for k in ("skip_plan", "expect_plan"):

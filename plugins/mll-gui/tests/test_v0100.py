@@ -34,7 +34,7 @@ WL_DOC = {"watchlist_version": 1,
                                                      "text": "token 'abliterated' in identity.name 'x-abliterated'",
                                                      "source": "model_card:title", "confidence": 0.7, "date": "2026-11-21"}]}],
           "profiles": 1, "unlisted": 0, "warnings": []}
-KEYS_JS_SHA256 = "3deac0769969bfb17e48f9611847ae6797be9876894fd244b79804be6937374f"   # keys.js with its licence header (Map-view p/h/?; every key inert while the server is down)
+KEYS_JS_SHA256 = "46e86e834463ded1961e94cd8c8a5b3736c6f294233f3673f53af48dc33a020f"   # keys.js with its licence header (Map-view p/h/?; every key inert while the server is down); the open Options dialog makes every key inert
 
 
 @pytest.fixture
@@ -108,7 +108,7 @@ def test_at6_static_bans_hold_for_both_scripts():
 
 
 def test_at6_version_floor_is_core_0_37_0():
-    assert re.search(r'"modellens>=0\.58\.0"', (ROOT / "pyproject.toml").read_text())   # 0.35.0: core 0.54.0 (special_categories, profile_inputs)
+    assert re.search(r'"modellens>=0\.59\.0"', (ROOT / "pyproject.toml").read_text())   # 0.35.0: core 0.54.0 (special_categories, profile_inputs)
 
 
 # ---------------------------------------------------------------- AT6: the analysis kind

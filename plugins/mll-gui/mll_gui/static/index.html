@@ -18,6 +18,7 @@
 <script src="/catalogue.js" defer></script>
 <script src="/drawer.js" defer></script>
 <script src="/widgets.js" defer></script>
+<script src="/intensity.js" defer></script>
 <script src="/dupes.js" defer></script>
 <script src="/tab_overview.js" defer></script>
 <script src="/tab_evidence.js" defer></script>
@@ -97,6 +98,7 @@
         <a href="#/commands" id="umenu-commands" role="menuitem" tabindex="-1">Commands</a>
         <a href="#/prompts" id="umenu-prompts" role="menuitem" tabindex="-1">Prompt sets</a>
         <a href="#/status" id="umenu-status" role="menuitem" tabindex="-1">Status</a>
+        <button type="button" id="umenu-intensity" role="menuitem" tabindex="-1">Default probe intensity: 0…</button>
       </div>
     </div>
   </div>
@@ -155,5 +157,11 @@
 <datalist id="dl-models"></datalist>
 <datalist id="dl-endpoints"></datalist>
 <datalist id="dl-packs"></datalist>
+<dialog id="intensity-dialog" class="int-dialog" aria-labelledby="intensity-dialog-title">
+  <h3 id="intensity-dialog-title">Default probe intensity</h3>
+  <p class="muted small">Used by the probes started without a form: the context menu, the Map's p key and action row, the endpoint Probe button. New analysis and the Probe this strips start from it; Commands starts at the CLI default 0. With Plan first off, a probe started without a form stops at the plan when this default is 2 or more. Saved in this browser; nothing is sent.</p>
+  <div id="intensity-dialog-body"></div>
+  <p><button type="button" id="intensity-close">Close</button></p>
+</dialog>
 </body>
 </html>

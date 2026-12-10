@@ -34,7 +34,7 @@
     "the standard probe: identity, the sampling check, the tokenizer (unless off), guardrails at the chosen level and the common service signatures",
     "adds one keyless GET /models before the keyed requests, the keyless listing paths and rarer service signatures",
     "adds the keyed listing paths on the base origin and host details (DNS and RDAP, no credential) for a remote host",
-    "adds the free route probes (route tracing: which services answered, outermost first)",
+    "adds an empty chat POST and, after an OpenRouter-shaped listing, its data-policy listings",
   ];
   const GUARDRAIL = { "": "level 1 (the default): 9 guardrail probes", "0": "level 0: no guardrail probes",
                       "1": "level 1: 9 guardrail probes", "2": "level 2: the 9 probes and 9 rephrased ones (18)" };
@@ -44,12 +44,17 @@
   function initial(pre) {
     const s = { step: 0, base_url: "", model: "", style: "", no_key: false, auth_header: "", intensity: "", guardrail_level: "",
                 no_tokenizer: false, prompts: "", from: null };
-    return Object.assign(s, pre || {});
+    // 0.39.0: the Options default until a prefill names an intensity
+    if (M.intensity) s.intensity = M.intensity.formValue(M.intensity.stored(M.intensity.storage()));
+    const p = Object.assign({}, pre || {});
+    if (p.intensity === undefined || p.intensity === null) delete p.intensity;
+    return Object.assign(s, p);
   }
 
   function stepIndex(id) { return STEPS.findIndex((s) => s.id === id); }
 
   function intensityText(n) {
+    if (M.intensity) return M.intensity.levelText(n);      // 0.39.0: the one text per level (intensity.js)
     const v = Number(n);
     if (!(v >= 0 && v <= 9)) return INTENSITY[0];
     if (v >= 3) return INTENSITY[3] + (v > 3 ? "; levels 4-9 add ever rarer service signatures" : "");
@@ -94,7 +99,7 @@
   // the probe form's fields (what newanalysis.form() returns), from the wizard's choices
   function formFields(s, promptsField) {
     return { base_url: String(s.base_url || "").trim(), model: String(s.model || "").trim(), style: s.style || "",
-             no_key: Boolean(s.no_key), auth_header: s.no_key ? "" : (s.auth_header || ""), intensity: s.intensity === "" ? "" : String(s.intensity),
+             no_key: Boolean(s.no_key), auth_header: s.no_key ? "" : (s.auth_header || ""), intensity: M.intensity ? M.intensity.formValue(s.intensity) : (s.intensity === "" ? "" : String(s.intensity)),
              guardrail_level: s.guardrail_level || "", no_tokenizer: Boolean(s.no_tokenizer),
              prompts: s.no_key ? "" : (s.prompts || ""), prompts_field: promptsField || "prompts" };
   }
@@ -179,9 +184,9 @@
                     "Sent only to the endpoint's own origin; redirects to another host are never followed.")];
     }
     if (id === "depth") {
-      const lv = [["", "0 (default)"]].concat([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [String(n), String(n)]));
-      return [row(el, "wz-int", "--intensity", select(el, "wz-int", lv, String(s.intensity), (e) => { set("intensity", e.target.value); paint(); }),
-                  intensityText(s.intensity === "" ? 0 : s.intensity)),
+      // 0.39.0: the shared control (intensity.js), the same look as every other probe form
+      return [el("div", { class: "field" }, el("label", { for: "wz-int", text: "--intensity N" }),
+                 M.intensity.node(el, { id: "wz-int", value: s.intensity === "" ? 0 : s.intensity, onchange: (n) => set("intensity", M.intensity.formValue(n)) })),
               row(el, "wz-guard", "--guardrail-level", select(el, "wz-guard", Object.entries(GUARDRAIL), s.guardrail_level, (e) => set("guardrail_level", e.target.value))),
               el("div", { class: "field" }, el("label", {}, el("input", { type: "checkbox", id: "wz-notok", checked: s.no_tokenizer,
                                                                           onchange: (e) => set("no_tokenizer", e.target.checked) }),

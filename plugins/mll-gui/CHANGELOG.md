@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.39.0] - 2026-12-11
+- Probe intensity in every form that starts a probe, and a default in Options.
+
 ## [0.38.0] - 2026-12-08
 - Discover → Unreadable models, and simpler tab names.
 

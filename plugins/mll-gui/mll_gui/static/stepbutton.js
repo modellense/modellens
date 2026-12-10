@@ -75,8 +75,12 @@
 
     // ---------------------------------------------------------------- plan
     async function plan(skip, expect) {
-      const values = o.values();
+      // 0.39.0 (review m1): a probe without its own body gets the Options default intensity (Free and Watchlist
+      // "Probe this" draw the control in their strip and pass its value); a default of 2 or more stops at the plan
+      const given = o.values();
+      const values = !o.body && !o.ownIntensity && M.intensity ? M.intensity.withDefault(o.path, given) : given;
       if (!values) return { done: "none" };
+      if (skip && M.intensity && M.intensity.stopsRunNow(given, values)) { skip = false; expect = undefined; }
       const acks = f.warnings.length ? f.ticks.slice() : [];
       reset(); f.warnings = []; f.ticks = []; f.msg = "";
       const cmd = { path: o.path, label: o.path.join(" ") }, label = "mll " + o.path.join(" ");

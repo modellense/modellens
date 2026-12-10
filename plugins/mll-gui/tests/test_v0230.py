@@ -46,7 +46,7 @@ def test_at5_menu_markup():
     body = menu.group(1)
     items = re.findall(r'<(a|button)\b[^>]*role="(menuitem(?:checkbox)?)"[^>]*\bid="([a-z-]+)"|<(a|button)\b[^>]*\bid="([a-z-]+)"[^>]*role="(menuitem(?:checkbox)?)"', body)
     ids = [x[2] or x[4] for x in items]
-    assert ids == ["umenu-commands", "umenu-prompts", "umenu-status"]   # 0.24.0 (owner): Prompt sets
+    assert ids == ["umenu-commands", "umenu-prompts", "umenu-status", "umenu-intensity"]   # 0.24.0 (owner): Prompt sets; 0.39.0: the default probe intensity
     assert "Replay" not in body and 'id="theme-switch"' not in body
     # the Dark switch is back in the header, right after the nav, as in 0.22.0
     sw = re.search(r'<button[^>]*id="theme-switch"[^>]*>', h)

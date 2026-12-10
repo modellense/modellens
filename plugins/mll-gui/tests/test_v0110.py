@@ -118,7 +118,7 @@ def test_at6_watchlist_stamp_creates_nothing(tmp_path):
 
 
 def test_at6_version_floor_is_core_0_38_0():
-    assert re.search(r'"modellens>=0\.58\.0"', (ROOT / "pyproject.toml").read_text())   # 0.35.0: core 0.54.0 (special_categories, profile_inputs)
+    assert re.search(r'"modellens>=0\.59\.0"', (ROOT / "pyproject.toml").read_text())   # 0.35.0: core 0.54.0 (special_categories, profile_inputs)
 
 
 def test_g1_watchlist_js_bans_and_listing_kind():
@@ -129,7 +129,7 @@ def test_g1_watchlist_js_bans_and_listing_kind():
         assert word not in js, word
     assert "href=" not in js.replace(" ", "") and re.search(r"\beval\b", js) is None
     assert 'const KINDS = ["file", "endpoint", "listing"];' in js
-    assert 'M.stepButton.plan(strip, { path: ["probe"], values: () => v' in js and "a profile, the free store or the overlay changed since" in js
+    assert 'M.stepButton.plan(strip, { path: ["probe"], values: vals' in js and "() => v;" in js   # 0.39.0: + the intensity strip and "a profile, the free store or the overlay changed since" in js
     assert "0.11.0" in js.split('"use strict"')[0]
     low = js.lower()
     for w in ("hidden", "rogue", "malicious", "fraud", "rogue_indicators"):

@@ -42,7 +42,7 @@ escape_control = endpoint.escape_control
 
 STATIC = Path(__file__).resolve().parent / "static"
 # 0.2.0: an explicit allow-list of the static files (flat folder, no directory serving)
-SCRIPTS = ("core.js", "serverwatch.js", "router.js", "keys.js", "header.js", "runbutton.js", "catalogue.js", "drawer.js", "widgets.js", "dupes.js", "tab_overview.js", "tab_evidence.js",
+SCRIPTS = ("core.js", "serverwatch.js", "router.js", "keys.js", "header.js", "runbutton.js", "catalogue.js", "drawer.js", "widgets.js", "intensity.js", "dupes.js", "tab_overview.js", "tab_evidence.js",
            "tab_history.js", "tab_weights.js", "tab_evals.js", "tab_modify.js", "tab_chat.js",
            "compare.js", "advanced.js", "stepbutton.js", "free.js", "discover.js", "specialcat.js", "watchlist.js", "opaque.js", "monogram.js", "history.js", "shell.js",
            "newanalysis.js", "wizard.js", "prompts.js", "proxy.js", "monitor.js", "palette.js", "contextmenu.js", "map.js", "world.js", "endpoints.js", "workspace.js")

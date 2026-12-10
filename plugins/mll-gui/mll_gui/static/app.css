@@ -407,7 +407,7 @@ table.versions { max-width: 32em; }
 .chat-rail .temp-row input[type="number"] { width: 5.5em; }
 .chat-rail meter { width: 100%; height: 8px; }
 .chat-rail .actions { flex-wrap: wrap; }
-.chat-plancard { border: 1px solid var(--accent); border-radius: 8px; padding: var(--s2); margin: var(--s2) 0;
+.chat-plancard { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--s2); margin: var(--s2) 0;
                  background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .chat-plancard code { display: block; overflow-wrap: anywhere; font-size: 11px; margin: 4px 0; }
 @media (max-width: 900px) { .chat-app { grid-template-columns: minmax(0, 1fr) 240px; } }
@@ -647,12 +647,12 @@ body.no-catalogue #catalogue { display: none; }
 
 /* owner (2026-11-29): a plan's Confirm and run at the top of its console entry, and the side panel's pending plan */
 .plan-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin: 0 0 var(--s2); padding: var(--s2) var(--s3);
-                border: 1px solid var(--accent); border-radius: 8px; background: color-mix(in srgb, var(--accent) 8%, transparent);
+                border: 1px solid var(--line); border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 8%, transparent);
                 position: sticky; top: 0; z-index: 1; white-space: normal; font-family: var(--font); font-size: var(--fs); }
 .plan-confirm .pc-text { flex: 1; min-width: 12em; }
 .plan-confirm p { flex-basis: 100%; margin: 0; }
 .plan-confirm .pc-ack { flex-basis: 100%; }
-.map-insp .insp-pending { margin: var(--s1) 0 var(--s2); padding: var(--s2); border: 1px solid var(--accent); border-radius: 8px;
+.map-insp .insp-pending { margin: var(--s1) 0 var(--s2); padding: var(--s2); border: 1px solid var(--line); border-radius: var(--radius);
                           background: color-mix(in srgb, var(--accent) 8%, transparent); font-size: var(--fs-sm); }
 .map-insp .insp-pending .pp-line { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
 .map-insp .insp-pending code { overflow-wrap: anywhere; }
@@ -998,3 +998,11 @@ td.anon { color: var(--badge-ok); font-weight: 600; }
 #op-filter { min-width: 20em; }
 .loc-opaque { display: flex; gap: 0.5em; align-items: baseline; flex-wrap: wrap; margin-top: 0.3em; }
 .loc-facts { font-family: var(--font-mono); font-size: 0.9em; }
+
+/* 0.39.0: the probe intensity control, the Options dialog and the plan's intensity line */
+.int-ctl { display: flex; flex-direction: column; gap: 2px; }
+.int-ctl .int-select { max-width: 26em; }
+.int-ctl .int-hint { margin: 0; max-width: 60em; }
+.int-line { margin: 0 0 var(--s2); }
+.umenu button[role="menuitem"] { white-space: nowrap; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.int-dialog { max-width: 40em; border: 1px solid var(--line); border-radius: var(--radius); padding: var(--s3); background: var(--bg); color: inherit; }

@@ -400,7 +400,11 @@
     const strip = st.box && st.box.querySelector(".free-act");
     if (!strip) return;
     M.clear(strip);
-    const c = M.stepButton.plan(strip, { path, values: () => values, prefix, name: prefix.replace(/:$/, "") });
+    // 0.39.0: a probe's strip has the intensity control (first the Options default)
+    const ctl = path[0] === "probe" && M.intensity ? M.intensity.node(M.el, { id: "free-int", value: M.intensity.current() }) : null;
+    if (ctl) strip.append(M.el("div", { class: "field" }, M.el("label", { for: "free-int", text: "--intensity N" }), ctl));
+    const vals = ctl ? () => M.intensity.withLevel(values, M.intensity.read(ctl.querySelector("select"))) : () => values;
+    const c = M.stepButton.plan(strip, { path, values: vals, ownIntensity: Boolean(ctl), watch: ctl ? [ctl] : [], prefix, name: prefix.replace(/:$/, "") });
     c.btn.focus();
   }
 

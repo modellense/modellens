@@ -4,7 +4,7 @@
 "use strict";
 const path = require("path");
 const STATIC = path.join(__dirname, "..", "..", "mll_gui", "static");
-const ORDER = ["theme.js", "splash.js", "core.js", "serverwatch.js", "router.js", "keys.js", "header.js", "runbutton.js", "catalogue.js", "widgets.js", "dupes.js", "tab_overview.js", "tab_evidence.js",
+const ORDER = ["theme.js", "splash.js", "core.js", "serverwatch.js", "router.js", "keys.js", "header.js", "runbutton.js", "catalogue.js", "widgets.js", "intensity.js", "dupes.js", "tab_overview.js", "tab_evidence.js",
                "tab_history.js", "tab_weights.js", "tab_evals.js", "tab_modify.js", "tab_chat.js", "compare.js",
                "drawer.js", "advanced.js", "stepbutton.js", "free.js", "discover.js", "specialcat.js", "watchlist.js", "opaque.js", "monogram.js", "history.js", "shell.js",
                "newanalysis.js", "wizard.js", "prompts.js", "proxy.js", "monitor.js"];   // 0.29.0: monitor.js   // 0.24.0: discover.js (was special.js), specialcat.js   // 0.23.0: header.js   // 0.20.0: proxy.js   // 0.19.0: wizard.js, prompts.js   // 0.7.0; 0.8.0: tab_chat.js; 0.9.0: splash.js; 0.10.0: special.js, watchlist.js; 0.17.0: widgets.js, dupes.js

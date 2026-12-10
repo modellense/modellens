@@ -54,7 +54,7 @@ def test_a2_one_switch_in_the_header():
     # 0.25.0: the Models view's Map | List radios (role="radio" buttons, not a theme switch) sit before it
     # 0.26.0: the Plan first switch right after it (same markup; not a theme control)
     assert re.findall(r'<button\b[^>]*\bid="([^"]+)"', header) == ["brand-replay", "ms-map", "ms-list", "theme-switch",
-                                                                   "planfirst-switch", "umenu-btn"]
+                                                                   "planfirst-switch", "umenu-btn", "umenu-intensity"]   # 0.39.0: Options → Default probe intensity
     sw = re.findall(r'<button\b[^>]*role="switch"[^>]*>', header)
     assert len(sw) == 2 and 'id="planfirst-switch"' in sw[1]
     b = sw[0]

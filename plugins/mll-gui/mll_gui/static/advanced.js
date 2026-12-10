@@ -440,8 +440,15 @@ function applySweepRule(c) {
   for (const n of r.fields) { const box = $("fld-" + n); if (box) box.hidden = !on; }
 }
 
-function inputFor(f) {
+// 0.39.0 (review m3): probe's --intensity is the shared control (intensity.js), starting at the CLI default 0
+// (Commands is every command's full form; a prefill such as the context menu's sets it); drift keeps its slider
+function isProbeIntensity(path, f) {
+  return Array.isArray(path) && path.length === 1 && path[0] === "probe" && Boolean(f) && f.name === "intensity" && Boolean(M.intensity);
+}
+
+function inputFor(f, c) {
   const id = "f-" + f.name;
+  if (isProbeIntensity(c && c.path, f)) return M.intensity.node(el, { id, value: 0, label: fieldLabel(f).text });
   if (f.widget === "checkbox") return W().switchNode(el, { id, checked: f.default === true, label: fieldLabel(f).text });
   const spec = W().sliderSpec(f);
   if (spec && f.widget === "number") return W().sliderNode(el, id, spec, fieldLabel(f).text);
@@ -500,6 +507,7 @@ function collect(form) {
     const node = $("f-" + f.name);
     if (!node) continue;
     if (f.widget === "checkbox") { if (W().isOn(node)) values[f.name] = true; continue; }
+    if (isProbeIntensity(form.path, f)) { const v = M.intensity.formValue(node.value); if (v) values[f.name] = v; continue; }
     if (node.getAttribute && node.getAttribute("data-slider") === "1") {     // 0.17.0: untouched = omitted (review m6)
       const v = W().readSlider(node);
       if (v !== null && !node.closest("[hidden]")) values[f.name] = v;
@@ -607,7 +615,10 @@ function warningsCopy(h, warnings) {
 }
 
 function planEntryNodes(h, d) {
-  return h("div", {}, d.warnings && d.warnings.length ? warningsCopy(h, d.warnings) : null, d.plan ? planPanel(d, h) : null);
+  // 0.39.0: a probe plan names its intensity; the totals below are the core's for that level
+  const line = M.intensity ? M.intensity.planLine(d) : null;
+  return h("div", {}, line ? h("p", { class: "int-line small", text: line }) : null,
+           d.warnings && d.warnings.length ? warningsCopy(h, d.warnings) : null, d.plan ? planPanel(d, h) : null);
 }
 
 function errorNodes(h, r) {
@@ -671,7 +682,7 @@ function showForm(c) {
     const lb = fieldLabel(f);
     const label = el("label", { for: "f-" + f.name, text: lb.text + (f.required ? " *" : "") },
                      lb.optional ? el("span", { class: "opt", text: " (optional)" }) : null);
-    box.append(el("div", { class: "field", id: "fld-" + f.name }, label, inputFor(f),
+    box.append(el("div", { class: "field", id: "fld-" + f.name }, label, inputFor(f, c),
                   f.help ? el("div", { class: "hint", text: helpText(f.help) }) : null));
   }
   box.addEventListener("input", formChanged);
@@ -1003,6 +1014,8 @@ function prefill(c, values) {
     else if (node.getAttribute && node.getAttribute("data-slider") === "1") { const sp = W().sliderSpec(f); if (sp) W().setSlider(node, sp, v); }
     else if (f && f.widget === "repeat") { (node.tagName === "TEXTAREA" ? node : node.querySelector("textarea")).value = [].concat(v).join("\n"); }
     else node.value = String(v);
+    // 0.39.0: the intensity control's hint and title follow a prefilled level (no bubbling: not a user change)
+    if (node.classList && node.classList.contains("int-select")) node.dispatchEvent(new Event("change", { bubbles: false }));
   }
 }
 
@@ -1062,7 +1075,7 @@ function navSetAll(open) {
   renderNav();
 }
 
-M.advanced = { tree, navSetAll, navState, mount, showStatus, showPointer, showForm, loadLists, loadTree, planPanel, showError, credText, span, fieldLabel, listValues, listWidget,
+M.advanced = { isProbeIntensity, tree, navSetAll, navState, mount, showStatus, showPointer, showForm, loadLists, loadTree, planPanel, showError, credText, span, fieldLabel, listValues, listWidget,
                 keylessTable, removeTable, navTree, navKey, loadNavClosed, saveNavClosed, NAV_CLOSED_KEY, versionTitle,
                 versionRows, confirmState, planEntryNodes, errorNodes, keylessNodes, dryRunNodes, ackInputs,
                 typedCountInput, planBody, watchJob, collect, keylessThenPlan, keySet, sweepShown, SWEEP_ONLY, REMOVE_COLS, FS_O3,
