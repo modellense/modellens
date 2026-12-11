@@ -1004,5 +1004,6 @@ td.anon { color: var(--badge-ok); font-weight: 600; }
 .int-ctl .int-select { max-width: 26em; }
 .int-ctl .int-hint { margin: 0; max-width: 60em; }
 .int-line { margin: 0 0 var(--s2); }
-.umenu button[role="menuitem"] { white-space: nowrap; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+/* 0.39.1: the button item takes the links' font (family and line height) and keeps the menu rule's size and colour */
+.umenu button[role="menuitem"] { white-space: nowrap; font-family: inherit; line-height: inherit; }
 .int-dialog { max-width: 40em; border: 1px solid var(--line); border-radius: var(--radius); padding: var(--s3); background: var(--bg); color: inherit; }

@@ -201,3 +201,171 @@ def load(user: bool = True) -> tuple[list[Endpoint], list[str]]:
 def find(name: str) -> tuple[Endpoint | None, list[str]]:
     eps, warnings = load()
     return next((e for e in eps if e.name == name), None), warnings
+
+
+# ---------------------------------------------------------------- v0.60.0: save endpoints you probed
+
+ADD_HEADER = ("# Your own known endpoints (ModelLens). `mll endpoints add` appends entries here; you may edit the file.\n"
+              "version: 1\nendpoints:\n")
+
+
+def _q(v: str) -> str:
+    return "'" + v.replace("'", "''") + "'"
+
+
+def entry_text(e: dict) -> str:
+    """One entry as block YAML (single-quoted strings), appended under `endpoints:`."""
+    # re-check 2 m1: the name quoted too (`no`/`on`/`null` stay strings)
+    lines = [f"  - name: {_q(e['name'])}", f"    base_url: {_q(e['base_url'])}", f"    api_style: {e['api_style']}",
+             f"    auth: {e['auth']}"]
+    if e.get("local"):
+        lines.append("    local: true")
+    return "\n".join(lines) + "\n"
+
+
+def suggest_name(url: str, taken: set) -> str | None:
+    """A NAME_RE name from the host (`api.kilo.ai` → `kilo`, a local port → `local-8080`), unique against `taken`."""
+    try:
+        u = urlsplit(url)
+        host, port = (u.hostname or "").lower(), u.port
+    except ValueError:
+        return None
+    if host in LOCAL_HOSTS:
+        base = f"local-{port or 80}"
+    else:
+        labels = [x for x in host.split(".") if x]
+        core = [x for x in labels[:-1] if x not in ("api", "www", "inference", "gateway", "llm")] or labels[:1]
+        base = re.sub(r"[^a-z0-9-]+", "-", "-".join(core[-2:])).strip("-")
+    if not base or not base[0].isalpha():
+        base = "ep-" + base
+    base = base[:36].rstrip("-")
+    name, n = base, 2
+    while name in taken or not NAME_RE.fullmatch(name) or HEX_RE.fullmatch(name):
+        name = f"{base}-{n}"
+        n += 1
+        if n > 99:
+            return None
+    return name
+
+
+def entry_for_profile(p: Any, taken: set) -> dict:
+    """The entry a stored endpoint profile suggests: its location (credentials refused), style, auth header (stored
+    `none`, else the style's header) and a suggested name; `problem` says why it cannot be saved (never a key)."""
+    from .detectors import endpoint as ep
+    loc = str(p.target.location or "")
+    style = ep.style_for(loc, p.target.api_style)
+    hdr = ep.stored_auth_header(p)
+    auth = "none" if hdr == ep.NO_AUTH else (hdr if hdr in AUTHS else ("x-api-key" if style == "anthropic" else "bearer"))
+    try:
+        host = (urlsplit(loc).hostname or "").lower()
+    except ValueError:
+        host = ""
+    e = {"name": suggest_name(loc, taken), "base_url": loc, "api_style": style, "auth": auth,
+         "local": host in LOCAL_HOSTS}
+    e["problem"] = check_entry(e)
+    return e
+
+
+def check_entry(e: dict) -> str | None:
+    """The validator's verdict on one entry (None = valid); never echoes a value it refuses."""
+    from .detectors import endpoint as ep
+    if ep.url_credential_problem(str(e.get("base_url") or "")):
+        return "the URL holds user info, a query or a fragment: not saved"
+    try:
+        _entry({k: v for k, v in e.items() if k in KEYS and v not in (None, False)}, 0, "entry")
+    except EndpointFileError as exc:
+        return str(exc).split(": ", 2)[-1]
+    return None
+
+
+def unnamed(profiles: list) -> list[dict]:
+    """Stored endpoint profiles whose location no known endpoint (shipped or user) names, one per `location_key`
+    (the newest profile decides style and auth), each with a suggested entry."""
+    from .detectors import endpoint as ep
+    eps, _ = load()
+    named = {ep.location_key(e.base_url) for e in eps}
+    taken = {e.name for e in eps}
+    seen: dict = {}
+    for p in sorted(profiles, key=lambda x: str(getattr(x, "updated_at", "")), reverse=True):
+        if p.target.kind != "endpoint":
+            continue
+        k = ep.location_key(str(p.target.location or ""))
+        if not k or k in named or k in seen:
+            continue
+        e = entry_for_profile(p, taken)
+        if e["name"]:
+            taken.add(e["name"])
+        seen[k] = {**e, "location_key": k}
+    return list(seen.values())
+
+
+def unnamed_in(store) -> list[dict]:
+    """`unnamed` over a store's endpoint profiles (read only)."""
+    rows = [r for r in store.list() if r.get("kind") == "endpoint"]
+    return unnamed([p for r in rows if (p := store.get(r["id"])) is not None])
+
+
+def add(entries: list[dict], *, dry_run: bool = False) -> list[dict]:
+    """Append entries to the user file: every entry checked first (validator rules, no credential URL, names unique
+    against shipped and user entries, a location no entry names yet); the new text is validated whole before an atomic
+    replace (temp file 0600 + os.replace); comments and existing entries are kept byte for byte. Returns the entries."""
+    from .detectors import endpoint as ep
+    from .paths import mll_home
+    eps, _ = load()
+    names = {e.name for e in eps}
+    keys_ = {ep.location_key(e.base_url) for e in eps}
+    out = []
+    for e in entries:
+        e = {k: e.get(k) for k in ("name", "base_url", "api_style", "auth", "local")}
+        e["local"] = bool(e.get("local"))
+        why = check_entry(e)
+        if why:
+            raise ValueError(f"endpoint {str(e.get('name'))[:40]!r}: {why}")
+        if e["name"] in names:
+            raise ValueError(f"endpoint {e['name']!r}: the name is already known (shipped or in your endpoints.yaml)")
+        k = ep.location_key(e["base_url"])
+        if k in keys_:
+            raise ValueError(f"endpoint {e['name']!r}: an endpoint already names this URL")
+        names.add(e["name"])
+        keys_.add(k)
+        out.append(e)
+    if dry_run or not out:
+        return out
+    p = user_path()
+    if p.is_symlink():                                           # re-check 2 m4: never replace a link with a file
+        raise ValueError(f"{p} is a symbolic link; add the entries by hand")
+    try:
+        if p.resolve() == FILE.resolve() or (p.exists() and os.path.samefile(p, FILE)):
+            raise ValueError(f"{p} is the shipped endpoints file; set MODELLENS_HOME elsewhere")     # re-check 2 m2
+    except OSError:
+        pass
+    old = p.read_text(encoding="utf-8") if p.is_file() else ""
+    if old and not old.endswith("\n"):
+        old += "\n"
+    text = (old or ADD_HEADER) + "".join(entry_text(e) for e in out)
+    if len(text.encode("utf-8")) > MAX_FILE:
+        raise ValueError(f"{p} would be over {MAX_FILE // 1024} KB")
+    try:
+        _anchors(text, str(p))
+        got = validate(yaml.safe_load(text), str(p))
+    except (EndpointFileError, yaml.YAMLError) as exc:
+        raise ValueError(f"{p} cannot be appended to as it is (edit it by hand): {exc}") from None
+    before = len(read_file(p)) if old else 0
+    if len(got) != before + len(out) or [g.name for g in got[before:]] != [e["name"] for e in out]:
+        raise ValueError(f"{p}: the `endpoints:` list is not the last block of the file; add the entries by hand")
+    mll_home()
+    tmp = p.with_name(f".{p.name}.{os.getpid()}.tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, p)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+    return out

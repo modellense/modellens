@@ -83,7 +83,7 @@ print(json.dumps({{"cmds": cmds, "scan": r2.output, "modify": r3.output, "loaded
     assert r.returncode == 0, r.stderr
     out = json.loads(r.stdout.strip().splitlines()[-1])
     assert out["cmds"] == ["alerts", "chat", "check-data", "diff", "doctor", "drift", "endpoints", "evaluate",
-                           "free", "import", "inspect", "list", "notify", "probe", "prompts", "provider",
+                           "free", "import", "inspect", "key", "keys", "list", "notify", "probe", "prompts", "provider",
                            "refdata", "refine", "remove", "route", "scan", "serve",
                            "shell", "show", "triage", "watchlist"]   # 0.9.0 shell, 0.37.0 watchlist, 0.53.0 alerts/notify,
     # 0.17.0 drift, 0.21.0 endpoints, 0.22.0 remove, 0.27.0 provider and route, 0.30.0 triage, 0.33.0 free,

@@ -78,6 +78,12 @@ def anonymous_kind(o: dict) -> str | None:
     return "documented" if is_anonymous(o) else None
 
 
+def last_update(srcs: dict) -> str | None:
+    """The newest successful `free update` of any source (ISO time), or None when none ever succeeded."""
+    ts = [str(r.get("last_ok_at")) for r in (srcs or {}).values() if isinstance(r, dict) and r.get("last_ok_at")]
+    return max(ts) if ts else None
+
+
 def list_doc(provider: str | None = None, source: str | None = None, all_: bool = False, profiles=None) -> dict:
     """v0.54.0: with `profiles` (the catalogue's stored profiles), `saved` = the saved models in the free
     category (`special.free_saved`) that no listed offer links to; a linked one is named under its offer (`saved` on
@@ -98,7 +104,8 @@ def list_doc(provider: str | None = None, source: str | None = None, all_: bool 
     pub = [{**public(o, srcs), "anonymous": anonymous_kind(o)} for o in free_rows]
     un = [{**public(o, srcs), "anonymous": anonymous_kind(o)} for o in un_rows]
     doc = {"offers": pub, "anonymous": un, "attribution": attribution(srcs, offers, shown),
-           "note": f"free per the listing on {as_of or 'no date'}; {WARNING}"}
+           "note": f"free per the listing on {as_of or 'no date'}; {WARNING}",
+           "last_update": last_update(srcs)}           # v0.60.0: the GUI's "over a day old" notice
     if profiles is not None:
         from ..special import _clean, free_saved
         from . import link

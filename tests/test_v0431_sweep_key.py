@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
 """v0.43.1 (owner, backlog 12): a keyed drift sweep follows `probe --targets`' rule P4: the one $MODELLENS_API_KEY goes
-to more than one scheme+host+port only with --same-key-all-hosts; refused (exit 2) before any plan or request."""
+to more than one scheme+host+port only with --same-key-all-hosts. v0.60.0: instead of a refusal, the key goes only to
+bound hosts (`mll keys bind`); the flag binds every host of that run (deprecated)."""
 from __future__ import annotations
 
 import json
@@ -24,25 +25,28 @@ def _run(tmp_path, monkeypatch, fleet, args, key="sk-test-0431-key"):
     return CliRunner().invoke(cli.main, ["--db", str(tmp_path / "db.sqlite"), *args])
 
 
-def test_keyed_sweep_over_two_hosts_is_refused_before_anything(tmp_path, monkeypatch):
+def test_keyed_sweep_over_two_hosts_sends_the_key_to_neither(tmp_path, monkeypatch):
+    """v0.60.0 (check ladder): no refusal any more: an unbound MODELLENS_API_KEY goes to no host of a sweep (each
+    profile runs without it, with a note naming the hosts); the key never reaches two hosts."""
     lz, fleet, pids = _fleet(tmp_path)
     lz.close()
     fleet.log.clear()
-    for extra in ([], ["--plan-only", "--json"]):
-        r = _run(tmp_path, monkeypatch, fleet, ["drift", "--all", "--host-interval", "0", *extra])
-        assert r.exit_code == 2, r.output
-        assert "the key would go to 2 hosts" in r.output and "--same-key-all-hosts" in r.output
-        assert "http://127.0.0.1:1" in r.output and "http://127.0.0.2:1" in r.output
-        assert "sk-test-0431-key" not in r.output
-    assert fleet.log == []                                             # nothing sent
+    r = _run(tmp_path, monkeypatch, fleet, ["drift", "--all", "--host-interval", "0", "--plan-only", "--json"])
+    assert r.exit_code == 0, r.output
+    doc = json.loads(r.stdout)
+    assert [t["credentials"]["sent"] for t in doc["targets"]] == [False] * 4 and doc["needs_confirm"] is False
+    assert "sk-test-0431-key" not in r.output
+    assert fleet.log == []                                             # plan only: nothing sent
 
 
-def test_flag_lets_the_sweep_run_and_plan(tmp_path, monkeypatch):
+def test_flag_binds_the_key_to_every_host_of_that_run(tmp_path, monkeypatch):
     lz, fleet, pids = _fleet(tmp_path)
     lz.close()
     r = _run(tmp_path, monkeypatch, fleet, ["drift", "--all", "--plan-only", "--json", "--same-key-all-hosts"])
     assert r.exit_code == 0, r.output
-    assert len(json.loads(r.output)["targets"]) == 4
+    doc = json.loads(r.stdout)
+    assert len(doc["targets"]) == 4 and all(t["credentials"]["sent"] for t in doc["targets"])
+    assert "deprecated" in r.stderr
     r = _run(tmp_path, monkeypatch, fleet, ["drift", "--all", "--host-interval", "0", "--same-key-all-hosts"])
     assert r.exit_code == 0, r.output
 

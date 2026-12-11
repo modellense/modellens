@@ -311,7 +311,7 @@ def make_plan(command: str, base_url: str, provider: str, model: str | None, api
               stages: list[PlannedStage], part: tuple[int, int] = (1, 1),
               listed_price: dict | None = None, *, auth_header: str | None = None, profile=None,
               no_key: bool | str = False, route_pref: dict | None = None,
-              creds: dict | None = None) -> RequestPlan | None:
+              creds: dict | None = None, ladder: dict | None = None) -> RequestPlan | None:
     """The plan for this command, or None when no plugin listens (then no salt file is ever created).
 
     v0.23.0: in plan-only a plan is always built (`plan_only=True`, no confirm, a key alias that never
@@ -341,7 +341,7 @@ def make_plan(command: str, base_url: str, provider: str, model: str | None, api
             sp_ = stored(profile)
             route_pref = sp_["provider"] if sp_ else None
         with _LOCK:
-            _TARGETS[id(plan)] = (plan, creds, route_pref)
+            _TARGETS[id(plan)] = (plan, creds, route_pref, ladder)
     return plan
 
 
@@ -354,7 +354,7 @@ STAGE_DESTINATIONS = {"host details": "the resolver and the RDAP registries (not
 
 def _target_record(plan: RequestPlan) -> dict:
     with _LOCK:
-        _, creds, route_pref = _TARGETS.pop(id(plan), (None, None, None))
+        _, creds, route_pref, ladder = _TARGETS.pop(id(plan), (None, None, None, None))
     if creds is None:                       # a plan built elsewhere (a plugin's own make_plan): no origin known
         creds = {"sent": None, "reason": "unknown"}
     sent = creds.get("sent") is True
@@ -370,7 +370,21 @@ def _target_record(plan: RequestPlan) -> dict:
            "requests_max": plan.requests_max}
     if route_pref:                          # v0.27.0: only when one is sent (0.26.2's document otherwise)
         out["route_pref"] = route_pref
+    if ladder:                              # v0.60.0: the check ladder of this target (names, never a key)
+        out["ladder"] = ladder
     return out
+
+
+def needs_confirm(targets: list[dict]) -> bool:
+    """v0.60.0: True when any target sends a credential (or may: unknown) or any stage is keyed (a keyed request can
+    cost money). False only for a plan that is anonymous throughout (tier 0/1, local servers without a key)."""
+    for t in targets:
+        if (t.get("credentials") or {}).get("sent") is not False:
+            return True
+        if any(s.get("credentials") != "none" and (s.get("requests_max") is None or s.get("requests_max", 0) > 0)
+               for s in t.get("stages") or []):
+            return True
+    return False
 
 
 def new_record(command: str) -> dict:
@@ -421,8 +435,11 @@ def _plan_only_stop(command_name: str, plans: list, notes=()) -> None:
     record = new_record(command_name)
     record["notes"] += [str(n) for n in notes]
     record.update(PLAN_EXTRA.get() or {})      # v0.53.0 (S6)
+    if record.get("key_vars"):                 # v0.60.0 (owner item 4): names and origins only, never a value
+        record["notes"].append("keys: " + "; ".join(f"{v} → {', '.join(o)}" for v, o in record["key_vars"].items()))
     real = [p for p in plans if p is not None]
     record["targets"] = [_target_record(p) for p in real]
+    record["needs_confirm"] = needs_confirm(record["targets"])      # v0.60.0 (coordination, mll-gui)
     if not real:
         record["notes"].append(LOCAL_NOTE)
     header = PLAN_HEADER.get()

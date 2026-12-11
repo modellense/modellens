@@ -17,7 +17,7 @@ from modellens.testing import FakeAPI
 KEY = "sk-test-v0430-keyrule-0123456789abcdef"
 POLL = "https://gen.pollinations.ai/v1"
 M = "openai-fast"
-QUICK = ["--no-guardrails"]
+QUICK = ["--no-guardrails", "--intensity", "0"]      # v0.60.0: pre-0.60.0 default intensity
 
 
 class Rec(FakeAPI):

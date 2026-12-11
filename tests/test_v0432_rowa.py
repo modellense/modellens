@@ -76,6 +76,8 @@ def test_at1_sweep_notes_the_skipped_profile_and_applies_the_header_to_the_other
         lz.store.save(other)
     finally:
         lz.close()
+    from modellens import keys
+    keys.bind("http://127.0.0.1:9")   # v0.60.0 (owner item 1): a loopback host gets the key once bound
     r = run(tmp_path, monkeypatch, Rec(), ["drift", "--all", "--auth-header", "bearer", "--plan-only", "--json"])
     assert r.exit_code == 0, r.output
     assert "--auth-header not applied to 1 profile that send no key (auth: none)" in r.stderr

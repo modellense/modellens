@@ -676,8 +676,12 @@ def document(profiles: Iterable[ModelProfile], rules: dict, warnings: list[str],
     prow, unlisted = rows(shown, rules, category, ks, extra, runs)
     if kind not in (None, LISTING):
         listed = []
-    return {"watchlist_version": DOC_VERSION, "rules": rules_doc(rules), "rows": prow + listed, "profiles": len(shown),
-            "unlisted": unlisted, "listings": offers, "listings_linked": linked, "warnings": list(warnings)}
+    doc = {"watchlist_version": DOC_VERSION, "rules": rules_doc(rules), "rows": prow + listed, "profiles": len(shown),
+           "unlisted": unlisted, "listings": offers, "listings_linked": linked, "warnings": list(warnings)}
+    if free is not None:                     # v0.60.0: the age of the listing rows (GUI notice)
+        from .free.views import last_update
+        doc["free_last_update"] = last_update(free[0])
+    return doc
 
 
 KINDS = ("file", "endpoint", LISTING)

@@ -4,6 +4,8 @@
 The loop runs on an injected wall clock and waiter: no test sleeps."""
 from __future__ import annotations
 
+import json
+
 import os
 import signal
 import sqlite3
@@ -232,11 +234,10 @@ def test_AT3_B1_second_host_between_runs_is_refused_and_sends_nothing(tmp_path, 
     rows = alert_rows(tmp_path / "db.sqlite")
     assert len(rows) == 2
     d = doc_of(rows[1])
-    assert d["result"] == "error" and d["error_kind"] == "refused"
-    assert len(api.log) == sent["added"]                    # run 2 sent nothing
-    assert "127.0.0.2" not in rows[1]["doc"]                 # the hosts only on stderr
-    lz = lens(tmp_path)
-    assert lz.store.schedule("all")["last_exit"] == 1
+    # v0.60.0 (check ladder): no refusal any more: with two hosts the unbound key goes to neither (run 2 runs unkeyed)
+    assert d["result"] != "error", d
+    assert len(api.log) > sent["added"]
+    assert "127.0.0.2" not in rows[1]["doc"] and "sk-test-0530-loop-key-000" not in rows[1]["doc"]
 
 
 def test_AT2_M2_lock_held_is_a_run(tmp_path, monkeypatch):
@@ -279,8 +280,9 @@ def test_AT3_refusals_exit_2_before_any_plan(tmp_path, monkeypatch):
     lz.close()
     api.log.clear()
     monkeypatch.setenv("MODELLENS_API_KEY", "sk-test-0530-loop-key-000")
-    r = run(db, [*SWEEP, "--every", "1h"])
-    assert r.exit_code == 2 and "--same-key-all-hosts" in r.output and api.log == []
+    r = run(db, [*SWEEP, "--every", "1h", "--plan-only", "--json"])    # v0.60.0: two hosts = the key goes to neither
+    assert r.exit_code == 0, r.output
+    assert {t["credentials"]["sent"] for t in json.loads(r.stdout)["targets"]} == {False} and api.log == []
     assert alert_rows(db) == [] and lens(tmp_path).store.schedule("all") is None
 
 

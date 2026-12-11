@@ -317,9 +317,10 @@ class Analysis:
         if not 0 <= wait <= 30:
             raise AnalysisError(400, "wait out of range")
         key = (kind, model_id, other)
+        idle = one("idle") == "1"          # core 0.60.0: wait for the slot to be free (any kind)
         deadline = time.monotonic() + wait
         with self.cond:
-            while self.current is not None and self.current.key == key and not self.current.done:
+            while self.current is not None and (idle or self.current.key == key) and not self.current.done:
                 left = deadline - time.monotonic()
                 if left <= 0:
                     break

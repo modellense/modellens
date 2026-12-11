@@ -123,6 +123,8 @@ async function showStatus(container) {
   page.append(el("p", {}, "MODELLENS_API_KEY set: ", el("strong", { text: r.data.key_set ? "yes" : "no" }),
     " (the key is never shown, sent to this page, or put on a command line)."));
   page.append(el("div", { class: "panel warn" }, el("strong", { text: "Warning: " }), r.data.warning));
+  const kr = await api("GET", "/api/keys");          // 0.40.0 (core 0.60.0): absent on an older core (503)
+  if (kr && kr.status === 200) page.append(keysPanel(kr.data));
   // 0.17.0 (review m1): the folder browser is an O3 extension too
   page.append(el("p", { class: "muted", text: FS_O3 }));
   page.append(el("p", { class: "muted" }, "Commands (in the Options menu) has a form for every command. Commands that send API requests are " +
@@ -725,6 +727,32 @@ function renderPlanActions(main, c) {
   if (c.label === "probe") main.append(el("p", { id: "plan-hint", class: "hint" }));
 }
 
+// 0.40.0 (core 0.60.0, check ladder): what will run for one target, from the plan's `ladder` object (the CLI's
+// `checks:` line); names and origins only, never a value
+function ladderText(lad) {
+  if (!lad || typeof lad !== "object") return "";
+  const chat = lad.chat_check ? "chat check ✓" : "chat check – (" + String(lad.chat_check_why || "not run") + ")";
+  const k = lad.keyed;
+  const keyed = k && typeof k === "object" ? "keyed (" + String(k.var) + " → " + String(k.origin) + ") ✓"
+    : lad.full_without_key ? "full probe without a key ✓" : "keyed – (no key bound to this host)";
+  return "anonymous ✓ · " + chat + " · " + keyed;
+}
+
+// 0.40.0 (core 0.60.0): the read-only Keys panel (Status): which key variables are set and where each may go
+function keysPanel(doc, h) {
+  h = h || el;
+  const m = (doc && doc.modellens_api_key) || {};
+  const set = ((doc && doc.vars) || []).filter((r) => r.set);
+  const rows = set.map((r) => h("tr", {}, h("th", {}, h("code", { text: M.show(r.var, 60) })),
+                                h("td", { text: (r.origins || []).map((o) => M.show(o, 120)).join(", ") || "-" })));
+  if (m.set) rows.push(h("tr", {}, h("th", {}, h("code", { text: "MODELLENS_API_KEY" })),
+    h("td", { text: ((m.bound || []).concat(m.shape_origins || [])).map((o) => M.show(o, 120)).join(", ") ||
+      "no host bound (tick hosts in New analysis → Probe all, or `mll keys bind HOST`); one target you name gets it" })));
+  return h("div", { class: "keys-panel" }, h("h3", { text: "Keys" }),
+    rows.length ? h("table", { class: "kv keys" }, rows) : h("p", { class: "muted", text: "No key variable is set: every probe runs the anonymous checks." }),
+    h("p", { class: "muted small", text: "Read from the environment mll gui started with; values are never shown. A key goes only to the hosts listed beside it." }));
+}
+
 function credText(cred) {
   if (!cred) return "?";
   if (cred.sent === null || cred.sent === undefined) return "unknown (the plugin built its own plan)";
@@ -746,6 +774,7 @@ function planPanel(d, h) {
     kids.push(h("p", {}, h("strong", { text: M.show(doc.command, 80) + part + ": " + n + (n === "1" ? " request" : " requests") }),
                 M.show(" · provider " + t.provider + (t.model !== null ? " · model " + t.model : t.provider === "rdap" ? "" : " · model (first listed)") + " · host " + t.host_class)));
     kids.push(h("p", {}, "credentials: ", h("code", { text: M.show(credText(t.credentials)) })));
+    if (t.ladder) kids.push(h("p", { class: "plan-ladder" }, "checks: ", h("code", { text: M.show(ladderText(t.ladder), 300) })));
     kids.push(h("ul", {}, (t.stages || []).map((s) => h("li", { text: M.show(s.name, 120) + ": " + span(s.requests_min, s.requests_max) +
       " request(s), output ≤ " + s.max_output_tokens + " tokens" + (s.credentials === "none" ? " (no credentials)" :
       s.credentials === "unknown" ? " (credentials unknown)" : "") }))));
@@ -1075,7 +1104,7 @@ function navSetAll(open) {
   renderNav();
 }
 
-M.advanced = { isProbeIntensity, tree, navSetAll, navState, mount, showStatus, showPointer, showForm, loadLists, loadTree, planPanel, showError, credText, span, fieldLabel, listValues, listWidget,
+M.advanced = { ladderText, keysPanel, isProbeIntensity, tree, navSetAll, navState, mount, showStatus, showPointer, showForm, loadLists, loadTree, planPanel, showError, credText, span, fieldLabel, listValues, listWidget,
                 keylessTable, removeTable, navTree, navKey, loadNavClosed, saveNavClosed, NAV_CLOSED_KEY, versionTitle,
                 versionRows, confirmState, planEntryNodes, errorNodes, keylessNodes, dryRunNodes, ackInputs,
                 typedCountInput, planBody, watchJob, collect, keylessThenPlan, keySet, sweepShown, SWEEP_ONLY, REMOVE_COLS, FS_O3,

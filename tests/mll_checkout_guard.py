@@ -184,5 +184,8 @@ def load_into(namespace: dict) -> None:
     their own."""
     os.environ.setdefault(RESOLVER_OVERRIDE, "{}")
     os.environ.setdefault("MODELLENS_HOSTINFO_TEST_QUIET", "1")    # fix round m5: the test-variable warning stays off
+    # v0.60.0: every --intensity runs every check; tests recorded before 0.60.0 keep the 0.59.0 meaning (level = rarity
+    # cap) through this variable; tests of the new meaning clear it (`test_v0600_intensity.py`)
+    os.environ.setdefault("MODELLENS_TEST_LEVELS_AS_RARITY", "1")
     for name in ("pytest_configure", "pytest_sessionstart", "pytest_sessionfinish", "_mll_checkout_guard"):
         namespace[name] = globals()[name]

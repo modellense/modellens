@@ -24,7 +24,7 @@ from urllib.parse import parse_qs, urlsplit
 import modellens.plugin_api as plugin_api
 from modellens.plugin_api import command_tree, endpoint, scrub
 
-from . import O3_WARNING, __version__, introspect
+from . import O3_WARNING, __version__, color_ok, introspect, o3_console
 from .flows import Flows, Refusal
 from .fsbrowse import FsBrowser, FsRefused
 from .jobs import Runner, clean_text
@@ -85,7 +85,8 @@ WB_OTHER = re.compile(r"^/api/(evals|modjobs)/([^/]*)$")
 POST_ROUTES = {"/api/run": "run", "/api/plan": "plan", "/api/confirm": "confirm", "/api/keyless": "keyless",
                "/api/remove/dry-run": "remove_dry_run", "/api/remove/confirm": "remove_confirm",
               "/api/shell/parse": "shell_parse",      # 0.7.0: parsing only, never a subprocess
-               "/api/probe-all/plan": "probe_all_plan"}           # 0.37.0
+               "/api/probe-all/plan": "probe_all_plan",           # 0.37.0
+               "/api/keys/bind": "keys_bind", "/api/keys/unbind": "keys_unbind"}   # 0.40.0 (core 0.60.0): consent per host
 # 0.8.0: the Chat tab; the session id travels only in these POST bodies and the confirm reply
 CHAT_ROUTES = {"/api/chat/plan": "plan", "/api/chat/confirm": "confirm", "/api/chat/send": "send",
                "/api/chat/stop": "stop", ATTACH_PATH: "attach", "/api/chat/detach": "detach"}    # 0.14.0: attach, detach
@@ -736,7 +737,12 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/probe-all":                     # 0.37.0: in-process, never a capture
                 if set(q) - {"keyed", "host"} or one(q, "keyed") not in (None, "0", "1"):
                     raise Refusal(400, "parameters: keyed=0|1, host=<origin> (repeated)")
-                return app.flows.probe_all_summary(one(q, "keyed") == "1", app.flows.probe_all_hosts(q.get("host")))
+                # 0.40.0 (core 0.60.0): the key per host is the core's (`mll keys`); keyed=0 still runs all anonymous
+                return app.flows.probe_all_summary(one(q, "keyed") != "0", app.flows.probe_all_hosts(q.get("host")))
+            if path == "/api/keys":                          # 0.40.0 (core 0.60.0): names and origins only, never a value
+                if q:
+                    raise Refusal(400, "no parameters")
+                return app.flows.keys_status()
             if path == "/api/modify/status":
                 return app.modify_status()
             if path == "/api/resolve":
@@ -975,7 +981,8 @@ def run(lens, port: int, open_browser: bool, *, out=None, stopper: Stopper | Non
     try:
         t.start()
         say(f"mll gui: {url} (Ctrl-C stops it)")
-        say(O3_WARNING.format(port=app.port))
+        for line in o3_console(app.port, out is None and color_ok(sys.stdout)):    # multiline
+            say(line)
         if plan_first_line(app.plan_first):
             say(plan_first_line(app.plan_first))
         if open_browser:

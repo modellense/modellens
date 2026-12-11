@@ -226,10 +226,12 @@ def test_at2_targets_refused_and_unknown_set(home, tmp_path, monkeypatch):
 
 def test_at2_a_prompt_holding_the_key_is_refused(home, tmp_path, monkeypatch):
     monkeypatch.setenv("MODELLENS_API_KEY", "plainkey-0123456789")          # not a key shape: only send-time catches it
-    put(tmp_path, doc=bad(p0_prompt="my key is plainkey-0123456789"))
+    imp = put(tmp_path, doc=bad(p0_prompt="my key is plainkey-0123456789"))
+    # v0.60.0: every set key variable is masked by `scrub`, so the import itself refuses the set
+    assert imp.exit_code != 0 and "plainkey" not in imp.output, imp.output
     api = FakeAPI(served=M)
     r = mll(tmp_path, "probe", URL, "--model", M, *QUICK, "--prompts", "mine", api=api, monkeypatch=monkeypatch)
-    assert r.exit_code == 2 and "holds a key or token" in r.output and api.log == []
+    assert r.exit_code == 2 and api.log == []
     assert "plainkey" not in r.output
 
 

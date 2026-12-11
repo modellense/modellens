@@ -110,7 +110,11 @@ def real_two_host_stderr(tmp_path) -> tuple[int, str]:
 def test_at5_two_host_refusal_reads_as_the_gui(served, tmp_path):
     app, rec, c = served
     code, err = real_two_host_stderr(tmp_path)
-    assert code == 2 and "--same-key-all-hosts" in err and err.count("\n") >= 3, err
+    # core 0.60.0 (check ladder): no refusal any more: an unbound MODELLENS_API_KEY goes to neither host (a note)
+    assert code == 0 and "is not bound to 2 hosts" in err, err
+    err = ("Usage: mll probe [OPTIONS] [URL|NAME]\nTry 'mll probe --help' for help.\n\nError: --targets line 2: the key "
+           "would go to a second host (http://127.0.0.1:9002; line 1 sends it to http://127.0.0.1:9001): use one file per "
+           "host, or --same-key-all-hosts\n")                                       # the 0.59.0 refusal, for the GUI's rewrite
     rec.on(lambda a: "--plan-only" in a and list_capture(a), code=2, out="", err=err)
     st, doc = plan_list(c, text=TWO_HOSTS, values={})
     # 0.33.0: a CLI refusal on the list is a plain 400 "Line N: …", without the usage text

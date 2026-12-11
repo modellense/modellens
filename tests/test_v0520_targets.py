@@ -109,8 +109,10 @@ def test_U2_url_only_line_never_gets_route_pref_or_auth_header(tmp_path, monkeyp
 def test_U2_P4_still_holds_for_two_model_lines(tmp_path, monkeypatch):
     r = run(tmp_path, ["probe", "--targets", tfile(tmp_path, [f"{H1} {M1}", "http://127.0.0.9:1/v1",
                                                               f"{H2} {M1}"]), "--plan-only"],
-            monkeypatch, Fleet({}), env={"MODELLENS_API_KEY": KEY})
-    assert r.exit_code == 2 and "--targets line 3: the key would go to a second host" in r.output
+            monkeypatch, Fleet({}), env={"MODELLENS_API_KEY": KEY, "MODELLENS_HOME": str(tmp_path / "home")})
+    # v0.60.0: no refusal any more; the unbound key goes to no host of a list naming several
+    assert r.exit_code == 0, r.output
+    assert not any(ln.startswith("credentials:") and "→" in ln for ln in r.output.splitlines()), r.output
 
 
 def test_U2_duplicate_url_only_lines_refused(tmp_path, monkeypatch):
@@ -130,9 +132,13 @@ def test_U4_drift_all_skips_keyless_only_profiles(tmp_path, monkeypatch):
     f.log.clear()
     r = run(tmp_path, ["drift", "--all", "--plan-only"], monkeypatch, f, env={"MODELLENS_API_KEY": KEY})
     assert r.exit_code == 0, r.output
-    assert "note: 1 keyless-only profile not swept (first probed without a key): probe its URL with a MODEL" in r.output
-    assert profs[H2].id in r.output and f.log == []
-    assert sum(ln.startswith("credentials:") for ln in r.output.splitlines()) == 1
+    # v0.60.0: every profile drifts; the keyless-only one never gets the key; owner item 1 (2026-12-11): the
+    # loopback one gets it only once bound (or with --auth key)
+    assert "(part 2 of 2)" in r.output and f.log == []
+    creds = [ln for ln in r.output.splitlines() if ln.startswith("credentials:")]
+    assert sorted(creds) == ["credentials: none (no key bound to this host: `mll keys`)",
+                             "credentials: none (this profile was first probed without a key)"], r.output
+    assert KEY not in r.output
 
 
 # ---------------------------------------------------------------- U3: plugin_api.targets_check

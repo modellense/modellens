@@ -11,7 +11,7 @@ Rules ("the key goes only to the hosts it belongs to", a global keyed / anonymou
   one-key-one-host rule holds without `--same-key-all-hosts`: only for origins the person ticked
   (`hosts`), among the origins of profiles mll measured with a key (an `endpoint:` evidence item);
 - skipped: imported-only profiles (mll never measured them), locations that cannot be sent to, duplicates
-  (same `location_key` + model), anonymous lines that would send nothing."""
+  (the `--targets` reader's identity, `service.target_identity`), anonymous lines that would send nothing."""
 from __future__ import annotations
 
 import hashlib
@@ -111,17 +111,24 @@ def measured_with_key(p) -> bool:
             and any(str(e.source).startswith("endpoint:") for e in p.evidence))
 
 
-def build(lens, *, keyed: bool, key: str | None = None, hosts=()) -> dict:
-    """The parts of one Probe all. `key` defaults to MODELLENS_API_KEY; it decides only `key_set` and the vendor rule.
-    `hosts`: the origins (`origin_text`) the person ticked for the key; every other origin runs anonymous."""
+def build(lens, *, keyed: bool = True, key: str | None = None, hosts=()) -> dict:
+    """The parts of one Probe all.
+
+    v0.60.0 (check ladder): every profile goes in; the key of each origin is `keys.pick`'s (a vendor variable
+    on its vendor's hosts, a vendor-shaped MODELLENS_API_KEY on its vendor's hosts, MODELLENS_API_KEY on the hosts bound
+    with `mll keys bind`), only for profiles mll measured with a key there; every other line runs the anonymous tiers.
+    `hosts` is accepted for older callers and changes no pick (a tick is stored with `keys.bind` first, so the CLI part
+    picks the same key). `key_hosts` lists the origins an unshaped MODELLENS_API_KEY could be bound to (offered, never
+    assumed; `bound` when already bound). `keyed=False` runs everything anonymous. `key` is
+    accepted for older callers and decides only `key_set`."""
     from . import drift as dm
+    from . import keys as km
     from . import listing_paths as lp
     from . import service_probes as sp
-    key = key if key is not None else os.environ.get("MODELLENS_API_KEY")
-    key_set = bool(key)
+    env = (key if key is not None else os.environ.get("MODELLENS_API_KEY") or "").strip() or None
+    key_set = bool(env) or any((os.environ.get(v) or "").strip() for v, _n in km.VARS)
     use_key = bool(keyed and key_set)
-    vendor = key_vendor(key) if use_key else None
-    allowed = vendor_origins(vendor) if vendor else None
+    vendor = key_vendor(env) if use_key else None
     spec = sp.load()
     lpaths = lp.load()[0]
     skipped = {r: 0 for r in SKIP_REASONS}
@@ -154,19 +161,20 @@ def build(lens, *, keyed: bool, key: str | None = None, hosts=()) -> dict:
             skipped["unclean"] += 1
             continue
         o = origin(loc)
-        dup = (ep.location_key(loc), model)
+        from .service import target_identity
+        dup = target_identity(loc, model, style)       # v0.60.0: the CLI's own rule, after the chat-path cut
         if o is None or dup in seen:
             skipped["duplicate" if o is not None else "unclean"] += 1
             continue
         seen.add(dup)
         eligible = use_key and measured_with_key(p)
-        if eligible and allowed is not None and o not in allowed:
-            eligible = False
-            key_elsewhere += 1
-        if eligible:
-            candidates[origin_text(o)] = candidates.get(origin_text(o), 0) + 1
-            eligible = origin_text(o) in ticked
-        if eligible:
+        picked = km.pick(loc, env_value=env or "") if eligible else None   # stored bindings only: the CLI part picks the same
+        if eligible and env and (picked is None or picked.var == km.ENV):
+            if vendor is not None and picked is None:
+                key_elsewhere += 1                      # a vendor-shaped key never goes to another vendor's host
+            elif vendor is None:                        # an unshaped key: offered per host, bound by the person
+                candidates[origin_text(o)] = candidates.get(origin_text(o), 0) + 1
+        if picked is not None:
             header = ep.stored_auth_header(p)
             keyed_groups.setdefault((o, style, header or ""), []).append(_line(loc, model))
             continue
@@ -183,17 +191,20 @@ def build(lens, *, keyed: bool, key: str | None = None, hosts=()) -> dict:
     for (o, style, header) in sorted(keyed_groups, key=lambda g: (origin_text(g[0]), g[1], g[2])):
         for chunk in _cut(keyed_groups[(o, style, header)]):
             parts.append({"kind": "keyed", "style": style, "origin": origin_text(o), "auth_header": header or None,
-                          "lines": chunk, "chat_ok": False})
+                          "lines": chunk, "chat_ok": False, "key_var": getattr(km.pick(origin_text(o) + "/", env_value=env or ""), "var",
+                                                                None)})
     for i, part in enumerate(parts, 1):
         part["n"] = i
         part["count"] = len(part["lines"])
         part["with_model"] = sum(1 for ln in part["lines"] if " " in ln)
-    chosen = sorted(h for h in ticked if h in candidates)
+    bound = set(km.bound())
+    chosen = sorted(h for h in bound if h in candidates)
     digest = hashlib.sha256(json.dumps({"parts": parts, "hosts": chosen}, sort_keys=True,
                                        separators=(",", ":")).encode("utf-8")).hexdigest()
     return {"probe_all_version": VERSION, "keyed": use_key, "key_set": key_set, "key_vendor": vendor,
             "profiles": profiles, "parts": parts, "skipped": skipped, "key_elsewhere": key_elsewhere,
-            "key_hosts": [{"origin": h, "profiles": candidates[h], "ticked": h in ticked} for h in sorted(candidates)],
+            "key_hosts": [{"origin": h, "profiles": candidates[h], "ticked": h in bound,
+                           "bound": h in bound} for h in sorted(candidates)],
             "hosts": chosen, "digest": digest}
 
 

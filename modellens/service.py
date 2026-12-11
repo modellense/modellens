@@ -15,6 +15,7 @@ from typing import Any
 from . import drift as drift_mod
 from . import families
 from . import hooks
+from . import keys
 from .detectors import endpoint as ep
 from .detectors import files
 from .refine import INDICATORS_SOURCE, build_profile, rebuild
@@ -86,10 +87,11 @@ class ProbePrep:
     custom: Any = None                 # v0.44.0: the user's prompt set (`prompt_sets.PromptSet`), read once
     keyless_reason: str | None = None  # v0.52.0 (U): "keyless check: no MODEL on line N" (a URL-only line)
     chat_check: bool = False           # v0.54.0: `--no-key --chat-check`: the anonymous check, last
+    ladder: dict | None = None         # v0.60.0: {anonymous, chat_check, keyed: {var, origin} | None, why}
 
     @property
     def key(self) -> str | None:
-        return self.api_key or os.environ.get("MODELLENS_API_KEY")
+        return self.api_key or keys.env_key()     # v0.60.0 (K1): None in a ladder run
 
 
 @dataclass
@@ -164,6 +166,23 @@ def parse_targets(data: bytes, max_targets: int, max_bytes: int) -> list[tuple[i
     if not out:
         raise ValueError("no targets in the file")
     return out
+
+
+def target_identity(location: str, model: str | None, api_style: str | None) -> tuple:
+    """v0.60.0: the one identity `mll probe --targets` compares two lines by: the base after
+    `endpoint.chat_url_base` (as `prepare_probe` cuts it), its `location_key`, and the model as a family checks it. Probe
+    all dedupes on it, so a part never holds two lines the CLI refuses as the same target."""
+    from . import families
+    fam = families.get(api_style)
+    if fam is not None and model is not None:
+        try:
+            model = fam.check_model(fam.canonical_model(model))
+        except Exception:  # noqa: BLE001 — the CLI refuses that line itself
+            pass
+    loc = str(location)
+    cut = ep.chat_url_base(loc, api_style)
+    base = cut if cut is not None else loc
+    return (ep.location_key(base) or base, model)
 
 
 def shown_target(target: str) -> str:
@@ -836,8 +855,22 @@ class ModelLens:
             return "needs_key"                # review minor: the tier says a key is needed; nothing is sent
         return "anonymous" if not key or target.get("anonymous") else "keyed"
 
+    @staticmethod
+    def free_check_key(target: dict, targets: list[dict], auth: str = "auto", api_key: str | None = None
+                       ) -> str | None:
+        """v0.60.0: the key one offer's check may carry: the caller's (REST, tests), none with --auth
+        anonymous, else the key bound to the offer's origin (`keys.pick`; an unshaped MODELLENS_API_KEY only when every
+        offer is on one origin)."""
+        if api_key is not None:
+            return api_key or None
+        if auth == "anonymous":
+            return None
+        origins = {keys.origin(t["base"]) for t in targets}
+        picked = keys.pick(target["base"], explicit=len(origins) == 1)
+        return picked.key if picked else None
+
     def free_check(self, model: str, source: str | None = None, provider: str | None = None, *,
-                   api_key: str | None = None, transport=None, progress=None) -> dict:
+                   api_key: str | None = None, transport=None, progress=None, auth: str = "auto") -> dict:
         """`mll free check MODEL` (c, owner O-P): one keyed chat request per offer ("Reply with MLL.",
         `max_tokens` 1, no temperature/thinking, no retry, no redirect), the key only to the offer's endpoint
         (`client_for`); stores `usable = {status, at, note}` on the row, never the reply text."""
@@ -847,16 +880,19 @@ class ModelLens:
         from .free import store as fst
         from . import chatcheck as cc
         targets = self.free_check_targets(model, source, provider)
-        key = api_key or os.environ.get("MODELLENS_API_KEY") or None
+        kmap = {id(t): self.free_check_key(t, targets, auth, api_key) for t in targets}   # never inside `t`
         for t in targets:
-            t["mode"] = self.free_check_mode(t, key)
-        foreign = fr.foreign_key(key, {t["endpoint"] for t in targets if t["mode"] == "keyed"})
-        if foreign:
-            raise ValueError(foreign)
+            t["mode"] = self.free_check_mode(t, kmap[id(t)])
+            if auth == "key" and t["mode"] != "keyed":
+                raise ValueError(keys.why_not(t["base"]) + "; nothing was sent")
+        for t in targets:
+            if t["mode"] == "keyed" and (foreign := fr.foreign_key(kmap[id(t)], {t["endpoint"]})):
+                raise ValueError(foreign)
         skipped = [{**t, "usable": None, "nokey": None} for t in targets if t["mode"] == "needs_key"]
         targets = [t for t in targets if t["mode"] != "needs_key"]
         if not targets:
-            raise ValueError("MODELLENS_API_KEY is not set and every offer of this model needs a key; nothing sent")
+            raise ValueError("no key is bound to the hosts of this model's offers and every offer needs a key "
+                             "(`mll keys`); nothing sent")
         # the anonymous check carries no provider pin, so one request per request base answers for every
         # offer of that base and model (as `free update` does); keyed checks stay one per offer (each pinned)
         units: list[tuple[str, dict]] = []
@@ -867,7 +903,7 @@ class ModelLens:
             elif t["base"] not in bases:
                 bases.add(t["base"])
                 units.append(("anonymous", t))
-        plans = [hooks.make_plan("free check", t["base"], "openai", model, key,
+        plans = [hooks.make_plan("free check", t["base"], "openai", model, kmap[id(t)],
                                  [hooks.stage("free:check", 1, 1, [fr.CHECK_PROMPT], fr.CHECK_MAX_TOKENS)],
                                  (i + 1, len(units))) if kind == "keyed" else
                  hooks.make_plan("free check", t["base"], "openai", model, None,
@@ -886,6 +922,7 @@ class ModelLens:
                 body = fr.check_body(model)
                 if t["pin"]:
                     body["provider"] = {"only": [t["pin"]], "allow_fallbacks": False}
+                key = kmap[id(t)]
                 client = ep.client_for(t["base"], model, "openai", key, transport, progress=progress)
                 status, data, note = None, None, None
                 try:
@@ -1092,7 +1129,9 @@ class ModelLens:
                       contributor: str | None = None, no_key: bool = False, auth_header: str | None = None,
                       route_pref: list[str] | None = None, names: bool = False, note=None,
                       media: tuple = (), lpaths: tuple | None = None, prompts: str | None = None,
-                      chat_check: bool = False) -> "ProbePrep":
+                      chat_check: bool = False, auth: str | None = None, skip: tuple = (),
+                      explicit: bool = True, run_bound: tuple | frozenset = (), chat_index: Any = None,
+                      chat_now: float | None = None, lenient: bool = False, bound_only: bool = False) -> "ProbePrep":
         """v0.44.0: `prompts` names a prompt set (`mll prompts`), read and checked here, once (the plan's hash is what
         is sent). v0.35.0: every check and choice of one probe before any request, on the
         caller's thread: with `names` (the CLI) the endpoint name is resolved and the CLI's notes are given to `note`
@@ -1102,6 +1141,14 @@ class ModelLens:
         from . import service_probes as sp
         say = note or (lambda s: None)
         ep.check_url(base_url)      # v0.43.3: before any note, plan, request or write
+        intensity = ep.checks_level(intensity)    # v0.60.0: every level runs every check
+        if auth is not None:                # v0.60.0: the ladder decides the key and the check below
+            if auth not in keys.AUTH_MODES:
+                raise ValueError(f"--auth is one of {', '.join(keys.AUTH_MODES)}")
+            if no_key:
+                auth = "anonymous"
+            no_key, chat_check, api_key = auth == "anonymous", False, None
+        typed_header = auth_header
         if chat_check and not no_key:       # v0.54.0: opt-in, unkeyed only
             raise ep.NoKeyError("--chat-check sends one chat without any credential: it goes with --no-key")
         written = base_url
@@ -1143,6 +1190,15 @@ class ModelLens:
         if (cut := ep.chat_url_base(base_url, api_style)) is not None:     # v0.43.0: before the rest
             say(f"note: {ep.CHAT_URL_NOTE.format(base=ep.escape_control(cut)[:200])}")
             base_url = cut
+        ladder = None
+        if bound_only and explicit and self._stored_target(base_url, model):
+            explicit = False                # owner item 5: a stored target follows the ladder (mll-gui)
+        if auth is not None:                # v0.60.0: the check ladder of this target
+            ladder, no_key, api_key, chat_check = self._ladder(base_url, model, api_style, fam, auth, skip, explicit,
+                                                               run_bound, withhold, auth_header, chat_index, chat_now,
+                                                               say)
+            if no_key and typed_header is None:
+                auth_header = None          # an endpoint name's default header goes with a key only
         if fam is not None and intensity >= 1 and not no_key:
             say(f"note: {fam.name} style: no {families.SKIPPED} (OpenAI and Anthropic style only)")
         if names:
@@ -1159,6 +1215,22 @@ class ModelLens:
                 say(f"warning: {ep.escape_control(w)}")
         common = dict(base_url=base_url, model=model, api_style=api_style, api_key=api_key,
                       intensity=intensity, auth_header=auth_header, written=written, lpaths=tuple(lpaths))
+        if no_key and ladder is not None and auth == "auto":
+            # v0.60.0: the ladder chose the anonymous checks (no key bound to this host): the options that
+            # need a key are refused for one target, dropped with a note on a --targets line (`lenient`)
+            needs = [name for name, on in (("--route-pref", req is not None), ("--contribute", contribute),
+                                           ("--auth-header", auth_header is not None),
+                                           ("--guardrail-level", guardrail_level not in (None, 0)),
+                                           ("--media", bool(media)), ("--prompts", bool(prompts))) if on]
+            if needs and not lenient:
+                raise ep.NoKeyError(f"{keys.why_not(base_url)}: {', '.join(needs)} needs a key; nothing was sent")
+            if needs:
+                say(f"note: no key bound to this host: {', '.join(needs)} not applied (anonymous checks only)")
+                req = None
+                contribute = False
+                auth_header = guardrail_level = None
+                media, prompts = (), None
+                common.update(auth_header=None)
         if no_key:
             if req is not None:
                 raise ep.NoKeyError("--no-key sends no chat request: --route-pref cannot be used with it")
@@ -1185,7 +1257,7 @@ class ModelLens:
             return ProbePrep(**common, style=style, no_key=True, stages=stages,
                              listed_price=self._listed_price(base_url, model, style),
                              plan_text=ep.keyless_plan_text(n, n_lp, 1 if chat_check else 0),
-                             host=host, chat_check=bool(chat_check))
+                             host=host, chat_check=bool(chat_check), ladder=ladder)
         # v0.20.0: 0 none, 1 today's probes, 2 adds the rephrasings; None = 1, or 0 with guardrails=False
         level = ep.resolve_guardrail_level(guardrails, guardrail_level)
         guardrails = level > 0
@@ -1220,7 +1292,7 @@ class ModelLens:
         spec = sp.load()
         n_kl = len(sp.keyless_probes(spec, intensity, style))
         n_dp = len(sp.data_policy_probes(spec, intensity, style))
-        keyed = bool(api_key or os.environ.get("MODELLENS_API_KEY")) and not withhold
+        keyed = bool(api_key or keys.env_key()) and not withhold
         # v0.48.0 (R3): ollama/tgi/llamacpp send no key by default; v0.48.1: from the typed header only,
         # as the probe's client and its plan's credential line (a probe never reuses a stored header)
         if fam is not None and ep.effective_auth_header(style, auth_header, None) == ep.NO_AUTH:
@@ -1232,8 +1304,13 @@ class ModelLens:
                                  keyless=n_kl, data_policy=n_dp, generation=pref is not None,
                                  media=tuple(media), paths_nokey=lp_n[0], paths_key=lp_n[1], custom=custom,
                                  routes=n_rt)
+        if chat_check:                      # v0.60.0: tier 1 of a keyed probe, sent without any credential
+            from . import chatcheck
+            from . import free as fr
+            stages.append(hooks.stage(chatcheck.STAGE, 1, 1, [fr.CHECK_PROMPT], fr.CHECK_MAX_TOKENS))
         host = self._host_stage(stages, base_url, intensity)
-        return ProbePrep(**common, style=style, no_key=False, stages=stages, host=host,
+        return ProbePrep(**common, style=style, no_key=False, stages=stages, host=host, ladder=ladder,
+                         chat_check=bool(chat_check),
                          listed_price=self._listed_price(base_url, model, style),
                          plan_text=ep.plan_line("probe", ep.probe_expected(spec, style, guardrails,
                                                                            intensity, level, pref is not None,
@@ -1242,6 +1319,69 @@ class ModelLens:
                                                                            n_rt)),
                          level=level, guardrails=guardrails, pref=pref, contribute=contribute,
                          contributor=contributor, media=tuple(media), custom=custom)
+
+    def _stored_target(self, base_url, model) -> bool:
+        """Owner item 5: a stored endpoint profile of this target (`find_by_target`: every spelling `location_key`
+        folds), as resolved here (after NAME resolution and the chat-path cut)."""
+        try:
+            return self.stored_at(base_url) is not None
+        except Exception:  # noqa: BLE001 — unreadable = treat as stored (the safe side)
+            return True
+
+    def stored_at(self, url):
+        """Re-check 2 (M1, M2): the newest stored endpoint profile at this location by `location_key` alone (any model,
+        any style), or None."""
+        from .detectors.endpoint import location_key
+        k = location_key(str(url))
+        if not k:
+            return None
+        for r in self.store.list():               # newest updated_at first
+            if r.get("kind") == "endpoint" and location_key(str(r.get("location") or "")) == k:
+                return self.store.get(r["id"])
+        return None
+
+    def _ladder(self, base_url, model, api_style, fam, auth, skip, explicit, run_bound, withhold, auth_header,
+                chat_index, chat_now, say) -> tuple:
+        """v0.60.0: (ladder info, no_key, api_key, chat_check) of one target. A key only from `keys.pick` for
+        this origin; without one a remote host gets the anonymous probe (tiers 0+1) and a loopback/private host, a NAME
+        of an `auth: none` endpoint or a keyless family the full probe without a key (as before). The anonymous check
+        (tier 1) when a model is known, the style is OpenAI/Anthropic, the host is remote, it is due (once a day) and not skipped."""
+        import time as _time
+
+        from . import chatcheck
+        style = ep.style_for(base_url, api_style)
+        picked = None
+        if auth != "anonymous" and not withhold:
+            picked = keys.pick(base_url, explicit=explicit, run_bound=run_bound)
+        if auth == "key" and picked is None:
+            raise ep.NoKeyError(keys.why_not(base_url) + "; nothing was sent")
+        local = hooks.host_class(base_url) in ("loopback", "private")
+        fam_nokey = fam is not None and ep.effective_auth_header(style, auth_header, None) == ep.NO_AUTH
+        no_key = picked is None and (auth == "anonymous" or not (local or withhold or fam_nokey))
+        env = os.environ.get(keys.ENV)
+        if picked is None and auth == "auto" and env and keys.shape_vendor(env) and not withhold:
+            say(f"note: MODELLENS_API_KEY looks like a {keys.shape_vendor(env)} key: not sent to "
+                f"{keys.origin_text(keys.origin(base_url)) if keys.origin(base_url) else 'this host'} (`mll keys bind "
+                "HOST` to send it there)")
+        why = None
+        chat = False
+        if "chat-check" in skip:
+            why = "skipped"
+        elif not model:
+            why = "no model"
+        elif fam is not None or not chatcheck.checkable(style):
+            why = f"{style} style"
+        elif local:                         # tier 1 runs by itself on remote hosts only
+            why = "local host"
+        else:
+            index = chat_index if chat_index is not None else chatcheck.Index(self)
+            now = chat_now if chat_now is not None else _time.time()
+            chat = chatcheck.due(index, chatcheck.base_key(base_url, style), model, now)
+            why = None if chat else "checked in the last 24 h"
+        info = {"anonymous": True, "chat_check": chat, "chat_check_why": why,
+                "keyed": {"var": picked.var, "origin": picked.origin, "rule": picked.rule} if picked else None,
+                "full_without_key": picked is None and not no_key}
+        return info, no_key, (picked.key if picked else None), chat
 
     @staticmethod
     def _host_stage(stages: list, base_url: str, intensity: int) -> str | None:
@@ -1268,10 +1408,11 @@ class ModelLens:
         """The probe's request plan (part i of n of one guarded command); main thread."""
         if prep.no_key:
             return hooks.make_plan("probe", prep.base_url, prep.style, prep.model, None, prep.stages, part,
-                                   listed_price=prep.listed_price, no_key=prep.keyless_reason or True)
+                                   listed_price=prep.listed_price, no_key=prep.keyless_reason or True,
+                                   ladder=prep.ladder)
         return hooks.make_plan("probe", prep.base_url, prep.style, prep.model, prep.key, prep.stages, part,
                                listed_price=prep.listed_price, auth_header=prep.auth_header,
-                               route_pref=prep.pref["provider"] if prep.pref else None)
+                               route_pref=prep.pref["provider"] if prep.pref else None, ladder=prep.ladder)
 
     def measure_probe(self, prep: "ProbePrep", transport=None, *, progress=None,
                       plan_shown: bool = False) -> tuple[list[Evidence], dict]:
@@ -1287,6 +1428,14 @@ class ModelLens:
                                          transport, progress=progress, intensity=prep.intensity,
                                          guardrail_level=prep.level, auth_header=prep.auth_header, route_pref=prep.pref,
                                          plan_shown=plan_shown, media=prep.media, lpaths=prep.lpaths, custom=prep.custom)
+        if prep.chat_check:                 # v0.60.0: tier 1, last, through a client that holds no key
+            from . import chatcheck
+            c = chatcheck.client(prep.base_url, details.get("model") or prep.model, prep.style, transport,
+                                 progress=progress)
+            res = chatcheck.send(c)
+            ev += chatcheck.evidence(res)
+            details["chat_check"] = chatcheck.value(res)
+            details["calls"] = (details.get("calls") or 0) + c.http_requests
         # v0.52.1: a served id or header that echoes the key is never stored
         return scrub_evidence(ev, [prep.key, prep.api_key, os.environ.get("MODELLENS_API_KEY")]), details
 
@@ -1318,7 +1467,8 @@ class ModelLens:
               contribute: str | None = None, contributor: str | None = None, no_key: bool = False,
               auth_header: str | None = None, route_pref: list[str] | None = None, names: bool = False,
               note=None, media: tuple = (), prompts: str | None = None,
-              chat_check: bool = False) -> tuple[ModelProfile, dict]:
+              chat_check: bool = False, auth: str | None = None, skip: tuple = (),
+              bound_only: bool = False) -> tuple[ModelProfile, dict]:
         """v0.21.0: `no_key` sends no credential at all (keyless reconnaissance only); `auth_header`
         (Anthropic style) x-api-key or bearer. A keyed probe whose first chat gets 401/403 stores what it
         learned before (stage-wise) and re-raises `endpoint.AuthRejected` with `profile_id` set.
@@ -1326,7 +1476,8 @@ class ModelLens:
         prep = self.prepare_probe(base_url, model, api_style, api_key, guardrails, guardrail_level=guardrail_level,
                                   intensity=intensity, contribute=contribute, contributor=contributor,
                                   no_key=no_key, auth_header=auth_header, route_pref=route_pref,
-                                  names=names, note=note, media=media, prompts=prompts, chat_check=chat_check)
+                                  names=names, note=note, media=media, prompts=prompts, chat_check=chat_check,
+                                  auth=auth, skip=tuple(skip), bound_only=bound_only)
         return self.run_probe(prep, transport, progress=progress)
 
     def run_probe(self, prep: "ProbePrep", transport=None, *, progress=None) -> tuple[ModelProfile, dict]:
@@ -1337,6 +1488,9 @@ class ModelLens:
                 ev, details = self.measure_probe(prep, transport, progress=progress)
                 if (hd := self._host_details([prep], transport, progress)):
                     details["host_details"] = hd
+            details["no_key"] = True            # v0.60.0: the ladder may choose this path by itself
+            if prep.ladder:
+                details["ladder"] = prep.ladder
             return self._store_keyless(prep, ev, details)
         with hooks.command("probe", plan):   # v0.16.0: plugins may price or refuse it before any request
             try:
@@ -1379,7 +1533,15 @@ class ModelLens:
             note = ep.level_note(ev)
             if note and ep.not_good(note[1]):
                 details["guardrail_stopped"] = note[1]
+        from . import chatcheck as _cc      # v0.60.0: this run's anonymous check follows chatcheck.merge
+        chat_new = [e for e in ev if _cc.is_chat_source(e.source)]
         ev, keep_keyless = self._keyless_kept(existing, ev, details.get("keyless"))
+        if chat_new:
+            old_chat = [e for e in (existing.evidence if existing else []) if _cc.is_chat_source(e.source)]
+            merged_chat = _cc.merge(old_chat, chat_new)
+            ev = ev + merged_chat
+            prev_keep = keep_keyless
+            keep_keyless = (lambda e, _k=prev_keep: False if _cc.is_chat_source(e.source) else _k(e))
         ev, keep_policy = self._routing_kept(existing, ev, details, pref)
         ev, keep_media = self._media_kept(existing, ev, details.get("media"))
         replaced = {e.source for e in ev}
@@ -1623,7 +1785,7 @@ class ModelLens:
                 temperature_ok: bool | None = None, *, progress=None, auth_header: str | None = None, profile=None,
                 route_pref=None):
         style = style or ("anthropic" if "anthropic.com" in url else "openai")
-        c = ep.client_for(url, model, style, api_key or os.environ.get("MODELLENS_API_KEY"),
+        c = ep.client_for(url, model, style, api_key or keys.env_key(),
                           transport or ep.requests_transport, auth_header=auth_header, profile=profile,
                           temperature_ok=temperature_ok, progress=progress, route_pref=route_pref)
         if not c.model:
@@ -1739,22 +1901,25 @@ class ModelLens:
     # ---- drift (v0.17.0)
     def drift(self, pid: str, *, intensity: int | None = None, transport=None,
               api_key: str | None = None, auth_header: str | None = None,
-              route_pref: list[str] | None = None, progress=None):
+              route_pref: list[str] | None = None, progress=None, ladder: dict | None = None,
+              chat_now: float | None = None):
         """Re-measure the cheap signals of an endpoint profile and compare them with the previous ones."""
         return drift_mod.run(self, pid, intensity=intensity, transport=transport,
-                             api_key=api_key, progress=progress, auth_header=auth_header, route_pref=route_pref)
+                             api_key=api_key, progress=progress, auth_header=auth_header, route_pref=route_pref,
+                             ladder=ladder, chat_now=chat_now)
 
     def drift_many(self, pids: list[str], *, intensity: int | None = None, transport=None,
                    api_key: str | None = None, auth_header: str | None = None, route_pref: list[str] | None = None,
                    repeat: int = 1, jitter: float = 0.0, host_interval: float | None = None, progress=None,
                    on_row=None, state: dict | None = None, strict: bool = False, parallel: int = 1, on_note=None,
-                   chat: dict | None = None):
+                   chat: dict | None = None, ladder: dict | None = None):
         """v0.30.0: drift over several endpoint profiles and/or `repeat` runs each, guarded once as parts of one
         command (exact IDs; the CLI resolves prefixes). Returns one `drift.SweepRow` per profile."""
         return drift_mod.run_many(self, list(pids), intensity=intensity, transport=transport,
                                   api_key=api_key, auth_header=auth_header, route_pref=route_pref, repeat=repeat,
                                   jitter=jitter, host_interval=host_interval, progress=progress, on_row=on_row,
-                                  state=state, strict=strict, parallel=parallel, on_note=on_note, chat=chat)
+                                  state=state, strict=strict, parallel=parallel, on_note=on_note, chat=chat,
+                                  ladder=ladder)
 
     def drift_prune(self, pid: str, keep: int, *, dry_run: bool = False) -> dict:
         """v0.30.0: keep the newest `keep` history rows plus every change row, its predecessor and each stage's
@@ -1834,7 +1999,7 @@ class ModelLens:
                                  "it first)")
             sp.model_path(p.target.model_hint)           # A10: a hostile model id is refused before any request
             probes = sp.data_policy_probes(sp.load(), 9, style)
-            key = api_key or os.environ.get("MODELLENS_API_KEY")
+            key = api_key or keys.env_key()
             plan = hooks.make_plan("route suggest", p.target.location, style, p.target.model_hint, key,
                                    [hooks.stage("data policy", 0, len(probes))], profile=p)
             with hooks.command("route suggest", plan):
@@ -2008,7 +2173,9 @@ class ModelLens:
             return EndpointEvaluator(p.target.location, p.target.model_hint, p.target.api_style, transport=transport,
                                      temperature_ok=known,
                                      # v0.52.1: evaluate and mll-modify compare get no key either
-                                     auth_header=ep.NO_AUTH if ep.keyless_profile(p) else ep.stored_auth_header(p),
+                                     # v0.60.0: nor an imported-only profile (mll never measured it)
+                                     auth_header=ep.NO_AUTH if (ep.keyless_profile(p) or drift_mod.imported_only(p))
+                                     else ep.stored_auth_header(p),
                                      route_pref=eff if eff else "none", retry_budget=retry_budget)
         loc = Path(p.target.location)
         if not (loc.is_dir() and (loc / "config.json").exists()):
@@ -2053,7 +2220,7 @@ class ModelLens:
             if (rs := ep.retry_stage(stages, p.target.api_style or "openai")) is not None:     # v0.43.0 (M4)
                 stages.append(rs)
             plan = hooks.make_plan("evaluate", p.target.location, p.target.api_style or "openai", p.target.model_hint,
-                                   os.environ.get("MODELLENS_API_KEY"), stages,
+                                   None if drift_mod.imported_only(p) else keys.env_key(), stages,
                                    listed_price=self._listed_price(p.target.location, p.target.model_hint),
                                    profile=p, route_pref=_plan_pref(resolved))
         with hooks.command("evaluate", plan):

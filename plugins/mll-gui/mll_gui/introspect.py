@@ -11,7 +11,8 @@ import re
 EXCLUDED = {"serve": "a network server: use the terminal", "shell": "the interactive shell: use the terminal",
             "gui": "this GUI", "!": "shell only",
             # 0.8.0: owned by the model's Chat tab (plan → confirm → a server-side session)
-            "chat": "owned by the Chat tab: open the model and use its Chat tab (key 8)"}
+            "chat": "owned by the Chat tab: open the model and use its Chat tab (key 8)",
+            "key": "the old name of `keys` (hidden)"}
 SECRET_REASON = "takes a secret: use the terminal"
 # flags the flows set: never ordinary fields, refused when a client sends them
 FLOW_OWNED = ("yes", "force", "dry_run", "plan_only")
@@ -65,7 +66,9 @@ def find(tree: list, path) -> dict | None:
 
 # 0.19.0: the writing `prompts` subcommands belong to the Prompt sets view (typed confirm, the
 # server's own file); Advanced and the palette never run them
-EXCLUDED_SUB = {("prompts", "import"): "owned by the Prompt sets view (#/prompts)",
+EXCLUDED_SUB = {("keys", "bind"): "a key's hosts are ticked in New analysis → Probe all, or `mll keys bind` in the terminal",
+                ("keys", "unbind"): "a key's hosts are unticked in New analysis → Probe all, or `mll keys unbind` in the terminal",
+                ("prompts", "import"): "owned by the Prompt sets view (#/prompts)",
                 ("prompts", "remove"): "owned by the Prompt sets view (#/prompts)",
                 ("prompts", "new"): "owned by the Prompt sets view (#/prompts)",
                 # 0.19.3 (backlog 176): mll-proxy's listener runs until Ctrl-C and would hold the run slot; 0.20.0: the

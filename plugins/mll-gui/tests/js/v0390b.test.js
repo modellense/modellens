@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
 // mll-gui 0.39.0 (plan, review M2): actions without a form (shell.consoleRun:
-// menus, Map keys and buttons, the endpoint ↻) take the Options default intensity; a default of 2 or more never runs
+// menus, Map keys and buttons, the endpoint ↻) take the Options default intensity; the level no longer decides Run now (0.39.1)
 // from one click with Plan first off: it stops at the plan. A typed console line is sent as typed. The DOM stub and the
 // recorded console/API are 0.34.2's (v0342.test.js).
 "use strict";
@@ -116,20 +116,19 @@ test("AT3: a console probe gets the Options default; drift and show never do; 0 
   });
 });
 
-test("review M2: Plan first off: a default of 2 or more stops at the plan (no skip_plan); 1 still runs now", async () => {
-  await withDefault("2", async () => {
-    const hs = await withPlanFirst(false, planReply, () => M.consoleRun(["probe"], { base_url: EP.location, no_key: true }, "plan"));
-    const p = plans(hs);
-    assert.strictEqual(p.length, 1);
-    assert.ok(!p[0].body.skip_plan, "planned first");
-    assert.strictEqual(p[0].body.values.intensity, "2");
-  });
-  await withDefault("1", async () => {
-    const hs = await withPlanFirst(false, ranReply, () => M.consoleRun(["probe"], { base_url: EP.location, no_key: true }, "plan"));
-    assert.strictEqual(plans(hs)[0].body.skip_plan, true);
-  });
-  await withDefault("8", async () => {          // drift is not a probe: Run now as before
+test("0.39.1 ladder: Plan first off: a stored default runs now with its level on the argv (the server's stops still apply)", async () => {
+  for (const d of ["2", "8"]) {
+    await withDefault(d, async () => {
+      const hs = await withPlanFirst(false, ranReply, () => M.consoleRun(["probe"], { base_url: EP.location, no_key: true }, "plan"));
+      const p = plans(hs);
+      assert.strictEqual(p.length, 1);
+      assert.strictEqual(p[0].body.skip_plan, true);
+      assert.strictEqual(p[0].body.values.intensity, d);
+    });
+  }
+  await withDefault("8", async () => {          // drift is not a probe: no intensity added
     const hs = await withPlanFirst(false, ranReply, () => M.consoleRun(["drift"], { pid: A }, "plan"));
     assert.strictEqual(plans(hs)[0].body.skip_plan, true);
+    assert.ok(!("intensity" in plans(hs)[0].body.values));
   });
 });

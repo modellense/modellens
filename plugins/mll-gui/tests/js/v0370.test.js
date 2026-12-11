@@ -40,10 +40,11 @@ test("P5: the parts query and a part's plan body: never the lines; hosts only wi
   const N = M.newAnalysis;
   assert.strictEqual(N.probeAllQuery(false, []), "/api/probe-all?keyed=0");
   assert.strictEqual(N.probeAllQuery(true, ["https://b:443", "http://a:80"]), "/api/probe-all?keyed=1&host=https%3A%2F%2Fb%3A443&host=http%3A%2F%2Fa%3A80");
+  // 0.40.0 (core 0.60.0): no chat_check and no hosts in the body: ticks are stored bindings, the chat check is automatic
   const anon = N.probeAllBody({ keyed: false, chat: true, hosts: new Set(["x"]), doc: { digest: "d1" } }, 2, ["w"]);
-  assert.deepStrictEqual(anon, { keyed: false, part: 2, digest: "d1", chat_check: true, acks: ["w"] });
+  assert.deepStrictEqual(anon, { keyed: false, part: 2, digest: "d1", acks: ["w"] });
   const keyed = N.probeAllBody({ keyed: true, chat: false, hosts: new Set(["https://b:443", "https://a:443"]), doc: { digest: "d2" } }, 1);
-  assert.deepStrictEqual(keyed, { keyed: true, part: 1, digest: "d2", chat_check: false, acks: [], hosts: ["https://a:443", "https://b:443"] });
+  assert.deepStrictEqual(keyed, { keyed: true, part: 1, digest: "d2", acks: [] });
   assert.ok(!("lines" in keyed) && !("targets_text" in keyed));
 });
 
@@ -235,7 +236,8 @@ test("browser check: a missing value reads '-'; Probe all's key hint follows the
   const tds = find(t, (n) => n.tag === "td" && n.props.text === "-");
   assert.ok(tds.length >= 4);
   const na = read("newanalysis.js");
-  assert.ok(na.includes("keyHint.textContent = keyHintText()") && na.includes("On: your key goes only to the hosts you tick below"));
+  // 0.40.0 (core 0.60.0): no Use my key switch any more; a tick is stored (`mll keys bind`)
+  assert.ok(!na.includes("Use my key\"") && na.includes("A tick is kept (`mll keys bind`)"));
   assert.ok(read("newanalysis.js").includes("el(\"tr\", { class: \"pa-host-row\" }"));   // one table row per host
 });
 
@@ -255,9 +257,9 @@ test("owner: Tick all ticks exactly the offered hosts and nothing else; off clea
   assert.strictEqual(N.allTicked(on, kh), true);
   assert.strictEqual(N.allTicked(new Set(["https://a:443"]), kh), false);
   assert.strictEqual(N.allTicked(new Set(), []), false);
-  // the body still names each ticked host: one keyed part per host, never a same-key-all-hosts flag
+  // 0.40.0 (core 0.60.0): a tick is a stored binding, so the body names no host; never a same-key-all-hosts flag
   const b = N.probeAllBody({ keyed: true, chat: false, hosts: on, doc: { digest: "d" } }, 1);
-  assert.deepStrictEqual(b.hosts, ["https://a:443", "https://b:443"]);
+  assert.ok(!("hosts" in b));
   assert.ok(!("same_key" in b) && !("same_key_all_hosts" in b));
 });
 

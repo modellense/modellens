@@ -370,7 +370,7 @@ def test_at4_cli_text_json_filters_rules_and_exit_codes(tmp_path, home, monkeypa
     assert r.exit_code == 0
     doc = json.loads(r.stdout)
     assert list(doc) == ["watchlist_version", "rules", "rows", "profiles", "unlisted", "listings", "listings_linked",
-                         "warnings"]                                  # v0.38.0 (AT0): two keys, version 2
+                         "warnings", "free_last_update"]              # v0.38.0 (AT0); v0.60.0 adds the store's age
     assert doc["watchlist_version"] == 2 and doc["rules"]["watchlist_version"] == 1 and doc["profiles"] == 16
     assert doc["listings"] == 0 and doc["listings_linked"] == 0 and doc["unlisted"] == 5 and doc["warnings"] == []
     assert all(list(row) == ["id", "name", "kind", "categories", "confidence", "date", "items"] for row in doc["rows"])

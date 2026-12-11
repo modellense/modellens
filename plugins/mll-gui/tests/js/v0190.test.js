@@ -67,14 +67,14 @@ test("wizard: the probe field for --prompts comes from the tree (null on an olde
 test("wizard: the review says each choice in words", () => {
   const lines = Object.fromEntries(W.reviewLines(W.initial({ base_url: "https://h.test/v1", auth_header: "bearer", intensity: "2",
                                                              guardrail_level: "0", no_tokenizer: true, prompts: "mine" }), true));
-  assert.match(lines.Credentials, /MODELLENS_API_KEY.*Authorization: Bearer/);
-  assert.match(lines.Intensity, /^2: .*listing paths/);
+  assert.match(lines.Credentials, /key bound to this endpoint's origin.*Authorization: Bearer/);   // 0.40.0 (core 0.60.0)
+  assert.match(lines.Intensity, /^2: .*same as 0 for now/);
   assert.match(lines.Guardrails, /level 0/);
   assert.match(lines.Tokenizer, /off/);
   assert.match(lines["Custom prompts"], /mine/);
   const nk = Object.fromEntries(W.reviewLines(W.initial({ base_url: "x", no_key: true }), true));
-  assert.match(nk.Credentials, /nothing secret is sent/);
-  assert.match(W.intensityText(7), /add nothing more today/);   // 0.39.0: one text per level band, intensity.js
+  assert.match(nk.Credentials, /anonymous only: no credential is sent/);
+  assert.match(W.intensityText(7), /same as 0 for now/);   // 0.39.1: the ladder's texts, from intensity.js only
 });
 
 const PROFILE = { model_id: "0123456789ab", kind: "endpoint", location: "https://api.example.test/v1", model_hint: "m-1", api_style: "openai",

@@ -105,12 +105,13 @@ def targets_check(text: str) -> dict:
             "targets": [{"line": n, "target": t, "model": m, "keyless": m is None} for n, t, m in rows]}
 
 
-def probe_all(lens, keyed: bool = False, hosts=()) -> dict:
+def probe_all(lens, keyed: bool = True, hosts=()) -> dict:
     """v0.57.0 (api 2 addition, read-only): every stored endpoint profile as `--targets` parts
     (`probeall.build`): anonymous parts (`--no-key`) and, when `keyed` and MODELLENS_API_KEY is set, keyed parts of one
     credential origin each, only for the origins in `hosts` the person ticked among `key_hosts` (profiles mll measured
     with a key; a key whose shape names a vendor: that vendor's origins only). Sends nothing; the key is read here and
-    never returned."""
+    never returned. v0.60.0: the key per origin is `keys.pick`'s (vendor variables, `mll keys bind`); `keyed` defaults
+    to True and `hosts` changes no pick (`probeall.build`)."""
     from . import probeall
     return probeall.build(lens, keyed=bool(keyed), hosts=tuple(hosts or ()))
 
@@ -157,7 +158,8 @@ def known_values() -> dict:
             "free_sources": [s.name for s in free_sources.all_sources()],
             "api_styles": list(families.STYLES),
             "thinking_styles": list(families.THINKING_STYLES),
-            "keyless_stages": list(_hooks.KEYLESS_STAGES)}
+            "keyless_stages": list(_hooks.KEYLESS_STAGES),
+            "intensity_levels": intensity_levels()}          # v0.60.0
 
 
 def free_providers() -> list[str]:
@@ -306,6 +308,18 @@ def endpoint_saved_counts(profiles) -> dict:
     from . import special
     try:
         return special.saved_counts(profiles)
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def endpoint_suggestions(store) -> dict:
+    """v0.60.0 (api 2 addition, read-only): {`location_key`: suggested endpoints.yaml entry} for the
+    stored endpoint profiles no known endpoint names: `name`, `base_url`, `api_style`, `auth`, `local`, `problem` (None or
+    why `mll endpoints add` would refuse it). Reads the given store only; never raises ({} on any failure)."""
+    from . import endpoints
+    try:
+        return {r["location_key"]: {k: r[k] for k in ("name", "base_url", "api_style", "auth", "local", "problem")}
+                for r in endpoints.unnamed_in(store)}
     except Exception:  # noqa: BLE001
         return {}
 
@@ -607,3 +621,37 @@ def passive_record(command: str, *, provider: str, model: str | None, key: str |
             error=escape_control(scrub(str(error), keys))[:300] if error else None,
             host_class=None if host_class is None else str(host_class)[:64])
     _hooks.deliver_passive(make)
+
+
+# ---------------------------------------------------------------- v0.60.0 (api 2 additions, read-only)
+def intensity_levels() -> dict:
+    """The one description of `--intensity` 0-9 (`endpoint.INTENSITY_LEVELS`): today every level runs every check; 1-9
+    are reserved for later extra behaviour. Keys are strings ("0".."9") for JSON."""
+    from .detectors.endpoint import INTENSITY_LEVELS
+    return {str(k): v for k, v in INTENSITY_LEVELS.items()}
+
+
+def key_status() -> dict:
+    """`mll keys --json`: which key variables are set, where each may go, the bound hosts; never a value."""
+    from . import keys
+    return keys.status()
+
+
+def evidence_tier(source: str) -> str:
+    """The check-ladder tier of an evidence source (`keys.tier_of`): "0 anonymous", "1 chat check", "2 full probe",
+    or correction, imported, reference, derived."""
+    from . import keys
+    return keys.tier_of(source)
+
+
+def key_bind(host: str) -> tuple[str, bool]:
+    """v0.60.0: bind MODELLENS_API_KEY to one origin (`mll keys bind`; stores the origin only, never a value). Returns
+    (origin text, changed); ValueError for a host that cannot be read."""
+    from . import keys
+    return keys.bind(host)
+
+
+def key_unbind(host: str) -> tuple[str, bool]:
+    """v0.60.0: `mll keys unbind` (the origin only)."""
+    from . import keys
+    return keys.unbind(host)

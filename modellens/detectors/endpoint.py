@@ -22,6 +22,7 @@ import yaml
 
 from .. import families
 from .. import hooks
+from ..keys import env_key as _env_key
 from .. import signatures as sig
 from .. import tlsinfo
 from ..progress import Progress, usage_of
@@ -74,6 +75,23 @@ READ_CHUNK = 65536            # decoded bytes per read: the cap is overshot by a
 LISTING_TOO_LARGE = "listing larger than 8 MiB; not read"
 LISTING_ENTRY_PAST_CAP = "the model's listing entry came after 8 MiB of kept listing; not read"
 THINKING_HEADROOM = 1024      # v0.15.1: extra output tokens when a model cannot stop thinking
+
+# v0.60.0: --intensity no longer caps the checks. Every level runs every check (what level 9 ran in
+# 0.59.0: all service probes, data-policy and listing-path requests, API routes, host details); levels 1-9 are accepted
+# and reserved for later extra behaviour. INTENSITY_LEVELS is the one description of the levels (plugin_api re-exports
+# it for mll-gui).
+FULL_LEVEL = 9
+INTENSITY_LEVELS = {0: "every check (the default)",
+                    **{n: "every check (same as 0 today; reserved for later extra behaviour)" for n in range(1, 10)}}
+LEVELS_AS_RARITY_ENV = "MODELLENS_TEST_LEVELS_AS_RARITY"     # tests only: the 0.59.0 meaning, for older goldens
+
+
+def checks_level(level: int | None) -> int:
+    """The rarity cap the checks run with: always FULL_LEVEL (tests set LEVELS_AS_RARITY_ENV=1 to keep the 0.59.0
+    meaning, level = cap, for goldens recorded before 0.60.0)."""
+    if os.environ.get(LEVELS_AS_RARITY_ENV) == "1":
+        return int(level or 0)
+    return FULL_LEVEL
 THINKING_SOURCE = "endpoint:thinking_control"
 THINKING_VALUES = {"disabled": "thinks by default; disabled for probes",
                    "budget": "thinks by default; cannot be disabled, larger budget used",
@@ -520,6 +538,13 @@ def effective_auth_header(style: str, auth_header: str | None = None, profile: A
     NO_AUTH."""
     if keyless_profile(profile):
         return NO_AUTH
+    if profile is not None:          # v0.60.0: an imported-only profile (mll never measured it) gets none
+        from .. import drift as _dm
+        try:
+            if _dm.imported_only(profile):
+                return NO_AUTH
+        except Exception:  # noqa: BLE001 — not a profile
+            pass
     stored = stored_auth_header(profile)
     if (fam := families.get(style)) is not None:
         # v0.48.0 (R3, review M3): ollama/tgi/llamacpp send no key unless bearer is asked for (typed, or stored by such
@@ -751,6 +776,9 @@ def chat_url_base(url: str, api_style: str | None) -> str | None:
     return url[:len(url) - len(u.path)] + cut
 
 
+NOT_BOUND_REASON = "no key bound to this host: `mll keys`"
+
+
 def credential_origin(base_url: str, style: str, api_key: str | None, *, auth_header: str | None = None,
                       profile: Any = None, no_key: bool | str = False) -> dict:
     """v0.23.0: where the key would go. No credential: `{"sent": false, "reason": "--no-key" | "no key
@@ -772,7 +800,8 @@ def credential_origin(base_url: str, style: str, api_key: str | None, *, auth_he
         # v0.43.2 (A4, plan re-check minor): the stored `auth: none` reason wins over "no key set"
         return {"sent": False, "reason": NO_AUTH_REASON}
     if not api_key:
-        return {"sent": False, "reason": "no key set"}
+        from .. import keys as _keys       # v0.60.0: a key is set but not for this host (the ladder chose none)
+        return {"sent": False, "reason": NOT_BOUND_REASON if _keys.LADDER.get() and _keys.values() else "no key set"}
     header = effective_auth_header(style, auth_header, profile) or default_auth_header(style)
     if header == NO_AUTH:   # v0.43.0 (review M5): the client is built without the key (client_for)
         return {"sent": False, "reason": NO_AUTH_REASON}
@@ -1026,6 +1055,10 @@ def reply_models_evidence(pairs: list) -> list[Evidence]:
     return [] if v is None else [E(REPLY_FIELD, v, REPLY_CONFIDENCE, REPLY_SOURCE)]
 
 
+class KeyOriginError(RuntimeError):
+    """v0.60.0: a keyed request whose URL is not on the origin its key was picked for; nothing sent."""
+
+
 @dataclass
 class ChatClient:
     base_url: str
@@ -1095,12 +1128,17 @@ class ChatClient:
     cost_byok: bool | None = None
     # v0.59.0: text provenance signals of each measured 200 chat reply of `_counted` (provenance.observe), in memory only
     provenance: dict = field(default_factory=dict)
+    # v0.60.0: the one origin (scheme, host, port) a keyed request of this client may reach
+    key_origin: tuple | None = None
 
     def __post_init__(self) -> None:
         # v0.43.3 (review M2): every client (client_for, detect_keyless, rdap, RefClient, plugins) refuses a
         # base URL with user info, a query, a fragment or another scheme before any transport call; requests would turn
         # user info into `Authorization: Basic`, even under --no-key
         check_url(self.base_url)
+        if self.api_key and self.key_origin is None:
+            from ..keys import origin as _origin
+            self.key_origin = _origin(self.base_url)
         if (fam := families.get(self.api_style)) is not None:    # v0.48.0: the id as the family's paths take it
             self.model = fam.check_model(fam.canonical_model(self.model))
 
@@ -1205,6 +1243,11 @@ class ChatClient:
                 pre = getattr(self.transport, "pre_send", None)
                 if pre is not None:            # v0.35.0 (M1): a pacer waits before the timer starts
                     pre(url)
+                if auth and self.api_key:      # v0.60.0: a key only to its own origin, every hop
+                    from ..keys import origin as _origin
+                    if self.key_origin is None or _origin(url) != self.key_origin:
+                        raise KeyOriginError("refused: a keyed request to another origin than the key's (nothing "
+                                             "sent)")
                 self.http_requests += 1
                 self.redirect_hops += 1 if hops else 0
                 c0 = clock() if timed else 0.0
@@ -3047,7 +3090,7 @@ def detect_endpoint(base_url: str, model: str | None = None, api_style: str | No
     from .. import service_probes as sp
     transport = transport or requests_transport   # the module global, looked up at call time
     style = style_for(base_url, api_style)
-    client = client_for(base_url, model, style, api_key or os.environ.get("MODELLENS_API_KEY"), transport,
+    client = client_for(base_url, model, style, api_key or _env_key(), transport,
                         auth_header=auth_header, progress=progress, route_pref=route_pref, retry_budget=RETRY_BUDGET)
     level = resolve_guardrail_level(guardrails, guardrail_level)
     guardrails = level > 0

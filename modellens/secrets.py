@@ -36,7 +36,8 @@ def scrub(text: str, keys: Iterable[str | None] = ()) -> str:
     """`text` with every literal key (at least MIN_KEY characters), header-form value and key shape as ***."""
     if not text:
         return text
-    for k in keys:
+    from .keys import values as _key_values    # v0.60.0: every set key variable, not only the one in use
+    for k in (*keys, *_key_values()):
         if k and len(k) >= MIN_KEY:
             text = text.replace(k, "***")
     text = scrub_registered(text)          # v0.28.0: plugin-registered token forms (<canary>) and literals

@@ -73,4 +73,4 @@ def test_at8_no_new_script_and_no_inner_html():
 
 
 def test_requires_modellens_0_50_0_or_later():
-    assert '"modellens>=0.59.0"' in (ROOT / "pyproject.toml").read_text()   # 0.35.0
+    assert '"modellens>=0.60.0"' in (ROOT / "pyproject.toml").read_text()   # 0.35.0

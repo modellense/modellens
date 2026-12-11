@@ -163,8 +163,9 @@
     return m ? m[1].toLowerCase() : s;
   }
 
-  const NOKEY_HINT = "--no-key: the probe itself sends no credential. The keyless check is something else: one free GET " +
-    "/models without a key before a keyed plan, to show who answers and the warnings to tick.";
+  // 0.40.0 (core 0.60.0): the wizard's anonymous-only choice (the endpoint form's --no-key switch is gone)
+  const NOKEY_HINT = "Anonymous only: the probe sends no credential at all (--auth anonymous): the anonymous checks and, once a day, " +
+    "one chat check without a key.";
 
   function planHint(f, keySet) {
     if (f.no_key) return "Plan sends nothing: it shows what the probe would send (no credential, so no keyless check).";
@@ -197,11 +198,9 @@
   }
   // the plan body of one part: the client names the part and the digest it saw, never the lines
   function probeAllBody(st, n, acks) {
-    const b = { keyed: Boolean(st.keyed), part: n, digest: String(st.doc && st.doc.digest || ""), chat_check: Boolean(st.chat),
-                acks: acks || [] };
+    const b = { keyed: Boolean(st.keyed), part: n, digest: String(st.doc && st.doc.digest || ""), acks: acks || [] };
     const lv = M.intensity ? M.intensity.level(st.intensity) : null;     // 0.39.0: 0 = the CLI default, never sent
     if (lv) b.intensity = lv;
-    if (st.keyed) b.hosts = Array.from(st.hosts || []).sort();
     return b;
   }
   // Tick all = exactly the offered key hosts (each still its own keyed part, planned first); off = none
@@ -250,8 +249,9 @@
 
   function form() {
     if (ns.mode === "endpoint" && ns.guided && M.wizard) return M.wizard.currentFields();
-    return { base_url: $v("new-base"), model: $v("new-model"), no_key: W().isOn(M.$("new-nokey")),
-             chat_check: W().isOn(M.$("new-chatcheck")),
+    // 0.40.0 (core 0.60.0): no --no-key or Chat check switch: the core runs the anonymous checks itself and the key only
+    // where one is bound (the plan's `checks:` line says which)
+    return { base_url: $v("new-base"), model: $v("new-model"), no_key: false, chat_check: false,
              path: $v("new-path"), targets_text: $v("new-targets"), parallel: W().readSlider(M.$("new-parallel")),
              host_interval: W().readSlider(M.$("new-interval")),
              intensity: M.intensity ? M.intensity.formValue(pageIntensity()) : "" };
@@ -471,50 +471,44 @@
     return box;
   }
 
-  // 0.37.0: the Probe all form: the Use my key switch, the hosts to tick, Chat check, then one row per part
-  // with its own Plan/Run button (a keyed part is always planned first)
-  const pa = { keyed: false, chat: false, hosts: new Set(), doc: null, done: new Set(), seq: 0 };
+  // 0.37.0: the Probe all form: the hosts to tick, then one row per part with its own Plan/Run button
+  // (a keyed part is always planned first). 0.40.0 (core 0.60.0, check ladder): no Use my key or Chat check switch: every
+  // part runs the anonymous checks; a tick binds MODELLENS_API_KEY to that host for good (`mll keys bind`, the stored
+  // consent), an untick unbinds it; vendor variables need no tick (their own hosts only)
+  const pa = { keyed: true, chat: false, hosts: new Set(), doc: null, done: new Set(), seq: 0 };
   function probeAllForm() {
     const el = M.el;
-    const store = M.runButton && M.runButton.storage ? M.runButton.storage() : null;
-    pa.keyed = ns.keySet !== false && keyedStored(store);
     const out = el("div", { class: "probe-all-out" });
     const hostsBox = el("div", { class: "probe-all-hosts" });
-    const keySw = W().switchNode(el, { id: "pa-keyed", text: "Use my key", label: "Use my key", checked: pa.keyed,
-      onchange: (on) => { pa.keyed = on; saveKeyed(store, on); keyHint.textContent = keyHintText(); load(); } });
-    if (ns.keySet === false) keySw.disabled = true;
-    const chatSw = W().switchNode(el, { id: "pa-chat", text: "Chat check", label: "Chat check", checked: pa.chat,
-      onchange: (on) => { pa.chat = on; load(); } });
     const say = el("p", { class: "status small", "aria-live": "polite" });
-    // browser check: the hint follows the switch (it said "Off = …" while on)
-    const keyHintText = () => ns.keySet === false ? "No key is set (MODELLENS_API_KEY), so every part runs without one."
-      : pa.keyed ? "On: your key goes only to the hosts you tick below; everything else runs without it."
-      : "Off = anonymous: no part sends a key.";
-    const keyHint = el("div", { class: "hint", text: keyHintText() });
+    async function bindHost(origin, on) {
+      const r = await M.api("POST", on ? "/api/keys/bind" : "/api/keys/unbind", { host: origin });
+      if (r.status !== 200) say.textContent = M.show(r.data && r.data.error, 300);
+    }
     async function load() {
       const seq = ++pa.seq;
       M.clear(out); M.clear(hostsBox);
       M.loading(out, "the parts", { label: "reading the catalogue…" });
       let r;
-      try { r = await M.api("GET", probeAllQuery(pa.keyed, Array.from(pa.hosts))); } finally { if (seq === pa.seq) M.clear(out); }
+      try { r = await M.api("GET", probeAllQuery(true, [])); } finally { if (seq === pa.seq) M.clear(out); }
       if (seq !== pa.seq) return;
       if (r.status !== 200) { say.textContent = M.show(r.data && r.data.error, 300); return; }
       pa.doc = r.data;
+      pa.hosts = new Set((pa.doc.key_hosts || []).filter((h) => h.bound || h.ticked).map((h) => h.origin));
       say.textContent = "";
       paintHosts(); paintParts();
     }
     function paintHosts() {
       M.clear(hostsBox);
-      const kh = pa.keyed && pa.doc && Array.isArray(pa.doc.key_hosts) ? pa.doc.key_hosts : [];
-      if (!pa.keyed) return;
-      if (!kh.length) { hostsBox.append(el("p", { class: "muted small", text: "No host is eligible for your key: only hosts mll already probed with a key are offered." })); return; }
-      hostsBox.append(el("p", { class: "small", text: "Send your key only to the hosts you tick (each runs as its own part, planned first):" }));
+      const kh = pa.doc && Array.isArray(pa.doc.key_hosts) ? pa.doc.key_hosts : [];
+      if (!kh.length) return;          // nothing to tick: vendor keys need none, and without MODELLENS_API_KEY there is no choice
+      hostsBox.append(el("p", { class: "small", text: "Send MODELLENS_API_KEY to the hosts you tick (each runs as its own part, planned first). A tick is kept (`mll keys bind`); untick to take it back:" }));
       const tickAllSw = W().switchNode(el, { id: "pa-tick-all", text: "Tick all", label: "Tick all hosts", checked: allTicked(pa.hosts, kh),
-        onchange: (on) => { pa.hosts = tickAll(kh, on); load(); } });
+        onchange: async (on) => { for (const o of tickAll(kh, true)) if (on !== pa.hosts.has(o)) await bindHost(o, on); load(); } });
       const rows = kh.map((h) => {
         const box = el("input", { type: "checkbox", class: "pa-host", checked: pa.hosts.has(h.origin),
                                   "aria-label": "Send your key to " + M.show(h.origin, 200) });
-        box.addEventListener("change", (ev) => { ev.stopPropagation(); if (box.checked) pa.hosts.add(h.origin); else pa.hosts.delete(h.origin); load(); });
+        box.addEventListener("change", async (ev) => { ev.stopPropagation(); await bindHost(h.origin, box.checked); load(); });
         return el("tr", { class: "pa-host-row" }, el("td", { class: "pa-tick" }, box), el("td", { text: M.show(h.origin, 200) }),
                   el("td", { class: "num", text: String(h.profiles) }));
       });
@@ -536,7 +530,7 @@
         const cell = el("td", { class: "pa-run" });
         const tr = el("tr", { class: pa.done.has(d.digest + ":" + p.n) ? "done" : "" },
           el("td", { text: String(p.n) + (pa.done.has(d.digest + ":" + p.n) ? " ✓" : "") }),
-          el("td", { text: p.kind === "keyed" ? "your key" : "no key" + (pa.chat && p.chat_ok ? " + chat check" : "") }),
+          el("td", { text: p.kind === "keyed" ? "key " + M.show(p.key_var || "", 40) : "anonymous checks" }),
           el("td", { text: M.show(p.style, 20) }), el("td", { text: p.origin ? M.show(p.origin, 200) : "several" }),
           el("td", { text: String(p.count) }), el("td", { text: String(p.with_model) }), cell);
         M.stepButton.plan(cell, { path: ["probe"], name: "Part " + p.n, values: () => ({}), route: "/api/probe-all/plan",
@@ -547,13 +541,9 @@
       out.append(M.evTable(el, head, rows));
     }
     const box = el("div", { class: "probe-all" },
-      el("p", { class: "muted small", text: "Probes every endpoint profile in the catalogue, in parts of at most 256 lines. Without your key: profiles first probed without one, and everything while Use my key is off. With your key: only the hosts you tick, one host per part, each part planned first. Imported scans are skipped." }),
-      el("div", { class: "field" }, el("label", { class: "sw-row" }, keySw),
-         keyHint),
+      el("p", { class: "muted small", text: "Probes every endpoint profile in the catalogue, in parts of at most 256 lines. Every part runs the anonymous checks (no credential; one chat check per line with a MODEL, at most once a day). A key goes only to its own hosts: a vendor variable to its vendor, MODELLENS_API_KEY to the hosts ticked below, one host per part, each part planned first. Imported scans are skipped." }),
       hostsBox,
       intensityField("pa-int", () => { if (pa.doc) paintParts(); }),     // 0.39.0: a new level drops every part's plan
-      el("div", { class: "field" }, el("label", { class: "sw-row" }, chatSw),
-         el("div", { class: "hint", text: "Parts without a key: one extra chat request per line with a MODEL, sent without any credential (OpenAI and Anthropic styles)." })),
       say, out);
     box.addEventListener("change", (ev) => ev.stopPropagation());
     box.addEventListener("input", (ev) => ev.stopPropagation());
@@ -593,15 +583,13 @@
       return el("div", {},
         field("new-targets", "Targets (one `URL|NAME [MODEL]` per line) *",
               el("textarea", { id: "new-targets", rows: "8", placeholder: "URL|NAME MODEL, one per line\nURL|NAME alone = the keyless check of that host\n# comments and blank lines are skipped" }),
-              "at most 60 KiB; blank lines and # comments are skipped; a URL with user:password@ is refused. A line without MODEL is the keyless check of its host: no credential is sent to it. One key goes to one host only (--same-key-all-hosts is not offered)."),
+              "at most 60 KiB; blank lines and # comments are skipped; a URL with user:password@ is refused. A line without MODEL is the keyless check of its host: no credential is sent to it. Every line runs the anonymous checks; a key goes only to a host it is bound to (`mll keys`)."),
         field("new-file", "Import a file (read in this page)", el("input", { type: "file", id: "new-file", accept: ".txt,text/plain", onchange: importFile })),
-        switchField("new-nokey", "--no-key (send no credential)"),
-        switchField("new-chatcheck", "--chat-check (with --no-key: one chat request without any credential per line with a MODEL)"),
         intensityField("new-list-int"),
         field("new-parallel-range", "--parallel N", W().sliderNode(el, "new-parallel", sp.parallel, "--parallel")),
         field("new-interval-range", "--host-interval S", W().sliderNode(el, "new-interval", sp.host_interval, "--host-interval"),
               "0–10 s on the slider; the box takes an exact value. Untouched = the command's default (nothing sent)."),
-        el("p", { class: "muted small", text: "Lines with a MODEL send the key; each distinct host it would reach needs its own tick. Lines without one send no key." }),
+        el("p", { class: "muted small", text: "A line with a MODEL gets the key bound to its host (a vendor variable, or MODELLENS_API_KEY on a host ticked in Probe all); every other line runs the anonymous checks. The plan's checks: line says which." }),
         el("div", { class: "actions" }, el("button", { type: "button", class: "primary", id: "new-confirm", text: "Plan", onclick: press })));
     }
     const guide = el("div", { class: "field" }, el("label", { class: "sw-row" },
@@ -614,7 +602,6 @@
     return el("div", {}, guide,
       field("new-base", "Endpoint (URL or known name) *", el("input", { type: "text", id: "new-base", list: "dl-endpoints", autocomplete: "off", placeholder: "URL|NAME" })),
       field("new-model", "--model MODEL", el("input", { type: "text", id: "new-model", autocomplete: "off" })),
-      switchField("new-nokey", "--no-key (send no credential)", NOKEY_HINT),
       intensityField("new-int"),
       el("div", { class: "actions" }, el("button", { type: "button", class: "primary", id: "new-confirm", text: "Plan", onclick: press })),
       el("p", { id: "new-plan-hint", class: "hint" }));

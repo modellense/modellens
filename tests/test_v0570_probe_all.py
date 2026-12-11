@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from modellens import plugin_api, probeall
+from modellens import keys, plugin_api, probeall
 from modellens.refine import build_profile
 from modellens.schemas import Evidence, Target
 from modellens.service import ModelLens
@@ -79,7 +79,9 @@ ALL = ("https://a.example.com:443", "https://api.anthropic.com:443", "https://b.
 
 def test_at1_keyed_parts_one_origin_each_and_never_keyless_or_auth_none(lens):
     seed(lens)
-    d = probeall.build(lens, keyed=True, key=KEY, hosts=ALL + ("https://c.example.com:443", "https://d.example.com:443"))
+    for h in ALL + ("https://c.example.com:443", "https://d.example.com:443"):   # v0.60.0: a tick is a stored binding
+        keys.bind(h)
+    d = probeall.build(lens, keyed=True, key=KEY)
     keyed = [p for p in d["parts"] if p["kind"] == "keyed"]
     assert sorted(p["origin"] for p in keyed) == ["https://a.example.com:443", "https://api.anthropic.com:443",
                                                    "https://b.example.com:443"]
@@ -140,7 +142,9 @@ def test_m1_key_only_to_ticked_hosts_measured_with_a_key(lens):
     d = probeall.build(lens, keyed=True, key=KEY)
     assert not [p for p in d["parts"] if p["kind"] == "keyed"]     # nothing ticked: anonymous only
     assert [h["origin"] for h in d["key_hosts"]] == list(ALL)      # f, c (keyless) and d (auth none) are no candidates
-    d2 = probeall.build(lens, keyed=True, key=KEY, hosts=("https://b.example.com:443", "https://f.example.com:443"))
+    keys.bind("https://b.example.com:443")                         # v0.60.0: the tick is stored (`mll keys bind`)
+    keys.bind("https://f.example.com:443")
+    d2 = probeall.build(lens, keyed=True, key=KEY)
     assert [p["origin"] for p in d2["parts"] if p["kind"] == "keyed"] == ["https://b.example.com:443"]
     assert d2["hosts"] == ["https://b.example.com:443"] and d2["digest"] != d["digest"]
 

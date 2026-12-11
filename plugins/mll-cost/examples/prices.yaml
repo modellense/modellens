@@ -1,0 +1,215 @@
+# mll-cost price table: list prices in USD per million tokens, read from each vendor's official pricing page on 2026-12-10.
+# Ready to use: copy to ~/.modellens/cost/prices.yaml (or $MODELLENS_HOME/cost/prices.yaml), then check the prices you
+# actually pay (discounts, regions and contracts differ) and update as_of when you re-read the pages.
+# `provider` is the API style the probe uses (--style), not the vendor: OpenAI-compatible vendors are `openai`, and a
+# vendor with an Anthropic-compatible endpoint (endpoints.yaml `*-anth`) is listed again as `anthropic`.
+# Where a page has tiers (long prompts, peak hours, thinking output), the row holds the price that applies to most
+# requests or the higher one where marked, so --max-cost never under-counts; the note says which.
+# Not modelled anywhere: Batch/Flex discounts, priority/fast modes, regional uplifts, cache storage per hour.
+# Not included: vendors whose page gave no per-model price with an API id when read (Mistral, Cohere, Moonshot/Kimi),
+# and hosts that resell open models (Groq, Together, Fireworks, OpenRouter, ...): add your own rows for them.
+version: 1
+currency: USD
+as_of: 2026-12-10
+source: official vendor pricing pages, one URL per section below
+prices:
+
+# Anthropic (Claude API, first party): https://platform.claude.com/docs/en/about-claude/pricing
+# cache_write = the 5-minute write (1.25x input); 1-hour writes (2x) cost more. inference_geo "us" = x1.1 (4.6 and later).
+# Retired models (Opus 4.1/4, Sonnet 4.5/4) and the limited-availability Mythos rows are left out (no API id on the page).
+  - {provider: anthropic, model: claude-fable-5-2, input_per_mtok: 8, output_per_mtok: 40, cache_read_per_mtok: 0.2, cache_write_per_mtok: 10}
+  - {provider: anthropic, model: claude-fable-5-1, input_per_mtok: 10, output_per_mtok: 50, cache_read_per_mtok: 0.25, cache_write_per_mtok: 12.5}
+  - {provider: anthropic, model: claude-fable-5, input_per_mtok: 10, output_per_mtok: 50, cache_read_per_mtok: 1, cache_write_per_mtok: 12.5}
+  - {provider: anthropic, model: claude-opus-5-5, input_per_mtok: 4, output_per_mtok: 20, cache_read_per_mtok: 0.2, cache_write_per_mtok: 5}
+  - {provider: anthropic, model: claude-opus-5, input_per_mtok: 5, output_per_mtok: 25, cache_read_per_mtok: 0.5, cache_write_per_mtok: 6.25}
+  - {provider: anthropic, model: claude-opus-4-8, input_per_mtok: 5, output_per_mtok: 25, cache_read_per_mtok: 0.5, cache_write_per_mtok: 6.25}
+  - {provider: anthropic, model: claude-opus-4-7, input_per_mtok: 5, output_per_mtok: 25, cache_read_per_mtok: 0.5, cache_write_per_mtok: 6.25}
+  - {provider: anthropic, model: claude-opus-4-6, input_per_mtok: 5, output_per_mtok: 25, cache_read_per_mtok: 0.5, cache_write_per_mtok: 6.25}
+  - {provider: anthropic, model: claude-opus-4-5, input_per_mtok: 5, output_per_mtok: 25, cache_read_per_mtok: 0.5, cache_write_per_mtok: 6.25}
+  - {provider: anthropic, model: claude-sonnet-5-5, input_per_mtok: 2, output_per_mtok: 10, cache_read_per_mtok: 0.1, cache_write_per_mtok: 2.5}
+  - {provider: anthropic, model: claude-sonnet-5, input_per_mtok: 2, output_per_mtok: 10, cache_read_per_mtok: 0.2, cache_write_per_mtok: 2.5, note: "the launch price is now the standard price"}
+  - {provider: anthropic, model: claude-sonnet-4-6, input_per_mtok: 3, output_per_mtok: 15, cache_read_per_mtok: 0.3, cache_write_per_mtok: 3.75}
+  - {provider: anthropic, model: claude-haiku-5-5, input_per_mtok: 0.1, output_per_mtok: 0.5, cache_read_per_mtok: 0.01, cache_write_per_mtok: 0.125, note: "prompts up to 100K tokens; over 100K: 0.50 in, 2.50 out (not modelled)"}
+  - {provider: anthropic, model: claude-haiku-4-5, input_per_mtok: 1, output_per_mtok: 5, cache_read_per_mtok: 0.1, cache_write_per_mtok: 1.25}
+
+# OpenAI: https://developers.openai.com/api/docs/pricing (Standard tier). Styles openai and responses.
+# Long context (> 272K input tokens) costs more on the first group (about 2x input, 1.5x output): not modelled.
+  - {provider: openai, model: gpt-6.2-astra, input_per_mtok: 8, output_per_mtok: 40, cache_read_per_mtok: 0.4}
+  - {provider: responses, model: gpt-6.2-astra, input_per_mtok: 8, output_per_mtok: 40, cache_read_per_mtok: 0.4}
+  - {provider: openai, model: gpt-6.2-sol, input_per_mtok: 2, output_per_mtok: 10, cache_read_per_mtok: 0.1}
+  - {provider: responses, model: gpt-6.2-sol, input_per_mtok: 2, output_per_mtok: 10, cache_read_per_mtok: 0.1}
+  - {provider: openai, model: gpt-6-astra, input_per_mtok: 10, output_per_mtok: 50, cache_read_per_mtok: 1}
+  - {provider: responses, model: gpt-6-astra, input_per_mtok: 10, output_per_mtok: 50, cache_read_per_mtok: 1}
+  - {provider: openai, model: gpt-6.1-sol, input_per_mtok: 2, output_per_mtok: 10, cache_read_per_mtok: 0.1}
+  - {provider: responses, model: gpt-6.1-sol, input_per_mtok: 2, output_per_mtok: 10, cache_read_per_mtok: 0.1}
+  - {provider: openai, model: gpt-6.1-terra, input_per_mtok: 1, output_per_mtok: 5, cache_read_per_mtok: 0.05}
+  - {provider: responses, model: gpt-6.1-terra, input_per_mtok: 1, output_per_mtok: 5, cache_read_per_mtok: 0.05}
+  - {provider: openai, model: gpt-6-luna, input_per_mtok: 0.1, output_per_mtok: 0.5, cache_read_per_mtok: 0.01}
+  - {provider: responses, model: gpt-6-luna, input_per_mtok: 0.1, output_per_mtok: 0.5, cache_read_per_mtok: 0.01}
+  - {provider: openai, model: gpt-6-sol, input_per_mtok: 2, output_per_mtok: 10, cache_read_per_mtok: 0.2}
+  - {provider: responses, model: gpt-6-sol, input_per_mtok: 2, output_per_mtok: 10, cache_read_per_mtok: 0.2}
+  - {provider: openai, model: gpt-5.6-sol, input_per_mtok: 5, output_per_mtok: 30, cache_read_per_mtok: 0.5}
+  - {provider: responses, model: gpt-5.6-sol, input_per_mtok: 5, output_per_mtok: 30, cache_read_per_mtok: 0.5}
+  - {provider: openai, model: gpt-5.6-terra, input_per_mtok: 2, output_per_mtok: 12, cache_read_per_mtok: 0.2}
+  - {provider: responses, model: gpt-5.6-terra, input_per_mtok: 2, output_per_mtok: 12, cache_read_per_mtok: 0.2}
+  - {provider: openai, model: gpt-5.6-luna, input_per_mtok: 0.2, output_per_mtok: 1.2, cache_read_per_mtok: 0.02}
+  - {provider: responses, model: gpt-5.6-luna, input_per_mtok: 0.2, output_per_mtok: 1.2, cache_read_per_mtok: 0.02}
+  - {provider: openai, model: gpt-5.5, input_per_mtok: 5, output_per_mtok: 30, cache_read_per_mtok: 0.5}
+  - {provider: responses, model: gpt-5.5, input_per_mtok: 5, output_per_mtok: 30, cache_read_per_mtok: 0.5}
+  - {provider: openai, model: gpt-5.5-pro, input_per_mtok: 30, output_per_mtok: 180}
+  - {provider: responses, model: gpt-5.5-pro, input_per_mtok: 30, output_per_mtok: 180}
+  - {provider: openai, model: gpt-5.4, input_per_mtok: 2.5, output_per_mtok: 15, cache_read_per_mtok: 0.25}
+  - {provider: responses, model: gpt-5.4, input_per_mtok: 2.5, output_per_mtok: 15, cache_read_per_mtok: 0.25}
+  - {provider: openai, model: gpt-5.4-pro, input_per_mtok: 30, output_per_mtok: 180}
+  - {provider: responses, model: gpt-5.4-pro, input_per_mtok: 30, output_per_mtok: 180}
+  - {provider: openai, model: gpt-5.4-mini, input_per_mtok: 0.75, output_per_mtok: 4.5, cache_read_per_mtok: 0.075}
+  - {provider: responses, model: gpt-5.4-mini, input_per_mtok: 0.75, output_per_mtok: 4.5, cache_read_per_mtok: 0.075}
+  - {provider: openai, model: gpt-5.4-nano, input_per_mtok: 0.2, output_per_mtok: 1.25, cache_read_per_mtok: 0.02}
+  - {provider: responses, model: gpt-5.4-nano, input_per_mtok: 0.2, output_per_mtok: 1.25, cache_read_per_mtok: 0.02}
+  - {provider: openai, model: gpt-5.3-codex, input_per_mtok: 1.75, output_per_mtok: 14, cache_read_per_mtok: 0.175}
+  - {provider: responses, model: gpt-5.3-codex, input_per_mtok: 1.75, output_per_mtok: 14, cache_read_per_mtok: 0.175}
+  - {provider: openai, model: gpt-5.2, input_per_mtok: 1.75, output_per_mtok: 14, cache_read_per_mtok: 0.175}
+  - {provider: responses, model: gpt-5.2, input_per_mtok: 1.75, output_per_mtok: 14, cache_read_per_mtok: 0.175}
+  - {provider: openai, model: gpt-5.2-pro, input_per_mtok: 21, output_per_mtok: 168}
+  - {provider: responses, model: gpt-5.2-pro, input_per_mtok: 21, output_per_mtok: 168}
+  - {provider: openai, model: gpt-5.1, input_per_mtok: 1.25, output_per_mtok: 10, cache_read_per_mtok: 0.125}
+  - {provider: responses, model: gpt-5.1, input_per_mtok: 1.25, output_per_mtok: 10, cache_read_per_mtok: 0.125}
+  - {provider: openai, model: gpt-5, input_per_mtok: 1.25, output_per_mtok: 10, cache_read_per_mtok: 0.125}
+  - {provider: responses, model: gpt-5, input_per_mtok: 1.25, output_per_mtok: 10, cache_read_per_mtok: 0.125}
+  - {provider: openai, model: gpt-5-mini, input_per_mtok: 0.25, output_per_mtok: 2, cache_read_per_mtok: 0.025}
+  - {provider: responses, model: gpt-5-mini, input_per_mtok: 0.25, output_per_mtok: 2, cache_read_per_mtok: 0.025}
+  - {provider: openai, model: gpt-5-nano, input_per_mtok: 0.05, output_per_mtok: 0.4, cache_read_per_mtok: 0.005}
+  - {provider: responses, model: gpt-5-nano, input_per_mtok: 0.05, output_per_mtok: 0.4, cache_read_per_mtok: 0.005}
+  - {provider: openai, model: gpt-5-pro, input_per_mtok: 15, output_per_mtok: 120}
+  - {provider: responses, model: gpt-5-pro, input_per_mtok: 15, output_per_mtok: 120}
+  - {provider: openai, model: gpt-5-search-api, input_per_mtok: 1.25, output_per_mtok: 10, cache_read_per_mtok: 0.125}
+  - {provider: responses, model: gpt-5-search-api, input_per_mtok: 1.25, output_per_mtok: 10, cache_read_per_mtok: 0.125}
+  - {provider: openai, model: chat-latest, input_per_mtok: 5, output_per_mtok: 30, cache_read_per_mtok: 0.5}
+  - {provider: responses, model: chat-latest, input_per_mtok: 5, output_per_mtok: 30, cache_read_per_mtok: 0.5}
+  - {provider: openai, model: gpt-4.1, input_per_mtok: 2, output_per_mtok: 8, cache_read_per_mtok: 0.5}
+  - {provider: responses, model: gpt-4.1, input_per_mtok: 2, output_per_mtok: 8, cache_read_per_mtok: 0.5}
+  - {provider: openai, model: gpt-4.1-mini, input_per_mtok: 0.4, output_per_mtok: 1.6, cache_read_per_mtok: 0.1}
+  - {provider: responses, model: gpt-4.1-mini, input_per_mtok: 0.4, output_per_mtok: 1.6, cache_read_per_mtok: 0.1}
+  - {provider: openai, model: gpt-4o, input_per_mtok: 2.5, output_per_mtok: 10, cache_read_per_mtok: 1.25}
+  - {provider: responses, model: gpt-4o, input_per_mtok: 2.5, output_per_mtok: 10, cache_read_per_mtok: 1.25}
+  - {provider: openai, model: gpt-4o-mini, input_per_mtok: 0.15, output_per_mtok: 0.6, cache_read_per_mtok: 0.075}
+  - {provider: responses, model: gpt-4o-mini, input_per_mtok: 0.15, output_per_mtok: 0.6, cache_read_per_mtok: 0.075}
+  - {provider: openai, model: o3-pro, input_per_mtok: 20, output_per_mtok: 80}
+  - {provider: responses, model: o3-pro, input_per_mtok: 20, output_per_mtok: 80}
+  - {provider: openai, model: o3, input_per_mtok: 2, output_per_mtok: 8, cache_read_per_mtok: 0.5}
+  - {provider: responses, model: o3, input_per_mtok: 2, output_per_mtok: 8, cache_read_per_mtok: 0.5}
+
+# Google Gemini API: https://aistudio.google.com/docs/pricing (paid tier, Standard). Styles gemini and openai
+# (mll's `gemini` endpoint is the OpenAI-compatible one). Text/image/video input price; audio input costs more where listed.
+  - {provider: gemini, model: gemini-4-carbon, input_per_mtok: 4, output_per_mtok: 20, cache_read_per_mtok: 0.2}
+  - {provider: openai, model: gemini-4-carbon, input_per_mtok: 4, output_per_mtok: 20, cache_read_per_mtok: 0.2}
+  - {provider: gemini, model: gemini-4-argon, input_per_mtok: 4, output_per_mtok: 20, cache_read_per_mtok: 0.2, note: "deprecated: routed to gemini-4-carbon from 2026-12-15"}
+  - {provider: openai, model: gemini-4-argon, input_per_mtok: 4, output_per_mtok: 20, cache_read_per_mtok: 0.2, note: "deprecated: routed to gemini-4-carbon from 2026-12-15"}
+  - {provider: gemini, model: gemini-4-neon, input_per_mtok: 3, output_per_mtok: 15, cache_read_per_mtok: 0.15}
+  - {provider: openai, model: gemini-4-neon, input_per_mtok: 3, output_per_mtok: 15, cache_read_per_mtok: 0.15}
+  - {provider: gemini, model: gemini-4-hydrogen, input_per_mtok: 1.5, output_per_mtok: 7.5, cache_read_per_mtok: 0.075}
+  - {provider: openai, model: gemini-4-hydrogen, input_per_mtok: 1.5, output_per_mtok: 7.5, cache_read_per_mtok: 0.075}
+  - {provider: gemini, model: gemini-3.8-flash, input_per_mtok: 0.75, output_per_mtok: 3.75, cache_read_per_mtok: 0.075, note: "until 2026-12-31; from 2027-01-01: 1.50 in, 7.50 out, 0.15 cache"}
+  - {provider: openai, model: gemini-3.8-flash, input_per_mtok: 0.75, output_per_mtok: 3.75, cache_read_per_mtok: 0.075, note: "until 2026-12-31; from 2027-01-01: 1.50 in, 7.50 out, 0.15 cache"}
+  - {provider: gemini, model: gemini-3.6-flash, input_per_mtok: 0.75, output_per_mtok: 3.75, cache_read_per_mtok: 0.075, note: "until 2026-12-31; from 2027-01-01: 1.50 in, 7.50 out, 0.15 cache"}
+  - {provider: openai, model: gemini-3.6-flash, input_per_mtok: 0.75, output_per_mtok: 3.75, cache_read_per_mtok: 0.075, note: "until 2026-12-31; from 2027-01-01: 1.50 in, 7.50 out, 0.15 cache"}
+  - {provider: gemini, model: gemini-3.5-flash-lite, input_per_mtok: 0.3, output_per_mtok: 2.5, cache_read_per_mtok: 0.03}
+  - {provider: openai, model: gemini-3.5-flash-lite, input_per_mtok: 0.3, output_per_mtok: 2.5, cache_read_per_mtok: 0.03}
+  - {provider: gemini, model: gemini-3.1-pro-preview, input_per_mtok: 2, output_per_mtok: 12, cache_read_per_mtok: 0.2, note: "prompts up to 200K; over 200K: 4 in, 18 out, 0.40 cache (not modelled)"}
+  - {provider: openai, model: gemini-3.1-pro-preview, input_per_mtok: 2, output_per_mtok: 12, cache_read_per_mtok: 0.2, note: "prompts up to 200K; over 200K: 4 in, 18 out, 0.40 cache (not modelled)"}
+  - {provider: gemini, model: gemini-3.1-pro-preview-customtools, input_per_mtok: 2, output_per_mtok: 12, cache_read_per_mtok: 0.2, note: "prompts up to 200K; over 200K: 4 in, 18 out, 0.40 cache (not modelled)"}
+  - {provider: openai, model: gemini-3.1-pro-preview-customtools, input_per_mtok: 2, output_per_mtok: 12, cache_read_per_mtok: 0.2, note: "prompts up to 200K; over 200K: 4 in, 18 out, 0.40 cache (not modelled)"}
+  - {provider: gemini, model: gemini-3-flash-preview, input_per_mtok: 0.5, output_per_mtok: 3, cache_read_per_mtok: 0.05, note: "audio input 1.00"}
+  - {provider: openai, model: gemini-3-flash-preview, input_per_mtok: 0.5, output_per_mtok: 3, cache_read_per_mtok: 0.05, note: "audio input 1.00"}
+  - {provider: gemini, model: gemini-3.1-flash-lite, input_per_mtok: 0.25, output_per_mtok: 1.5, cache_read_per_mtok: 0.025, note: "audio input 0.50"}
+  - {provider: openai, model: gemini-3.1-flash-lite, input_per_mtok: 0.25, output_per_mtok: 1.5, cache_read_per_mtok: 0.025, note: "audio input 0.50"}
+  - {provider: gemini, model: gemini-2.5-flash-lite, input_per_mtok: 0.1, output_per_mtok: 0.4, cache_read_per_mtok: 0.01, note: "audio input 0.30"}
+  - {provider: openai, model: gemini-2.5-flash-lite, input_per_mtok: 0.1, output_per_mtok: 0.4, cache_read_per_mtok: 0.01, note: "audio input 0.30"}
+
+# xAI: https://docs.grok.com/docs/models. Prompts of 200K tokens or more cost 2x on every row (not modelled).
+  - {provider: openai, model: grok-4.7, input_per_mtok: 2, output_per_mtok: 6, cache_read_per_mtok: 0.5}
+  - {provider: openai, model: grok-4.6, input_per_mtok: 2, output_per_mtok: 6, cache_read_per_mtok: 0.5}
+  - {provider: openai, model: grok-4.5, input_per_mtok: 2, output_per_mtok: 6, cache_read_per_mtok: 0.3}
+  - {provider: openai, model: grok-4.3, input_per_mtok: 1.25, output_per_mtok: 2.5, cache_read_per_mtok: 0.2}
+  - {provider: openai, model: grok-4.20-multi-agent-0309, input_per_mtok: 1.25, output_per_mtok: 2.5, cache_read_per_mtok: 0.2}
+  - {provider: openai, model: grok-4.20-0309-reasoning, input_per_mtok: 1.25, output_per_mtok: 2.5, cache_read_per_mtok: 0.2}
+  - {provider: openai, model: grok-4.20-0309-non-reasoning, input_per_mtok: 1.25, output_per_mtok: 2.5, cache_read_per_mtok: 0.2}
+
+# DeepSeek: https://api-docs.deepseek.com/quick_start/pricing/. Peak prices (01:00-04:00 and 06:00-10:00 UTC on
+# weekdays); every other hour is off-peak at half price (not modelled). Cache read = input cache hit.
+  - {provider: openai, model: deepseek-flash, input_per_mtok: 0.3, output_per_mtok: 1.2, cache_read_per_mtok: 0.006, note: "DeepSeek-V4.1-Flash; off-peak 0.15 in, 0.60 out"}
+  - {provider: anthropic, model: deepseek-flash, input_per_mtok: 0.3, output_per_mtok: 1.2, cache_read_per_mtok: 0.006, note: "DeepSeek-V4.1-Flash; off-peak 0.15 in, 0.60 out"}
+  - {provider: openai, model: deepseek-v4-flash, input_per_mtok: 0.3, output_per_mtok: 1.2, cache_read_per_mtok: 0.006, note: "legacy name, billed at the Flash price"}
+  - {provider: anthropic, model: deepseek-v4-flash, input_per_mtok: 0.3, output_per_mtok: 1.2, cache_read_per_mtok: 0.006, note: "legacy name, billed at the Flash price"}
+  - {provider: openai, model: deepseek-v4-pro, input_per_mtok: 1.32, output_per_mtok: 3.96, cache_read_per_mtok: 0.044, note: "off-peak 0.66 in, 1.98 out"}
+  - {provider: anthropic, model: deepseek-v4-pro, input_per_mtok: 1.32, output_per_mtok: 3.96, cache_read_per_mtok: 0.044, note: "off-peak 0.66 in, 1.98 out"}
+
+# Z.ai: https://docs.z.ai/guides/overview/pricing. The page shows display names (GLM-4.6); the ids here are those names
+# lower-cased, as the API takes them. Cached-input storage is free for a limited time.
+  - {provider: openai, model: glm-5.4, input_per_mtok: 1.4, output_per_mtok: 4.4, cache_read_per_mtok: 0.26}
+  - {provider: anthropic, model: glm-5.4, input_per_mtok: 1.4, output_per_mtok: 4.4, cache_read_per_mtok: 0.26}
+  - {provider: openai, model: glm-5.3, input_per_mtok: 1.4, output_per_mtok: 4.4, cache_read_per_mtok: 0.26}
+  - {provider: anthropic, model: glm-5.3, input_per_mtok: 1.4, output_per_mtok: 4.4, cache_read_per_mtok: 0.26}
+  - {provider: openai, model: glm-5.3-flash, input_per_mtok: 0.15, output_per_mtok: 0.5, cache_read_per_mtok: 0.03}
+  - {provider: anthropic, model: glm-5.3-flash, input_per_mtok: 0.15, output_per_mtok: 0.5, cache_read_per_mtok: 0.03}
+  - {provider: openai, model: glm-5.3-flashx, input_per_mtok: 0.37, output_per_mtok: 1.25, cache_read_per_mtok: 0.075}
+  - {provider: anthropic, model: glm-5.3-flashx, input_per_mtok: 0.37, output_per_mtok: 1.25, cache_read_per_mtok: 0.075}
+  - {provider: openai, model: glm-5.2, input_per_mtok: 1.4, output_per_mtok: 4.4, cache_read_per_mtok: 0.26}
+  - {provider: anthropic, model: glm-5.2, input_per_mtok: 1.4, output_per_mtok: 4.4, cache_read_per_mtok: 0.26}
+  - {provider: openai, model: glm-5.1, input_per_mtok: 1.4, output_per_mtok: 4.4, cache_read_per_mtok: 0.26}
+  - {provider: anthropic, model: glm-5.1, input_per_mtok: 1.4, output_per_mtok: 4.4, cache_read_per_mtok: 0.26}
+  - {provider: openai, model: glm-5, input_per_mtok: 1, output_per_mtok: 3.2, cache_read_per_mtok: 0.2}
+  - {provider: anthropic, model: glm-5, input_per_mtok: 1, output_per_mtok: 3.2, cache_read_per_mtok: 0.2}
+  - {provider: openai, model: glm-4.7, input_per_mtok: 0.6, output_per_mtok: 2.2, cache_read_per_mtok: 0.11}
+  - {provider: anthropic, model: glm-4.7, input_per_mtok: 0.6, output_per_mtok: 2.2, cache_read_per_mtok: 0.11}
+  - {provider: openai, model: glm-4.6, input_per_mtok: 0.6, output_per_mtok: 2.2, cache_read_per_mtok: 0.11}
+  - {provider: anthropic, model: glm-4.6, input_per_mtok: 0.6, output_per_mtok: 2.2, cache_read_per_mtok: 0.11}
+  - {provider: openai, model: glm-4.7-flashx, input_per_mtok: 0.07, output_per_mtok: 0.4, cache_read_per_mtok: 0.01}
+  - {provider: anthropic, model: glm-4.7-flashx, input_per_mtok: 0.07, output_per_mtok: 0.4, cache_read_per_mtok: 0.01}
+  - {provider: openai, model: glm-4.5, input_per_mtok: 0.6, output_per_mtok: 2.2, cache_read_per_mtok: 0.11}
+  - {provider: anthropic, model: glm-4.5, input_per_mtok: 0.6, output_per_mtok: 2.2, cache_read_per_mtok: 0.11}
+  - {provider: openai, model: glm-4.5-x, input_per_mtok: 2.2, output_per_mtok: 8.9, cache_read_per_mtok: 0.45}
+  - {provider: anthropic, model: glm-4.5-x, input_per_mtok: 2.2, output_per_mtok: 8.9, cache_read_per_mtok: 0.45}
+  - {provider: openai, model: glm-4.5-air, input_per_mtok: 0.2, output_per_mtok: 1.1, cache_read_per_mtok: 0.03}
+  - {provider: anthropic, model: glm-4.5-air, input_per_mtok: 0.2, output_per_mtok: 1.1, cache_read_per_mtok: 0.03}
+  - {provider: openai, model: glm-4.5-airx, input_per_mtok: 1.1, output_per_mtok: 4.5, cache_read_per_mtok: 0.22}
+  - {provider: anthropic, model: glm-4.5-airx, input_per_mtok: 1.1, output_per_mtok: 4.5, cache_read_per_mtok: 0.22}
+  - {provider: openai, model: glm-4.7-flash, input_per_mtok: 0, output_per_mtok: 0, cache_read_per_mtok: 0}
+  - {provider: anthropic, model: glm-4.7-flash, input_per_mtok: 0, output_per_mtok: 0, cache_read_per_mtok: 0}
+  - {provider: openai, model: glm-4.5-flash, input_per_mtok: 0, output_per_mtok: 0, cache_read_per_mtok: 0}
+  - {provider: anthropic, model: glm-4.5-flash, input_per_mtok: 0, output_per_mtok: 0, cache_read_per_mtok: 0}
+
+# MiniMax: https://platform.minimax.io/docs/guides/pricing (international). The page lists no cache-write price.
+  - {provider: openai, model: MiniMax-M4, input_per_mtok: 0.8, output_per_mtok: 3.1, cache_read_per_mtok: 0.05}
+  - {provider: anthropic, model: MiniMax-M4, input_per_mtok: 0.8, output_per_mtok: 3.1, cache_read_per_mtok: 0.05}
+  - {provider: openai, model: MiniMax-M3.1-Flash, input_per_mtok: 0.15, output_per_mtok: 0.6, cache_read_per_mtok: 0.015}
+  - {provider: anthropic, model: MiniMax-M3.1-Flash, input_per_mtok: 0.15, output_per_mtok: 0.6, cache_read_per_mtok: 0.015}
+  - {provider: openai, model: MiniMax-M3, input_per_mtok: 0.3, output_per_mtok: 1.2, cache_read_per_mtok: 0.06, note: "legacy, 50% off; prompts over 512K: 0.60 in, 2.40 out"}
+  - {provider: anthropic, model: MiniMax-M3, input_per_mtok: 0.3, output_per_mtok: 1.2, cache_read_per_mtok: 0.06, note: "legacy, 50% off; prompts over 512K: 0.60 in, 2.40 out"}
+
+# Qwen (Alibaba Cloud Model Studio, Singapore/international): https://www.alibabacloud.com/help/en/model-studio/model-pricing
+# Tiers by input length per request: the row is the first tier. Where thinking output costs more, the row uses it.
+  - {provider: openai, model: qwen-max, input_per_mtok: 1.6, output_per_mtok: 6.4}
+  - {provider: anthropic, model: qwen-max, input_per_mtok: 1.6, output_per_mtok: 6.4}
+  - {provider: openai, model: qwen4-max, input_per_mtok: 1.5, output_per_mtok: 4.5}
+  - {provider: anthropic, model: qwen4-max, input_per_mtok: 1.5, output_per_mtok: 4.5}
+  - {provider: openai, model: qwen3.8-max, input_per_mtok: 2, output_per_mtok: 6}
+  - {provider: anthropic, model: qwen3.8-max, input_per_mtok: 2, output_per_mtok: 6}
+  - {provider: openai, model: qwen3.7-max, input_per_mtok: 2.5, output_per_mtok: 7.5}
+  - {provider: anthropic, model: qwen3.7-max, input_per_mtok: 2.5, output_per_mtok: 7.5}
+  - {provider: openai, model: qwen-plus, input_per_mtok: 0.4, output_per_mtok: 4, note: "up to 256K; non-thinking output 1.2; over 256K: 1.2 in, 3.6/12 out"}
+  - {provider: anthropic, model: qwen-plus, input_per_mtok: 0.4, output_per_mtok: 4, note: "up to 256K; non-thinking output 1.2; over 256K: 1.2 in, 3.6/12 out"}
+  - {provider: openai, model: qwen3.7-plus, input_per_mtok: 0.4, output_per_mtok: 1.6, note: "up to 256K; over 256K: 1.2 in, 4.8 out"}
+  - {provider: anthropic, model: qwen3.7-plus, input_per_mtok: 0.4, output_per_mtok: 1.6, note: "up to 256K; over 256K: 1.2 in, 4.8 out"}
+  - {provider: openai, model: qwen3.6-plus, input_per_mtok: 0.5, output_per_mtok: 3, note: "up to 256K; over 256K: 2 in, 6 out"}
+  - {provider: anthropic, model: qwen3.6-plus, input_per_mtok: 0.5, output_per_mtok: 3, note: "up to 256K; over 256K: 2 in, 6 out"}
+  - {provider: openai, model: qwen-flash, input_per_mtok: 0.05, output_per_mtok: 0.4, note: "up to 256K; over 256K: 0.25 in, 2 out"}
+  - {provider: anthropic, model: qwen-flash, input_per_mtok: 0.05, output_per_mtok: 0.4, note: "up to 256K; over 256K: 0.25 in, 2 out"}
+  - {provider: openai, model: qwen3.7-flash, input_per_mtok: 0.03, output_per_mtok: 0.13, note: "up to 32K; 32K-256K: 0.10 in, 0.40 out; over 256K: 0.20 in, 0.80 out"}
+  - {provider: anthropic, model: qwen3.7-flash, input_per_mtok: 0.03, output_per_mtok: 0.13, note: "up to 32K; 32K-256K: 0.10 in, 0.40 out; over 256K: 0.20 in, 0.80 out"}
+  - {provider: openai, model: qwen3.6-flash, input_per_mtok: 0.25, output_per_mtok: 1.5, note: "up to 256K; over 256K: 1 in, 4 out"}
+  - {provider: anthropic, model: qwen3.6-flash, input_per_mtok: 0.25, output_per_mtok: 1.5, note: "up to 256K; over 256K: 1 in, 4 out"}
+  - {provider: openai, model: qwen3.5-flash, input_per_mtok: 0.1, output_per_mtok: 0.4}
+  - {provider: anthropic, model: qwen3.5-flash, input_per_mtok: 0.1, output_per_mtok: 0.4}
+  - {provider: openai, model: qwen3.8-flash, input_per_mtok: 0.15, output_per_mtok: 0.47}
+  - {provider: anthropic, model: qwen3.8-flash, input_per_mtok: 0.15, output_per_mtok: 0.47}

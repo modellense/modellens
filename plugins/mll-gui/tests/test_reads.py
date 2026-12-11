@@ -113,8 +113,8 @@ def test_start_page(served, monkeypatch):
     assert st == 200
     assert d["key_set"] is True and "numpy" in d["doctor"]
     assert d["warning"] == (f"single-user machine only: while it runs, any local process that can reach "
-                            f"127.0.0.1:{c.port} can use this GUI and the key it was started with; while a chat session is open, "
-                            "a process that obtains its id can send prompts with that key until the session ends")
+                            f"127.0.0.1:{c.port} can use this GUI and the API keys in its environment; while a chat session is "
+                            "open, a process that obtains its id can send prompts with those keys until the session ends")
     app.flows.key_set = False
     assert c.jget("/api/start")[1]["key_set"] is False
     st, _, html = c.get("/")

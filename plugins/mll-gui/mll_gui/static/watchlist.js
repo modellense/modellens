@@ -184,7 +184,7 @@
   async function loadOnce(refresh) {
     const msg = M.$("wl-msg");
     if (!msg) return;
-    const s = await M.api("POST", "/api/analysis", { kind: "watchlist", refresh: Boolean(refresh) });
+    const s = await M.slotStart(M, "watchlist", Boolean(refresh), (b) => { msg.textContent = "waiting: " + M.show(b, 200) + " is running…"; });
     if (s.status === 429) {
       st.note = "waiting: " + M.show(s.data.busy, 200) + " is running; showing the stored list (Refresh again later)";
     } else if (s.status !== 200) {
@@ -202,11 +202,17 @@
       const out = M.$("wl-out");            // 0.28.1 (review m1): drawn once, not again each long-poll round
       if (out && !out.querySelector(".lens-load")) M.loading(out, "the watchlist", { screen: true, label: "watchlist: running…" });
     }
-    if (d.state === "none") { msg.textContent = st.note || "Press Refresh to list the stored profiles (no request is sent)."; return; }
+    if (d.state === "none") { msg.textContent = st.note || "Nothing to show yet: Refresh lists the stored profiles (no request is sent)."; return; }
     if (d.state === "error") { msg.textContent = "watchlist failed: " + M.show(d.error); return; }
     const sum = d.summary || {};
     const rows = Array.isArray(sum.rows) ? sum.rows : (sum.rows && sum.rows.list ? await fetchAll("rows") : []);
     st.doc = Object.assign({}, sum, { rows });
+    const sb = M.$("wl-stale");                 // the listing rows' age (the free store)
+    if (sb && Object.prototype.hasOwnProperty.call(sum, "free_last_update")) {
+      M.clear(sb);
+      const n = M.staleNotice(M, "watchlist", sum.free_last_update, () => { if (st.box && st.box.isConnected) load(true); });
+      if (n) sb.append(n);
+    }
     st.as_of = d.as_of;
     msg.textContent = (st.note ? st.note + " · " : "") + "as of " + M.show(d.as_of, 40) + " · " + M.show(d.cmdline, 200) +
       (d.state === "stale" ? " · a profile, the free store or the overlay changed since: Refresh" : "");
@@ -265,7 +271,7 @@
         el("button", { type: "button", class: "primary", text: "Refresh", onclick: () => load(true) }),
         el("label", {}, "Category ", el("select", { id: "wl-category", "aria-label": "category" })),
         el("label", {}, "Kind ", kind)),
-      el("p", { id: "wl-msg", class: "muted" }), el("div", { id: "wl-out" }));
+      el("p", { id: "wl-msg", class: "muted" }), el("div", { id: "wl-stale" }), el("div", { id: "wl-out" }));
     const changed = () => {
       st.filter = { category: M.$("wl-category").value, kind: kind.value };
       paint();

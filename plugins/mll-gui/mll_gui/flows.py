@@ -69,6 +69,8 @@ def intensity_of(path, args) -> dict:
 PROBE_ALL_HOST = re.compile(r"https?://[A-Za-z0-9.\-\[\]:]{1,300}:[0-9]{1,5}")
 PROBE_ALL_HOSTS_MAX = 256
 PROBE_ALL_NEEDS = "Probe all needs modellens 0.57.0 or later"
+BOUND_ONLY = "--bound-keys-only"
+KEYS_NEED = "keys need modellens 0.60.0 or later"
 
 
 class _StoreView:
@@ -267,6 +269,16 @@ def big_plan(doc: dict) -> str | None:
     return None
 
 
+NEEDS_CONFIRM = "the plan sends a credential or a keyed request that can cost money: look at it before Run"
+
+
+def needs_confirm(doc: dict) -> str | None:
+    """0.39.1 (core 0.60.0's check ladder): the plan document's top-level `needs_confirm` (true when any part sends a
+    credential or a keyed POST that can cost money) stops a one-click run at the plan, Plan first off included. Only a
+    literal true counts; a missing field (an older core) or any other value = no stop, as before."""
+    return NEEDS_CONFIRM if isinstance(doc, dict) and doc.get("needs_confirm") is True else None
+
+
 def origin_of(cred: dict) -> str | None:
     if not isinstance(cred, dict) or cred.get("sent") is not True:
         return None
@@ -458,9 +470,15 @@ class Flows:
         self._refuse_values(cmd, values)
         values = self._scan_path(cmd, values)
         try:
-            return argv.build(cmd, values, resolve_id=self.reads.resolve, owned_ok=owned_ok)
+            built = argv.build(cmd, values, resolve_id=self.reads.resolve, owned_ok=owned_ok)
         except argv.ArgvError as exc:
             raise Refusal(400, str(exc)) from None
+        if cmd["path"] == ["probe"] and hasattr(plugin_api, "key_status") \
+                and not ({"--no-key", "--auth=anonymous"} & set(built.opts)):      # anonymous: no key to decide
+            # core 0.60.0 (owner item 5): every GUI probe, list mode included; the core decides (a stored
+            # target, by every spelling it folds, gets MODELLENS_API_KEY only by binding, vendor or shape)
+            built.opts.append(BOUND_ONLY)
+        return built
 
     def _start(self, args: list, path: list, kind: str):
         try:
@@ -562,7 +580,8 @@ class Flows:
         seen = expect is not None and expect == out.get("plan_digest")
         if expect is not None and not seen:
             return {**out, "ran": False, "stopped": "the plan changed since you saw it: look at it before Run"}
-        why = None if seen else big_plan(out.get("plan") or {})
+        plan = out.get("plan") or {}
+        why = None if seen else (needs_confirm(plan) or big_plan(plan))
         if why:                                  # review m1: sweeps, open-ended plans
             return {**out, "ran": False, "stopped": why}
         try:
@@ -754,6 +773,8 @@ class Flows:
                 b = argv.build(cmd, {**values, "targets": path}, resolve_id=self.reads.resolve)
             except argv.ArgvError as exc:
                 raise Refusal(400, str(exc)) from None
+            if hasattr(plugin_api, "key_status") and not ({"--no-key", "--auth=anonymous"} & set(b.opts)):
+                b.opts.append(BOUND_ONLY)        # list mode too (the core decides per stored target)
             doc, cap = self._plan_capture(cmd, b)
             if doc is None:
                 plain = targets_refusal(self._stderr(cap))
@@ -820,9 +841,45 @@ class Flows:
         out["parts"] = [{k: v for k, v in p.items() if k != "lines"} for p in doc.get("parts", [])]
         return out
 
+    # ---- 0.40.0 (core 0.60.0, check ladder): the keys panel and the per-host consent (`mll keys bind`); the GUI never
+    # sees a key value: plugin_api gives names, set/unset and origins only
+    @staticmethod
+    def keys_status() -> dict:
+        fn = getattr(plugin_api, "key_status", None)
+        if fn is None:
+            raise Refusal(503, KEYS_NEED)
+        doc = fn()
+        m = doc.get("modellens_api_key") or {}
+        return {"modellens_api_key": {k: m.get(k) for k in ("var", "set", "shape_vendor", "bound", "shape_origins")},
+                "vars": [{k: r.get(k) for k in ("var", "set", "origins")} for r in doc.get("vars") or []]}
+
+    def _bind(self, body: dict, unbind: bool) -> dict:
+        self._only(body, {"host"})
+        host = body.get("host")
+        if not isinstance(host, str) or not PROBE_ALL_HOST.fullmatch(host):
+            raise Refusal(400, "host must be an origin (scheme://host:port)")
+        fn = getattr(plugin_api, "key_unbind" if unbind else "key_bind", None)
+        if fn is None:
+            raise Refusal(503, KEYS_NEED)
+        if not unbind:            # only a host Probe all offered (measured with a key, never assumed)
+            offered = {h.get("origin") for h in self.probe_all_doc(True, ()).get("key_hosts") or []}
+            if host not in offered:
+                raise Refusal(400, "only a host Probe all offers for the key can be ticked")
+        try:
+            origin, changed = fn(host)
+        except ValueError as e:
+            raise Refusal(400, str(e)[:200]) from None
+        return {"origin": origin, "changed": changed, "bound": not unbind}
+
+    def keys_bind(self, body: dict) -> dict:
+        return self._bind(body, False)
+
+    def keys_unbind(self, body: dict) -> dict:
+        return self._bind(body, True)
+
     def probe_all_plan(self, body: dict) -> dict:
         self._only(body, self.PROBE_ALL_KEYS)
-        keyed = body.get("keyed")
+        keyed = body.get("keyed", True)               # 0.40.0: optional (the switch is gone); false = all anonymous
         if not isinstance(keyed, bool):
             raise Refusal(400, "keyed must be true or false")
         hosts = self.probe_all_hosts(body.get("hosts"))
@@ -846,12 +903,19 @@ class Flows:
         if part["kind"] == "keyed" and body.get("skip_plan") not in (None, False):
             raise Refusal(400, "a part that sends your key is always planned first: press Plan")
         values: dict = {"style": part["style"]}             # always explicit: a stored style is never re-guessed
-        if part["kind"] == "anonymous":
+        # 0.40.0 (core 0.60.0): an anonymous part is `--auth anonymous` (tier 0, and the chat check when due: chat_check
+        # is accepted and ignored); a keyed part is `--auth key` (refused when no key is bound to its host any more)
+        if part["kind"] == "anonymous" and getattr(plugin_api, "key_status", None) is not None:
+            values["auth"] = "anonymous"
+        elif part["kind"] == "anonymous":
             values["no_key"] = True
             if chat and part.get("chat_ok"):
                 values["chat_check"] = True
-        elif part.get("auth_header"):
-            values["auth_header"] = part["auth_header"]
+        else:
+            if getattr(plugin_api, "key_status", None) is not None:
+                values["auth"] = "key"
+            if part.get("auth_header"):
+                values["auth_header"] = part["auth_header"]
         if level:                                         # 0 = the CLI default: never on the argv
             values["intensity"] = str(level)
         inner = {"path": ["probe"], "values": values, "targets_text": "\n".join(part["lines"]) + "\n",
@@ -960,6 +1024,8 @@ class Flows:
         self._refuse_values(cmd, values)                 # 0.7.0: `targets` & co. refused here too, never dropped
         sub = {k: values[k] for k in ("base_url", "model", "style") if k in values}
         sub["no_key"] = True
+        if getattr(plugin_api, "key_status", None) is not None:
+            sub["skip"] = ["chat-check"]      # 0.40.0 (core 0.60.0): the keyless check stays one GET, never the chat check
         b = self._build(cmd, sub)
         base, known = self._resolve_target(values.get("base_url"))
         doc, cap = self._plan_capture(cmd, b)

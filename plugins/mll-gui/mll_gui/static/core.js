@@ -259,6 +259,47 @@
   // 0.32.0 (core): a warning is shown by its text only (its code stays internal);
   // a tick names the text the person saw (`ack`, server-made; the id for an older reply); one warning reads singular
   function warningText(w, max) { return show(w && typeof w.text === "string" ? w.text : "", max); }
+  // core 0.60.0: an analysis start that waits for a busy slot instead of asking for Refresh: on a 429
+  // it long-polls until the slot is free (`idle=1`, the server holds each GET up to 25 s; never a timer), at most `tries`
+  // rounds, then starts again; the last reply is returned (still a 429 when the slot stayed busy)
+  async function slotStart(Mx, kind, refresh, onBusy, tries) {
+    let s = await Mx.api("POST", "/api/analysis", { kind, refresh: Boolean(refresh) });
+    for (let n = 0; s.status === 429 && n < (tries || 8); n++) {
+      if (onBusy) onBusy(s.data && s.data.busy);
+      const g = await Mx.api("GET", "/api/analysis/" + kind + "?wait=25&idle=1");
+      if (g.status !== 200) return s;
+      s = await Mx.api("POST", "/api/analysis", { kind, refresh: Boolean(refresh) });
+    }
+    return s;
+  }
+  const DAY_MS = 24 * 3600 * 1000;
+  // the "over a day old" notice: null while the data is under a day old; else its text (never updated
+  // = no time). `last` is an ISO time from the core; `now` ms since the epoch
+  function staleText(last, now) {
+    const t = typeof last === "string" && last ? Date.parse(last.length === 10 ? last + "T00:00:00Z" : last) : NaN;
+    if (Number.isNaN(t)) return "The free listings were never updated here.";
+    const age = now - t;
+    if (age < DAY_MS) return null;
+    const days = Math.floor(age / DAY_MS);
+    return "The free listings are " + days + (days === 1 ? " day" : " days") + " old (last update " + last.slice(0, 16).replace("T", " ") + " UTC).";
+  }
+  const STALE_SENDS = "Update sends keyless GETs to the free-model listings (no key, no prompt) and the anonymous checks; " +
+                      "it plans first.";
+  const staleHidden = new Set();          // "Not now" for the rest of this page session, per view
+  // the notice: text, what Update sends, a Plan/Run Update button (stepbutton.js, so a request command plans first), Not now
+  function staleNotice(Mx, view, last, onDone) {
+    const text = staleText(last, Date.now());
+    if (!text || staleHidden.has(view)) return null;
+    const box = Mx.el("div", { class: "panel stale-notice", role: "status" },
+      Mx.el("p", { text: text + " Update in the background? " + STALE_SENDS }));
+    const row = Mx.el("div", { class: "actions" });
+    box.append(row);
+    Mx.stepButton.plan(row, { path: ["free", "update"], values: () => ({}), name: "Update", onDone });
+    row.append(Mx.el("button", { type: "button", class: "small-btn", text: "Not now",
+                                 onclick: () => { staleHidden.add(view); box.remove(); } }));
+    return box;
+  }
+
   function ackId(w) { return w && typeof w.ack === "string" && w.ack ? w.ack : String((w && w.id) || ""); }
   function tickedCount(warnings, ticks) {
     const t = new Set(ticks || []);
@@ -275,7 +316,8 @@
                 REPLAY_TITLE, REPLAY_OFF, splashOn, brandTitle, replaySplash,
                 NAME_LABEL_TITLE, displayName, nameProps, homePath, loadingTree, loading, svgNode,
                 svgEl, INPUT_KINDS, INPUT_LEGEND, inputItems, inputLabel, inputIcons, inputText, ON_MAP_TITLE, onMapLink,
-                warningText, ackId, tickedCount, tickHeading, tickHint };
+                warningText, ackId, tickedCount, tickHeading, tickHint, slotStart, staleText, staleNotice, STALE_SENDS,
+                staleHidden };
   Object.assign(M, out);
   if (typeof module !== "undefined") module.exports = out;
 })(typeof window !== "undefined" ? window : globalThis);

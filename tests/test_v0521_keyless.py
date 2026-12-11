@@ -183,6 +183,8 @@ def test_at2_control_keyed_profile_still_sends_the_key(env, monkeypatch):
     tmp, lens = env
     pid = save(lens, keyed_evidence()).id
     stub = Stub()
+    from modellens import keys
+    keys.bind(URL)                # v0.60.0 (owner item 1): a loopback host gets the key once bound
     r = run(tmp, ["chat", pid, "-m", "hi", "--no-log"], monkeypatch, stub)
     assert r.exit_code == 1
     assert len(stub.keyed()) == 1 and stub.keyed()[0]["authorization"] == f"Bearer {KEY}"
@@ -229,26 +231,31 @@ def test_at4_route_suggest_refresh_sends_no_key(env):
     assert api.log and api.keyed() == []
 
 
-def test_at4_drift_model_id_refused_before_any_plan(env, monkeypatch):
+def test_at4_drift_of_a_keyless_profile_runs_without_the_key(env, monkeypatch):
+    """v0.60.0 (check ladder, owner item 6: drift history for every profile): the 0.52.1 refusal became an unkeyed drift;
+    the key never goes there (`keys.pick_stored`), `--auth key` refuses before any plan."""
     tmp, lens = env
     pid = save(lens, e7d8_evidence()).id
     api = Rec(FakeAPI(served=MODEL))
-    for extra in ([], ["--plan-only"], ["--auth-header", "bearer"], ["--repeat", "2"]):
+    for extra in (["--plan-only", "--json"], ["--auth-header", "bearer", "--plan-only", "--json"]):
         r = run(tmp, ["drift", pid, *extra], monkeypatch, api)
-        assert r.exit_code == 2, (extra, r.output)
-        assert drift.KEYLESS_PROBE_FIRST in r.output and REASON in r.output and "plan:" not in r.output
+        assert r.exit_code == 0, (extra, r.output)
+        assert json.loads(r.stdout)["targets"][0]["credentials"]["sent"] is False
+    r = run(tmp, ["drift", pid, "--auth", "key"], monkeypatch, api)
+    assert r.exit_code == 2 and "plan:" not in r.output
     assert api.log == []
+    r = run(tmp, ["drift", pid], monkeypatch, api)
+    assert r.exit_code in (0, 3), r.output
+    assert api.log and api.keyed() == [] and KEY not in r.output
     assert run(tmp, ["drift", pid, "--history"], monkeypatch, api).exit_code == 0
-    assert run(tmp, ["drift", pid, "--prune", "5", "--dry-run"], monkeypatch, api).exit_code == 0
-    assert api.log == []
 
 
-def test_at4_sweep_note_shares_the_constant(env, monkeypatch):
+def test_at4_sweep_takes_the_keyless_profile_without_the_key(env, monkeypatch):
     tmp, lens = env
     save(lens, e7d8_evidence())
-    r = run(tmp, ["drift", "--all", "--plan-only"], monkeypatch, Rec(FakeAPI(served=MODEL)))
+    r = run(tmp, ["drift", "--all", "--plan-only", "--json"], monkeypatch, Rec(FakeAPI(served=MODEL)))
     assert r.exit_code == 0, r.output
-    assert "keyless-only profile not swept" in r.output and drift.KEYLESS_PROBE_FIRST in r.output
+    assert [t["credentials"]["sent"] for t in json.loads(r.stdout)["targets"]] == [False]
 
 
 def test_at4_control_probe_of_the_same_url_sends_the_key(env, monkeypatch):

@@ -58,8 +58,8 @@ def ids(doc):
 def test_check_plans_first_then_runs_in_the_slot(served):
     app, rec, c, lens = served
     doc, res = run_check(served, URL, style="openai")
-    assert rec.captures[-1] == ["probe", "--model=m", "--style=openai", "--no-key", "--plan-only", "--json", "--", URL]
-    assert rec.started == [["probe", "--model=m", "--style=openai", "--no-key", "--", URL]]
+    assert rec.captures[-1] == ["probe", "--model=m", "--style=openai", "--no-key", "--skip=chat-check", "--plan-only", "--json", "--", URL]
+    assert rec.started == [["probe", "--model=m", "--style=openai", "--no-key", "--skip=chat-check", "--", URL]]
     assert doc["plan"]["targets"][0]["credentials"] == {"sent": False, "reason": "--no-key"}
     r = res["result"]
     assert r["ok"] is True and r["auth"] == "required (bearer)" and r["listing_public"] is False
@@ -88,7 +88,7 @@ def test_check_ignores_other_probe_options(served):
     st, doc = c.jpost("/api/keyless", {"values": {"base_url": URL, "model": "m", "fingerprint": True,
                                                   "guardrail_level": "2", "auth_header": "bearer"}})
     assert st == 200
-    assert rec.started == [["probe", "--model=m", "--no-key", "--", URL]]
+    assert rec.started == [["probe", "--model=m", "--no-key", "--skip=chat-check", "--", URL]]
 
 
 def test_keyed_plan_needs_a_check_unless_unticked(served):
@@ -257,7 +257,7 @@ def test_change_of_target_invalidates_the_check(served):
     assert st == 409 and "keyless check again" in d["error"]
     st, d = keyed(served, URL, doc["check"], acks=["W3"])          # the check is gone
     assert st == 409 and "keyless check" in d["error"]
-    assert rec.started == [["probe", "--model=m", "--no-key", "--", URL]]
+    assert rec.started == [["probe", "--model=m", "--no-key", "--skip=chat-check", "--", URL]]
 
 
 def test_change_of_resolved_base_url_invalidates(served):

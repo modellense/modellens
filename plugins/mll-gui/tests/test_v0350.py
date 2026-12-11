@@ -152,7 +152,8 @@ def test_endpoints_carry_saved_counts_and_saved_endpoints(served, lens):
     assert rows["anthropic"]["location_key"] == "https://api.anthropic.com/v1"
     assert rows["zai-anth"]["saved"] == 0
     se = doc["saved_endpoints"]
-    assert se == [{"location": "https://mine.example.com/v1", "location_key": "https://mine.example.com/v1", "saved": 2}]
+    assert se == [{"location": "https://mine.example.com/v1", "location_key": "https://mine.example.com/v1", "saved": 2,
+                   "suggest": {"name": "mine-example", "api_style": "openai", "auth": "bearer", "problem": None}}]
     assert rec.captures == [["endpoints", "--json"]]
 
 
@@ -209,7 +210,7 @@ def test_no_new_static_file():
 
 
 def test_requires_modellens_0_54_0():          # 0.36.0: core 0.56.0 (import aimap --expect-sha256)
-    assert '"modellens>=0.59.0"' in (ROOT / "pyproject.toml").read_text()
+    assert '"modellens>=0.60.0"' in (ROOT / "pyproject.toml").read_text()
 
 
 def test_changelog_and_readme():

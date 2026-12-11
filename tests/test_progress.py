@@ -30,6 +30,8 @@ def run_cli(tmp_path, monkeypatch, api, args, tty=False, env=None):
     monkeypatch.setattr(ep, "requests_transport", api)
     monkeypatch.setattr(cli, "_stderr_is_terminal", lambda: tty, raising=False)
     monkeypatch.delenv("MODELLENS_API_KEY", raising=False)
+    if args and args[0] == "probe" and "--intensity" not in args:   # v0.60.0: the 0.14.0 goldens are intensity 0
+        args = [*args, "--intensity", "0"]
     r = CliRunner().invoke(cli.main, ["--db", str(tmp_path / "db.sqlite"), *args], env=env or {})
     return r
 

@@ -11,12 +11,34 @@ import os
 
 import click
 
-__version__ = "0.39.0"
+__version__ = "0.40.0"
 PLUGIN_API = 2
 
 O3_WARNING = ("single-user machine only: while it runs, any local process that can reach 127.0.0.1:{port} can use this "
-              "GUI and the key it was started with; while a chat session is open, a process that obtains its id can "
-              "send prompts with that key until the session ends")
+              "GUI and the API keys in its environment; while a chat session is open, a process that obtains its id can "
+              "send prompts with those keys until the session ends")
+# the start-up console form of O3_WARNING: a heading (red on a colour terminal) and one risk per line
+O3_HEADING = "WARNING: single-user machine only"
+O3_LINES = ("While it runs, any local process that can reach 127.0.0.1:{port}",
+            "can use this GUI and the API keys in its environment.",
+            "While a chat session is open, a process that obtains its id",
+            "can send prompts with those keys until the session ends.")
+RED, BOLD, RESET = "\x1b[31m", "\x1b[1m", "\x1b[0m"
+
+
+def o3_console(port: int, color: bool) -> list[str]:
+    """The start-up warning as console lines: the heading in bold red only when `color`, the risks indented, plain."""
+    head = f"{BOLD}{RED}{O3_HEADING}{RESET}" if color else O3_HEADING
+    return [head, *("  " + ln.format(port=port) for ln in O3_LINES)]
+
+
+def color_ok(stream) -> bool:
+    """Colour only on a terminal and when NO_COLOR is not set at all (as the shell banner, brand.py)."""
+    import os
+    try:
+        return "NO_COLOR" not in os.environ and bool(stream.isatty())
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def gui_command():

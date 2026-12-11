@@ -477,6 +477,14 @@ def saved_endpoint_rows(store, lock, endpoints: list[dict]) -> tuple[dict | None
         if k and k not in listed and k not in shown:
             shown[k] = loc
     saved = [{"location": loc, "location_key": k, "saved": int(counts.get(k, 0))} for k, loc in shown.items()]
+    suggest = getattr(plugin_api, "endpoint_suggestions", None)       # core 0.60.0: Save to endpoints.yaml
+    if suggest is not None and saved:
+        with lock:
+            sug = suggest(store)
+        for r in saved:
+            g = sug.get(r["location_key"])
+            if isinstance(g, dict):
+                r["suggest"] = {k: g.get(k) for k in ("name", "api_style", "auth", "problem")}
     saved.sort(key=lambda x: (-x["saved"], x["location"]))
     return counts, saved
 

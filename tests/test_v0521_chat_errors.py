@@ -40,6 +40,8 @@ def chat(env, monkeypatch, reply, key=KEY):
     tmp, pid = env
     if key:
         monkeypatch.setenv("MODELLENS_API_KEY", key)
+        from modellens import keys
+        keys.bind(URL)            # v0.60.0 (owner item 1): a loopback host gets the key once bound
     seen = []
 
     def transport(method, url, headers, body, **kw):

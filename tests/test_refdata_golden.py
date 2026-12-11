@@ -25,6 +25,10 @@ F1_STEPS = {"update-sonnet-conflict", "show-sonnet-conflict", "show-sonnet-confl
 INPUT_LINES = re.compile(r"^  (?:inputs|outputs): [^\n]*\n", re.M)
 
 
+# 0.60.0 (recorded exception): plan documents gain a top-level `needs_confirm` (last key); cut before the comparison
+NEEDS_CONFIRM = re.compile(r',\n  "needs_confirm": (?:true|false)\n}')
+
+
 def cut_inputs(steps: dict) -> tuple[dict, int]:
     """(steps with the 0.54.0 input lines cut from every text output, how many lines were cut)."""
     out, n = {}, 0
@@ -32,6 +36,8 @@ def cut_inputs(steps: dict) -> tuple[dict, int]:
         if isinstance(v, dict) and isinstance(v.get("out"), str) and "--json" not in (v.get("argv") or []):
             text, k = INPUT_LINES.subn("", v["out"])
             v, n = {**v, "out": text}, n + k
+        elif isinstance(v, dict) and isinstance(v.get("out"), str):
+            v = {**v, "out": NEEDS_CONFIRM.sub("\n}", v["out"])}
         out[step] = v
     return out, n
 

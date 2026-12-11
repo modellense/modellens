@@ -271,12 +271,17 @@ def test_AT5_positional_and_targets_or_neither(tmp_path, monkeypatch):
     [f"{H2} {M1}", "ollama llama3"],                                     # an auth: none NAME counts
 ])
 def test_AT5_P4_one_key_several_hosts_refused_also_in_plan_only(tmp_path, monkeypatch, lines):
+    """v0.60.0 (replaces the 0.35.0 refusal): an unbound MODELLENS_API_KEY never goes to a second host: a list
+    naming several hosts plans every line without it (a note names the hosts left unkeyed); --same-key-all-hosts
+    (deprecated) still binds them all for the run."""
     f = fleet([(H1, M1)])
     t = tfile(tmp_path, lines)
-    env = {"MODELLENS_API_KEY": KEY}
-    for extra in ([], ["--plan-only"]):
-        r = run(tmp_path, ["probe", "--targets", t, *QUICK, *extra], monkeypatch, f, env=env)
-        assert r.exit_code == 2 and "--targets line 2: the key would go to a second host" in r.output, r.output
+    env = {"MODELLENS_API_KEY": KEY, "MODELLENS_HOME": str(tmp_path / "home")}
+    r = run(tmp_path, ["probe", "--targets", t, *QUICK, "--plan-only", "--json"], monkeypatch, f, env=env)
+    assert r.exit_code == 0, r.output
+    doc = json.loads(r.stdout)
+    assert all(not tg["credentials"].get("sent") for tg in doc["targets"]), doc
+    assert "is not bound to" in r.stderr
     r = run(tmp_path, ["probe", "--targets", t, *QUICK, "--plan-only", "--same-key-all-hosts"], monkeypatch, f, env=env)
     assert r.exit_code == 0, r.output
     r = run(tmp_path, ["probe", "--targets", t, *QUICK, "--plan-only"], monkeypatch, f)        # no key: nothing to send
@@ -284,12 +289,20 @@ def test_AT5_P4_one_key_several_hosts_refused_also_in_plan_only(tmp_path, monkey
     assert f.log == [] and stored(tmp_path) == {}
 
 
+def test_AT5_P4_two_hosts_real_run_sends_the_key_to_neither(tmp_path, monkeypatch):
+    f = fleet([(H1, M1), (H2, M1)])
+    r = run(tmp_path, ["probe", "--targets", tfile(tmp_path, [f"{H1} {M1}", f"{H2} {M1}"]), *QUICK], monkeypatch, f,
+            env={"MODELLENS_API_KEY": KEY, "MODELLENS_HOME": str(tmp_path / "home")})
+    assert r.exit_code == 0, r.output
+    assert f.log and all(x[5] is None for x in f.log)
+
+
 def test_AT5_P4_one_host_needs_nothing(tmp_path, monkeypatch):
     f = fleet([(H1, M1), (H1, M2)])
     r = run(tmp_path, ["probe", "--targets", tfile(tmp_path, [f"{H1} {M1}", f"{H1} {M2}"]), *QUICK], monkeypatch, f,
             env={"MODELLENS_API_KEY": KEY})
     assert r.exit_code == 0, r.output
-    assert {x[5] for x in f.log} == {f"Bearer {KEY}"}
+    assert {x[5] for x in f.log} - {None} == {f"Bearer {KEY}"}         # v0.60.0: intensity 2 adds keyless GETs
 
 
 def test_AT5_duplicate_refusal_strips_and_scrubs_the_url(tmp_path, monkeypatch):
@@ -373,7 +386,7 @@ def test_AT7_no_key_targets_send_no_credential_and_store_partially(tmp_path, mon
     r = run(tmp_path, ["probe", "--targets", tfile(tmp_path, [f"{H1} {M1}", f"{H2} {M1}"]), "--no-key"], monkeypatch,
             f, env={"MODELLENS_API_KEY": KEY})                         # P4 does not apply: no key is sent
     assert r.exit_code == 0, r.output
-    assert f.log and all(x[5] is None for x in f.log) and all(x[1] == "GET" for x in f.log)
+    assert f.log and all(x[5] is None for x in f.log) and all(x[1] == "GET" for x in f.log), [x[:3] for x in f.log if x[1] != "GET"]
     one = run(tmp_path, ["probe", H1, "--model", M1, "--no-key"], monkeypatch, f, db="one.sqlite")
     assert one.exit_code == 0
     s, single = stored(tmp_path), stored(tmp_path, "one.sqlite")[(H1, M1)]

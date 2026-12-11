@@ -108,7 +108,7 @@ def test_a10_probe_this_reaches_the_plan_with_the_three_values(served):
     assert st == 409 and [w["id"] for w in d["warnings"]] == ["W3"]          # the 0.1.0 warning about the host
     st, d = c.jpost("/api/plan", {**body, "acks": ["W3"]})
     assert st == 200 and d["token"], d
-    assert d["cmdline"] == f"mll probe --model={NV} --route-pref=pin:nvidia -- openrouter"
+    assert d["cmdline"] == f"mll probe --model={NV} --route-pref=pin:nvidia --bound-keys-only -- openrouter"
     assert rec.captures[-1][-2:] == ["--", "openrouter"] and "--plan-only" in rec.captures[-1]
     assert rec.started == []                                    # nothing runs until confirm with the token
     st, run = c.jpost("/api/confirm", {"token": d["token"]})
@@ -127,4 +127,4 @@ def test_a10_free_js_is_allow_listed_and_loaded():
 
 
 def test_version_floor_is_core_0_35_1():          # 0.4.2 (G7, core C4: free_providers); 0.8.0: `mll chat` (0.36.0); 0.10.0: watchlist; 0.11.0: listing rows (0.38.0)
-    assert re.search(r'"modellens>=0\.59\.0"', (ROOT / "pyproject.toml").read_text())   # 0.35.0: core 0.54.0 (special_categories, profile_inputs)
+    assert re.search(r'"modellens>=0\.60\.0"', (ROOT / "pyproject.toml").read_text())   # 0.35.0: core 0.54.0 (special_categories, profile_inputs)

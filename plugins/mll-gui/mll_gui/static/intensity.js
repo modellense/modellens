@@ -11,25 +11,26 @@
   const M = root.MLL = root.MLL || {};
   const KEY = "mll-gui.probe.intensity";
   const COUNTS = " The plan shows the exact counts before anything is sent.";
-  // work: one text per band, as the core sends today (pinned against service_probes.yaml's rarities and
-  // api_routes.MIN_INTENSITY by tests/test_v0390_intensity.py). Service and keyless-signature probes are OpenAI and
-  // Anthropic style only; the other API families get none at any level.
+  // THE ONE SOURCE of the level texts (0.39.1, core 0.60.0's check ladder): LEVELS (hover and hint) and SHORT (option
+  // labels), banded by `band`. Every other script asks levelText/optionLabel; tests/test_v0390_intensity.py pins the
+  // probe ids and the API-route stage these texts name. Level 0, the default, runs every check; 1-9 behave as 0 until
+  // later releases give them more (the ladder). Service and keyless-signature probes are OpenAI and Anthropic style
+  // only; the other API families get none.
+  const FAMILIES = " Service probes are sent only for OpenAI and Anthropic styles (none for responses, gemini, ollama, tgi, llamacpp).";
+  const RESERVED = "path and URL encoding, timing, parallelism, HTTP/2, streaming and deeper checks";
   const LEVELS = [
-    "0 (the default, as mll probe): the standard probe: identity, the sampling check, guardrails " +
-      "at the chosen level, and the service signatures read from the replies it already gets; no extra service probes." + COUNTS,
-    "1: adds one keyless GET /models (no credential) before the keyed requests, and the keyless listing paths." + COUNTS,
-    "2: adds the model-detail and not-found GETs; with a key: the keyed listing paths (a base with no path only) and, OpenAI " +
-      "style only, the API-route checks (one request per API route such as /responses, /embeddings, /audio/speech, plus a " +
-      "control) and a WebSocket opening handshake to /realtime and /live plus a control (no message is sent over it); the key " +
-      "goes to the base origin only. For a remote host also host details (DNS and RDAP, no credential). With --no-key only the " +
-      "keyless GETs and host details." + COUNTS,
-    "3: adds an empty chat POST ({}) and, after an OpenRouter-shaped listing, its data-policy listings." + COUNTS,
-    "4-7: add nothing more today." + COUNTS,
-    "8-9: adds a chat POST for a model that does not exist (one output token at most, a few input tokens: it can cost a little)." + COUNTS,
-  ].map((t, i) => (i ? t + " The service probes are sent only for OpenAI and Anthropic styles (none for responses, gemini, ollama, tgi, llamacpp)." : t));
-  const SHORT = ["standard (default)", "+ keyless listing", "+ API routes, WebSocket, host details", "+ empty chat, data policy",
-                 "(same as 3)", "+ unknown-model chat"];
-  const band = (v) => (v >= 8 ? 5 : v >= 4 ? 4 : v);
+    "0 (the default): every check. Identity, the sampling check, guardrails at the chosen " +
+      "level; all service probes: one keyless GET /models (no credential), the model-detail and not-found GETs, an empty chat " +
+      "POST ({}) and a chat POST for a model that does not exist (one output token at most: it can cost a " +
+      "little); after an OpenRouter-shaped listing its data-policy listings; the listing paths; with a key, OpenAI style, the " +
+      "API-route checks (one request per API route such as /responses, /embeddings, /audio/speech, plus a control) and a " +
+      "WebSocket opening handshake to /realtime and /live plus a control (no message is sent over it); the key goes to the " +
+      "base origin only. For a remote host also host details (DNS and RDAP, no credential). With --no-key only the keyless " +
+      "requests and host details." + FAMILIES + COUNTS,
+    "1-9: same as 0 for now. Reserved for later checks: " + RESERVED + "." + COUNTS,
+  ];
+  const SHORT = ["every check (default)", "same as 0 for now (reserved)"];
+  const band = (v) => (v >= 1 ? 1 : 0);
 
   function level(n) {
     const s = String(n === undefined || n === null ? "" : n);
@@ -62,11 +63,11 @@
     return n ? Object.assign({}, values, { intensity: String(n) }) : values;
   }
 
-  // Run now never sends a default of 2 or more from one click: an action whose probe got such a
-  // default from Options stops at its plan (the plan names the level), as a warning would
-  function stopsRunNow(before, after) {
-    return Boolean(after) && after !== before && (level(after.intensity) || 0) >= 2;
-  }
+  // 0.39.1 (core 0.60.0's ladder): the level no longer changes what is sent (0 runs every check, 1-9 behave as 0), so the
+  // Options default never decides whether Run now stops. Run now keeps the server's own stops (a warning, a big or
+  // unbounded plan, more than one credential origin, a busy slot, an open chat). Kept as a function so the callers and
+  // their tests stay; it answers false.
+  function stopsRunNow(before, after) { return false; }
 
   // ---------------------------------------------------------------- the control
   // o: {id, value, onchange, label}; the wrapper holds the select and the hint line (the chosen level in words)

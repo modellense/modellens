@@ -23,13 +23,15 @@ test("AT1 the levels: every level 0-9 has a text; level 2 names the API routes a
     assert.ok(I.levelText(n).length > 20, "level " + n);
     assert.match(I.optionLabel(n), new RegExp("^" + n + "\\b"));
   }
+  // 0.39.1 (core 0.60.0's ladder): 0 runs every check, 1-9 are the same as 0 for now (reserved)
   assert.match(I.levelText(0), /default/i);
-  assert.match(I.levelText(2), /API.route/i);
-  assert.match(I.levelText(2), /WebSocket/);
-  assert.match(I.levelText(2), /\/realtime/);
-  assert.match(I.levelText(2), /\/live/);
-  assert.match(I.levelText(3), /data-policy/);
-  assert.strictEqual(I.levelText(5), I.levelText(4));
+  assert.match(I.levelText(0), /API.route/i);
+  assert.match(I.levelText(0), /WebSocket/);
+  assert.match(I.levelText(0), /\/realtime/);
+  assert.match(I.levelText(0), /\/live/);
+  for (let n = 1; n <= 9; n++) assert.strictEqual(I.levelText(n), I.levelText(1));
+  assert.match(I.levelText(1), /same as 0 for now/);
+  assert.match(I.levelText(1), /HTTP\/2/);
   assert.match(I.levelText(7), /plan shows the exact counts/);
 });
 
@@ -74,7 +76,7 @@ test("AT1 the control: one select 0-9, each option's title is its level text, th
   opts.forEach((o, i) => assert.strictEqual(o.props.title, I.levelText(i)));
   assert.strictEqual(opts.find((o) => o.props.selected).props.value, "2");
   assert.strictEqual(sel.props.title, I.levelText(2));
-  assert.ok(all.some((x) => x.props && x.props.class && /int-hint/.test(x.props.class) && /WebSocket/.test(JSON.stringify(x))));
+  assert.ok(all.some((x) => x.props && x.props.class && /int-hint/.test(x.props.class) && /same as 0 for now/.test(JSON.stringify(x))));   // 0.39.1: level 2 = 0 for now
 });
 
 test("AT2 New analysis: the endpoint, list and Probe all bodies carry the intensity, never 0", () => {
@@ -141,22 +143,20 @@ test("the script is served and loaded before its users", () => {
   assert.match(read("index.html"), /src="\/intensity\.js"/);
 });
 
-test("review M1: the bands: 4-7 one text, 8-9 another that says it can cost; family styles named", () => {
-  assert.strictEqual(I.levelText(4), I.levelText(7));
-  assert.strictEqual(I.levelText(8), I.levelText(9));
-  assert.notStrictEqual(I.levelText(7), I.levelText(8));
-  assert.match(I.levelText(8), /cost/);
-  assert.match(I.levelText(2), /--no-key/);
-  assert.match(I.levelText(3), /empty chat/);
-  assert.match(I.optionLabel(8), /^8 · /);
+test("0.39.1 ladder: two bands; level 0 names the cost and the families; option labels", () => {
+  assert.notStrictEqual(I.levelText(0), I.levelText(1));
+  assert.match(I.levelText(0), /cost/);
+  assert.match(I.levelText(0), /--no-key/);
+  assert.match(I.levelText(0), /empty chat/);
+  assert.match(I.levelText(0), /ollama/);
+  assert.match(I.optionLabel(0), /^0 · every check/);
+  assert.match(I.optionLabel(8), /^8 · same as 0/);
 });
 
-test("review M2: Run now stops at the plan when the Options default added 2 or more", () => {
+test("0.39.1 ladder: the Options default no longer decides Run now (the level sends nothing more)", () => {
   const before = { base_url: "u" };
-  assert.ok(I.stopsRunNow(before, { base_url: "u", intensity: "2" }));
-  assert.ok(I.stopsRunNow(before, { base_url: "u", intensity: "8" }));
-  assert.ok(!I.stopsRunNow(before, { base_url: "u", intensity: "1" }));
-  assert.ok(!I.stopsRunNow(before, before), "nothing added: the user's own value decides nothing here");
+  for (const v of ["1", "2", "8", "9"]) assert.ok(!I.stopsRunNow(before, { base_url: "u", intensity: v }), v);
+  assert.ok(!I.stopsRunNow(before, before));
 });
 
 test("withLevel: the strip's level replaces any value; 0 leaves the key out; the caller's object stays", () => {

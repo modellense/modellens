@@ -14,8 +14,8 @@
       text: "The endpoint to probe: a base URL (scheme, host and /v1 path) or a known endpoint name, and the model to ask for.",
       why: "Every request goes to this URL's origin; a known name fills in the URL, API style and auth scheme." },
     { id: "credentials", title: "Credentials",
-      text: "With a key, the key in MODELLENS_API_KEY goes in the auth header to the endpoint's origin, and only there. " +
-            "Without a key (--no-key) nothing secret is sent: only free keyless requests, and the profile stays partial.",
+      text: "Automatic: a key bound to the endpoint's origin (mll keys) goes in the auth header there, and only there; " +
+            "with none, the anonymous checks run. Anonymous only (--auth anonymous): no credential is sent at all.",
       why: "The key is the one secret a probe sends: decide where it may go before anything is planned." },
     { id: "depth", title: "Depth",
       text: "How much the probe measures: intensity 0-9, the guardrail level and the tokenizer requests.",
@@ -29,12 +29,6 @@
     { id: "plan", title: "Plan",
       text: "Plan runs the keyless check (when a key is set and used, OpenAI and Anthropic style only), then shows the plan in the console; Run sends it.",
       why: "Nothing is sent until you press Run." },
-  ];
-  const INTENSITY = [
-    "the standard probe: identity, the sampling check, the tokenizer (unless off), guardrails at the chosen level and the common service signatures",
-    "adds one keyless GET /models before the keyed requests, the keyless listing paths and rarer service signatures",
-    "adds the keyed listing paths on the base origin and host details (DNS and RDAP, no credential) for a remote host",
-    "adds an empty chat POST and, after an OpenRouter-shaped listing, its data-policy listings",
   ];
   const GUARDRAIL = { "": "level 1 (the default): 9 guardrail probes", "0": "level 0: no guardrail probes",
                       "1": "level 1: 9 guardrail probes", "2": "level 2: the 9 probes and 9 rephrased ones (18)" };
@@ -54,11 +48,8 @@
   function stepIndex(id) { return STEPS.findIndex((s) => s.id === id); }
 
   function intensityText(n) {
-    if (M.intensity) return M.intensity.levelText(n);      // 0.39.0: the one text per level (intensity.js)
-    const v = Number(n);
-    if (!(v >= 0 && v <= 9)) return INTENSITY[0];
-    if (v >= 3) return INTENSITY[3] + (v > 3 ? "; levels 4-9 add ever rarer service signatures" : "");
-    return INTENSITY[v];
+    // 0.39.1: the level texts live only in intensity.js (M.intensity.LEVELS / SHORT); the wizard keeps none of its own
+    return M.intensity ? M.intensity.levelText(n) : "";
   }
 
   // why the wizard cannot leave this step (null = it can)
@@ -109,9 +100,8 @@
 
   function reviewLines(s, keySet) {
     const f = formFields(s);
-    const key = f.no_key ? "no key: nothing secret is sent (--no-key); keyless requests only, a partial profile"
-      : (keySet === false ? "no key is set (MODELLENS_API_KEY): the probe runs without one"
-        : "the key from MODELLENS_API_KEY goes to this endpoint's origin in " + AUTH[f.auth_header || ""]);
+    const key = f.no_key ? "anonymous only: no credential is sent; the anonymous checks, a partial profile"
+      : "automatic: the key bound to this endpoint's origin, if any, in " + AUTH[f.auth_header || ""] + "; else the anonymous checks";
     return [["Endpoint", f.base_url || "(none)"], ["Model", f.model || "(the endpoint's own pick)"],
             ["Credentials", key],
             ["Intensity", (f.intensity === "" ? "0 (default)" : f.intensity) + ": " + intensityText(f.intensity === "" ? 0 : f.intensity)],
@@ -174,9 +164,9 @@
                                                                  oninput: (e) => set("model", e.target.value) }))];
     }
     if (id === "credentials") {
-      const keyNote = wz.hooks && wz.hooks.keySet === false ? "No key is set (MODELLENS_API_KEY): the probe runs without one either way." : null;
+      const keyNote = "Every probe runs the anonymous checks first; a key goes only to a host it is bound to (a vendor variable, or `mll keys bind`). The plan's checks: line says which.";
       return [el("div", { class: "modes", role: "radiogroup", "aria-label": "credentials" },
-                 [[false, "Use the key"], [true, "No key (--no-key)"]].map(([v, t]) => el("button", { type: "button", role: "radio", class: "small-btn" + (s.no_key === v ? " active" : ""),
+                 [[false, "Automatic (the key bound to this host, else anonymous)"], [true, "Anonymous only (--auth anonymous)"]].map(([v, t]) => el("button", { type: "button", role: "radio", class: "small-btn" + (s.no_key === v ? " active" : ""),
                    "aria-checked": s.no_key === v ? "true" : "false", text: t, onclick: () => { set("no_key", v); paint(); } }))),
               keyNote ? el("p", { class: "muted small", text: keyNote }) : null,
               s.no_key ? el("p", { class: "hint", text: M.newAnalysis.NOKEY_HINT }) :
@@ -244,7 +234,7 @@
     return wz.box;
   }
 
-  M.wizard = { STEPS, INTENSITY, GUARDRAIL, AUTH, initial, stepIndex, intensityText, stepProblem, firstProblem, next, back, go, formFields,
+  M.wizard = { STEPS, GUARDRAIL, AUTH, initial, stepIndex, intensityText, stepProblem, firstProblem, next, back, go, formFields,
                values, reviewLines, prefillFromProfile, promptsField, load, state, render, currentFields };
   if (typeof module !== "undefined") module.exports = M.wizard;
 })(typeof window !== "undefined" ? window : globalThis);

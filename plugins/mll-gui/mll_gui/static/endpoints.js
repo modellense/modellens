@@ -366,15 +366,37 @@
     return (Array.isArray(doc && doc.saved_endpoints) ? doc.saved_endpoints : [])
       .filter((r) => r && typeof r.location_key === "string" && r.location_key && typeof r.saved === "number" && r.saved > 0);
   }
+  // core 0.60.0: a row the core can save (`suggest` from `plugin_api.endpoint_suggestions`, no problem)
+  function canSave(r) {
+    const g = r && r.suggest;
+    return !!(g && typeof g === "object" && !g.problem && typeof g.api_style === "string" && typeof g.auth === "string");
+  }
+  // the `mll endpoints add` values for one row: the name typed (or suggested), the stored style and auth header
+  function saveValues(r, name) {
+    return { name: str(name).trim(), url: r.location, style: r.suggest.api_style, auth: r.suggest.auth };
+  }
+  const SAVE_TITLE = "Adds this endpoint to your endpoints.yaml (in the ModelLens home), so `mll probe NAME` keeps working " +
+                     "without the database. No key is written. Nothing is sent.";
   function renderSavedEndpoints(h, rows) {
     if (!rows.length) return null;
+    const any = rows.some(canSave);
     return h("section", { class: "ep-saved" },
       h("h4", { text: "Saved endpoints" }),
-      h("p", { class: "muted small", text: "Endpoints you probed that no endpoints.yaml names. Nothing is sent when they are shown." }),
-      M.evTable(h, h("tr", {}, ["Location", "Saved models"].map((t) => h("th", { text: t }))),
+      h("p", { class: "muted small", text: "Endpoints you probed that no endpoints.yaml names. Nothing is sent when they are shown." +
+                                            (any ? " Save one to keep it if modellens.db is lost." : "") }),
+      any ? h("p", {}, h("button", { type: "button", class: "small-btn", "data-act": "save-all-ep", title: SAVE_TITLE,
+                                     text: "Save all to endpoints.yaml" }),
+              h("span", { class: "muted small ep-save-msg", role: "status" })) : null,
+      M.evTable(h, h("tr", {}, ["Location", "Saved models", "Name in endpoints.yaml"].map((t) => h("th", { text: t }))),
         rows.map((r, i) => h("tr", {}, M.longCell(h, M.show(r.location, 400)),
           h("td", {}, h("button", { type: "button", class: "tiny-btn badge saved", "data-act": "saved-ep", "data-i": String(i),
-                                    text: savedText(r.saved), title: "Show them in the Models list" }))))));
+                                    text: savedText(r.saved), title: "Show them in the Models list" })),
+          h("td", {}, canSave(r)
+            ? [h("input", { type: "text", class: "ep-save-name", "data-i": String(i), value: str(r.suggest.name),
+                            maxlength: "40", "aria-label": "Name for " + M.show(r.location, 200), spellcheck: "false" }),
+               h("button", { type: "button", class: "tiny-btn", "data-act": "save-ep", "data-i": String(i), title: SAVE_TITLE,
+                             text: "Save" })]
+            : h("span", { class: "muted small", text: r.suggest && r.suggest.problem ? M.show(r.suggest.problem, 200) : "-" }))))));
   }
 
   const SECTIONS = [["Host", ["host", "looked up"]], ["Addresses", ["address", "holder", "network", "registry country", "city", "asn", "registry", "dates"]],
@@ -890,11 +912,45 @@
     const se = renderSavedEndpoints(M.el, st.savedEps || []);     // 0.35.0: user-probed hosts no endpoints.yaml names
     if (se) {
       se.addEventListener("click", (ev) => {
-        const b = ev.target.closest && ev.target.closest("button[data-act=saved-ep]");
-        const r = b ? (st.savedEps || [])[Number(b.getAttribute("data-i"))] : null;
+        const b = ev.target.closest && ev.target.closest("button[data-act]");
+        if (!b) return;
+        const act = b.getAttribute("data-act");
+        if (act === "save-ep" || act === "save-all-ep") { saveEndpoints(se, act === "save-ep" ? Number(b.getAttribute("data-i")) : null); return; }
+        const r = act === "saved-ep" ? (st.savedEps || [])[Number(b.getAttribute("data-i"))] : null;
         if (r) openSaved(r.location_key, r.location);
       });
       out.append(se);
+    }
+  }
+  // one `mll endpoints add NAME URL --style S --auth A` per row through /api/run (local, no request), one at a time; the
+  // job's end by the long poll; then the list is read again (saved rows drop out of this section)
+  async function saveEndpoints(se, only) {
+    const msg = se.querySelector(".ep-save-msg");
+    const rows = st.savedEps || [];
+    const picks = rows.map((r, i) => [r, i]).filter(([r, i]) => canSave(r) && (only === null || i === only));
+    const say = (t) => { if (msg) msg.textContent = t; };
+    se.querySelectorAll("button[data-act=save-ep], button[data-act=save-all-ep]").forEach((b) => { b.disabled = true; });
+    let done = 0, err = "";
+    for (const [r, i] of picks) {
+      const box = se.querySelector("input.ep-save-name[data-i='" + i + "']");
+      const res = await runAdd(saveValues(r, box ? box.value : r.suggest.name));
+      if (!res.ok) { err = M.show(r.location, 200) + ": " + res.error; break; }
+      done += 1;
+    }
+    say(err ? (done ? done + " saved; " : "") + err : done + " saved to endpoints.yaml");
+    if (!err || done) await load(); else se.querySelectorAll("button[data-act=save-ep], button[data-act=save-all-ep]").forEach((b) => { b.disabled = false; });
+  }
+  async function runAdd(values) {
+    const r = await M.api("POST", "/api/run", { path: ["endpoints", "add"], values });
+    if (r.status === 409) return { ok: false, error: "another command is running (see the console); save again when it has finished" };
+    if (r.status !== 200) return { ok: false, error: M.show((r.data && r.data.error) || ("HTTP " + r.status), 300) };
+    let since = 0, err = "";
+    for (;;) {
+      const g = await M.api("GET", "/api/jobs/" + encodeURIComponent(r.data.job) + "?since=" + since + "&wait=25");
+      if (g.status !== 200) return { ok: false, error: (g.data && g.data.error) || "lost" };
+      for (const ln of g.data.lines || []) if (ln.s === "err" && String(ln.t).trim()) err = String(ln.t).replace(/^Error:\s*/, "");
+      since = g.data.next;
+      if (g.data.done) return g.data.exit === 0 ? { ok: true } : { ok: false, error: M.show(err || ("exit " + g.data.exit), 300) };
     }
   }
   function openSaved(key, label) {
@@ -1144,7 +1200,7 @@
                 ENDPOINTS_VIEW_KEY: VIEW_KEY, hlCode, mapHighlight, hlProps,
                 ENDPOINT_COLS: COLS, ENDPOINT_MAX_ROWS: MAX_ROWS, HOST_NOTE: NOTE,
                 urlParts, endpointChips, endpointBadges, locationLine, verdictModel, verdictLines, VERDICT_SUFFIX, hostSummary, hostSummaryLine,
-                savedButton, savedEndpointRows, renderSavedEndpoints };
+                savedButton, savedEndpointRows, renderSavedEndpoints, canSaveEndpoint: canSave, saveEndpointValues: saveValues };
   Object.assign(M, out);
   M.endpointsView = { mount, load, lookupTyped, showPane };
   if (typeof module !== "undefined") module.exports = out;

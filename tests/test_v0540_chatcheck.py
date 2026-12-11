@@ -20,7 +20,7 @@ from modellens.service import ModelLens
 
 ROOT = Path(__file__).resolve().parent.parent
 KEY = "sk-v0540-0123456789abcdefghij"
-BASE = "http://127.0.0.1:9"
+BASE = "http://chatcheck-stub:9"        # v0.60.0: the anonymous check runs by itself on remote hosts only
 URL = BASE + "/v1"
 MODEL = "qwen2.5-0.5b-instruct"
 CRED = {"authorization", "x-api-key", "x-goog-api-key"}
@@ -90,7 +90,7 @@ def only_profile(lens):
 def test_at1_probe_chat_check_sends_no_credential(env, monkeypatch):
     tmp, lens = env
     stub = Stub("gateway-cost")
-    r = run(tmp, ["probe", URL, "--model", MODEL, "--no-key", "--chat-check"], monkeypatch, stub)
+    r = run(tmp, ["probe", URL, "--model", MODEL, "--no-key"], monkeypatch, stub)
     assert r.exit_code == 0, r.output
     assert stub.keyed() == []                                     # never a credential header
     posts = stub.chat_posts()
@@ -117,7 +117,7 @@ def test_at1_probe_chat_check_sends_no_credential(env, monkeypatch):
 def test_at1_plan_only_counts_the_check(env, monkeypatch):
     tmp, _ = env
     stub = Stub("gateway-cost")
-    r = run(tmp, ["probe", URL, "--model", MODEL, "--no-key", "--chat-check", "--plan-only", "--json"], monkeypatch,
+    r = run(tmp, ["probe", URL, "--model", MODEL, "--no-key", "--plan-only", "--json"], monkeypatch,
             stub)
     assert r.exit_code == 0, r.output
     doc = json.loads(r.output)
@@ -127,17 +127,13 @@ def test_at1_plan_only_counts_the_check(env, monkeypatch):
     assert stub.log == []
 
 
-@pytest.mark.parametrize("args,needle", [
-    (["--model", MODEL, "--chat-check"], "--chat-check goes with --no-key"),
-    (["--no-key", "--chat-check"], "--chat-check needs --model"),
-    (["--model", MODEL, "--no-key", "--chat-check", "--style", "gemini"], "OpenAI or Anthropic style only"),
-])
-def test_at2_refusals_before_any_request(env, monkeypatch, args, needle):
+def test_at2_chat_check_is_a_deprecated_no_op(env, monkeypatch):
+    """v0.60.0: --chat-check prints one note and changes nothing; the refusals of 0.54.0 are gone."""
     tmp, lens = env
     stub = Stub("gateway-cost")
-    r = run(tmp, ["probe", URL, *args], monkeypatch, stub)
-    assert r.exit_code == 2, r.output
-    assert needle in r.output
+    r = run(tmp, ["probe", URL, "--model", MODEL, "--no-key", "--chat-check", "--plan-only"], monkeypatch, stub)
+    assert r.exit_code == 0, r.output
+    assert cli.CHAT_CHECK_NOTE in r.output
     assert stub.log == [] and lens.store.list() == []
 
 
@@ -192,23 +188,26 @@ def test_keep_rule_error_never_replaces_answered():
 def test_probe_refused_and_limited(env, monkeypatch, mode, want):
     tmp, lens = env
     stub = Stub(mode)
-    r = run(tmp, ["probe", URL, "--model", MODEL, "--no-key", "--chat-check"], monkeypatch, stub)
+    r = run(tmp, ["probe", URL, "--model", MODEL, "--no-key"], monkeypatch, stub)
     assert r.exit_code == 0, r.output
     assert stub.keyed() == []
     assert only_profile(lens).get(chatcheck.FIELD)["outcome"] == want
 
 
 def test_limited_rerun_keeps_answered(env, monkeypatch):
+    import time
     tmp, lens = env
-    run(tmp, ["probe", URL, "--model", MODEL, "--no-key", "--chat-check"], monkeypatch, Stub("gateway-cost"))
-    run(tmp, ["probe", URL, "--model", MODEL, "--no-key", "--chat-check"], monkeypatch, Stub("keyless-429"))
+    run(tmp, ["probe", URL, "--model", MODEL, "--no-key"], monkeypatch, Stub("gateway-cost"))
+    real = time.time
+    monkeypatch.setattr(time, "time", lambda: real() + 2 * 86400)      # v0.60.0: due again (once a day)
+    run(tmp, ["probe", URL, "--model", MODEL, "--no-key"], monkeypatch, Stub("keyless-429"))
     v = only_profile(lens).get(chatcheck.FIELD)
     assert v["outcome"] == "answered" and v["last_try"]["outcome"] == "limited"
 
 
 def test_keyless_probe_without_check_keeps_the_check(env, monkeypatch):
     tmp, lens = env
-    run(tmp, ["probe", URL, "--model", MODEL, "--no-key", "--chat-check"], monkeypatch, Stub("gateway-cost"))
+    run(tmp, ["probe", URL, "--model", MODEL, "--no-key"], monkeypatch, Stub("gateway-cost"))
     run(tmp, ["probe", URL, "--model", MODEL, "--no-key"], monkeypatch, Stub("gateway-cost"))
     assert only_profile(lens).get(chatcheck.FIELD)["outcome"] == "answered"
 
@@ -291,7 +290,7 @@ def test_exposure_line_from_the_check():
 # signal reads it through verdict.exposure); refine refuses it
 def test_at11_measured_only_and_not_a_drift_signal(env, monkeypatch):
     tmp, lens = env
-    run(tmp, ["probe", URL, "--model", MODEL, "--no-key", "--chat-check"], monkeypatch, Stub("gateway-cost"))
+    run(tmp, ["probe", URL, "--model", MODEL, "--no-key"], monkeypatch, Stub("gateway-cost"))
     p = only_profile(lens)
     r = run(tmp, ["refine", p.id, "--set", "deployment.keyless_chat=x"], monkeypatch)
     assert r.exit_code == 2

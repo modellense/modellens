@@ -653,14 +653,15 @@ def test_a12_plan_only_and_cap_and_foreign_key(home, lens, monkeypatch):
         con.close()
     r = run(lens, "free", "check", "x/six")
     assert r.exit_code == 1 and "at most 5 per run" in r.output
-    monkeypatch.setenv("MODELLENS_API_KEY", "sk-ant-api03-" + "a" * 40)
-    r = run(lens, "free", "check", NV)
-    assert r.exit_code == 1 and "looks like an anthropic key" in r.output and "nothing sent" in r.output
-    assert "credentials:" not in r.output                 # fix round m6: the refusal comes first
-    # fix round m5: a Gemini key (AIza...) is a key shape and is never sent to openrouter
-    monkeypatch.setenv("MODELLENS_API_KEY", "AIza" + "Sy0-_x" * 5 + "abcde")
-    r = run(lens, "free", "check", NV)
-    assert r.exit_code == 1 and "looks like a gemini key" in r.output and "credentials:" not in r.output
+    # v0.60.0 (check ladder): a key whose shape names another vendor is never sent there; the offer gets the anonymous
+    # check instead (plan only here: nothing sent), and --auth key refuses before anything
+    for k in ("sk-ant-api03-" + "a" * 40, "AIza" + "Sy0-_x" * 5 + "abcde"):
+        monkeypatch.setenv("MODELLENS_API_KEY", k)
+        r = run(lens, "free", "check", NV, "--plan-only")
+        assert r.exit_code == 0 and "Authorization" not in r.output and k not in r.output, r.output
+        assert "looks like a" in r.output and "the anonymous check runs there instead" in r.output
+        r = run(lens, "free", "check", NV, "--auth", "key")
+        assert r.exit_code == 2 and "no key is bound" in r.output and k not in r.output
 
 
 def test_m5_gemini_key_shape_is_scrubbed():

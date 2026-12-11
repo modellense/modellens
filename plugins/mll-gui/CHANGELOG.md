@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-11
+- Follows the check ladder; save probed endpoints to endpoints.yaml; Free and Watchlist load on visit and offer an update when old.
+
 ## [0.39.0] - 2026-12-11
 - Probe intensity in every form that starts a probe, and a default in Options.
 

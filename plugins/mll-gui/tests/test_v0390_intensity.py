@@ -105,9 +105,11 @@ def test_keyed_probe_all_part_still_refuses_skip_plan_with_an_intensity(lens, mo
     app, srv, c = gfix.serve(lens, rec)
     try:
         a = "https://a.example.com:443"
-        _, d = summary(c, keyed=True, hosts=[a])
+        from modellens import plugin_api
+        plugin_api.key_bind(a)                     # core 0.60.0: a tick is a stored binding
+        _, d = summary(c, keyed=True)
         n = len(rec.captures)
-        st, out = c.jpost("/api/probe-all/plan", {"keyed": True, "hosts": [a], "part": len(d["parts"]), "digest": d["digest"],
+        st, out = c.jpost("/api/probe-all/plan", {"keyed": True, "part": len(d["parts"]), "digest": d["digest"],
                                                   "intensity": 3, "skip_plan": True})
         assert st == 400 and "always planned first" in out["error"] and len(rec.captures) == n
     finally:
@@ -115,23 +117,31 @@ def test_keyed_probe_all_part_still_refuses_skip_plan_with_an_intensity(lens, mo
 
 
 def test_level_texts_match_what_the_core_sends():
-    """review M1: the bands in intensity.js rest on service_probes.yaml's rarities and api_routes.MIN_INTENSITY; a change
-    there must revise the texts (and this pin)."""
+    """0.39.1 (core 0.60.0's ladder): level 0 runs every check, so its text names every service probe the core ships and the
+    API-route stage with its WebSocket paths; a probe added or removed in service_probes.yaml must revise the text in
+    intensity.js (LEVELS, the one source) and this pin."""
     import pathlib
     import yaml
-    from modellens import api_routes
     import modellens
     doc = yaml.safe_load((pathlib.Path(modellens.__file__).parent / "service_probes.yaml").read_text())
-    rar = {}
-    for p in doc["probes"]:
-        rar.setdefault(p.get("rarity", 0), set()).add(p["id"])
-    assert sorted(rar) == [0, 1, 2, 3, 8]
-    assert rar[1] == {"models_nokey"} and rar[2] == {"model_detail", "not_found"}
-    assert {"empty_chat", "zdr_list", "providers_list", "model_endpoints"} == rar[3]
-    assert rar[8] == {"unknown_model"}
-    assert api_routes.MIN_INTENSITY == 2
+    ids = {p["id"] for p in doc["probes"] if p.get("rarity", 0) >= 1}
+    assert ids == {"models_nokey", "model_detail", "not_found", "empty_chat", "zdr_list", "providers_list",
+                   "model_endpoints", "unknown_model"}
     assert {r["path"] for r in doc["api_routes"] if r.get("method") == "WEBSOCKET"} == {"/realtime", "/live"}
     js = (pathlib.Path(__file__).parents[1] / "mll_gui" / "static" / "intensity.js").read_text()
-    for words in ("keyless GET /models", "model-detail and not-found GETs", "/realtime and /live", "empty chat POST",
-                  "add nothing more today", "model that does not exist"):
+    for words in ("keyless GET /models", "model-detail and not-found GETs", "empty chat",
+                  "model that does not exist", "data-policy listings", "listing paths", "API-route checks",
+                  "/realtime and /live", "host details", "same as 0 for now"):
         assert words in js, words
+
+
+def test_level_texts_have_one_source():
+    """0.39.1: the level texts live only in intensity.js; no other page script carries a copy (the ladder edits one place)."""
+    import pathlib
+    static = pathlib.Path(__file__).parents[1] / "mll_gui" / "static"
+    for f in static.glob("*.js"):
+        if f.name == "intensity.js":
+            continue
+        text = f.read_text()
+        for words in ("same as 0 for now", "model-detail and not-found GETs", "API-route checks (one request"):
+            assert words not in text, (f.name, words)

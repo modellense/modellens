@@ -124,6 +124,8 @@ def run(tmp_path, monkeypatch, api, args, key=KEY):
     monkeypatch.setattr(cli, "_stderr_is_terminal", lambda: False, raising=False)
     monkeypatch.setenv("MODELLENS_HOME", str(tmp_path / "home"))
     env = {"MODELLENS_API_KEY": key} if key else {}
+    if args and args[0] == "probe" and "--intensity" not in args:   # v0.60.0: these pin the pre-0.60.0 defaults
+        args = [*args, "--intensity", "0", "--skip", "chat-check"]
     return CliRunner().invoke(cli.main, ["--db", str(tmp_path / "cli.sqlite"), *args], env=env)
 
 

@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 from .. import deps
+from ..keys import env_key as _env_key
 from ..detectors import endpoint as ep
 
 DEFAULT_TRANSPORT: Callable | None = None  # tests may replace; None means real HTTP
@@ -43,7 +44,7 @@ class EndpointEvaluator:
                  auth_header: str | None = None, route_pref=None, retry_budget: int = 0):
         # v0.43.0 (review M4): `retry_budget` only from `ModelLens.evaluate`, never `evaluator_for` (mll-modify's plan)
         self.client = ep.client_for(base_url, model, api_style or "openai",
-                                    api_key or os.environ.get("MODELLENS_API_KEY"),
+                                    api_key or _env_key(),
                                     transport or DEFAULT_TRANSPORT or ep.requests_transport,
                                     auth_header=auth_header, temperature_ok=temperature_ok, route_pref=route_pref,
                                     retry_budget=retry_budget)

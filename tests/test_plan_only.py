@@ -157,7 +157,7 @@ def test_1_json_document_for_every_command(world, case):
     r = world.run([*args, "--plan-only", "--json"])
     assert r.exit_code == 0, r.output
     doc = json.loads(r.stdout)
-    assert set(doc) == {"plan_only", "command", "plan_version", "targets", "plugins_ran", "plugins", "refused",
+    assert set(doc) == {"plan_only", "command", "plan_version", "targets", "plugins_ran", "plugins", "refused", "needs_confirm",
                         "notes"}
     assert doc["plan_only"] is True and doc["plan_version"] == 1 and doc["refused"] is None
     assert world.api.calls == 0
@@ -221,7 +221,7 @@ def test_2_unbounded_stage(world):
     models = next(s for s in t["stages"] if s["name"] == "models")
     assert models["requests_max"] is None and t["requests_max"] is None
     assert set(t) == {"part", "provider", "model", "host_class", "credentials", "stages", "requests_min",
-                      "requests_max"}
+                      "requests_max", "ladder"}                         # v0.60.0: the probe's checks
     assert set(models) == {"name", "requests_min", "requests_max", "max_output_tokens", "n", "credentials"}
     txt = world.run(["probe", ANTH, "--style", "anthropic", "--plan-only"]).stdout
     assert "unbounded" in txt.splitlines()[0]
@@ -299,6 +299,8 @@ def _stored_bearer(world):
 @pytest.mark.parametrize("cmd", [["drift", "{id}"], ["evaluate", "{id}"]])      # refine left (local) 2026-11-29
 def test_3_stored_profile_header(world, cmd):
     pid = _stored_bearer(world)
+    from modellens import keys
+    keys.bind(ANTH)               # v0.60.0 (owner item 1): a loopback host gets the key once bound
     doc = json.loads(world.run([c.format(id=pid) for c in cmd] + ["--plan-only", "--json"]).stdout)
     assert doc["targets"][0]["credentials"]["header"] == "authorization: bearer"
     assert doc["targets"][0]["credentials"]["path_prefix"] == "/v1"
@@ -742,7 +744,7 @@ def test_f12_core_plan_lines_before_plugin_lines_and_singular(world, monkeypatch
             click.echo("cost: talker line", err=True)
             return None
     monkeypatch.setattr(plugins, "active", lambda: [Talker("cost")])
-    r = world.run(["probe", URL, "--no-key", "--plan-only"])
+    r = world.run(["probe", URL, "--no-key", "--plan-only", "--intensity", "0"])
     assert r.exit_code == 0, r.output
     out = r.output.splitlines()
     assert out.index("cost: talker line") > max(i for i, ln in enumerate(out) if ln.startswith(("plan:", "credentials:")))

@@ -463,6 +463,8 @@ def run(tmp_path, monkeypatch, api, args, key=KEY, db="cli.sqlite"):
     env = {"MODELLENS_API_KEY": key} if key else {}
     if not key:
         monkeypatch.delenv("MODELLENS_API_KEY", raising=False)
+    if args and args[0] == "probe" and "--intensity" not in args:   # v0.60.0: these pin the pre-0.60.0 default
+        args = [*args, "--intensity", "0"]
     return CliRunner().invoke(cli.main, ["--db", str(tmp_path / db), *args], env=env)
 
 
@@ -555,7 +557,8 @@ def test_t6_no_key_plan_line_and_shell_setting(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "_stderr_is_terminal", lambda: True, raising=False)
     tok = cli.GUARDRAIL_LEVEL_SETTING.set("2")
     try:
-        r = CliRunner().invoke(cli.main, ["--db", str(tmp_path / "x.sqlite"), "probe", URL, "--no-key"])
+        r = CliRunner().invoke(cli.main, ["--db", str(tmp_path / "x.sqlite"), "probe", URL, "--no-key",
+                                          "--intensity", "0"])
     finally:
         cli.GUARDRAIL_LEVEL_SETTING.reset(tok)
     assert r.exit_code == 0, r.output

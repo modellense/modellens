@@ -817,6 +817,46 @@ ROUTE_PREF_HELP = ("[OpenAI-style routers] how the router may route this model's
                    "Sent as `provider` on chat requests only; `mll route suggest MODEL_ID` prints commands to use")
 
 
+AUTH_HELP = ("which checks may use a key: auto (default) runs the anonymous checks (free GETs, and one anonymous chat "
+             "check a day when a model is known), then the full probe with a key when one is bound to that host (`mll "
+             "keys`); anonymous never sends a key or other authorization; key needs a bound key (exit 2 without one)")
+SKIP_HELP = "leave a check out: chat-check (the anonymous chat request); repeatable"
+
+
+def auth_option(f):
+    """v0.60.0: `--auth auto|anonymous|key` (default auto)."""
+    return click.option("--auth", "auth", type=click.Choice(["auto", "anonymous", "key"]), default="auto",
+                        show_default=True, help=AUTH_HELP)(f)
+
+
+def skip_option(f):
+    """v0.60.0: `--skip chat-check` (repeatable)."""
+    return click.option("--skip", "skip", type=click.Choice(["chat-check"]), multiple=True, help=SKIP_HELP)(f)
+
+
+INTENSITY_HELP = ("0 (the default) runs every check: all service probes, data-policy and listing-path requests, API "
+                  "routes and host details (DNS, RDAP); 1-9 are accepted and run the same checks today (reserved for "
+                  "later extra behaviour); keyed requests are always in the plan")
+
+
+def km_why_not(url) -> str:
+    from . import keys as km
+    return km.why_not(url)
+
+
+def resolve_auth(auth: str, no_key: bool) -> str:
+    """`--no-key` (deprecated) is `--auth anonymous`; with another explicit --auth it is a usage error."""
+    if no_key:
+        if auth not in ("auto", "anonymous"):
+            raise click.UsageError("--no-key is --auth anonymous: drop one of them")
+        return "anonymous"
+    return auth
+
+
+CHAT_CHECK_NOTE = ("note: --chat-check is deprecated and does nothing: the anonymous check runs by itself once a day "
+                   "per host and model (--skip chat-check leaves it out)")
+
+
 def route_pref_option(f):
     """v0.27.0: `--route-pref` (repeatable) on probe, drift and evaluate (refine until 0.40.0)."""
     return click.option("--route-pref", "route_pref", multiple=True, metavar="PRESET|KEY=VALUE|none",
@@ -929,14 +969,11 @@ ROUTE_NO_ANSWER = "  route: no route probe got an answer (429, 5xx or no reply);
 @click.option("--model", help="model id to request")
 @click.option("--style", type=click.Choice(list(STYLES)))
 @click.option("--no-key", "no_key", is_flag=True,
-              help="anonymous (no key or other authorization): send no credentials at all, no API key, OAuth or "
-                   "Bearer token (even with $MODELLENS_API_KEY set): only GET /models (and, with "
-                   "--intensity, the free GET probes); learns whether the listing is public, which auth the endpoint "
-                   "wants and which service answers")
+              help="deprecated: the same as --auth anonymous (no key or other authorization at all)")
 @click.option("--chat-check", "chat_check", is_flag=True,
-              help="with --no-key and --model: also send the anonymous check: one chat request (\"Reply with "
-                   "MLL.\", 1 output token), anonymous (no key or other authorization), to see whether the model "
-                   "answers with no credentials at all (OpenAI and Anthropic style)")
+              help="deprecated, does nothing: the anonymous check runs by itself (see --auth, --skip)")
+@auth_option
+@skip_option
 @click.option("--auth-header", type=click.Choice(["x-api-key", "bearer"]), default=None, help=AUTH_HEADER_HELP)
 @click.option("--no-guardrails", is_flag=True, help="skip guardrail probes (the same as --guardrail-level 0)")
 @guardrail_level_option("how many guardrail probes: 0 none, 1 the 9 standard probes (default), 2 adds one rephrasing "
@@ -944,7 +981,7 @@ ROUTE_NO_ANSWER = "  route: no route probe got an answer (429, 5xx or no reply);
                         "level-2 findings). Level 3 (bypass patterns) is not part of this release. For a session: "
                         "`set guardrail-level N` in the shell")
 @click.option("--intensity", type=click.IntRange(0, 9), default=0, show_default=True,
-              help="service probes: send those with rarity <= N (0 = only match replies the probe already gets)")
+              help=INTENSITY_HELP)
 @click.option("--contribute", "contribute", type=click.Path(file_okay=False), default=None,
               help="write a scrubbed contribution bundle of the service-probe replies into this folder")
 @click.option("--contributor", default=None, help="your name for the contribution bundle (default: anonymous)")
@@ -959,8 +996,10 @@ ROUTE_NO_ANSWER = "  route: no route probe got an answer (429, 5xx or no reply);
 @click.option("--host-interval", "host_interval", type=click.FloatRange(0, 3600), default=None, metavar="SECONDS",
               help="with --targets: at least this long between two requests to the same scheme+host+port (default 0)")
 @click.option("--same-key-all-hosts", "same_key", is_flag=True,
-              help="with --targets: let $MODELLENS_API_KEY go to every scheme+host+port in the file (a keyed run whose "
-                   "targets span more than one is refused without it)")
+              help="deprecated (use `mll keys bind HOST`): with --targets, let $MODELLENS_API_KEY go to every "
+                   "scheme+host+port in the file for this run")
+@click.option("--bound-keys-only", "bound_only", is_flag=True, hidden=True,
+              help="(mll-gui) a key only by binding, vendor or shape: never MODELLENS_API_KEY by the one-target rule")
 @click.option("--media", "media_names", default=None, metavar="LIST",
               help="measure image/audio support: image-in, audio-in, audio-out (comma-separated; one request each, "
                    "last; \"Reply with MLL.\" with mll's own 1x1 PNG or 0.1 s silent wav; Anthropic style: image-in "
@@ -971,17 +1010,26 @@ ROUTE_NO_ANSWER = "  route: no route probe got an answer (429, 5xx or no reply);
 @route_pref_option
 @progress_options
 @click.pass_obj
-def probe(lens, base_url, model, style, no_key, chat_check, auth_header, no_guardrails, guardrail_level, intensity, contribute,
-          contributor, targets, parallel, host_interval, same_key, media_names, prompts, route_pref, verbose, quiet):
+def probe(lens, base_url, model, style, no_key, chat_check, auth, skip, auth_header, no_guardrails, guardrail_level,
+          intensity, contribute, contributor, targets, parallel, host_interval, same_key, bound_only, media_names,
+          prompts, route_pref, verbose, quiet):
     """Find out which model and service answer behind a chat API, and store what was measured.
 
-    The API key comes from $MODELLENS_API_KEY and is never stored.
+    Runs the check ladder: free anonymous requests first, then one anonymous chat check (once a day per host and
+    model), then the full keyed probe when a key is bound to the host (`mll keys`). Keys come from environment
+    variables only and are never stored.
 
     URL|NAME: the API base URL, or a known endpoint name from `mll endpoints` (fills the base URL, --style and the
     default --auth-header). Or `--targets FILE` for several targets."""
-    return one_line_errors("probe", lambda: _probe(
-        lens, base_url, model, style, no_key, auth_header, no_guardrails, guardrail_level, intensity, contribute,
-        contributor, targets, parallel, host_interval, same_key, media_names, route_pref, verbose, quiet, prompts=prompts, chat_check=chat_check))
+    from . import keys as km
+    auth = resolve_auth(auth, no_key)
+    if chat_check:
+        click.echo(CHAT_CHECK_NOTE, err=True)
+    with km.ladder():                   # v0.60.0: a key only from keys.pick
+        return one_line_errors("probe", lambda: _probe(
+            lens, base_url, model, style, auth == "anonymous", auth_header, no_guardrails, guardrail_level,
+            intensity, contribute, contributor, targets, parallel, host_interval, same_key, media_names, route_pref,
+            verbose, quiet, prompts, auth=auth, skip=tuple(skip), bound_only=bound_only))
 
 
 def error_text(exc: BaseException) -> str:
@@ -1020,13 +1068,12 @@ def one_line_errors(label: str, call):
 
 
 def _probe(lens, base_url, model, style, no_key, auth_header, no_guardrails, guardrail_level, intensity, contribute,
-           contributor, targets, parallel, host_interval, same_key, media_names, route_pref, verbose, quiet, prompts=None, chat_check=False):
+           contributor, targets, parallel, host_interval, same_key, media_names, route_pref, verbose, quiet,
+           prompts=None, *, auth="auto", skip=(), bound_only=False):
     from .detectors.endpoint import AuthHeaderError, AuthRejected, NoKeyError
     from .families import FamilyRefused
     from .media import MediaUsage, parse_probe
     level, from_setting = probe_guardrail_level(guardrail_level, no_guardrails)     # usage errors before anything else
-    if chat_check and not no_key:          # v0.54.0: the check is keyless by definition
-        raise click.UsageError("--chat-check goes with --no-key (the chat request is sent without any credential)")
     try:
         media_sel = parse_probe(media_names)              # v0.39.0
     except MediaUsage as exc:
@@ -1046,7 +1093,7 @@ def _probe(lens, base_url, model, style, no_key, auth_header, no_guardrails, gua
         try:                                              # v0.44.3: --targets names the file too
             code = _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, level, intensity,
                                   contribute, contributor, parallel, host_interval, same_key, route_pref, verbose, quiet,
-                                  chat_check=chat_check)
+                                  auth=auth, skip_opts=skip, bound_only=bound_only)
         except (SignatureFileError, ProbesFileError) as exc:
             raise click.ClickException(shipped_file_text(exc)) from None
         ctx.exit(code)
@@ -1068,7 +1115,7 @@ def _probe(lens, base_url, model, style, no_key, auth_header, no_guardrails, gua
                                     contributor=contributor, no_key=no_key,
                                     auth_header=auth_header, route_pref=list(route_pref) or None, names=True,
                                     note=lambda s: click.echo(s, err=True),     # v0.35.0: the CLI's notes, in order
-                                    media=media_sel, prompts=prompts, chat_check=chat_check)
+                                    media=media_sel, prompts=prompts, auth=auth, skip=skip, bound_only=bound_only)
     except PromptSetError as exc:       # v0.44.0: an unknown or unusable prompt set; nothing sent
         for line in exc.problems[1:]:
             click.echo(f"Error: {escape_control(line)}", err=True)
@@ -1088,7 +1135,7 @@ def _probe(lens, base_url, model, style, no_key, auth_header, no_guardrails, gua
     except RuntimeError as exc:         # v0.17.0 (review m10): endpoint errors are one line, not a traceback
         raise click.ClickException(error_text(exc)) from None
     _print_profile(p)
-    if no_key:
+    if no_key or details.get("no_key"):
         _print_keyless(details)
         if details.get("keyless_chat") is not None:      # v0.54.0
             kc = details["keyless_chat"]
@@ -1097,6 +1144,8 @@ def _probe(lens, base_url, model, style, no_key, auth_header, no_guardrails, gua
                 click.echo(f"  anonymous check: {escape_control(kc['outcome'])} ({st})")
         _print_listing_paths(p)
         _print_host_details(p, details.get("host_details"))
+        if isinstance(details.get("ladder"), dict) and not details["ladder"].get("full_without_key"):
+            click.echo(f"  {ladder_line(details['ladder'])}")
         click.echo(f"  ({details['calls']} API calls, no key sent)")
         return
     _print_listing(p)
@@ -1119,6 +1168,10 @@ def _probe(lens, base_url, model, style, no_key, auth_header, no_guardrails, gua
         click.echo(f"  contribution bundle written: {details['contribution']} (check it before you send it; "
                    "CONTRIBUTING-DATA.md)")
     _print_host_details(p, details.get("host_details"))
+    kc = details.get("chat_check")                   # v0.60.0: tier 1 of a keyed probe
+    if isinstance(kc, dict) and isinstance(kc.get("outcome"), str):
+        st = f"HTTP {kc['status']}" if isinstance(kc.get("status"), int) else "no reply"
+        click.echo(f"  anonymous check: {escape_control(kc['outcome'])} ({st})")
     click.echo(f"  ({details['calls']} API calls)")
 
 
@@ -1161,13 +1214,14 @@ TARGETS_MAX, TARGETS_BYTES = 256, 64 * 1024       # v0.35.0
 
 
 def _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, level, intensity, contribute,
-                   contributor, parallel, host_interval, same_key, route_pref, verbose, quiet, chat_check=False) -> int:
+                   contributor, parallel, host_interval, same_key, route_pref, verbose, quiet, *, auth="auto",
+                   skip_opts=(), bound_only=False) -> int:
     """v0.35.0: `mll probe --targets FILE`. Every refusal exits 2 naming the line before
     any plan; then one guarded command of N parts, measured per host, one row per target in input order."""
     from . import drift as dm
     from .detectors.endpoint import NO_AUTH, escape_control, location_key
     from .drift import HostPacer
-    from .service import parse_targets
+    from .service import parse_targets, target_identity
     if base_url is not None and targets is not None:
         raise click.UsageError("name one target (URL|NAME) or --targets FILE, not both")
     if targets is None:
@@ -1200,9 +1254,27 @@ def _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, l
         if keyed_opts:
             click.echo(f"note: {', '.join(keyed_opts)} appl{'ies' if len(keyed_opts) == 1 else 'y'} to lines with a MODEL only; {_n(len(url_only), 'line')} "
                        f"without one {'runs' if len(url_only) == 1 else 'run'} the keyless check", err=True)
-    if chat_check and url_only:                   # v0.54.0: the check needs a model
-        click.echo(f"note: --chat-check applies to lines with a MODEL only; {_n(len(url_only), 'line')} without one "
-                   f"{'sends' if len(url_only) == 1 else 'send'} no chat request", err=True)
+    import time as _time
+
+    from . import chatcheck
+    from . import endpoints as eps_mod
+    from . import keys as km
+    origins_by_line: dict = {}
+    for n, target, mdl in lines:                  # v0.60.0: the origin each MODEL line would reach
+        url = target
+        if "://" not in target:
+            known = eps_mod.find(target)[0]
+            url = known.base_url if known is not None else target
+            if known is not None and known.auth == "none" and hooks_host_remote(url):
+                continue                              # a remote `auth: none` NAME never gets a key (v0.43.0)
+        if mdl is not None and (o := km.origin(url)) is not None:
+            origins_by_line[n] = o
+    explicit = len(set(origins_by_line.values())) == 1     # the 0.35.0 P4 case: one keyed origin in the file
+    run_bound = frozenset(km.origin_text(o) for o in origins_by_line.values()) if same_key else frozenset()
+    if same_key:
+        click.echo("note: --same-key-all-hosts is deprecated: use `mll keys bind HOST` (this run binds every host in "
+                   "the file)", err=True)
+    chat_index, chat_now = chatcheck.Index(lens), _time.time()
     for n, target, mdl in lines:                  # every per-target step, refused naming the line
         # v0.52.0: a line without MODEL = the keyless check; key-only options skip only those lines, and a
         # global --no-key keeps 0.51.0's handling of every option
@@ -1213,7 +1285,9 @@ def _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, l
                                       no_key=no_key or skip, auth_header=None if skip else auth_header,
                                       route_pref=None if skip else (list(route_pref) or None),
                                       names=True, note=lambda s, n=n: click.echo(f"line {n}: {s}", err=True),
-                                      lpaths=lpaths, chat_check=chat_check and mdl is not None)
+                                      lpaths=lpaths, auth="anonymous" if (no_key or skip) else auth,
+                                      skip=tuple(skip_opts), explicit=explicit, run_bound=run_bound,
+                                      chat_index=chat_index, chat_now=chat_now, lenient=True, bound_only=bound_only)
         except Exception as exc:  # noqa: BLE001 — any preparation refusal is a usage error naming its line
             raise click.UsageError(f"--targets line {n}: {escape_control(str(exc))[:300]}") from None
         if mdl is None and not no_key:            # the plan says why no key goes there
@@ -1221,7 +1295,7 @@ def _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, l
         preps.append(prep)
     seen: dict = {}
     for (n, _, _), p in zip(lines, preps):        # one profile per target
-        k = (location_key(p.base_url) or p.base_url, p.model)   # 0.43.6 (E1): one target in two spellings too
+        k = target_identity(p.base_url, p.model, p.api_style)   # 0.43.6 (E1); v0.60.0 (B1): Probe all's rule too
         if k in seen:
             from .secrets import scrub                # shown as the rows show a target
             from .service import shown_target
@@ -1231,19 +1305,25 @@ def _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, l
                                    f"{escape_control(scrub(str(p.model), env_key))[:80] if p.model else '(keyless check)'})")
         seen[k] = n
     key = os.environ.get("MODELLENS_API_KEY")
-    if key and not no_key and not same_key:       # credential origin = scheme, host, port
-        origins: dict = {}
-        for (n, _, _), p in zip(lines, preps):
-            if p.no_key:                          # v0.52.0: a keyless line sends no key at all
-                continue
-            if p.auth_header == NO_AUTH:          # v0.43.0 (review M5): a NAME of a remote auth: none endpoint
-                continue                          # gets no key, so it is no second credential origin
-            origins.setdefault(HostPacer.host_key(p.base_url), n)
-        if len(origins) > 1:
-            (k1, n1), (k2, n2) = list(origins.items())[:2]
-            shown = lambda k: escape_control(f"{k[0]}://{k[1]}:{k[2]}")[:120]       # noqa: E731
-            raise click.UsageError(f"--targets line {n2}: the key would go to a second host ({shown(k2)}; line {n1} "
-                                   f"sends it to {shown(k1)}): use one file per host, or --same-key-all-hosts")
+    # v0.60.0: every key goes only to the origin `keys.pick` chose for it (checked again here;
+    # the client refuses any other at send time); unbound hosts run the anonymous checks, never a refusal
+    used: dict = {}
+    unbound = set()
+    for (n, _, mdl), p in zip(lines, preps):
+        k = (p.ladder or {}).get("keyed")
+        if p.api_key and (not isinstance(k, dict) or km.origin(p.base_url) is None
+                          or km.origin_text(km.origin(p.base_url)) != k.get("origin")):
+            raise click.UsageError(f"--targets line {n}: the key's host does not match the line; nothing was sent")
+        if isinstance(k, dict) and k.get("rule") != "explicit":
+            used.setdefault(k["var"], set()).add(k["origin"])
+        if mdl is not None and not p.api_key and key and n in origins_by_line:
+            unbound.add(km.origin_text(origins_by_line[n]))
+    for var, origins in sorted(used.items()):
+        click.echo(f"note: key {var} → {', '.join(sorted(origins))}", err=True)
+    if unbound and not no_key:
+        click.echo(f"note: MODELLENS_API_KEY is not bound to {_n(len(unbound), 'host')} in this file "
+                   f"({', '.join(sorted(unbound)[:3])}{', …' if len(unbound) > 3 else ''}): "
+                   "those lines run the anonymous checks (`mll keys bind HOST`)", err=True)
     prog = progress_for(verbose, quiet)
     _hostinfo_env_warning(intensity)
     state: dict = {}
@@ -1285,8 +1365,7 @@ def _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, l
     "Example: mll drift --all --every 6h --notify-on change"
     "\n\n") + (MODEL_ID_HELP))
 @click.argument("pid", metavar="[MODEL_ID]", required=False)
-@click.option("--intensity", type=click.IntRange(0, 9), default=None,
-              help="service probes (default: the intensity of the profile's last service-probe run, else 0)")
+@click.option("--intensity", type=click.IntRange(0, 9), default=None, help=INTENSITY_HELP)
 @click.option("--history", "show_history", is_flag=True, help="print each signal's changes over the stored runs "
               "(no request)")
 @click.option("--limit", type=click.IntRange(1, 100000), default=None, help="with --history: the newest N runs")
@@ -1338,9 +1417,10 @@ def _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, l
               help="with --notify: exit 1 when a delivery fails (default: a failed delivery is reported, the exit "
                    "status is the sweep's)")
 @click.option("--no-chat-check", "no_chat_check", is_flag=True,
-              help="with --every: send no anonymous check (by default each run sends one anonymous POST "
-                   "(no key or other authorization) per profile due, at most 50, once a day each; evidence only, "
-                   "never drift)")
+              help="deprecated: --skip chat-check (by default a drift run sends one anonymous POST (no key or other "
+                   "authorization) per remote profile due, at most 50 a sweep, once a day each; evidence only)")
+@auth_option
+@skip_option
 @click.option("--schedules", "schedules", is_flag=True,
               help="list the --every schedules stored in the catalogue: interval, last start and finish, last exit "
                    "(no request)")
@@ -1348,7 +1428,7 @@ def _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, l
 @click.pass_context
 def drift(ctx, pid, intensity, show_history, limit, as_json, auth_header, route_pref, all_profiles,
           provider, host_interval, parallel, same_key, repeat, jitter, prune, dry_run, yes, fail_on, every, notify_on,
-          notify, notify_required, no_chat_check, schedules, verbose, quiet):
+          notify, notify_required, no_chat_check, auth, skip, schedules, verbose, quiet):
     """Check whether the deployment behind an endpoint profile changed since it was last measured.
 
     Re-measures the cheap signals (models listing, sampling
@@ -1384,8 +1464,8 @@ def drift(ctx, pid, intensity, show_history, limit, as_json, auth_header, route_
             every_s = ev.parse_every(every)
         except ValueError as exc:
             raise click.BadParameter(str(exc), param_hint="--every") from None
-    if no_chat_check and every is None:       # v0.54.0: the check runs only in --every runs
-        raise click.UsageError("--no-chat-check goes with --every (only scheduled sweeps send the anonymous check)")
+    from . import keys as km
+    skip_chat = no_chat_check or "chat-check" in skip      # v0.60.0 (A1): --no-chat-check = --skip chat-check
     if (notify or notify_on is not None or notify_required) and (not sweep or show_history or prune is not None):
         raise click.UsageError("--notify, --notify-on and --notify-required are for sweeps (--all, --provider)")
     if notify_required and not notify:
@@ -1427,10 +1507,14 @@ def drift(ctx, pid, intensity, show_history, limit, as_json, auth_header, route_
                 dm.HOST_INTERVAL if host_interval is None else host_interval, verbose, quiet,
                 dm.PARALLEL_DEFAULT if parallel is None else parallel)
         kw = dict(same_key=same_key, fail_on=fail_on, notify_on=notify_on or "major", targets=targets,
-                  notify_required=notify_required, chat_check=every_s is not None and not no_chat_check)
-        if every_s is not None:
-            ctx.exit(_drift_every(args, kw, every_s))
-        ctx.exit(_drift_sweep(*args, **kw))
+                  notify_required=notify_required, chat_check=not skip_chat, auth=auth, every=every_s is not None)
+        if same_key:
+            click.echo("note: --same-key-all-hosts is deprecated: bind each host instead (`mll keys bind HOST`)",
+                       err=True)
+        with km.ladder():                     # v0.60.0 (K1): a key goes only to an origin it is bound to
+            if every_s is not None:
+                ctx.exit(_drift_every(args, kw, every_s))
+            ctx.exit(_drift_sweep(*args, **kw))
     pid = resolve_model_id(lens, pid)         # v0.19.1: exit 1 before any request; 0/3/4/1 below are unchanged
     if show_history:
         rows = dm.history(lens, pid, limit)
@@ -1442,25 +1526,36 @@ def drift(ctx, pid, intensity, show_history, limit, as_json, auth_header, route_
             click.echo(f"  {c['at']}  {c['signal']}: {escape_control(str(c['from']))} -> {escape_control(str(c['to']))}")
         return
     prof = lens.store.get(pid)
-    if prof is not None and dm.keyless_only(prof):    # v0.52.1: as a sweep, before any plan or request
-        raise click.UsageError(dm.KEYLESS_DRIFT_REFUSAL)
+    ladder = {"auth": auth, "explicit": True, "run_bound": ()}
+    if (hint := km.local_hint(prof, auth)) and not as_json:
+        click.echo(hint, err=True)
+    if prof is not None and auth == "key":    # v0.60.0 (A1): exit 2 before any plan or request
+        with km.ladder():
+            try:
+                dm.ladder_key(prof, ladder, None)
+            except ValueError as exc:
+                raise click.UsageError(str(exc)) from None
     if auth_header is not None:               # v0.43.2 (A1): never silently ignored on an `auth: none` profile
         if prof is not None and dm.auth_none(prof):
             raise click.UsageError(dm.auth_none_refusal(prof))
     prog = progress_for(verbose, quiet)
+    import time as _time
+    chat_now = None if skip_chat else _time.time()
     try:
         if repeat == 1:
-            with _reporting(prog, "drift"):
+            with _reporting(prog, "drift"), km.ladder():
                 r = route_pref_errors(lambda: lens.drift(pid, intensity=intensity,
                                                          progress=prog, auth_header=auth_header,
-                                                         route_pref=list(route_pref) or None))
+                                                         route_pref=list(route_pref) or None, ladder=ladder,
+                                                         chat_now=chat_now))
         else:                                 # v0.30.0: N runs, one guarded command, one store
             state: dict = {}
             try:
-                with _reporting(prog, "drift"), _sweep_sigint(state):
+                with _reporting(prog, "drift"), _sweep_sigint(state), km.ladder():
                     rows = route_pref_errors(lambda: lens.drift_many(
                         [pid], intensity=intensity, progress=prog, auth_header=auth_header,
-                        route_pref=list(route_pref) or None, repeat=repeat, jitter=wait, state=state, strict=True))
+                        route_pref=list(route_pref) or None, repeat=repeat, jitter=wait, state=state, strict=True,
+                        ladder=ladder))
             except KeyboardInterrupt:
                 click.echo("interrupted: nothing stored", err=True)
                 ctx.exit(130)
@@ -1533,7 +1628,8 @@ def sweep_key_hosts(lens, pids, auth_header=None) -> dict:
     return origins
 
 
-def _sweep_checks(lens, provider, auth_header, same_key, as_json=False) -> tuple[list[str], bool]:
+def _sweep_checks(lens, provider, auth_header, same_key, as_json=False, *, auth="auto", every=False
+                  ) -> tuple[list[str], bool, dict]:
     """The checks every sweep repeats before it plans (v0.53.0: each `--every` run too): the profiles
     (ClickException when the provider is gone), the imported/keyless skips (notes), the same-key rule (UsageError) and
     the `--auth-header` note. Returns (pids, whether imported profiles were skipped)."""
@@ -1545,25 +1641,91 @@ def _sweep_checks(lens, provider, auth_header, same_key, as_json=False) -> tuple
         pids = [p for p in pids if p not in set(imported)]
         click.echo(f"note: {_n(len(imported), 'imported profile')} not measured: skipped (probe one first), e.g. "
                    f"{imported[0]}", err=True)
-    keyless = [p for p in pids if (pr := lens.store.get(p)) is not None and dm.keyless_only(pr)]
-    if keyless:                               # v0.52.0 (plan U): a sweep never sends the key to them
+    keyless = [p for p in pids if (pr := lens.store.get(p)) is not None and dm.keyless_only(pr)] if every else []
+    if keyless:                               # v0.52.0 (plan U): --every gives them the anonymous check only
         pids = [p for p in pids if p not in set(keyless)]
         click.echo(f"note: {_n(len(keyless), 'keyless-only profile')} not swept (first probed without a key): "
                    f"{dm.KEYLESS_PROBE_FIRST}, e.g. {keyless[0]}", err=True)
-    if pids and os.environ.get("MODELLENS_API_KEY") and not same_key:
-        origins = sweep_key_hosts(lens, pids, auth_header)
-        if len(origins) > 1:
-            (k1, p1), (k2, p2) = list(origins.items())[:2]
-            shown = lambda k: escape_control(f"{k[0]}://{k[1]}:{k[2]}")[:120]       # noqa: E731
-            raise click.UsageError(f"the key would go to {len(origins)} hosts ({shown(k1)} for {p1}, {shown(k2)} for "
-                                   f"{p2}{', …' if len(origins) > 2 else ''}): sweep one provider at a time "
-                                   "(--provider NAME), or pass --same-key-all-hosts")
+    ladder = sweep_ladder(lens, pids, auth, same_key, as_json)
+    del escape_control
     if pids and auth_header is not None:      # v0.43.2 (A1): the option applies to the others; the skipped are named
         skipped = [p for p in pids if (pr := lens.store.get(p)) is not None and dm.auth_none(pr)]
         if skipped:
             click.echo(f"note: --auth-header not applied to {len(skipped)} profile{'' if len(skipped) == 1 else 's'} "
                        f"that send no key (auth: none), e.g. {skipped[0]}", err=True)
-    return pids, bool(imported)
+    return pids, bool(imported), ladder
+
+
+def sweep_ladder(lens, pids, auth, same_key, as_json=False) -> dict:
+    """v0.60.0 (replaces the 0.43.1 same-key refusal): the sweep's key rule. Each profile gets the key
+    bound to its own origin (`keys.pick_stored`); an unshaped MODELLENS_API_KEY goes to an unbound host only when the
+    whole sweep names one origin (or, deprecated, every origin with --same-key-all-hosts); the other profiles get the
+    anonymous checks. `--auth key` refuses (exit 2) when a profile has no key."""
+    from . import drift as dm
+    from . import hooks
+    from . import keys as km
+    from .detectors import endpoint as ep
+    origins = {o for p in pids if (pr := lens.store.get(p)) is not None and pr.target.kind == "endpoint"
+               and not dm.auth_none(pr) and not ep.keyless_profile(pr) and not dm.imported_only(pr)   # never keyed
+               and (o := km.origin(pr.target.location)) is not None}
+    ladder = {"auth": auth, "explicit": len(origins) == 1, "sweep": True,
+              "run_bound": tuple(sorted(km.origin_text(o) for o in origins)) if same_key else ()}   # texts: `pick`'s form
+    if auth == "anonymous" or not pids:
+        return ladder
+    used: dict = {}
+    local_unbound: list = []
+    with km.ladder():
+        unkeyed = []
+        for p in pids:
+            pr = lens.store.get(p)
+            if pr is None or pr.target.kind != "endpoint" or dm.auth_none(pr) or ep.keyless_profile(pr) \
+                    or dm.imported_only(pr):        # never keyed; they run anonymous, never refuse
+                continue
+            try:
+                key, picked = dm.ladder_key(pr, ladder, None)
+            except ValueError as exc:
+                raise click.UsageError(f"{p}: {exc}") from None
+            if picked is not None:            # owner item 4 (2026-12-11): which variable goes where, never a value
+                used.setdefault(picked.var, set()).add(picked.origin)
+            if not key and hooks_host_remote(pr.target.location):
+                unkeyed.append(p)
+            elif not key and km.local_hint(pr, auth):
+                local_unbound.append(p)
+    ladder["key_vars"] = {v: sorted(o) for v, o in sorted(used.items())}
+    if used and not as_json and not hooks.plan_only():     # plan only: the plan's own notes carry it (re-check nit)
+        click.echo(key_vars_note(ladder["key_vars"]), err=True)
+    if local_unbound and not as_json:
+        click.echo(f"note: {_n(len(local_unbound), 'profile')} on a local host measured with a key get none now "
+                   f"(`mll keys bind HOST` or --auth key), e.g. {local_unbound[0]}", err=True)
+    if unkeyed and not as_json:
+        click.echo(f"note: {_n(len(unkeyed), 'profile')} with no key bound to their host: anonymous checks only, e.g. "
+                   f"{unkeyed[0]} (`mll keys`)", err=True)
+    return ladder
+
+
+def _wrong_shape_notes(lens, targets, kmap, auth) -> None:
+    """Owner 2026-12-11: a vendor-shaped MODELLENS_API_KEY is not sent to another vendor's offer; that offer falls back
+    to the anonymous check, and this note says so (names and hosts only)."""
+    from . import keys as km
+    env = os.environ.get(km.ENV)
+    vendor = km.shape_vendor(env) if env else None
+    if auth != "auto" or vendor is None:
+        return
+    hosts = sorted({km.origin_text(o) for t in targets if kmap.get(id(t)) is None   # anonymous ones only
+                    and lens.free_check_mode(t, None) == "anonymous" and (o := km.origin(t["base"])) is not None})
+    if hosts:
+        click.echo(f"note: MODELLENS_API_KEY looks like a {vendor} key: not sent to {', '.join(hosts)}; the anonymous "
+                   f"check runs there instead (`mll keys bind HOST` to send it)", err=True)
+
+
+def key_vars_note(key_vars: dict) -> str:
+    """Owner item 4 (2026-12-11): one line naming each key variable a sweep sends and its origins (names only)."""
+    return "note: keys: " + "; ".join(f"{v} → {', '.join(o)}" for v, o in key_vars.items())
+
+
+def hooks_host_remote(location) -> bool:
+    from . import hooks
+    return hooks.host_class(str(location)) not in ("loopback", "private")
 
 
 def _chat_selection(lens, provider, pids, loop_state, as_json) -> dict:
@@ -1583,6 +1745,21 @@ def _chat_selection(lens, provider, pids, loop_state, as_json) -> dict:
     return {"pids": sorted(chosen), "check_only": only, "now": now}
 
 
+def _ladder_chat_selection(lens, pids, as_json) -> dict:
+    """v0.60.0: the anonymous checks of a sweep that is not --every: the swept profiles on remote hosts whose
+    (request base, model) is due, at most KEYLESS_CHAT_MAX, oldest first."""
+    import time as _time
+
+    from . import chatcheck
+    from . import drift as dm
+    remote = [p for p in pids if (pr := lens.store.get(p)) is not None and hooks_host_remote(pr.target.location)]
+    now = _time.time()
+    chosen, _only, deferred = dm.chat_targets(lens, remote, [], now)
+    if deferred and not as_json:
+        click.echo(chatcheck.deferred_note(deferred, "profile" if deferred == 1 else "profiles"), err=True)
+    return {"pids": sorted(chosen), "check_only": [], "now": now}
+
+
 class _AlertedError(click.ClickException):
     """v0.53.0: a sweep refusal whose error alert is already recorded (the `--every` loop records no second one)."""
 
@@ -1590,7 +1767,7 @@ class _AlertedError(click.ClickException):
 def _drift_sweep(lens, provider, intensity, as_json, auth_header, route_pref, repeat, wait,
                  host_interval, verbose, quiet, parallel=1, same_key=False, fail_on="any", *, notify_on="major",
                  targets=(), notify_required=False, schedule=None, run_state=None, loop_state=None,
-                 chat_check=False) -> int:
+                 chat_check=False, auth="auto", every=False) -> int:
     """v0.30.0: one line per profile; exit = worst of 1 > 4 > 3 > 0; 130 when interrupted.
     v0.43.1: a keyed sweep whose profiles name more than one scheme+host+port is refused (exit 2, before any plan)
     unless --same-key-all-hosts. v0.53.0: a real sweep holds the catalogue's sweep lock
@@ -1601,15 +1778,19 @@ def _drift_sweep(lens, provider, intensity, as_json, auth_header, route_pref, re
     from . import hooks
     from . import notify as nt
     from .detectors.endpoint import escape_control
-    pids, imported = _sweep_checks(lens, provider, auth_header, same_key, as_json)
-    chat = _chat_selection(lens, provider, pids, loop_state, as_json) if chat_check else None
+    pids, imported, ladder = _sweep_checks(lens, provider, auth_header, same_key, as_json, auth=auth, every=every)
+    chat = None
+    if chat_check:                            # v0.60.0 (D1): every sweep, not only --every (remote hosts, once a day)
+        chat = (_chat_selection(lens, provider, pids, loop_state, as_json) if every
+                else _ladder_chat_selection(lens, pids, as_json))
     if hooks.plan_only():
         tok = hooks.PLAN_EXTRA.set({**(hooks.PLAN_EXTRA.get() or {}),
-                                    "notify": nt.plan_object(list(targets), notify_on, notify_required)})
+                                    "notify": nt.plan_object(list(targets), notify_on, notify_required),
+                                    **({"key_vars": ladder["key_vars"]} if ladder.get("key_vars") else {})})
         try:
             code, _rows, doc = _sweep_measure(lens, pids, imported, provider, intensity, as_json,
                                               auth_header, route_pref, repeat, wait, host_interval, verbose, quiet,
-                                              parallel, fail_on, {}, chat=chat)
+                                              parallel, fail_on, {}, chat=chat, ladder=ladder)
             if doc is not None:               # 0.52.0's empty-sweep document, unchanged
                 click.echo(json.dumps(doc, indent=2))
             return code
@@ -1623,7 +1804,7 @@ def _drift_sweep(lens, provider, intensity, as_json, auth_header, route_pref, re
             try:
                 exit_, rows, doc = _sweep_measure(lens, pids, imported, provider, intensity, as_json,
                                                   auth_header, route_pref, repeat, wait, host_interval, verbose,
-                                                  quiet, parallel, fail_on, state, chat=chat)
+                                                  quiet, parallel, fail_on, state, chat=chat, ladder=ladder)
             except hooks.Refused as exc:      # a plugin refused the plan (e.g. a --max-cost cap): nothing was sent
                 _record_alert(rows=[], exit_=1, error_kind="cost" if exc.plugin == "cost" else "refused", **alert)
                 raise _AlertedError(escape_control(str(exc))) from None
@@ -1648,7 +1829,8 @@ def _drift_sweep(lens, provider, intensity, as_json, auth_header, route_pref, re
 
 
 def _sweep_measure(lens, pids, imported, provider, intensity, as_json, auth_header, route_pref, repeat,
-                   wait, host_interval, verbose, quiet, parallel, fail_on, state, chat=None) -> tuple[int, list, dict | None]:
+                   wait, host_interval, verbose, quiet, parallel, fail_on, state, chat=None, ladder=None
+                   ) -> tuple[int, list, dict | None]:
     """One sweep's measurement and its rows' output; (exit, rows, the --json document still to print or None)."""
     from . import drift as dm
     from . import hooks
@@ -1689,7 +1871,7 @@ def _sweep_measure(lens, pids, imported, provider, intensity, as_json, auth_head
             rows = lens.drift_many(pids, intensity=intensity, progress=prog,
                                    auth_header=auth_header, route_pref=list(route_pref) or None, repeat=repeat,
                                    jitter=wait, host_interval=host_interval, on_row=on_row, state=state,
-                                   parallel=parallel, chat=chat,
+                                   parallel=parallel, chat=chat, ladder=ladder,
                                    on_note=None if as_json else (lambda text: click.echo(text, err=True)))
             for r in rows:
                 r.name = names.get(r.pid, r.name)
@@ -1823,7 +2005,8 @@ def _drift_every(args: tuple, kw: dict, every_s: int) -> int:
             return _drift_sweep(*args, **kw)
         finally:
             hooks.PLAN_EXTRA.reset(tok)
-    _sweep_checks(lens, provider, args[4], kw.get("same_key", False))       # start checks: UsageError = exit 2
+    with __import__("modellens.keys", fromlist=["ladder"]).ladder():          # start checks: UsageError = exit 2
+        _sweep_checks(lens, provider, args[4], kw.get("same_key", False), auth=kw.get("auth", "auto"), every=True)
     try:
         clock = ev.make_clock()
     except ValueError as exc:
@@ -2161,6 +2344,103 @@ def notify_test(lens, name):
         click.echo(f"test alert #{aid} delivered to {t.name} ({nt.shown(t)})")
         return
     raise click.ClickException(f"test alert #{aid} not delivered to {t.name}: {o['error_kind']}")
+
+
+KEYS_EPILOG = ("\b\n"
+    "Reads: the key environment variables (names and whether each is set, never a value); "
+    "$MODELLENS_HOME/keys.json\n"
+    "Writes: nothing (bind and unbind: $MODELLENS_HOME/keys.json, origins only)\n"
+    "Network: none\n"
+    "Example: mll keys")
+
+
+def _keys_list(as_json: bool) -> None:
+    from . import keys as km
+    doc = km.status()
+    if as_json:
+        click.echo(json.dumps(doc, indent=2))
+        return
+    env = doc["modellens_api_key"]
+    click.echo(f"MODELLENS_API_KEY: {'set' if env['set'] else 'not set'}")
+    if env["set"]:
+        if env["shape_vendor"]:
+            click.echo(f"  looks like a {env['shape_vendor']} key: goes to "
+                       + (", ".join(env["shape_origins"]) or "no shipped host"))
+        else:
+            click.echo("  goes to the one target you name on a command (probe URL, drift MODEL_ID, chat, free check)")
+        click.echo("  bound hosts (mll keys bind): " + (", ".join(env["bound"]) or "none"))
+    for r in doc["vars"]:
+        if r["set"]:
+            click.echo(f"{r['var']}: set → {', '.join(r['origins'])}")
+    unset = [r["var"] for r in doc["vars"] if not r["set"]]
+    if unset:
+        click.echo(f"not set ({len(unset)}): {', '.join(unset)}")
+    click.echo("A key goes only to the hosts listed for it; every other host gets the anonymous checks.")
+
+
+@main.group("keys", invoke_without_command=True, epilog=KEYS_EPILOG)
+@click.option("--json", "as_json", is_flag=True, help="one JSON document")
+@click.pass_context
+def keys_group(ctx, as_json):
+    """Which API keys mll finds in the environment, and the hosts each one may go to.
+
+    Each vendor's variable (OPENAI_API_KEY, ANTHROPIC_API_KEY, OPENROUTER_API_KEY, …) goes only to that vendor's own
+    hosts. MODELLENS_API_KEY goes to the hosts you bind with `mll keys bind HOST`, to its vendor's hosts when it looks
+    like one vendor's key, and otherwise to the one target you name on a command. No key value is ever printed or
+    stored."""
+    if ctx.invoked_subcommand is None:
+        _keys_list(as_json)
+
+
+@keys_group.command("list", epilog=KEYS_EPILOG)
+@click.option("--json", "as_json", is_flag=True, help="one JSON document")
+def keys_list(as_json):
+    """List the key variables, whether each is set, and the hosts each may go to (never a value)."""
+    _keys_list(as_json)
+
+
+def _keys_change(host: str, add: bool) -> None:
+    from . import keys as km
+    from .detectors.endpoint import escape_control
+    try:
+        origin, changed = (km.bind if add else km.unbind)(host)
+    except ValueError as exc:
+        raise click.UsageError(escape_control(str(exc))) from None
+    if add:
+        click.echo(f"MODELLENS_API_KEY {'may now go' if changed else 'already goes'} to {origin}")
+    else:
+        click.echo(f"MODELLENS_API_KEY {'no longer goes' if changed else 'was not bound'} to {origin}"
+                   if changed else f"{origin} was not bound")
+
+
+@keys_group.command("bind", epilog=("\b\n"
+    "Reads: $MODELLENS_HOME/keys.json\n"
+    "Writes: $MODELLENS_HOME/keys.json (the host's scheme, name and port only, 0600)\n"
+    "Network: none\n"
+    "Example: mll keys bind https://llm.example.com"))
+@click.argument("host", metavar="HOST")
+def keys_bind(host):
+    """Let MODELLENS_API_KEY go to HOST (a URL or host[:port]) in every run, sweeps and lists included.
+
+    Only the scheme, host name and port are kept; the key itself is never stored."""
+    _keys_change(host, True)
+
+
+@keys_group.command("unbind", epilog=("\b\n"
+    "Reads: $MODELLENS_HOME/keys.json\n"
+    "Writes: $MODELLENS_HOME/keys.json\n"
+    "Network: none\n"
+    "Example: mll keys unbind https://llm.example.com"))
+@click.argument("host", metavar="HOST")
+def keys_unbind(host):
+    """Stop sending MODELLENS_API_KEY to HOST in sweeps and lists (a single target you name still gets it)."""
+    _keys_change(host, False)
+
+
+key_alias = click.Group("key", commands=dict(keys_group.commands), callback=keys_group.callback,
+                        params=list(keys_group.params), invoke_without_command=True, hidden=True,
+                        help=keys_group.help, epilog=KEYS_EPILOG)
+main.add_command(key_alias)
 
 
 @main.command(epilog=("\b\n"
@@ -2503,6 +2783,75 @@ def endpoints_show(target, as_json):
         word = {"same": "same as the listed region", "differs": hostinfo.DIFFERS}.get(
             cmp_, "not compared with the listed region")
         click.echo(f"  listed region {esc(region)}: {word}")
+
+
+@endpoints_.command("add", epilog=("\b\n"
+    "Reads: known endpoints; the stored endpoint profiles (with --from-catalogue)\n"
+    "Writes: $MODELLENS_HOME/endpoints.yaml (appended; never the shipped file, never a key)\n"
+    "Network: none\n"
+    "Example: mll endpoints add my-vllm http://127.0.0.1:8000/v1 --style openai --auth none"))
+@click.argument("name", required=False)
+@click.argument("url", required=False)
+@click.option("--style", "style", type=click.Choice(sorted(__import__("modellens.families", fromlist=["STYLES"]).STYLES)),
+              default=None, help="the API style (default: from the stored profile at URL, else openai)")
+@click.option("--auth", "auth", type=click.Choice(["bearer", "x-api-key", "none"]), default=None,
+              help="the auth header the endpoint expects (default: from the stored profile, else the style's)")
+@click.option("--from-catalogue", "from_catalogue", is_flag=True,
+              help="add every stored endpoint no known endpoint names, each under its suggested name")
+@click.option("--dry-run", is_flag=True, help="check and print the entries; write nothing")
+@click.option("--json", "as_json", is_flag=True, help="print the entries added (or, with --dry-run, that would be) as "
+              "JSON")
+@click.pass_context
+def endpoints_add(ctx, name, url, style, auth, from_catalogue, dry_run, as_json):
+    """Save an endpoint you probed to your own endpoints.yaml.
+
+    Then `mll probe NAME` keeps working without the database. Appends to $MODELLENS_HOME/endpoints.yaml (created if missing); comments and entries already there are kept. The URL
+    may hold no user name, password, query or fragment; a name already known (shipped or yours) or a URL another entry
+    names is refused. Remote URLs must be https; http only on 127.0.0.1 or localhost."""
+    from . import endpoints as eps_mod
+    from .detectors.endpoint import escape_control as esc
+    lens = ctx.obj
+    if from_catalogue:
+        if name or url or style or auth:
+            raise click.UsageError("--from-catalogue takes no NAME, URL, --style or --auth")
+        rows = eps_mod.unnamed_in(lens.store)
+        good = [r for r in rows if not r["problem"] and r["name"]]
+        for r in rows:
+            if r["problem"] or not r["name"]:
+                from .detectors.endpoint import strip_location
+                click.echo(f"skipped: {esc(strip_location(r['base_url']))[:200]}: "      # re-check 2 m3: never the raw URL
+                           f"{r['problem'] or 'no name could be suggested'}", err=True)
+        entries = good
+    else:
+        if not name or not url:
+            raise click.UsageError("give NAME and URL, or --from-catalogue")
+        from .detectors.endpoint import url_credential_problem, url_problem_text
+        if (what := url_credential_problem(url)) is not None:
+            raise click.UsageError(url_problem_text(what))
+        prof = lens.stored_at(url)                # re-check 2 M1: by location alone (any model hint)
+        base = eps_mod.entry_for_profile(prof, set()) if prof is not None else {}
+        from .detectors.endpoint import style_for
+        st = style or base.get("api_style") or style_for(url, None)
+        au = auth or base.get("auth") or ("x-api-key" if st == "anthropic" else "bearer")
+        try:
+            host = (__import__("urllib.parse", fromlist=["urlsplit"]).urlsplit(url).hostname or "").lower()
+        except ValueError:
+            host = ""
+        entries = [{"name": name, "base_url": url, "api_style": st, "auth": au, "local": host in eps_mod.LOCAL_HOSTS}]
+    try:
+        done = eps_mod.add(entries, dry_run=dry_run)
+    except (ValueError, OSError, eps_mod.EndpointFileError) as exc:
+        raise click.ClickException(esc(str(exc))) from None
+    if as_json:
+        click.echo(json.dumps({"dry_run": dry_run, "file": str(eps_mod.user_path()), "added": done}, indent=2))
+        return
+    verb = "would add" if dry_run else "added"
+    for e in done:
+        click.echo(f"{verb} {e['name']}: {esc(e['base_url'])} ({e['api_style']}, auth {e['auth']})")
+    if not done:
+        click.echo("nothing to add")
+    elif not dry_run:
+        click.echo(f"saved to {eps_mod.user_path()}")
 
 
 @endpoints_.command("stats", epilog=("\b\n"
@@ -3581,7 +3930,7 @@ def free_status(as_json):
 
 
 @free_group.command("check", epilog=("\b\n"
-    "Reads: $MODELLENS_API_KEY; free.sqlite\n"
+    "Reads: the key variables (`mll keys`); free.sqlite\n"
     "Writes: the result per offer in free.sqlite (`usable`, or the anonymous result); never the reply text\n"
     "Network: the endpoint of each offer's source, at most 5 requests (your key is sent there only; none without a key)\n"
     "Example: mll free check meta-llama/llama-3.3-70b-instruct:free"
@@ -3591,12 +3940,13 @@ def free_status(as_json):
 @click.argument("model", metavar="MODEL")
 @click.option("--source", default=None, metavar="NAME", help="only this source's offers")
 @click.option("--provider", default=None, metavar="NAME", help="only this upstream provider's offer")
+@auth_option
 @progress_options
 @click.pass_obj
-def free_check(lens, model, source, provider, verbose, quiet):
+def free_check(lens, model, source, provider, auth, verbose, quiet):
     """Check that a free model answers: one tiny request per offer of MODEL.
 
-    Without a key ($MODELLENS_API_KEY unset), or for an offer already known to answer without one, the
+    Without a key bound to the offer's host (`mll keys`), or for an offer already known to answer without one, the
     request carries no credential at all (the anonymous check) and its result is stored as the anonymous result.
 
     Sends one keyed, minimal chat request per current offer of MODEL ("Reply with MLL.", max_tokens 1, no retry, no
@@ -3607,24 +3957,29 @@ def free_check(lens, model, source, provider, verbose, quiet):
     from . import hooks
     from .detectors.endpoint import credential_origin, escape_control as esc, origin_text
     targets = _free_errors(lambda: lens.free_check_targets(model, source, provider))
-    key = os.environ.get("MODELLENS_API_KEY")
-    keyed = [t for t in targets if lens.free_check_mode(t, key) == "keyed"]   # v0.57.0
-    foreign = fr.foreign_key(key, {t["endpoint"] for t in keyed})
-    if foreign:                      # fix round m6: refused before the credentials line
-        raise click.ClickException(esc(foreign))
+    kmap = {id(t): lens.free_check_key(t, targets, auth) for t in targets}      # v0.60.0 (K1): per offer's origin
+    _wrong_shape_notes(lens, targets, kmap, auth)
+    for t in targets:
+        mode = lens.free_check_mode(t, kmap[id(t)])
+        if auth == "key" and mode != "keyed":
+            raise click.UsageError(f"{esc(km_why_not(t['base']))}; nothing was sent")
+        foreign = fr.foreign_key(kmap[id(t)], {t["endpoint"]}) if mode == "keyed" else None
+        if foreign:                  # fix round m6: refused before the credentials line
+            raise click.ClickException(esc(foreign))
     if not hooks.plan_only():        # where the key goes, on every run (plan-only prints its own lines)
         for t in targets:
+            key = kmap[id(t)]
             mode = lens.free_check_mode(t, key)
             click.echo("credentials: " + (origin_text(credential_origin(t['base'], 'openai', key)) if mode == "keyed"
                                           else "none (needs a key: not sent)" if mode == "needs_key"
                                           else "none (anonymous check)"))
     prog = progress_for(verbose, quiet)
     with _reporting(prog, "free check"):
-        doc = _free_errors(lambda: lens.free_check(model, source, provider, progress=prog))
+        doc = _free_errors(lambda: lens.free_check(model, source, provider, progress=prog, auth=auth))
     for r in doc["results"]:
         head = f"free check: {esc(model)} [{esc(r['source'])}] {esc(r['provider'] or '-')}: "
         if r.get("mode") == "needs_key":
-            click.echo(head + "needs a key (MODELLENS_API_KEY is not set; nothing sent)")
+            click.echo(head + "needs a key (none is bound to this host: `mll keys`; nothing sent)")
             continue
         if r.get("mode") == "anonymous":
             nk = r.get("nokey") or {}
@@ -4653,14 +5008,15 @@ def _chat_loop(sess, label: str) -> int:
 @click.option("--outfile", default=None, metavar="FILE", help="write the transcript to FILE instead of the default "
                                                               "log ($MODELLENS_HOME/chat/history_<date>_<MODEL_ID>.log)")
 @click.option("--no-log", is_flag=True, help="write no transcript")
-@click.option("--no-key", is_flag=True, help="send no credential")
+@click.option("--no-key", is_flag=True, help="deprecated: --auth anonymous (send no credential)")
+@auth_option
 @route_pref_option
 @click.option("--json", "as_json", is_flag=True, help="one turn only: print {model_id, session, reply, finish_reason, "
                                                       "requests}")
 @progress_options
 @click.pass_obj
 def chat(lens, pid, message, from_stdin, message_file, system, max_tokens, temperature, max_requests,
-         max_input_bytes, attach, attach_kinds, audio_out, voice, out_dir, history_file, outfile, no_log, no_key,
+         max_input_bytes, attach, attach_kinds, audio_out, voice, out_dir, history_file, outfile, no_log, no_key, auth,
          route_pref, as_json, verbose, quiet):
     """Chat with a model: an endpoint profile (probed before) or a local Hugging Face model folder.
 
@@ -4722,9 +5078,13 @@ def chat(lens, pid, message, from_stdin, message_file, system, max_tokens, tempe
     log = _chat_errors(lambda: cm.ChatLog.for_run(pid, outfile, no_log, db_path))
     atts = [_chat_errors(lambda f=f: media.read(f, db_path=db_path)) for f in attach]     # C2: before the plan
     prog = progress_for(verbose, quiet)
+    from . import keys as km
+    if (hint := km.local_hint(lens.store.get(pid), auth)):
+        click.echo(hint, err=True)
     sess = _chat_errors(lambda: cm.prepare(
         lens, pid, system=system, max_tokens=max_tokens, temperature=temperature, max_requests=max_requests,
-        max_input=max_input_bytes, no_key=no_key, route_pref=list(route_pref) or None, history=history, log=log,
+        max_input=max_input_bytes, no_key=resolve_auth(auth, no_key) == "anonymous", route_pref=list(route_pref) or None,
+        history=history, log=log, need_key=auth == "key",
         progress=prog, attachments=atts, attach_kinds=kinds, audio_voice=audio_voice, out_dir=out_dir,
         db_path=db_path))
     for n in sess.notes:                                     # C7: one note per modality without a measurement
@@ -4935,7 +5295,23 @@ def plan_target_lines(record: dict) -> list[str]:
         out.append(f"credentials: {origin_text(t.get('credentials') or {})}")
         if t.get("route_pref"):            # v0.27.0: only when one is sent
             out.append(f"route preference: {escape_control(json.dumps(t['route_pref'], sort_keys=True))}")
+        if isinstance(t.get("ladder"), dict):      # v0.60.0
+            out.append(ladder_line(t["ladder"]))
     return out
+
+
+def ladder_line(lad: dict) -> str:
+    """v0.60.0: `checks: anonymous ✓ · chat check ✓ · keyed (VAR → origin) ✓` (names, never a value)."""
+    from .detectors.endpoint import escape_control
+    chat = "chat check ✓" if lad.get("chat_check") else f"chat check – ({escape_control(str(lad.get('chat_check_why')))})"
+    k = lad.get("keyed")
+    if isinstance(k, dict):
+        keyed = f"keyed ({escape_control(str(k.get('var')))} → {escape_control(str(k.get('origin')))}) ✓"
+    elif lad.get("full_without_key"):
+        keyed = "full probe without a key ✓"
+    else:
+        keyed = "keyed – (no key bound to this host: `mll keys`)"
+    return f"checks: anonymous ✓ · {chat} · {keyed}"
 
 
 def plan_text(record: dict, *, header: bool = True) -> list[str]:

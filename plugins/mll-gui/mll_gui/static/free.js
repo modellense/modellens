@@ -291,7 +291,7 @@
   async function loadOnce(peek) {
     const msg = M.$("free-msg");
     if (!peek) {
-      const s = await M.api("POST", "/api/analysis", { kind: "free-list", refresh: true });
+      const s = await M.slotStart(M, "free-list", true, (b) => { msg.textContent = "waiting: " + M.show(b, 200) + " is running…"; });
       if (s.status === 429) { msg.textContent = "waiting: " + M.show(s.data.busy, 200) + " is running (Refresh again)"; return; }
       if (s.status !== 200) { msg.textContent = M.show(s.data.error); return; }
     }
@@ -305,10 +305,11 @@
       const out = M.$("free-out");          // 0.28.1 (review m1): drawn once, not again each long-poll round
       if (out && !out.querySelector(".lens-load")) M.loading(out, "free models", { screen: true, label: "free list: running…" });
     }
-    if (d.state === "none") { msg.textContent = "Press Refresh to read the stored free offers (no request is sent)."; return; }
+    if (d.state === "none") { msg.textContent = "No stored free offers read yet: Refresh reads them (no request is sent)."; return "none"; }
     if (d.state === "error") { msg.textContent = "free list failed: " + M.show(d.error); return; }
     const sum = d.summary || {};
     st.offers = Array.isArray(sum.offers) ? sum.offers : (sum.offers && sum.offers.list ? await fetchAll() : []);
+    showStale(Object.prototype.hasOwnProperty.call(sum, "last_update") ? sum.last_update : undefined);
     st.doc = Object.assign({}, sum);
     for (const k of ["saved", "anonymous"]) {           // 0.35.0: a long list comes in pages, as the offers do
       if (sum[k] && !Array.isArray(sum[k]) && sum[k].list) st.doc[k] = (await fetchAll(k)) || [];
@@ -408,6 +409,15 @@
     c.btn.focus();
   }
 
+  // data over a day old (or never updated) → an inline notice asking whether to update; never automatic
+  function showStale(last) {
+    const box = M.$("free-stale");
+    if (!box || last === undefined) return;          // an older core: no `last_update`, no notice
+    M.clear(box);
+    const n = M.staleNotice(M, "free", last, () => { if (st.box && st.box.isConnected) load(false); });
+    if (n) box.append(n);
+  }
+
   function mount(container, ctx, sub) {
     st.ctx = ctx;
     st.box = container;
@@ -426,14 +436,14 @@
     const upd = el("div", { class: "actions free-update" }, el("label", {}, "Update ", src));
     container.append(el("h3", { text: "Free" }),   // 0.24.0: inside Discover's panel; 0.37.0: two sub-tabs
       el("p", { class: "muted", text: "What the provider listings mark as free, as stored by `mll free update`. Free " +
-        "tiers change and may log or train on prompts (see each offer's data policy in `mll free show`). Refresh " +
-        "reads the stored rows (no request); Update, Probe this and Check plan first, then run when you press Run." }),
+        "tiers change and may log or train on prompts (see each offer's data policy in `mll free show`). The stored rows " +
+        "are read when the tab opens and by Refresh (no request); Update, Probe this and Check plan first, then run when you press Run." }),
       el("div", { class: "actions" },
         el("button", { type: "button", class: "primary", text: "Refresh", onclick: () => load(false) }),
         el("label", {}, "Provider ", el("select", { id: "free-provider" })),
         el("label", {}, "Source ", el("select", { id: "free-source" })),
         el("label", {}, gone, " show gone"), el("label", {}, "Sort ", sort)),
-      upd, el("p", { id: "free-msg", class: "muted" }),
+      upd, el("p", { id: "free-msg", class: "muted" }), el("div", { id: "free-stale" }),
       el("div", { id: "free-tabs", class: "console-tabs discover-tabs free-subtabs", role: "tablist", "aria-label": "Free models and anonymous models" },
         SUBTABS.map((t) => el("button", { type: "button", role: "tab", id: "free-tab-" + t.id, "data-sub": t.id, "aria-controls": "free-out",
                                           "aria-selected": t.id === st.sub ? "true" : "false", tabindex: t.id === st.sub ? "0" : "-1",
@@ -461,7 +471,9 @@
     for (const id of ["free-provider", "free-source", "free-gone", "free-sort"]) M.$(id).addEventListener("change", changed);
     if (st.offers) paint();
     else M.loading(M.$("free-out"), "free models", { screen: true });     // 0.28.0; 0.28.1: screen
-    return load(true);
+    // the stored rows on every visit: the last read at once, then a fresh local read (`free list`, nothing
+    // sent); `free update` (requests to the listings) still only runs from Update
+    return load(true).then(() => (st.box && st.box.isConnected ? load(false) : undefined));
   }
 
   // an Update job that ends re-reads the rows (the only automatic read: S4 allows no automatic update)

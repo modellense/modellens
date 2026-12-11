@@ -46,6 +46,8 @@ def setup(tmp_path, monkeypatch):
     rec = Rec(api)
     monkeypatch.setattr(ep, "requests_transport", rec)
     monkeypatch.setenv("MODELLENS_API_KEY", KEY)
+    from modellens import keys
+    keys.bind(URL)                # v0.60.0 (owner item 1): a loopback host gets the key once bound
     return tmp_path, api, rec, pids
 
 
@@ -83,10 +85,13 @@ def test_at4_no_chat_check(setup, monkeypatch):
     assert rec.checks() == []
 
 
-def test_at4_no_chat_check_needs_every(setup):
-    tmp, *_ = setup
+def test_at4_no_chat_check_is_skip_chat_check_anywhere(setup):
+    """v0.60.0: the chat check runs on every drift when due, so --no-chat-check (deprecated: --skip chat-check) is no
+    longer tied to --every."""
+    tmp, api, rec, pids = setup
     r = run(tmp / "db.sqlite", [*SWEEP, "--no-chat-check"])
-    assert r.exit_code == 2 and "--no-chat-check goes with --every" in r.output
+    assert r.exit_code in (0, 3), r.output
+    assert rec.checks() == []
 
 
 def test_at4_one_off_sweep_sends_no_check(setup):

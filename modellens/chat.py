@@ -650,6 +650,7 @@ def check_support(p) -> str:
 def prepare(lens, pid: str, *, system: str | None = None, max_tokens: int = MAX_TOKENS_DEFAULT,
             temperature: float | None = None, max_requests: int = MAX_REQUESTS_DEFAULT,
             max_input: int = MAX_INPUT_DEFAULT, no_key: bool = False, route_pref: list[str] | None = None,
+            need_key: bool = False,
             history: History | None = None, log: ChatLog | None = None, transport=None,
             progress=None, attachments=(), attach_kinds=(), audio_voice: str | None = None,
             out_dir: str | None = None, db_path: str | None = None) -> ChatSession:
@@ -690,7 +691,13 @@ def prepare(lens, pid: str, *, system: str | None = None, max_tokens: int = MAX_
         check_out_dir(out_dir)
     notes = check_media(p, modalities)
     resolved = routing.resolve(req, p, style) if req is not None else None
-    key = None if no_key else (os.environ.get("MODELLENS_API_KEY") or None)
+    # v0.60.0: the key bound to the profile's origin only; never for keyless-only, `auth: none` or
+    # imported-only profiles (`keys.pick_stored`)
+    from . import keys
+    picked = None if no_key else keys.pick_stored(p, explicit=True, auth_key=need_key)
+    if need_key and picked is None:
+        raise ChatUsage(keys.why_not(p.target.location) + "; nothing was sent")
+    key = picked.key if picked else None
     headroom = ep.THINKING_HEADROOM if style in families.THINKING_STYLES else 0      # v0.48.0 (R1g)
     stages = [hooks.stage(STAGE, 1, max_requests, [placeholder(max_input)], max_tokens + headroom,
                           media=modalities)]

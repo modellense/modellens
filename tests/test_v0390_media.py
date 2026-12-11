@@ -63,7 +63,8 @@ class Stub:
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     monkeypatch.setenv("MODELLENS_HOME", str(tmp_path / "home"))
-    monkeypatch.delenv("MODELLENS_API_KEY", raising=False)
+    # v0.60.0: a remote host gets the keyed probe only with a key (an unshaped key goes to the one target)
+    monkeypatch.setenv("MODELLENS_API_KEY", "mll-test-media-key-0123456789")
     monkeypatch.delenv("MODELLENS_DB", raising=False)
     monkeypatch.setenv("MODELLENS_PLUGINS", "none")
     return tmp_path

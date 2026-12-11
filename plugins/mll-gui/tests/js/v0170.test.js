@@ -96,7 +96,7 @@ test("AT1: the hint under Plan names the host; --no-key is told apart from the c
   assert.match(M.newAnalysis.planHint({ base_url: "openai", no_key: false }, null), /to openai \(the keyless check\)/);
   assert.match(M.newAnalysis.planHint({ base_url: "x", no_key: true }, true), /^Plan sends nothing/);
   assert.match(M.newAnalysis.planHint({ base_url: "x", no_key: false }, false), /no key is set/);
-  assert.match(M.newAnalysis.NOKEY_HINT, /something else: one free GET \/models without a key/);
+  assert.match(M.newAnalysis.NOKEY_HINT, /no credential at all \(--auth anonymous\)/);     // 0.40.0 (core 0.60.0): the wizard's text
 });
 
 test("AT1: two buttons only in the endpoint form; acks stay checkboxes", () => {

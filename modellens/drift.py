@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from . import hooks
+from . import keys
 from . import parallel as parallel_mod
 from .detectors import endpoint as ep
 from .refine import _key, rebuild
@@ -488,6 +489,7 @@ class Prepared:
     chat_now: float | None = None
     chat_result: dict | None = None
     chat_applied: bool = False
+    keyed: Any = None                   # v0.60.0 (K1): the `keys.Picked` of a ladder run (None: no key or not a ladder)
 
 
 @dataclass
@@ -507,6 +509,9 @@ class Measurement:
     tls_seen: int = 0                             # distinct leaf certificates seen by this run's connections
 
 
+NOTHING_COMPARED = "nothing compared (no earlier measurement of these stages; a later drift compares against this one)"
+
+
 class NothingPlanned(ValueError):
     """0.43.6 (E3): a plan-only sweep in which every profile failed preparation (each an error row): exit 1."""
 
@@ -517,8 +522,31 @@ def _reason(error) -> str:
     return ep.escape_control(scrub(str(error or ""), [os.environ.get("MODELLENS_API_KEY")]))[:200]
 
 
+def ladder_key(profile: ModelProfile, ladder: dict | None, api_key: str | None) -> tuple:
+    """v0.60.0: (key, Picked) of one drift run. Outside the ladder: the caller's key, else the env key
+    (as before). In the ladder: none with `--auth anonymous`, else the key bound to the profile's origin
+    (`keys.pick_stored`: never for keyless-only, `auth: none` or imported-only profiles); `--auth key` without one is
+    a ValueError before any plan."""
+    if ladder is None:
+        return api_key or keys.env_key(), None
+    auth = ladder.get("auth") or "auto"
+    if auth == "anonymous":
+        return None, None
+    if api_key:
+        return api_key, None
+    picked = keys.pick_stored(profile, explicit=bool(ladder.get("explicit", True)),
+                              run_bound=tuple(ladder.get("run_bound") or ()), auth_key=auth == "key")
+    if picked is None and auth == "key":
+        never = ep.keyless_profile(profile) or auth_none(profile) or imported_only(profile)
+        if ladder.get("sweep") and never:          # a sweep runs these anonymous, never an error row
+            return None, None
+        raise ValueError(keys.why_not(str(profile.target.location)) + "; nothing was sent")
+    return (picked.key if picked else None), picked
+
+
 def prepare(lens, pid: str, *, intensity: int | None = None, api_key: str | None = None,
-            auth_header: str | None = None, route_pref: list[str] | None = None) -> Prepared:
+            auth_header: str | None = None, route_pref: list[str] | None = None, ladder: dict | None = None
+            ) -> Prepared:
     from . import routing
     from . import service_probes as sp
     profile = lens.get(pid)
@@ -537,9 +565,10 @@ def prepare(lens, pid: str, *, intensity: int | None = None, api_key: str | None
     pref_changed = resolved is not None and (eff or {}).get("provider") != (old_pref or {}).get("provider")
     gen = eff is not None and style == "openai"          # v0.48.0 (R1): the generation lookup is OpenRouter's
     plan_pref = {} if resolved == "none" else resolved["provider"] if isinstance(resolved, dict) else None
-    key = api_key or os.environ.get("MODELLENS_API_KEY")
+    key, picked = ladder_key(profile, ladder, api_key)      # v0.60.0 (K1): per profile, per origin
     prev_int = profile.get("deployment.sigprobe_intensity")
     n_int = intensity if intensity is not None else (prev_int if isinstance(prev_int, int) else 0)
+    n_int = ep.checks_level(n_int)        # v0.60.0: every level runs every check; an older stored level reads as full
     spec = sp.load()
     n_sp = len(sp.select(spec, n_int, style, []))
     rows = _history(lens, pid)
@@ -551,7 +580,8 @@ def prepare(lens, pid: str, *, intensity: int | None = None, api_key: str | None
         stages = [s for s in stages if s.name == "models"]
     return Prepared(pid, profile, style, resolved, eff, pref_changed, gen, plan_pref, key, n_int, spec, rows,
                     auth_header, stages,
-                    {**lp, "as_of": str(profile.updated_at)[:10]} if isinstance(lp, dict) else None, nokey)
+                    {**lp, "as_of": str(profile.updated_at)[:10]} if isinstance(lp, dict) else None, nokey,
+                    keyed=picked)
 
 
 def auth_none(profile: ModelProfile) -> bool:
@@ -582,9 +612,24 @@ def no_key_remote(key: str | None, location: str) -> bool:
     return not key and hooks.host_class(location) not in ("loopback", "private")
 
 
-NOKEY_ROW = "(no key: listing only, not stored)"      # on every no-key sweep row
-NOKEY_NOTE = ("no key: the listing was compared and reported, not stored; sampling and service not "
-              "compared (set MODELLENS_API_KEY for a full check)")
+NOKEY_ROW = "(no key: anonymous checks only)"      # on every no-key sweep row
+# v0.60.0: a no-key run stores its anonymous evidence (the anonymous check, TLS, the check
+# date, exposure and certificate changes, a history row); the listing is still only reported
+NOKEY_NOTE = ("no key: anonymous checks only (stored); the listing, sampling and service not compared (an "
+              "anonymous listing is never stored, and the others need a key: `mll keys`)")
+ANON_SIGNALS = (EXPOSURE, *CERT_SIGNALS)
+
+
+def chat_due(lens, prep: Prepared, now: float) -> bool:
+    """v0.60.0: the ladder's anonymous check on a drift run: a remote host, a checkable profile and no check
+    of its (request base, model) in the last 24 h (`chatcheck.due`)."""
+    t = prep.profile.target
+    if hooks.host_class(t.location) in ("loopback", "private"):
+        return False
+    if chat_candidate(prep.profile) is None:
+        return False
+    chosen, _only, _deferred = chat_targets(lens, [prep.pid], [], now, cap=1)
+    return prep.pid in chosen
 
 
 def plan_for(prep: Prepared, part: tuple[int, int] = (1, 1), listing_shared: bool = False, last: bool = True):
@@ -839,8 +884,29 @@ def store(lens, prep: Prepared, m: Measurement) -> Result:
         return Result(pid, EXIT_NOT_SERVED, [], [], [], {}, st, m.requests)
     now, measured_at = m.now, m.measured_at
     cmp, run_notes = _compare(prep, m)
-    if prep.nokey:                                 # v0.34.0: reported, never stored (keyless rule)
-        code = EXIT_DRIFT if cmp.changes else EXIT_OK if (cmp.changes or cmp.unchanged) else EXIT_ERROR
+    if prep.nokey:                                 # v0.60.0 (D1, M2): the anonymous evidence is stored, the listing not
+        # owner item 3 (2026-12-11): an anonymous listing is never stored, so its only baseline is a keyed one (or
+        # none): never compared, or the same difference would be a major on every run
+        if any(c.get("signal") == "listed" for c in cmp.changes) or "listed" in cmp.unchanged:
+            cmp.changes = [c for c in cmp.changes if c.get("signal") != "listed"]
+            cmp.unchanged = [u for u in cmp.unchanged if u != "listed"]
+            if "listed" not in cmp.not_compared:
+                cmp.not_compared.insert(0, "listed")
+        _apply_chat(prep, profile)
+        if base is not None:
+            compare_exposure(base, _rebuilt_copy(profile), prep.rows, None, measured_at, cmp)
+        anon = [c for c in cmp.changes if c.get("signal") in ANON_SIGNALS]
+        extra = [Evidence(field="deployment.drift_checked_at", value=measured_at, confidence=0.9, source=SOURCE)]
+        if isinstance(m.tls, dict):
+            extra += tls_evidence(m.tls, m.tls_seen, measured_at)
+        if anon or any(u in ANON_SIGNALS for u in cmp.unchanged):
+            extra.append(Evidence(field="deployment.drift", value=anon, confidence=0.9, source=SOURCE))
+        measured = bool(cmp.changes or cmp.unchanged or prep.chat_applied or isinstance(m.tls, dict)
+                        or now.get("listing") is not None)       # a listing that answered is a measurement
+        if measured:                               # a run that measured nothing (the listing failed, no check) stores none
+            _replace_fields(profile, extra)
+            lens.store.save(rebuild(profile))
+        code = EXIT_DRIFT if cmp.changes else EXIT_OK if measured else EXIT_ERROR
         return Result(pid, code, cmp.changes, cmp.unchanged, cmp.not_compared, cmp.listing_info, None, m.requests,
                       notes=run_notes + cmp.notes + [NOKEY_NOTE])
     if now.get("service") is not None:
@@ -898,9 +964,14 @@ def tls_evidence(tls: dict, seen: int, measured_at: str) -> list[Evidence]:
 
 def run(lens, pid: str, *, intensity: int | None = None, transport=None,
         api_key: str | None = None, auth_header: str | None = None,
-        route_pref: list[str] | None = None, progress=None) -> Result:
+        route_pref: list[str] | None = None, progress=None, ladder: dict | None = None,
+        chat_now: float | None = None) -> Result:
+    """`chat_now` (v0.60.0): the clock of the ladder's anonymous check; the check is sent when it is due
+    (`chat_due`), after the drift stages, and stored with the run."""
     prep = prepare(lens, pid, intensity=intensity, api_key=api_key, auth_header=auth_header,
-                   route_pref=route_pref)
+                   route_pref=route_pref, ladder=ladder)
+    if chat_now is not None and chat_due(lens, prep, chat_now):
+        prep.chat, prep.chat_now = True, chat_now
     plan = plan_for(prep)
     measured_at = _now()
     from .progress import Progress
@@ -908,7 +979,11 @@ def run(lens, pid: str, *, intensity: int | None = None, transport=None,
     _print_plan(prog, prep)
     with hooks.command("drift", plan):
         m = measure(lens, prep, transport=transport, progress=progress, prog=prog, measured_at=measured_at)
-    return store(lens, prep, m)
+        if prep.chat and m.not_served is None:
+            send_chat(prep, transport or ep.requests_transport)
+    res = store(lens, prep, m)
+    _store_chat_safe(lens, prep)
+    return res
 
 
 # ---------------------------------------------------------------- v0.30.0: repeats and sweeps (Part A)
@@ -1005,6 +1080,8 @@ class SweepRow:
             tail = f" {NOKEY_ROW}" if NOKEY_NOTE in self.result.notes else ""
             return f"{head}  drift: {', '.join(sigs) or 'model status'}{tail}"
         if self.status == "error":
+            if not self.error and self.result is not None:    # v0.60.0 (field trial): a run with nothing to compare
+                return f"{head}  error: {NOTHING_COMPARED}"
             return f"{head}  error: {esc(str(self.error or ''))[:80]}"
         if self.status == "stopped":
             n = self.requests_sent
@@ -1181,7 +1258,8 @@ def run_many(lens, pids: list[str], *, intensity: int | None = None, transport=N
              api_key: str | None = None, auth_header: str | None = None, route_pref: list[str] | None = None,
              repeat: int = 1, jitter: float = 0.0, host_interval: float | None = None, progress=None,
              on_row=None, state: dict | None = None, names: dict | None = None, strict: bool = False,
-             rng=None, parallel: int = 1, on_note=None, chat: dict | None = None) -> list[SweepRow]:
+             rng=None, parallel: int = 1, on_note=None, chat: dict | None = None,
+             ladder: dict | None = None) -> list[SweepRow]:
     """v0.30.0: `repeat` runs of each profile, every plan built in core and guarded once as
     parts of one `drift` command (part i of n), then measured and stored profile by profile. A profile that fails
     never stops the others (unless `strict`: the single-profile `--repeat`); `state["interrupted"]` (set by the CLI's
@@ -1209,7 +1287,7 @@ def run_many(lens, pids: list[str], *, intensity: int | None = None, transport=N
     for pid in pids:
         try:
             preps.append(prepare(lens, pid, intensity=intensity, api_key=api_key,
-                                 auth_header=auth_header, route_pref=route_pref))
+                                 auth_header=auth_header, route_pref=route_pref, ladder=ladder))
         except Exception as exc:  # noqa: BLE001 — no request scope is open here; the row says why
             if strict:
                 raise

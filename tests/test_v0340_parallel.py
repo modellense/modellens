@@ -238,37 +238,46 @@ def _remote(tmp_path, monkeypatch, listing_status=200):
     return fleet, pids
 
 
-def test_AT5_no_key_remote_is_listing_only_and_not_stored(tmp_path, monkeypatch):
+def test_AT5_no_key_remote_is_anonymous_only_and_stored(tmp_path, monkeypatch):
+    """v0.60.0 (check ladder, D1): a no-key sweep of a remote host runs the anonymous tiers (the shared listing, the
+    chat check when due, sent without any credential) and stores them with a history row; the listing is never stored
+    and (owner item 3, 2026-12-11) never compared: its only baseline is a keyed listing."""
     fleet, pids = _remote(tmp_path, monkeypatch)
     lz = ModelLens(tmp_path / "db.sqlite", tmp_path / "out")
-    before = {pid: (lz.get(pid).updated_at, len(lz.store.history_profiles(pid))) for pid in pids.values()}
+    before = {pid: len(lz.store.history_profiles(pid)) for pid in pids.values()}
+    listed = {pid: lz.get(pid).get("deployment.available_models") for pid in pids.values()}
     lz.close()
     rp = _cli(tmp_path / "db.sqlite", ["drift", "--all", "--plan-only", "--json"], monkeypatch, fleet)
     doc = json.loads(rp.output)
-    assert {s["name"] for t in doc["targets"] for s in t["stages"]} == {"models"}
+    assert {s["name"] for t in doc["targets"] for s in t["stages"]} <= {"models", "anonymous check"}
+    assert doc["needs_confirm"] is False
     r = _cli(tmp_path / "db.sqlite", ["drift", "--all", "--json"], monkeypatch, fleet)
     assert r.exit_code == 0, r.output
-    assert fleet.posts() == [] and len(fleet.gets()) == 1
+    assert len(fleet.gets()) == 1 and all(x[5] is None for x in fleet.log)          # never a credential
+    assert all('"max_tokens": 1' in x[3] for x in fleet.posts())                    # the chat check only
     rows = json.loads(r.output)["rows"]
-    assert all(row["result"]["unchanged"] == ["listed"] for row in rows)
-    assert all(any("no key" in n for n in row["result"]["notes"]) for row in rows)
+    assert all("listed" in row["result"]["not_compared"] for row in rows)
+    assert all(any("anonymous checks only (stored)" in n for n in row["result"]["notes"]) for row in rows)
     lz = ModelLens(tmp_path / "db.sqlite", tmp_path / "out")
-    assert before == {pid: (lz.get(pid).updated_at, len(lz.store.history_profiles(pid))) for pid in pids.values()}
+    assert {pid: len(lz.store.history_profiles(pid)) for pid in pids.values()} == {p: n + 1 for p, n in before.items()}
+    assert {pid: lz.get(pid).get("deployment.available_models") for pid in pids.values()} == listed
 
 
-def test_AT5b_no_key_listing_change_reported_exit_3(tmp_path, monkeypatch):
+def test_AT5b_no_key_listing_change_is_information_only(tmp_path, monkeypatch):
+    """Owner item 3 (2026-12-11): an anonymous listing is never compared with the keyed baseline (it would repeat the
+    same major on every run); its difference is shown as information only."""
     fleet, pids = _remote(tmp_path, monkeypatch)
     del fleet.apis[(REMOTE, MODELS[1])]                               # no longer listed
     pid = pids[(REMOTE, MODELS[1])]
-    r = _cli(tmp_path / "db.sqlite", ["drift", pid], monkeypatch, fleet)
-    assert r.exit_code == 3, r.output
-    assert "listed" in r.output and fleet.posts() == []
+    r = _cli(tmp_path / "db.sqlite", ["drift", pid, "--skip", "chat-check"], monkeypatch, fleet)
+    assert r.exit_code == 0, r.output                                 # the listing answered
+    assert "drift:" not in r.output and "information only" in r.output and fleet.posts() == []
 
 
 def test_AT5c_no_key_listing_refused_is_an_error_after_one_request(tmp_path, monkeypatch):
     fleet, pids = _remote(tmp_path, monkeypatch, listing_status=401)
-    r = _cli(tmp_path / "db.sqlite", ["drift", sorted(pids.values())[0]], monkeypatch, fleet)
-    assert r.exit_code == 1 and len(fleet.log) == 1
+    r = _cli(tmp_path / "db.sqlite", ["drift", sorted(pids.values())[0], "--skip", "chat-check"], monkeypatch, fleet)
+    assert r.exit_code == 1 and len(fleet.log) == 1                   # nothing measured: an error, nothing stored
 
 
 def test_AT5d_loopback_without_key_keeps_the_full_plan(tmp_path, monkeypatch):

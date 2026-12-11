@@ -88,6 +88,9 @@ CORE_TABLE: dict[str, Row] = {
     # v0.53.0: alerts recorded by drift sweeps and their delivery targets; no model positional
     "alerts": Row(None, "subcommands list/show/remove take their own arguments", options=False, kinds=None),
     "notify": Row(None, "subcommands list/test take their own arguments", options=False, kinds=None),
+    "keys": Row(None, "no positional (lists the key variables that are set and where each may go; never a value)",
+                options=False, kinds=None),                     # v0.60.0
+    "key": Row(None, "hidden alias of keys", options=False, kinds=None),
     # v0.22.0: a deletion names its target; every position completes model ids
     "remove": Row(None, "a deletion names its target; never filled from `use`", options=False, models=("model_ids",),
                   ids_only=True),
@@ -143,6 +146,8 @@ SUB_TABLE: dict[tuple, Row] = {
     ("endpoints", "lookup"): Row(None, "takes endpoint names or URLs (keyless DNS and RDAP requests)", options=False,
                                  kinds=None),
     ("endpoints", "show"): Row(None, "takes an endpoint name or URL (no request)", options=False, kinds=None),
+    ("endpoints", "add"): Row(None, "takes NAME URL or --from-catalogue (writes your endpoints.yaml; no request)",
+                              options=False, kinds=None),
     ("endpoints", "stats"): Row(None, "no positional (statistics over the kept host details; no request)",   # v0.47.0
                                 options=False, kinds=None),
     ("import", "aimap"): Row(None, "takes its own files; never filled from `use`", options=False, kinds=None,
@@ -157,6 +162,14 @@ SUB_TABLE: dict[tuple, Row] = {
     ("alerts", "show"): Row(None, "takes an alert ID (`mll alerts list`), not a model", options=False, kinds=None),
     ("alerts", "remove"): Row(None, "changes stored data: never filled from `use`", options=False, kinds=None),
     ("notify", "list"): _NONE,
+    ("keys", "list"): _NONE,                      # v0.60.0: no request
+    ("keys", "bind"): Row(None, "takes a host or URL, not a model (stores the binding, never a key)", options=False,
+                          kinds=None),
+    ("keys", "unbind"): Row(None, "takes a host or URL, not a model", options=False, kinds=None),
+    ("key", "list"): _NONE,
+    ("key", "bind"): Row(None, "takes a host or URL, not a model (stores the binding, never a key)", options=False,
+                         kinds=None),
+    ("key", "unbind"): Row(None, "takes a host or URL, not a model", options=False, kinds=None),
     ("notify", "test"): Row(None, "takes a target name of notify.yaml; sends one test alert", options=False,
                             kinds=None),
     ("free", "update"): _NONE,

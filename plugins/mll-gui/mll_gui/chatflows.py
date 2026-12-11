@@ -42,7 +42,7 @@ import modellens.plugin_api as plugin_api
 from modellens.plugin_api import endpoint
 
 from . import argv, docfile
-from .flows import Refusal, Tokens, cost_text, essentials, parse_plan
+from .flows import Refusal, Tokens, cost_text, essentials, needs_confirm, parse_plan
 from .jobs import Busy, clean_text
 
 ID_RE = re.compile(r"^[0-9a-f]{12}$")
@@ -272,6 +272,9 @@ class ChatFlows:
             open_now = self.session is not None
         if open_now:                             # review m3: its confirm would end the open conversation
             return {**out, "ran": False, "stopped": "a chat session is open: Start chat ends it, so press it yourself"}
+        why = needs_confirm(out.get("plan"))     # 0.39.1: core 0.60.0's plan says the run sends the key or can cost
+        if why:
+            return {**out, "ran": False, "stopped": why}
         try:                                     # 0.26.0: Plan first off: the same confirm, in one call
             done = self.confirm({"token": out["token"]})
         except Refusal as exc:

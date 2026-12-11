@@ -88,7 +88,7 @@ def test_c1_needs_key_offer_without_a_key_sends_nothing(home, lens, monkeypatch)
                                                 "base": OR_BASE, "pin": None, "anonymous": False, "needs_key": True}])
     monkeypatch.setattr(ep, "requests_transport", lambda *a, **k: pytest.fail("sent"))
     r = run(lens, "free", "check", "x")
-    assert r.exit_code == 1 and "every offer of this model needs a key" in r.output
+    assert r.exit_code == 1 and "every offer needs a key" in r.output
 
 
 def test_review_m2_one_anonymous_request_per_base_for_every_provider_row(home, lens, monkeypatch):

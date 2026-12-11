@@ -76,6 +76,9 @@ def setup_fleet(tmp, monkeypatch, models, url=URL, certs=None, no_key=False):
     lz.close()
     gate.log.clear()
     monkeypatch.setattr(ep, "requests_transport", gate)
+    if not no_key:                # v0.60.0 (owner item 1): a loopback host gets the key once bound
+        from modellens import keys
+        keys.bind(url)
     return gate, pids
 
 

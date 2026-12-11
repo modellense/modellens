@@ -46,6 +46,25 @@ def test_r2_catalogue_counts_fields_and_holds_lineage(served, lens):  # noqa: F8
 
 def test_r3_start_up_line_names_no_release():
     assert "(0." not in O3_WARNING and O3_WARNING.endswith("until the session ends")
+    from mll_gui import o3_console
+    lines = o3_console(5, color=True)
+    assert lines[0] == "\x1b[1m\x1b[31mWARNING: single-user machine only\x1b[0m"      # only the heading is red
+    assert all("\x1b" not in ln for ln in lines[1:]) and "127.0.0.1:5" in lines[1]
+    assert o3_console(5, color=False)[0] == "WARNING: single-user machine only"
+
+
+def test_o3_colour_only_on_a_terminal_without_no_color(monkeypatch):
+    from mll_gui import color_ok
+
+    class T:
+        def isatty(self):
+            return True
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    assert color_ok(T()) is True
+    monkeypatch.setenv("NO_COLOR", "")
+    assert color_ok(T()) is False
+    monkeypatch.delenv("NO_COLOR")
+    assert color_ok(type("P", (), {"isatty": lambda self: False})()) is False
 
 
 @pytest.mark.parametrize("url, shown", [("https://h.example:443/v1", "https://h.example/v1"),

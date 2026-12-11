@@ -211,7 +211,7 @@ def test_3_core_only_with_plugins_off():
     r = CliRunner().invoke(cli.main, ["--help"], prog_name="mll")
     assert _headings(r.stdout) == ["Options", "Core"]
     listed = [ln.split()[0] for ln in r.stdout.split("Core:")[1].strip().splitlines()]
-    assert sorted(listed) == sorted(cli.main.commands)
+    assert sorted(listed) == sorted(n for n, c in cli.main.commands.items() if not c.hidden)   # v0.60.0: `key` alias
 
 
 def test_3_one_group_per_loaded_plugin_with_name_and_version(monkeypatch):
@@ -222,7 +222,7 @@ def test_3_one_group_per_loaded_plugin_with_name_and_version(monkeypatch):
     assert "toy-hello" not in out.split("Core:")[1].split("toy 9.9.9:")[0]
     groups = cli.command_groups(g)
     assert [h for h, _ in groups] == ["Core", "toy 9.9.9", "slow 0.0.1"]
-    assert sum(len(rows) for _, rows in groups) == len(g.commands)
+    assert sum(len(rows) for _, rows in groups) == len([c for c in g.commands.values() if not c.hidden])
 
 
 def test_3_a_plugin_refused_at_setup_has_no_group(monkeypatch, tmp_path):
