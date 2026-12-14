@@ -29,6 +29,32 @@ INPUT_LINES = re.compile(r"^  (?:inputs|outputs): [^\n]*\n", re.M)
 NEEDS_CONFIRM = re.compile(r',\n  "needs_confirm": (?:true|false)\n}')
 
 
+# after 0.60.0 (recorded exception): creators.yaml gained five ByteDance rows read on 2026-12-14, so the
+# creators footer's date (the newest read date in the file) and the creators counts moved; exactly these texts are put
+# back before the comparison, the golden files are unchanged.
+CREATORS_ADDED = (
+    ("creator's pricing page) (Apache-2.0), read 2026-12-14", "creator's pricing page) (Apache-2.0), read 2026-11-26"),
+    ("; 26 models, 28 prices; last ok", "; 21 models, 23 prices; last ok"),
+    ('"models": 26,\n      "prices": 28,', '"models": 21,\n      "prices": 23,'),
+)
+
+
+def _undo(steps: dict) -> dict:
+    """The steps with CREATORS_ADDED put back in every command's output."""
+    seen, out = set(), {}
+    for step, v in steps.items():
+        if isinstance(v, dict) and isinstance(v.get("out"), str):
+            text = v["out"]
+            for new, old in CREATORS_ADDED:
+                if new in text:
+                    seen.add(new)
+                    text = text.replace(new, old)
+            v = {**v, "out": text}
+        out[step] = v
+    assert len(seen) == len(CREATORS_ADDED)         # the exception is exercised
+    return out
+
+
 def cut_inputs(steps: dict) -> tuple[dict, int]:
     """(steps with the 0.54.0 input lines cut from every text output, how many lines were cut)."""
     out, n = {}, 0
@@ -44,7 +70,7 @@ def cut_inputs(steps: dict) -> tuple[dict, int]:
 
 def test_a6_refdata_commands_and_price_check_match_v0310():
     want = json.loads(gc.GOLDEN.read_text(encoding="utf-8"))
-    got, cut = cut_inputs(json.loads(gc.dumps(gc.capture())))
+    got, cut = cut_inputs(_undo(json.loads(gc.dumps(gc.capture()))))
     assert cut >= 3                     # the exception is exercised (refdata show and mll show print the lines)
     assert sorted(got) == sorted(want)
     upd = got["update-sonnet-conflict"]

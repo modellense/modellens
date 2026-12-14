@@ -42,6 +42,9 @@ def doc(*entries):
 # v0.33.0: the owner's list of 2026-11-27 (26 entries; Cloudflare left out, its base URL needs an account id)
 OWNER_2026_11_29 = 113          # v0.41.0: tests/test_v0410_endpoints.py checks them one by one
 LATER = 3                       # berget (after v0.41.1) + v0.43.0 pollinations, llm7; no docs
+CLIENT_DEFAULTS = 79            # after v0.60.0: client-library default base URLs; last
+CLIENT_DEFAULTS_DOCS = {"byteplus-ark", "byteplus-ark-eu", "volcengine-ark", "tencent-hunyuan", "baseten", "reka",
+                        "meta-llama-api", "jina-deepsearch"}         # the ones with `docs`
 KILO_GATEWAY = 1                # v0.54.0: kilo-gateway, after openrouter-anth (has docs, kind router)
 OWNER_2026_11_27 = {"siliconflow", "siliconflow-cn", "siliconflow-anth", "nebius", "novita", "chutes", "featherless",
                     "friendli", "hyperbolic", "venice", "scaleway", "ovhcloud", "stepfun", "yi", "baichuan",
@@ -55,17 +58,19 @@ def test_t8_shipped_file_validates_and_is_seeded_from_the_record():
     names = {e.name: e for e in eps}
     rec = json.loads(RECORD.read_text())["entries"]
     # record bases + api.openai.com + 4 local + owner list + v0.41.0's owner list of 2026-11-29 (113 entries)
-    assert len(eps) == len(rec) + 1 + 4 + len(OWNER_2026_11_27) + OWNER_2026_11_29 + LATER + KILO_GATEWAY
+    assert len(eps) == len(rec) + 1 + 4 + len(OWNER_2026_11_27) + OWNER_2026_11_29 + LATER + KILO_GATEWAY \
+        + CLIENT_DEFAULTS
     assert OWNER_2026_11_27 <= set(names) and "cloudflare" not in names   # needs the user's account id
     for r in rec:
         assert names[r["name"]].base_url == r["base_url"], r["name"]
     assert names["openai"].base_url == "https://api.openai.com/v1"
     anth = sorted(e.name for e in eps if e.api_style == "anthropic")
-    assert len(anth) == 9 + 8 and "deepseek-anth" in anth and "anthropic" in anth
+    assert len(anth) == 9 + 8 + 5 and "deepseek-anth" in anth and "anthropic" in anth
     for n, port in (("ollama", 11434), ("lm-studio", 1234), ("vllm", 8000), ("llama-cpp", 8080)):
         assert names[n].local and names[n].base_url == f"http://127.0.0.1:{port}/v1" and names[n].auth == "none"
-    assert all(e.docs.startswith("https://") for e in eps[:-(OWNER_2026_11_29 + LATER)])     # v0.41.0: the 113 have none
-    assert all(e.docs is None for e in eps[-(OWNER_2026_11_29 + LATER):])
+    assert all(e.docs.startswith("https://") for e in eps[:-(OWNER_2026_11_29 + LATER + CLIENT_DEFAULTS)])     # v0.41.0: the 113 have none
+    assert all(e.docs is None for e in eps[-(OWNER_2026_11_29 + LATER + CLIENT_DEFAULTS):-CLIENT_DEFAULTS])
+    assert {e.name for e in eps[-CLIENT_DEFAULTS:] if e.docs} == CLIENT_DEFAULTS_DOCS
     # during the build: bearer only where names it; the rest the style default
     # the recorded keyless replies of minimax-anth/minimaxi-cn-anth ask for X-Api-Key (after the field trial)
     assert {e.name for e in eps if e.api_style == "anthropic" and e.auth == "bearer"} == {
@@ -174,7 +179,7 @@ def test_t8_endpoints_command(tmp_path, monkeypatch):
     r = run(tmp_path, monkeypatch, Rec(), ["endpoints"])
     assert r.exit_code == 0, r.output
     n = len(json.loads(RECORD.read_text())["entries"]) + 5 + len(OWNER_2026_11_27) + OWNER_2026_11_29 + LATER \
-        + KILO_GATEWAY
+        + KILO_GATEWAY + CLIENT_DEFAULTS
     assert r.output.count("\n") == n + 1 and "deepseek-anth" in r.output and "(local)" in r.output
     r = run(tmp_path, monkeypatch, Rec(), ["endpoints", "--json"])
     rows = json.loads(r.output)

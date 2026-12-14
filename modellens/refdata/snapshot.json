@@ -155,6 +155,76 @@
    "source": "creators"
   },
   {
+   "alias": "Dola-Seed-2.1-Turbo",
+   "kind": "own",
+   "norm": "dola-seed-2-1-turbo",
+   "ref_id": "bytedance/dola-seed-2.1-turbo",
+   "source": "creators"
+  },
+  {
+   "alias": "dola-seed-2-1-turbo-260628",
+   "kind": "own",
+   "norm": "dola-seed-2-1-turbo-260628",
+   "ref_id": "bytedance/dola-seed-2.1-turbo",
+   "source": "creators"
+  },
+  {
+   "alias": "Seed-2.0-Pro",
+   "kind": "own",
+   "norm": "seed-2-0-pro",
+   "ref_id": "bytedance/seed-2.0-pro",
+   "source": "creators"
+  },
+  {
+   "alias": "seed-2-0-pro-260328",
+   "kind": "own",
+   "norm": "seed-2-0-pro-260328",
+   "ref_id": "bytedance/seed-2.0-pro",
+   "source": "creators"
+  },
+  {
+   "alias": "Seed-2.0-Lite",
+   "kind": "own",
+   "norm": "seed-2-0-lite",
+   "ref_id": "bytedance/seed-2.0-lite",
+   "source": "creators"
+  },
+  {
+   "alias": "seed-2-0-lite-260428",
+   "kind": "own",
+   "norm": "seed-2-0-lite-260428",
+   "ref_id": "bytedance/seed-2.0-lite",
+   "source": "creators"
+  },
+  {
+   "alias": "Seed-2.0-Mini",
+   "kind": "own",
+   "norm": "seed-2-0-mini",
+   "ref_id": "bytedance/seed-2.0-mini",
+   "source": "creators"
+  },
+  {
+   "alias": "seed-2-0-mini-260428",
+   "kind": "own",
+   "norm": "seed-2-0-mini-260428",
+   "ref_id": "bytedance/seed-2.0-mini",
+   "source": "creators"
+  },
+  {
+   "alias": "Seed-2.0-Code-Preview",
+   "kind": "own",
+   "norm": "seed-2-0-code-preview",
+   "ref_id": "bytedance/seed-2.0-code-preview",
+   "source": "creators"
+  },
+  {
+   "alias": "seed-2-0-code-preview-260328",
+   "kind": "own",
+   "norm": "seed-2-0-code-preview-260328",
+   "ref_id": "bytedance/seed-2.0-code-preview",
+   "source": "creators"
+  },
+  {
    "alias": "jamba-large",
    "kind": "own",
    "norm": "jamba-large",
@@ -10176,6 +10246,61 @@
    "source": "creators"
   },
   {
+   "creator": "bytedance",
+   "family": null,
+   "knowledge_cutoff": null,
+   "name": "Dola-Seed-2.1-Turbo",
+   "open_weights": null,
+   "ref_id": "bytedance/dola-seed-2.1-turbo",
+   "release_date": null,
+   "retrieved_at": null,
+   "source": "creators"
+  },
+  {
+   "creator": "bytedance",
+   "family": null,
+   "knowledge_cutoff": null,
+   "name": "Seed-2.0-Pro",
+   "open_weights": null,
+   "ref_id": "bytedance/seed-2.0-pro",
+   "release_date": null,
+   "retrieved_at": null,
+   "source": "creators"
+  },
+  {
+   "creator": "bytedance",
+   "family": null,
+   "knowledge_cutoff": null,
+   "name": "Seed-2.0-Lite",
+   "open_weights": null,
+   "ref_id": "bytedance/seed-2.0-lite",
+   "release_date": null,
+   "retrieved_at": null,
+   "source": "creators"
+  },
+  {
+   "creator": "bytedance",
+   "family": null,
+   "knowledge_cutoff": null,
+   "name": "Seed-2.0-Mini",
+   "open_weights": null,
+   "ref_id": "bytedance/seed-2.0-mini",
+   "release_date": null,
+   "retrieved_at": null,
+   "source": "creators"
+  },
+  {
+   "creator": "bytedance",
+   "family": null,
+   "knowledge_cutoff": null,
+   "name": "Seed-2.0-Code-Preview",
+   "open_weights": null,
+   "ref_id": "bytedance/seed-2.0-code-preview",
+   "release_date": null,
+   "retrieved_at": null,
+   "source": "creators"
+  },
+  {
    "creator": "ai21",
    "family": "jamba-large",
    "knowledge_cutoff": "2024-08-22",
@@ -13535,6 +13660,76 @@
    "seller": "xai",
    "source": "creators",
    "source_url": "https://docs.x.ai/docs/models",
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "cache_read": 0.1,
+   "cache_write": null,
+   "effective": "prompts up to 256k tokens",
+   "input": 0.5,
+   "output": 2.5,
+   "ref_id": "bytedance/dola-seed-2.1-turbo",
+   "retrieved_at": "2026-12-14",
+   "seller": "bytedance",
+   "source": "creators",
+   "source_url": "https://docs.byteplus.com/en/docs/modelark/model-pricing",
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "cache_read": 0.1,
+   "cache_write": null,
+   "effective": "prompts up to 128k tokens",
+   "input": 0.5,
+   "output": 3.0,
+   "ref_id": "bytedance/seed-2.0-pro",
+   "retrieved_at": "2026-12-14",
+   "seller": "bytedance",
+   "source": "creators",
+   "source_url": "https://docs.byteplus.com/en/docs/modelark/model-pricing",
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "cache_read": 0.05,
+   "cache_write": null,
+   "effective": "prompts up to 128k tokens",
+   "input": 0.25,
+   "output": 2.0,
+   "ref_id": "bytedance/seed-2.0-lite",
+   "retrieved_at": "2026-12-14",
+   "seller": "bytedance",
+   "source": "creators",
+   "source_url": "https://docs.byteplus.com/en/docs/modelark/model-pricing",
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "cache_read": 0.02,
+   "cache_write": null,
+   "effective": "prompts up to 128k tokens",
+   "input": 0.1,
+   "output": 0.4,
+   "ref_id": "bytedance/seed-2.0-mini",
+   "retrieved_at": "2026-12-14",
+   "seller": "bytedance",
+   "source": "creators",
+   "source_url": "https://docs.byteplus.com/en/docs/modelark/model-pricing",
+   "valid_from": null,
+   "valid_to": null
+  },
+  {
+   "cache_read": 0.1,
+   "cache_write": null,
+   "effective": "prompts up to 128k tokens",
+   "input": 0.5,
+   "output": 3.0,
+   "ref_id": "bytedance/seed-2.0-code-preview",
+   "retrieved_at": "2026-12-14",
+   "seller": "bytedance",
+   "source": "creators",
+   "source_url": "https://docs.byteplus.com/en/docs/modelark/model-pricing",
    "valid_from": null,
    "valid_to": null
   },

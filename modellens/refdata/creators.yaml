@@ -3,6 +3,7 @@
 # creator's own pricing page; nothing is guessed. USD per 1M tokens, standard (non-batch) tier. `aliases`: the page's
 # name for the model. `from`/`to`: the dates a price is valid (inclusive; none = no limit); `note`: what the page says
 # about the price that is not a date. Edited by hand only from a creator's page, with that page's URL and read date.
+# ByteDance: read on BytePlus ModelArk's pricing page, lowest prompt-length tier.
 models:
   - ref_id: openai/gpt-4o
     aliases: [gpt-4o]
@@ -90,3 +91,23 @@ models:
     aliases: [grok-4.3]
     prices:
       - {input: 1.25, output: 2.50, cache_read: 0.20, note: "under 200k tokens", url: "https://docs.x.ai/docs/models", read: "2026-11-26"}
+  - ref_id: bytedance/dola-seed-2.1-turbo
+    aliases: [Dola-Seed-2.1-Turbo, dola-seed-2-1-turbo-260628]
+    prices:
+      - {input: 0.50, output: 2.50, cache_read: 0.10, note: "prompts up to 256k tokens", url: "https://docs.byteplus.com/en/docs/modelark/model-pricing", read: "2026-12-14"}
+  - ref_id: bytedance/seed-2.0-pro
+    aliases: [Seed-2.0-Pro, seed-2-0-pro-260328]
+    prices:
+      - {input: 0.50, output: 3.00, cache_read: 0.10, note: "prompts up to 128k tokens", url: "https://docs.byteplus.com/en/docs/modelark/model-pricing", read: "2026-12-14"}
+  - ref_id: bytedance/seed-2.0-lite
+    aliases: [Seed-2.0-Lite, seed-2-0-lite-260428]
+    prices:
+      - {input: 0.25, output: 2.00, cache_read: 0.05, note: "prompts up to 128k tokens", url: "https://docs.byteplus.com/en/docs/modelark/model-pricing", read: "2026-12-14"}
+  - ref_id: bytedance/seed-2.0-mini
+    aliases: [Seed-2.0-Mini, seed-2-0-mini-260428]
+    prices:
+      - {input: 0.10, output: 0.40, cache_read: 0.02, note: "prompts up to 128k tokens", url: "https://docs.byteplus.com/en/docs/modelark/model-pricing", read: "2026-12-14"}
+  - ref_id: bytedance/seed-2.0-code-preview
+    aliases: [Seed-2.0-Code-Preview, seed-2-0-code-preview-260328]
+    prices:
+      - {input: 0.50, output: 3.00, cache_read: 0.10, note: "prompts up to 128k tokens", url: "https://docs.byteplus.com/en/docs/modelark/model-pricing", read: "2026-12-14"}

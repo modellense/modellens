@@ -9,6 +9,10 @@
 # `docs` is optional and they have none). After them: berget, added at (after v0.41.1;
 # from the owner's .mll_urls.txt; not verified). v0.43.0: pollinations and llm7 (anonymous chat, a key
 # raises limits; not verified). A remote `auth: none` entry named by NAME never gets the key (probe its URL to send one).
+# v0.60.1 (2026-12-14): the last 79 entries come from the default base URLs shipped by LiteLLM 1.113.4 (LL),
+# @lobehub/chat 1.143.3 (LH), @mariozechner/pi-ai 0.73.1 (PI), @cherrystudio/ai-core 2.6.4 (CS) and token.js 0.7.1, plus
+# provider docs (DOC); not verified by a request (two paths assumed, marked). The ones with `docs` were checked against
+# provider docs on 2026-12-14.
 # Validated before use (modellens/endpoints.py).
 version: 1
 endpoints:
@@ -516,3 +520,90 @@ endpoints:
   - {name: berget, base_url: 'https://api.berget.ai/v1', api_style: openai, auth: bearer}
   - {name: pollinations, base_url: 'https://gen.pollinations.ai/v1', api_style: openai, auth: none}
   - {name: llm7, base_url: 'https://api.llm7.io/v1', api_style: openai, auth: none}
+  - {name: byteplus-ark, base_url: 'https://ark.ap-southeast.bytepluses.com/api/v3', api_style: openai, auth: bearer,
+     docs: 'https://docs.byteplus.com/en/docs/ModelArk/compatible-with-openai-sdk'}  # DOC
+  - {name: byteplus-ark-eu, base_url: 'https://ark.eu-west.bytepluses.com/api/v3', api_style: openai, auth: bearer,
+     docs: 'https://docs.byteplus.com/en/docs/ModelArk/compatible-with-openai-sdk'}  # DOC
+  - {name: volcengine-ark, base_url: 'https://ark.cn-beijing.volces.com/api/v3', api_style: openai, auth: bearer,
+     docs: 'https://www.volcengine.com/docs/82379/1330626'}  # LL LH
+  - {name: volcengine-ark-coding, base_url: 'https://ark.cn-beijing.volces.com/api/coding/v3', api_style: openai, auth: bearer}  # LH
+  - {name: baidu-qianfan, base_url: 'https://qianfan.baidubce.com/v2', api_style: openai, auth: bearer}  # LL LH
+  - {name: tencent-hunyuan, base_url: 'https://api.hunyuan.cloud.tencent.com/v1', api_style: openai, auth: bearer,
+     docs: 'https://cloud.tencent.com/document/product/1729/111007'}  # LH
+  - {name: tencent-lkeap, base_url: 'https://api.lkeap.cloud.tencent.com/v1', api_style: openai, auth: bearer}  # LH
+  - {name: tencent-tokenhub, base_url: 'https://tokenhub.tencentcloudmaas.com/v1', api_style: openai, auth: bearer}  # LH
+  - {name: tencent-tokenhub-intl, base_url: 'https://tokenhub-intl.tencentcloudmaas.com/v1', api_style: openai, auth: bearer}  # LH
+  - {name: iflytek-spark, base_url: 'https://spark-api-open.xf-yun.com/v1', api_style: openai, auth: bearer}  # LH
+  - {name: sensenova, base_url: 'https://api.sensenova.cn/compatible-mode/v1', api_style: openai, auth: bearer}  # LH
+  - {name: sensenova-token, base_url: 'https://token.sensenova.cn/v1', api_style: openai, auth: bearer}  # LH
+  - {name: zero-one-lingyi, base_url: 'https://api.lingyiwanwu.com/v1', api_style: openai, auth: bearer}  # LH
+  - {name: stepfun-cn, base_url: 'https://api.stepfun.com/v1', api_style: openai, auth: bearer}  # LH
+  - {name: minimax-chat-legacy, base_url: 'https://api.minimax.chat/v1', api_style: openai, auth: bearer}  # LH
+  - {name: xiaomi-mimo, base_url: 'https://api.xiaomimimo.com/v1', api_style: openai, auth: bearer}  # LH PI
+  - {name: xiaomi-mimo-anth, base_url: 'https://api.xiaomimimo.com/anthropic', api_style: anthropic, auth: x-api-key}  # PI
+  - {name: xiaomi-mimo-plan-sgp, base_url: 'https://token-plan-sgp.xiaomimimo.com/anthropic', api_style: anthropic, auth: x-api-key}  # PI
+  - {name: xiaomi-mimo-plan-ams, base_url: 'https://token-plan-ams.xiaomimimo.com/anthropic', api_style: anthropic, auth: x-api-key}  # PI
+  - {name: xiaomi-mimo-plan-cn, base_url: 'https://token-plan-cn.xiaomimimo.com/anthropic', api_style: anthropic, auth: x-api-key}  # PI
+  - {name: kimi-coding, base_url: 'https://api.kimi.com/coding', api_style: anthropic, auth: x-api-key}  # PI
+  - {name: meituan-longcat, base_url: 'https://api.longcat.chat/openai/v1', api_style: openai, auth: bearer}  # LH
+  - {name: internlm, base_url: 'https://chat.intern-ai.org.cn/api/v1', api_style: openai, auth: bearer}  # LH
+  - {name: internlm-puyu, base_url: 'https://internlm-chat.intern-ai.org.cn/puyu/api/v1', api_style: openai, auth: bearer}  # LH
+  - {name: qihoo-360, base_url: 'https://api.360.cn/v1', api_style: openai, auth: bearer}  # LH
+  - {name: infini-ai, base_url: 'https://cloud.infini-ai.com/maas/v1', api_style: openai, auth: bearer}  # LH
+  - {name: taichu, base_url: 'https://cloud.zidongtaichu.com/maas/v1', api_style: openai, auth: bearer}  # LH
+  - {name: wair-maas, base_url: 'https://ai-maas.wair.ac.cn/maas/v1', api_style: openai, auth: bearer}  # LH
+  - {name: gitee-ai, base_url: 'https://ai.gitee.com/v1', api_style: openai, auth: bearer}  # LH
+  - {name: ppio, base_url: 'https://api.ppinfra.com/v3/openai', api_style: openai, auth: bearer}  # LH
+  - {name: qiniu, base_url: 'https://openai.qiniu.com/v1', api_style: openai, auth: bearer}  # LH
+  - {name: kuaishou-wanqing, base_url: 'https://wanqing.streamlakeapi.com/api/gateway/v1/endpoints', api_style: openai, auth: bearer}  # LH
+  - {name: kuaishou-vanchin, base_url: 'https://vanchin.streamlake.ai/api/gateway/v1/endpoints', api_style: openai, auth: bearer}  # LH
+  - {name: huawei-modelarts-maas, base_url: 'https://api-ap-southeast-1.modelarts-maas.com/openai/v1', api_style: openai, auth: bearer}  # LH
+  - {name: aihubmix, base_url: 'https://aihubmix.com/v1', api_style: openai, auth: bearer}  # LH CS
+  - {name: ai302, base_url: 'https://api.302.ai/v1', api_style: openai, auth: bearer}  # LH
+  - {name: chatanywhere, base_url: 'https://api.chatanywhere.com.cn/v1', api_style: openai, auth: bearer}  # LH (path assumed)
+  - {name: meta-llama-api, base_url: 'https://api.llama.com/compat/v1', api_style: openai, auth: bearer,
+     docs: 'https://llama.developer.meta.com/docs/'}  # LL LH
+  - {name: amazon-nova, base_url: 'https://api.nova.amazon.com/v1', api_style: openai, auth: bearer}  # LL
+  - {name: mistral-codestral, base_url: 'https://codestral.mistral.ai/v1', api_style: openai, auth: bearer}  # LL
+  - {name: reka, base_url: 'https://api.reka.ai/v1', api_style: openai, auth: bearer,
+     docs: 'https://docs.reka.ai/quickstart'}  # LL
+  - {name: upstage, base_url: 'https://api.upstage.ai/v1/solar', api_style: openai, auth: bearer}  # LL LH
+  - {name: v0, base_url: 'https://api.v0.dev/v1', api_style: openai, auth: bearer}  # LH
+  - {name: morph, base_url: 'https://api.morphllm.com/v1', api_style: openai, auth: bearer}  # LL
+  - {name: jina-deepsearch, base_url: 'https://deepsearch.jina.ai/v1', api_style: openai, auth: bearer,
+     docs: 'https://jina.ai/deepsearch/'}  # DOC
+  - {name: microsoft-ai, base_url: 'https://api.microsoft.ai/v3', api_style: openai, auth: bearer}  # LH (new, unclear)
+  - {name: meta-ai, base_url: 'https://api.meta.ai/v1', api_style: openai, auth: bearer}  # LH (new, unclear)
+  - {name: sberbank-gigachat, base_url: 'https://gigachat.devices.sberbank.ru/api/v1', api_style: openai, auth: bearer}  # LL (OAuth token, not a plain key)
+  - {name: compactifai, base_url: 'https://api.compactif.ai/v1', api_style: openai, auth: bearer}  # LL
+  - {name: publicai, base_url: 'https://api.publicai.co/v1', api_style: openai, auth: bearer}  # LL
+  - {name: vercel-ai-gateway, base_url: 'https://ai-gateway.vercel.sh/v1', api_style: openai, auth: bearer}  # LL LH
+  - {name: hyperbolic-xyz, base_url: 'https://api.hyperbolic.xyz/v1', api_style: openai, auth: bearer}  # LL LH
+  - {name: nscale, base_url: 'https://inference.api.nscale.com/v1', api_style: openai, auth: bearer}  # LL
+  - {name: crusoe, base_url: 'https://api.inference.crusoecloud.com/v1', api_style: openai, auth: bearer}  # LL
+  - {name: wandb-inference, base_url: 'https://api.inference.wandb.ai/v1', api_style: openai, auth: bearer}  # LL
+  - {name: baseten, base_url: 'https://inference.baseten.co/v1', api_style: openai, auth: bearer,
+     docs: 'https://docs.baseten.co/reference/inference-api/chat-completions'}  # LL
+  - {name: digitalocean, base_url: 'https://inference.do-ai.run/v1', api_style: openai, auth: bearer}  # LL (path assumed)
+  - {name: parasail, base_url: 'https://api.parasail.io/v1', api_style: openai, auth: bearer}  # LL
+  - {name: gmi-cloud, base_url: 'https://api.gmi-serving.com/v1', api_style: openai, auth: bearer}  # LL
+  - {name: clarifai, base_url: 'https://api.clarifai.com/v2/ext/openai/v1', api_style: openai, auth: bearer}  # LL
+  - {name: akash-chat, base_url: 'https://chatapi.akash.network/api/v1', api_style: openai, auth: bearer}  # LH
+  - {name: cometapi, base_url: 'https://api.cometapi.com/v1', api_style: openai, auth: bearer}  # LL LH
+  - {name: tensormesh, base_url: 'https://serverless.tensormesh.ai/v1', api_style: openai, auth: bearer}  # LL
+  - {name: hostinger-router, base_url: 'https://router.hostinger.com/v1', api_style: openai, auth: bearer}  # LL
+  - {name: assemblyai-llm-gateway, base_url: 'https://llm-gateway.assemblyai.com/v1', api_style: openai, auth: bearer}  # LL
+  - {name: libertai, base_url: 'https://api.libertai.io/v1', api_style: openai, auth: bearer}  # LL
+  - {name: llamagate, base_url: 'https://api.llamagate.dev/v1', api_style: openai, auth: bearer}  # LL
+  - {name: kyma, base_url: 'https://kymaapi.com/v1', api_style: openai, auth: bearer}  # LL
+  - {name: nadir, base_url: 'https://api.getnadir.com/v1', api_style: openai, auth: bearer}  # LL
+  - {name: openinfer, base_url: 'https://api.openinfer.ai/v1', api_style: openai, auth: bearer}  # LL
+  - {name: prism-inference, base_url: 'https://api.prisminference.com/v1', api_style: openai, auth: bearer}  # LL
+  - {name: sail-research, base_url: 'https://api.sailresearch.com/v1', api_style: openai, auth: bearer}  # LL
+  - {name: resetdata, base_url: 'https://api.resetdata.ai/api/v1', api_style: openai, auth: bearer}  # LL
+  - {name: stima, base_url: 'https://api.stima.tech/v1', api_style: openai, auth: bearer}  # LL
+  - {name: neosantara, base_url: 'https://api.neosantara.xyz/v1', api_style: openai, auth: bearer}  # LL
+  - {name: darkbloom, base_url: 'https://api.darkbloom.dev/v1', api_style: openai, auth: bearer}  # LL
+  - {name: typesafe, base_url: 'https://api.typesafe.ai/v1', api_style: openai, auth: bearer}  # LL
+  - {name: abliteration, base_url: 'https://api.abliteration.ai/v1', api_style: openai, auth: bearer}  # LL
+  - {name: refuseless, base_url: 'https://api.refuseless.com/v1', api_style: openai, auth: bearer}  # LL

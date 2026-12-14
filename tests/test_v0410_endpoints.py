@@ -21,6 +21,7 @@ NOT_QUALIFIERS = {"api", "www"}
 VERSION_SEG = re.compile(r"^v\d+$")
 FIRST_NEW = "abacus"                       # the first owner entry: everything from here on is the addition
 LATER = ["berget", "pollinations", "llm7"]  # after v0.41.1 and v0.43.0: after the list
+CLIENT_DEFAULTS = 79           # after v0.60.0: client-library default base URLs, after LATER
 
 
 def owner_urls() -> list[str]:
@@ -73,8 +74,9 @@ def shipped_entries():
 def split_shipped():
     eps = shipped_entries()
     first = next(i for i, e in enumerate(eps) if e.name == FIRST_NEW)
-    assert [e.name for e in eps[len(eps) - len(LATER):]] == LATER
-    return eps[:first], eps[first:len(eps) - len(LATER)]
+    end = len(eps) - CLIENT_DEFAULTS
+    assert [e.name for e in eps[end - len(LATER):end]] == LATER and eps[end].name == "byteplus-ark"
+    return eps[:first], eps[first:end - len(LATER)]
 
 
 def test_the_shipped_file_validates_and_holds_113_new_entries_in_order():

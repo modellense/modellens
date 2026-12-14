@@ -26,7 +26,7 @@ models.dev reference data (derived data shipped with the core, v0.31.0)
   source:      https://models.dev/api.json, one GET on 2026-11-26T07:04:17Z (owner-approved record,
                tests/fixtures/fld/records/modelsdev-2026-11-26/api.json.gz, sha256
                0a93fa52761a70bc4f96eaea50586c3e1abe477ec41cc9c99a0b639b8afad4ef); github.com/anomalyco/models.dev
-  sha256:      157cb5ce1d24ea9d013319ef86c0a33ba44459363b0ab5df80256fff19d62dd6 (the snapshot as shipped)
+  sha256:      0ca0c5f27104ee8e9e06696deb0f4b34c3e766dfedc1df0899f394c72b2f9063 (the snapshot as shipped)
   licence:     MIT
   notice:      Copyright (c) 2025 models.dev
 

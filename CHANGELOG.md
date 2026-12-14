@@ -2,6 +2,9 @@
 
 All notable changes to ModelLens (core) are listed here. Plugins keep their own changelogs under `plugins/`.
 
+## [0.60.1] - 2026-12-14
+- More known endpoints and reference prices.
+
 ## [0.60.0] - 2026-12-11
 - Check ladder: anonymous checks everywhere, the keyed probe only where a key is bound to the host (`mll keys`); `mll endpoints add`.
 
