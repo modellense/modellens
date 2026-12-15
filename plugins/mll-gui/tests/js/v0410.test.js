@@ -94,9 +94,6 @@ test("AT8 the save offer: a typed URL that is a savable row; a NAME or nothing s
   assert.deepStrictEqual(M.saveOfferFor([row], "openrouter"), { kind: "some", n: 1 });
   assert.deepStrictEqual(M.saveOfferFor([bad], "https://x.example.test/v1"), { kind: "some", n: 1 });
   assert.strictEqual(M.saveOfferFor([], "https://llm.example.test/v1"), null);
-  assert.deepStrictEqual(Object.keys(M.jumpLabels(10, 4, 2)), ["stats", "list", "saved"]);
-  assert.strictEqual(M.jumpLabels(10, 4, 2).list, "Endpoints (4 of 10)");
-  assert.strictEqual(M.jumpLabels(10, 10, 0).saved, "Saved endpoints (0)");
 });
 
 test("a stale save offer is never drawn", async () => {

@@ -266,7 +266,8 @@
                guided: false, pending: null,       // 0.19.0: the guided probe, and a prefill waiting for the next mount
                // 0.26.0: the one button's state
                busy: null, job: null, keylessJob: null, refused: false, planDoc: null, planDigest: null, armed: false,
-               intensity: null };     // 0.39.0: one value for Endpoint, List and Probe all; first the Options default
+               intensity: null,
+               gen: 0, frame: null };       // 0.43.0 (E, review M3): the form's generation; the mounted page's parts     // 0.39.0: one value for Endpoint, List and Probe all; first the Options default
   // the page's intensity: the Options default until the user picks one here
   function pageIntensity() {
     if (ns.intensity === null) ns.intensity = M.intensity ? M.intensity.current() : 0;
@@ -330,6 +331,7 @@
 
   function changed() {
     if (ns.entry !== null && M.staleEntry) M.staleEntry(ns.entry);
+    ns.gen++;                                        // a plan still on its way belongs to the old form
     ns.token = null; ns.entry = null; ns.check = null;
     ns.refused = false; ns.planDoc = null; ns.planDigest = null; ns.armed = false;
     ns.offerGen = (ns.offerGen || 0) + 1;            // 0.41.0: a pending save offer is stale
@@ -363,6 +365,18 @@
     setStatus("refused: see the console (Esc)");
   }
 
+  // 0.43.0 (review M3): a plan that comes back after the form changed (another sub-tab, another value) is shown as stale and
+  // never armed; its token runs out unused. One that already ran (Plan first off) is followed as always.
+  function lateReply(r, title, gen) {
+    const d = r.data || {};
+    if (gen === ns.gen || (r.status === 200 && d.ran === true)) return false;
+    const e = M.consoleEntry({ kind: "plan", title: title + " (the form changed since: plan again)", badge: r.status === 200 ? "plan" : "refused",
+                               node: d.plan ? M.advanced.planEntryNodes(M.el, d) : M.advanced.errorNodes(M.el, r), cmdline: d.cmdline || "" });
+    if (e && M.staleEntry) M.staleEntry(e.id);
+    updateConfirm();
+    return true;
+  }
+
   function planReply(r, title, again) {
     const d = r.data || {};
     ns.warnings = Array.isArray(d.warnings) ? d.warnings : [];
@@ -394,13 +408,14 @@
     ns.job = d.job;
     // 0.41.0: the offer matches the URL as it was run, and is drawn only while nothing changed since
     const typed = ns.mode === "endpoint" ? form().base_url : "", gen = ns.offerGen = (ns.offerGen || 0) + 1;
+    const same = ns.runGen === ns.gen;               // 0.43.0 (review W4): the form is still the one that ran
     updateConfirm();
     setStatus("running: see the console");
     try { await M.advanced.watchJob(d.job, d.cmdline, "mll probe"); } finally { ns.job = null; updateConfirm(); }
     if (M.advanced.loadLists) M.advanced.loadLists();
     setStatus("finished: the log is in the console");
     // 0.41.0: offer to keep what was probed in endpoints.yaml (nothing written without Save)
-    if (M.saveOffer && (ns.mode === "endpoint" || ns.mode === "list") && gen === ns.offerGen)
+    if (same && M.saveOffer && (ns.mode === "endpoint" || ns.mode === "list") && gen === ns.offerGen)
       M.saveOffer(M.$("new-offer"), typed, { current: () => gen === ns.offerGen });
   }
 
@@ -415,7 +430,7 @@
     ns.busy = "plan";
     setStatus("");
     updateConfirm();
-    const f = form();
+    const f = form(), gen = ns.runGen = ns.gen;
     let res;
     try {
       if (needsCheck(f, ns.keySet) && !(reuse && ns.check)) {
@@ -425,6 +440,7 @@
       const watch = (id, cmdline, title) => { ns.keylessJob = id; updateConfirm(); return M.advanced.watchJob(id, cmdline, title); };
       res = await endpointFlow(f, ns.keySet, acks, { api: M.api, watchJob: watch, keylessResult }, reuse ? ns.check : null, skip, expect);
     } finally { ns.busy = null; ns.keylessJob = null; updateConfirm(); }
+    if (lateReply(res.refused || res.plan, res.refused ? res.title : "Plan: mll probe", gen)) return;
     if (res.refused) return refused(res.refused, res.title);
     ns.check = res.check;
     planReply(res.plan, "Plan: mll probe", () => planEndpoint(true));
@@ -434,31 +450,32 @@
     const f = form();
     const why = listProblem(f.targets_text);
     if (why) { setStatus(why); return; }
-    const acks = acksTicked();
+    const acks = acksTicked(), gen = ns.runGen = ns.gen;
     ns.token = null; ns.entry = null; ns.planDoc = null; ns.planDigest = null; ns.armed = false; ns.refused = false; ns.warnings = [];
     ns.busy = "plan";
     setStatus("");
     updateConfirm();
     let r;
     try { r = await M.api("POST", "/api/plan", listPlanBody(f, acks, skip === true, expect)); } finally { ns.busy = null; updateConfirm(); }
+    if (lateReply(r, listTitle(r.data), gen)) return;
     planReply(r, listTitle(r.data), planList);
   }
 
   async function doConfirm() {
     if (!M.advanced.confirmState(ns.token, M.consoleState(), ns.entry).enabled) return;
-    const tok = ns.token;
+    const tok = ns.token, gen = ns.runGen = ns.gen;
     ns.token = null; ns.entry = null; ns.armed = false;
     ns.busy = "plan";
     updateConfirm();
     let r;
     try { r = await M.api("POST", "/api/confirm", { token: tok }); } finally { ns.busy = null; updateConfirm(); }
-    if (r.status !== 200) return refused(r, "Run refused");
+    if (r.status !== 200) return lateReply(r, "Run refused", gen) ? undefined : refused(r, "Run refused");
     return follow(r.data);
   }
 
   async function doScan() {
-    const r = await M.api("POST", "/api/run", localBody(form()));
-    if (r.status !== 200) return refused(r, "Refused: mll scan");
+    const gen = ns.gen, r = await M.api("POST", "/api/run", localBody(form()));
+    if (r.status !== 200) return lateReply(r, "Refused: mll scan", gen) ? undefined : refused(r, "Refused: mll scan");
     setStatus("running: see the console");
     await M.advanced.watchJob(r.data.job, r.data.cmdline, "mll scan");
     if (M.reloadCatalogue) M.reloadCatalogue();
@@ -721,20 +738,51 @@
     else location.hash = "#/new";
   }
 
+  // 0.42.0: short lines, not one paragraph
+  const INTRO = [["Here you can", "probe one endpoint, a list of endpoints or every endpoint in the catalogue; scan a local model; import a scan."],
+                 ["Plan first", "every request is planned first. Plan may send one keyless check (GET /models, no key); the probe itself is sent only when you press Run."],
+                 ["With Plan first off", "Run now plans and runs in one click. It still stops at the plan on a warning or a large plan."]];
+
+  // 0.43.0 (E): the modes are sub-tabs, as in Discover: each with its own link. The page is
+  // drawn once (heading, strip, panel); a switch fills the panel only, so the strip keeps the focus.
+  function newHash(mode) { return "#/new/" + mode; }
+  function onNewRoute() { return typeof location !== "undefined" && M.parseHash(location.hash).view === "new"; }
+  function chooseMode(id) {
+    if (ns.mode === id || !MODES.some((m) => m.id === id)) return;
+    changed();
+    ns.mode = id;
+    // review m2: the form also stands in the empty catalogue, whose link stays
+    if (onNewRoute() && typeof history !== "undefined" && history.replaceState) history.replaceState(null, "", newHash(id));
+    render(ns.container);
+    M.scrollUnder(ns.frame.nav, ns.frame.panel);
+  }
+  // `#/new` again (n, + New analysis) while the page is open keeps what was typed (review m3): the workspace asks here.
+  // True = nothing to mount
+  function keepOpen(mode) {
+    const fr = ns.frame;
+    if (mode || ns.pending || !fr || !fr.routed || !fr.panel.isConnected) return false;
+    if (typeof history !== "undefined" && history.replaceState) history.replaceState(null, "", newHash(ns.mode));
+    return true;
+  }
+
   function render(container) {
-    ns.container = container;
     const el = M.el;
-    M.clear(container);
-    const tabs = el("div", { class: "modes", role: "radiogroup", "aria-label": "what to analyse" },
-      MODES.map((m) => el("button", { type: "button", role: "radio", class: "small-btn" + (ns.mode === m.id ? " active" : ""),
-                                      "aria-checked": ns.mode === m.id ? "true" : "false", text: m.label,
-                                      onclick: () => { if (ns.mode !== m.id) { changed(); ns.mode = m.id; ns.check = null; render(container); } } })));
+    if (!ns.frame || ns.frame.container !== container || ns.frame.panel.parentNode !== container) {
+      ns.container = container;
+      const strip = M.subTabs(el, { id: "new", label: "What to analyse", current: ns.mode, onPick: chooseMode,
+                                    tabs: MODES.map((m) => ({ id: m.id, label: m.label, controls: "new-panel" })) });
+      const nav = el("div", { id: "new-nav", class: "sub-nav" }, strip.node);
+      const panel = el("div", { id: "new-panel", role: "tabpanel" });
+      ns.frame = { container, strip, nav, panel, routed: onNewRoute() };
+      M.clear(container).append(M.titleTip(el, "h2", "New analysis", INTRO), nav, panel);
+    }
+    const fr = ns.frame;
+    fr.strip.update({ current: ns.mode });
+    fr.panel.setAttribute("aria-labelledby", "new-tab-" + ns.mode);
     const body = el("div", { id: "new-form" }, modeBody(ns.mode));
     body.addEventListener("input", changed);
     body.addEventListener("change", changed);
-    container.append(el("h2", { text: "New analysis" }),
-      el("p", { class: "muted", text: "Probe an endpoint, scan a local model, probe a list of endpoints or the whole catalogue, or import a scan. Anything that sends requests is planned first; nothing is sent until you press Run (with Plan first off, Run now plans and runs in one click and still stops at the plan on any warning)." }),
-      tabs, body, el("div", { id: "new-acks" }), el("p", { id: "new-status", class: "status", "aria-live": "polite" }),
+    M.clear(fr.panel).append(body, el("div", { id: "new-acks" }), el("p", { id: "new-status", class: "status", "aria-live": "polite" }),
       el("div", { id: "new-offer" }));
     updateHint();
     updateConfirm();
@@ -744,7 +792,8 @@
   async function loadKeySet() { ns.keySet = await M.advanced.keySet(); }
 
   async function mount(container, mode) {
-    if (mode === "all") ns.mode = "all";        // 0.37.0: #/new/all opens Probe all
+    if (MODES.some((m) => m.id === mode)) ns.mode = mode;        // 0.37.0, 0.43.0: #/new/<mode>; a bare #/new = the last one
+    ns.gen++;
     ns.token = null; ns.entry = null; ns.warnings = []; ns.check = null; ns.refused = false; ns.planDoc = null; ns.planDigest = null; ns.armed = false;
     if (ns.pending && M.wizard) { M.wizard.load(ns.pending); ns.mode = "endpoint"; ns.guided = true; }
     ns.pending = null;
@@ -759,7 +808,7 @@
 
   if (M.onConsoleChange) M.onConsoleChange(() => { if (HAS_DOM) updateConfirm(); });
 
-  M.newAnalysis = { partHosts, partHostList, findHosts, tickAll, allTicked, KEYED_KEY, keyedStored, saveKeyed, probeAllQuery, probeAllBody, probeAllSummary, TARGETS_MAX, MODES, IMPORT_MAX, importPaths, importCount, importLabels, importSummaryNode, importStepOptions, endpointValues, endpointPlanBody, keylessBody, localBody, listPlanBody, listProblem, listTitle,
+  M.newAnalysis = { INTRO, keepOpen, newHash, chooseMode, partHosts, partHostList, findHosts, tickAll, allTicked, KEYED_KEY, keyedStored, saveKeyed, probeAllQuery, probeAllBody, probeAllSummary, TARGETS_MAX, MODES, IMPORT_MAX, importPaths, importCount, importLabels, importSummaryNode, importStepOptions, endpointValues, endpointPlanBody, keylessBody, localBody, listPlanBody, listProblem, listTitle,
                     targetsBytes, mount, needsCheck, planHint, targetHost, endpointFlow, listSpecs, NOKEY_HINT, openGuided,
                     guidedState: () => ({ guided: ns.guided, pending: ns.pending, mode: ns.mode }) };
   if (typeof module !== "undefined") module.exports = M.newAnalysis;

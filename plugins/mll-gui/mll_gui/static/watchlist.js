@@ -12,9 +12,10 @@
 "use strict";
 (function (root) {
   const M = root.MLL = root.MLL || {};
-  const INTRO = "Evidence, not a verdict: each row says which rule matched, from what source and when. Nothing is sent; " +
-                "re-check behaviour with Probe in the map's side panel (plan → confirm). Listing rows are ids the " +
-                "local free store lists (as of its last `free update`); free tiers change.";
+  const INTRO = [["Evidence, not a verdict", "each row says which rule matched, from what source and when."],
+                 ["Nothing is sent", "re-check behaviour with Probe in the map's side panel (plan → confirm)."],
+                 ["Listing rows", "ids the local free store lists (as of its last `free update`); free tiers change."]];
+  M.WATCHLIST_INTRO = INTRO;
   const KINDS = ["file", "endpoint", "listing"];
 
   function str(v) { return typeof v === "string" ? v : ""; }
@@ -70,8 +71,8 @@
         const id = !listing && M.isModelId(r.id) ? r.id : null;
         const cm = id && typeof rowOf === "function" ? rowOf(id) : null;
         const dn = M.displayName(Object.assign({}, cm || {}, { name: str(r.name) }), str(r.id) || "-");
-        const name = M.show(dn.text, 300);
-        const nameAttrs = dn.label ? { class: "name-label", title: M.NAME_LABEL_TITLE } : {};
+        const name = M.nameText(dn, 300);
+        const nameAttrs = dn.label ? { class: "name-label", title: M.show(dn.title, 400) } : {};
         const action = listing
           ? (listingProbe(r) ? h("button", { type: "button", "data-probe": String(i), text: "Probe this" }) : null)
           : M.onMapLink(h, id);      // 0.37.0: the shared link
@@ -265,8 +266,7 @@
     kind.append(el("option", { value: "", text: "all" }));
     for (const k of KINDS) kind.append(el("option", { value: k, text: k }));
     kind.value = st.filter.kind;
-    container.append(el("h3", { text: "Watchlist" }),
-      el("p", { class: "muted", text: INTRO }),
+    container.append(M.titleTip(el, "h3", "Watchlist", INTRO),
       el("div", { class: "actions" },
         el("button", { type: "button", class: "primary", text: "Refresh", onclick: () => load(true) }),
         el("label", {}, "Category ", el("select", { id: "wl-category", "aria-label": "category" })),

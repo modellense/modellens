@@ -267,12 +267,16 @@ a list is shown.
 - **Discover → Endpoints.** Each endpoint row and card shows **N saved** (saved profiles at that endpoint, counted by the
   core's `location_key`); a click opens the Models list filtered to them (a note above the list with **Show all**).
   Endpoints you probed that no endpoints.yaml names are listed under **Saved endpoints**, each with the same button.
+  Since 0.42.0 the view has the sub-tabs All endpoints, Statistics and map, and Saved endpoints.
+- **New analysis (0.43.0)** has the sub-tabs Endpoint, Local model, List, Probe all and Import scan, each with its own link.
+- **Public listings (0.43.0)** are named by their address, such as "public listing (api.llm7.io)"; hover for the full URL.
 - **Watchlist.** The "profiles with no match" count is a button: the Models list without the listed profiles.
 - **Input icons.** What a model takes as input (`plugin_api.profile_inputs`: text, image, audio, video, PDF, from
   models.dev, measured by `probe --media`, or a chat that answered) as small glyphs of our own in Models list rows, the
   Map side panel's Info tab (with a one-line legend under it), Overview and the Free tab's saved rows. Each is an image
   with a label and tooltip such as "Input: image (models.dev)"; a measured "no" is struck through ("Input: no audio
-  (measured)"). Free offers carry no icons (no exact offer-to-reference match is available to the GUI).
+  (measured)"). Since 0.43.0 free offers carry them too, as the
+  reference data lists the model; "-" = not known.
 - `drift --no-chat-check` is refused in Commands (it goes only with `--every`, which runs in a terminal).
 
 ## When the GUI process stops

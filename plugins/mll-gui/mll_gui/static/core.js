@@ -34,7 +34,7 @@
 
   // 0.23.0: #/commands[/…] and #/status; #/advanced[/…] stays valid (it redirects)
   function okHref(v) {
-    return typeof v === "string" && /^#\/(model\/[0-9a-f]{12}(\/[a-z]+)?|compare\/[0-9a-f]{12}\/[0-9a-f]{12}|(advanced|commands)(\/[a-z0-9-]+)*|status|free|special(\/free|\/watchlist|\/catalogue)?|endpoints|discover(\/endpoints|\/free(\/free|\/anonymous)?|\/watchlist|\/opaque)?|new(\/all)?|prompts|proxy|monitor(\/proxy|\/drift)?|map(\/[0-9a-f]{12})?|work(\/special(\/[a-z_]+(:[a-z_]+)?)?)?|models(\/map(\/[0-9a-f]{12})?|\/list(\/special(\/[a-z_]+(:[a-z_]+)?)?)?)?)?$/.test(v);
+    return typeof v === "string" && /^#\/(model\/[0-9a-f]{12}(\/[a-z]+)?|compare\/[0-9a-f]{12}\/[0-9a-f]{12}|(advanced|commands)(\/[a-z0-9-]+)*|status|free|special(\/free|\/watchlist|\/catalogue)?|endpoints|discover(\/endpoints(\/list|\/stats|\/saved)?|\/free(\/free|\/anonymous)?|\/watchlist|\/opaque)?|new(\/endpoint|\/local|\/list|\/all|\/import)?|prompts|proxy|monitor(\/proxy|\/drift)?|map(\/[0-9a-f]{12})?|work(\/special(\/[a-z_]+(:[a-z_]+)?)?)?|models(\/map(\/[0-9a-f]{12})?|\/list(\/special(\/[a-z_]+(:[a-z_]+)?)?)?)?)?$/.test(v);
   }
 
   // 0.14.0 (review M3): the only other link/source value: an audio reply served by the GUI's token
@@ -134,17 +134,43 @@
   // an endpoint with no name whose listing is public) > the caller's fallback (family, model ID, …). `label` is true only
   // for the display label: drawn muted and italic (class name-label) with NAME_LABEL_TITLE, never taken for a name.
   const NAME_LABEL_TITLE = "no model name: the endpoint's listing is public (display label, not a name)";
+  const FILE_LABEL_TITLE = "no model name known: the file's own name is shown";
+  // 0.43.0 (core C): a public listing is told apart by its endpoint (`display_id`, host and
+  // path): "public listing (api.llm7.io)". A long one keeps its first label and its end; the title has
+  // the full URL; where room is short nameText drops the generic words first, never the host.
+  const ID_MAX = 40;
+  // cut in the middle (review W1, W2): the whole labels that fit in about two thirds (they name the host and its region), then
+  // the end (bases of one host differ there)
+  function shortId(id, max) {
+    const s = typeof id === "string" ? id : "", n = Math.max(8, max || ID_MAX);
+    if (s.length <= n) return s;
+    const room = Math.floor(n * 0.64);
+    let head = s.slice(0, room);
+    if (!/[./]/.test(s[room])) head = head.replace(/[./][^./]*$/, "");
+    return head + "…" + s.slice(-(n - head.length - 1));
+  }
   function displayName(m, fallback) {
     const s = (v) => (typeof v === "string" && v.trim() ? v : "");
     if (m && s(m.name)) return { text: m.name, label: false };
     if (m && s(m.model_hint)) return { text: m.model_hint, label: false };
-    if (m && s(m.display_label)) return { text: m.display_label, label: true };
+    if (m && s(m.display_label) && s(m.display_id)) {
+      return { text: m.display_label + " (" + shortId(m.display_id) + ")", full: m.display_label + " (" + m.display_id + ")", id: m.display_id, label: true,
+               title: (s(m.location) ? m.location + " · " : "") + NAME_LABEL_TITLE };
+    }
+    if (m && s(m.display_label)) return { text: m.display_label, label: true, title: m.opaque === true ? FILE_LABEL_TITLE : NAME_LABEL_TITLE };
     return { text: s(fallback) || "(no name)", label: false };
   }
-  // the props of a node that shows a display name (class name-label + the title only for the label)
-  function nameProps(d, cls, max) {
+  // a display name in at most `max` characters: a public listing that does not fit shows its host alone
+  function nameText(d, max) {
+    const n = max || 120;
+    return d && d.id && d.text.length > n ? show(shortId(d.id, n), n) : show(d ? d.text : "", n);
+  }
+  // the props of a node that shows a display name (class name-label + the title only for the label); opts.full = a heading,
+  // with room for the whole host
+  function nameProps(d, cls, max, opts) {
     return { class: [cls, d.label ? "name-label" : ""].filter(Boolean).join(" ") || undefined,
-             title: d.label ? NAME_LABEL_TITLE : undefined, text: show(d.text, max || 120) };
+             title: d.label ? show(d.title || NAME_LABEL_TITLE, 400) : undefined,
+             text: opts && opts.full && d.full ? show(d.full, max || 120) : nameText(d, max) };
   }
 
   // ---- 0.28.0: a path with the user's home shown as ~ (whole components only); the home is never sent anywhere
@@ -184,20 +210,92 @@
   // standing in the page. `h` is el() (or a test's builder); the text stays in the DOM (screen readers read it through
   // aria-describedby). Returns null for no text.
   let tipSeq = 0;
+  // 0.43.0: `text` may be lines, [term, text] each (no term = the text alone), with `a command` drawn as
+  // code: a view's introduction lives behind the "?" beside its heading. Spans only: the pop-up is a tooltip inside a span.
+  function helpLines(h, items) {
+    return (Array.isArray(items) ? items : []).filter((x) => Array.isArray(x) && typeof x[1] === "string" && x[1].trim())
+      .map(([term, text]) => h("span", { class: "help-line" },
+        typeof term === "string" && term ? h("strong", { text: term + ": " }) : null,
+        text.split("`").map((part, i) => (part ? h(i % 2 ? "code" : "span", { text: part }) : null))));
+  }
+  // keeps the pop-up inside the window (on hover or focus): moved left by what would stick out on the right
+  function placeTip(ev) {
+    const tip = ev && ev.currentTarget, pop = tip && tip.lastChild;
+    if (!pop || !pop.getBoundingClientRect || !pop.style || tip.classList.contains("left")) return;
+    pop.style.left = "";
+    const over = pop.getBoundingClientRect().right - (root.document.documentElement.clientWidth - 12);
+    if (over > 0) pop.style.left = (-8 - Math.ceil(over)) + "px";
+  }
   function helpTip(h, text, opts) {
+    const lines = Array.isArray(text) ? helpLines(h, text) : null;
     const t = typeof text === "string" ? text.trim() : "";
-    if (!t) return null;
+    if (!t && !(lines && lines.length)) return null;
     const o = opts && typeof opts === "object" ? opts : {};
     const id = "help-tip-" + (++tipSeq);
-    const pop = h("span", { class: "help-pop" + (o.popClass ? " " + o.popClass : ""), role: "tooltip", id, text: t });
-    return h("span", { class: "help-tip", tabindex: "0", "aria-label": o.label || "Help", "aria-describedby": id },   // Esc blurs it (keys.js)
+    const cls = "help-pop" + (lines ? " lines" : "") + (o.popClass ? " " + o.popClass : "");
+    const pop = lines ? h("span", { class: cls, role: "tooltip", id }, lines) : h("span", { class: cls, role: "tooltip", id, text: t });
+    return h("span", { class: "help-tip", tabindex: "0", "aria-label": o.label || "Help", "aria-describedby": id,   // Esc blurs it (keys.js)
+                       onmouseenter: placeTip, onfocus: placeTip },
              h("span", { class: "help-q", "aria-hidden": "true", text: "?" }), pop);
+  }
+  // a view's heading with its "?" beside it (never inside it: the help is no part of the heading's name)
+  function titleTip(h, tag, title, help) {
+    return h("div", { class: "title-row" }, h(tag, { text: title }), helpTip(h, help, { label: "About " + title }));
   }
 
   // a field's label with its "?" (no tip: the label alone, as before)
   function fieldHead(h, label, text) {
     const tip = helpTip(h, text);
     return tip ? h("div", { class: "field-head" }, label, tip) : label;
+  }
+
+  // 0.42.0: one sub-tab strip (Discover → Endpoints and Free): a WAI-ARIA tablist updated in place, so a count that
+  // changes while typing never takes the focus. `nextTab` = the id a key moves to, or null.
+  function nextTab(ids, cur, key) {
+    const i = ids.indexOf(cur);
+    if (i < 0) return null;
+    if (key === "ArrowRight") return ids[(i + 1) % ids.length];
+    if (key === "ArrowLeft") return ids[(i + ids.length - 1) % ids.length];
+    if (key === "Home") return ids[0];
+    if (key === "End") return ids[ids.length - 1];
+    return null;
+  }
+  // o: {id, label, tabs: [{id, label, controls}], current, onPick(id)} → {node, update({current, labels: {id: text}})};
+  // a tab's element id is `<id>-tab-<tab id>`
+  function subTabs(h, o) {
+    let cur = o.current;
+    const btns = new Map();
+    for (const t of o.tabs) {
+      btns.set(t.id, h("button", { type: "button", role: "tab", id: o.id + "-tab-" + t.id, "data-sub": t.id, "aria-controls": t.controls,
+                                   "aria-selected": t.id === cur ? "true" : "false", tabindex: t.id === cur ? "0" : "-1",
+                                   text: t.label, onclick: () => o.onPick(t.id) }));
+    }
+    const node = h("div", { id: o.id + "-tabs", class: "console-tabs discover-tabs sub-tabs", role: "tablist", "aria-label": o.label,
+      onkeydown: (ev) => {
+        const n = nextTab(o.tabs.map((t) => t.id), cur, ev.key);
+        if (!n) return;
+        ev.preventDefault();
+        o.onPick(n);
+        btns.get(n).focus();
+      } }, Array.from(btns.values()));
+    function update(u) {
+      if (u && btns.has(u.current)) cur = u.current;
+      for (const [id, b] of btns) {
+        b.setAttribute("aria-selected", id === cur ? "true" : "false");
+        b.setAttribute("tabindex", id === cur ? "0" : "-1");
+        const text = u && u.labels && u.labels[id];
+        if (typeof text === "string" && b.textContent !== text) b.textContent = text;
+      }
+    }
+    return { node, update };
+  }
+  // after a switch from the sticky bar: the new section starts just under the bar, never in its middle
+  function scrollUnder(bar, panel) {
+    if (!bar || !panel || !bar.getBoundingClientRect) return;
+    const head = bar.offsetHeight ? bar : bar.querySelector(".sub-tabs");        // narrow: only the strip sticks
+    if (!head || panel.getBoundingClientRect().top >= head.getBoundingClientRect().bottom) return;
+    panel.style.scrollMarginTop = (head.offsetHeight + 8) + "px";
+    panel.scrollIntoView({ block: "start" });
   }
 
   // the page's SVG builder for the lens (createElementNS; never a style, href or string handler)
@@ -332,7 +430,7 @@
     return planFirst === false ? "Tick " + which + ", then press Run now."
       : "Tick " + which + ", then press the button again to run this plan.";
   }
-  const out = { MAX_TEXT, show, isModelId, modelHash, compareHash, okHref, okMedia, okDownload, pct, confidence, longCell, evTable, el, $, clear, api, setStyleHeight,
+  const out = { titleTip, helpLines, shortId, nameText, nextTab, subTabs, scrollUnder, MAX_TEXT, show, isModelId, modelHash, compareHash, okHref, okMedia, okDownload, pct, confidence, longCell, evTable, el, $, clear, api, setStyleHeight,
                 REPLAY_TITLE, REPLAY_OFF, splashOn, brandTitle, replaySplash,
                 NAME_LABEL_TITLE, displayName, nameProps, homePath, loadingTree, loading, svgNode, helpTip, fieldHead,
                 svgEl, INPUT_KINDS, INPUT_LEGEND, inputItems, inputLabel, inputIcons, inputText, ON_MAP_TITLE, onMapLink,

@@ -9,8 +9,9 @@
   const M = root.MLL = root.MLL || {};
   const EMPTY = "No unreadable model files stored. Scan a folder: New analysis → Local.";
   const NEEDS_CORE = "This view needs modellens 0.58.0 or later.";
-  const INTRO = "Model files whose format mll cannot read: what is listed is the file itself (size, SHA-256, a format "
-    + "label from its first bytes, and whether those bytes look encrypted or compressed). Nothing is decrypted or run.";
+  const INTRO = [["What is listed", "model files whose format mll cannot read: the file itself (size, SHA-256, a format label from its first "
+    + "bytes, and whether those bytes look encrypted or compressed)."], ["", "Nothing is decrypted or run."]];
+  M.OPAQUE_INTRO = INTRO;
   const ENTROPY_TEXT = { high: "high: encrypted or compressed", "not high": "normal", unknown: "unknown (file too small)" };
 
   function str(v) { return typeof v === "string" ? v : (v === null || v === undefined ? "" : String(v)); }
@@ -106,7 +107,7 @@
     const q = el("input", { id: "op-filter", type: "search", placeholder: "Filter by name, format, folder or hash", "aria-label": "Filter unreadable models" });
     q.value = st.q;
     const out = el("div", { id: "op-out" });
-    container.append(el("h3", { text: "Unreadable models" }), el("p", { class: "muted", text: INTRO }),
+    container.append(M.titleTip(el, "h3", "Unreadable models", INTRO),
       el("div", { class: "actions" }, el("button", { type: "button", text: "Read again", onclick: () => load(out) }), q), out);
     q.addEventListener("input", () => { st.q = q.value; if (st.doc) renderOpaque(out, st.doc, st.q, st.doc.home); });
     if (st.doc) renderOpaque(out, st.doc, st.q, st.doc.home);

@@ -18,7 +18,7 @@
       }
       if (f && f.only && !inOnly(m, f.only)) return false;   // 0.35.0: opened from Discover (an endpoint, unlisted)
       if (!q) return true;
-      return [m.model_id, m.name, m.family, m.location, m.display_label].some((v) => String(v || "").toLowerCase().includes(q));
+      return [m.model_id, m.name, m.family, m.location, m.display_label, m.display_id].some((v) => String(v || "").toLowerCase().includes(q));
     });
   }
 
@@ -380,6 +380,11 @@
       h("span", { class: "id", text: row.providerText ? row.providerText : "" }));
   }
 
+  // 0.43.0 (C): the 300 px pane fits about 22 characters after the badges: a public listing is its host alone there
+  function nameOf(m) {
+    const d = M.displayName(m, m.family), p = M.nameProps(d, "nm", 120);
+    return d.id ? Object.assign(p, { text: M.show(M.shortId(d.id, 24), 24) }) : p;
+  }
   function renderCatalogueRow(h, row, st) {
     const m = row.model;
     const cls = ["row", st && st.selected ? "sel" : "", st && st.second ? "sel2" : "", st && st.cursor ? "cur" : ""].filter(Boolean).join(" ");
@@ -392,7 +397,7 @@
       h("span", { class: "indent d" + Math.min(row.depth, 8), text: lin ? "└" : "" }),
       h("span", { class: "kind", text: M.show(m.kind, 20) }),
       M.monoBadge ? M.monoBadge(h, m) : null,                // 0.7.0 (N4): aria-hidden; the name stays in the text
-      h("span", M.nameProps(M.displayName(m, m.family), "nm", 120)),    // 0.28.0: the "public listing" label
+      h("span", nameOf(m)),    // 0.28.0: the "public listing" label
       h("span", { class: "id", text: M.show(m.model_id, 40) + tail + (row.date ? "  · " + row.date : "") }),
       // 0.35.0: the input icons, only when something is known (st.sv: a test's SVG builder)
       Array.isArray(m.inputs) && m.inputs.length ? M.inputIcons(h, (st && st.sv) || M.svgEl, m.inputs) : null);

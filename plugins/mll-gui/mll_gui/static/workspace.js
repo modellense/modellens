@@ -254,7 +254,7 @@
     const m = st.models.find((x) => x.model_id === id);
     if (!m) return;
     const selM = st.sel && st.sel !== id ? st.models.find((x) => x.model_id === st.sel) : null;
-    const s = CM.modelItems(m, { ctx, sel: st.sel, selName: selM && CM.displayName(selM), modify: st.modify.loaded });
+    const s = CM.modelItems(m, { ctx, sel: st.sel, selName: selM && CM.displayName(selM), selLabel: selM && M.displayName(selM, selM.family || selM.model_id), modify: st.modify.loaded });
     CM.show(x, y, [{ heading: CM.displayName(m) }, s.open,
       { label: "Show on the map", run: () => { if (onMap()) pick(id); else location.hash = "#/models/map/" + id; } },
       { sep: true }, s.compare,
@@ -390,7 +390,7 @@
     // Remove 1 profile, always two steps; the dry run in the console); after it, back to the list
     const rm = el("span", { class: "mhead-remove" });
     w.append(el("div", { id: "changed-bar", class: "flag", hidden: true }),
-      el("div", { class: "mhead" }, M.monoBadge(el, m), el("h2", M.nameProps(M.displayName(m, ""), "", 200)), el("code", { text: m.model_id }), copy, rm,
+      el("div", { class: "mhead" }, M.monoBadge(el, m), el("h2", M.nameProps(M.displayName(m, ""), "", 200, { full: true })), el("code", { text: m.model_id }), copy, rm,
         el("span", { class: "chip", text: show(m.kind, 20) }),
         m.opaque === true ? el("span", { class: "chip chip-opaque", title: "mll cannot read this file's format", text: "opaque" }) : null, m.family ? el("span", { class: "chip", text: "family: " + show(m.family, 60) }) : null,
         el("span", { class: "muted", text: show(m.location, 400) })),
@@ -467,6 +467,7 @@
       return M.showCompare(work(), r.a, r.b, ctx);
     }
     if (r.view === "new") {                     // 0.7.0 (N1): New analysis
+      if (M.newAnalysis.keepOpen(r.mode)) return;         // 0.43.0: #/new on the open page keeps the form
       setNav("new");
       return M.newAnalysis.mount(work(), r.mode);
     }

@@ -100,8 +100,8 @@ test("G1: two sub-tabs, Free and Anonymous; #/discover/free/anonymous is a route
   assert.strictEqual(M.nextSubtab("free", "ArrowLeft"), "anonymous");
   assert.strictEqual(M.nextSubtab("anonymous", "Home"), "free");
   assert.strictEqual(M.nextSubtab("free", "x"), null);
-  const free = read("free.js");
-  assert.ok(free.includes('role: "tablist"') && free.includes('role: "tab"') && free.includes('role: "tabpanel"'));
+  const free = read("free.js");        // 0.42.0: the strip (tablist, tabs) is M.subTabs', tested in v0420
+  assert.ok(/M\.subTabs\(el, \{ id: "free"/.test(free) && free.includes('role: "tabpanel"'));
 });
 
 test("G2: Free and Anonymous tables have the same columns, in one order", () => {
@@ -125,7 +125,10 @@ test("G2: the Free tab lists saved models first, then the filtered offers; Anony
   const doc = { saved: [{ id: A, name: "kept", model: "a/b", host: "gw" }],
                 offers: [OFFER, Object.assign({}, OFFER, { model: "c/d:free", provider: "Q" })] };
   const rows = M.freeTabRows(doc, doc.offers, { provider: "Q" }, () => null);
-  assert.deepStrictEqual(rows.map((r) => [r.id, r.model]), [[A, "a/b"], [null, "c/d:free"]]);
+  assert.deepStrictEqual(rows.map((r) => [r.id, r.model]), [[null, "c/d:free"]]);      // 0.43.0: a saved row has a provider and follows the filter
+  const named = () => ({ provider: { name: "Q" }, updated_at: "2026-12-14T01:00:00Z" });
+  assert.deepStrictEqual(M.freeTabRows(doc, doc.offers, { provider: "Q" }, named).map((r) => [r.id, r.model]), [[A, "a/b"], [null, "c/d:free"]]);
+  assert.deepStrictEqual(M.freeTabRows(doc, doc.offers, {}, () => null).map((r) => r.id), [A, null, null]);
   const an = { offers: [Object.assign({}, OFFER, { nokey: { outcome: "answered" } }), Object.assign({}, OFFER, { model: "x", provider: "Q", nokey: { outcome: "answered" } })] };
   assert.deepStrictEqual(M.anonTabRows(an, [], { provider: "Q" }).map((r) => r.model), ["x"]);
   assert.deepStrictEqual(M.anonTabRows(an, [], {}).map((r) => r.model), ["a/b:free", "x"]);
@@ -243,7 +246,7 @@ test("browser check: a missing value reads '-'; Probe all's key hint follows the
 
 test("review n3: the Free/Anonymous panel is named by its selected tab", () => {
   const free = read("free.js");
-  assert.ok(free.includes('id: "free-tab-" + t.id') && free.includes('"aria-labelledby": "free-tab-" + st.sub')
+  assert.ok(free.includes('"aria-labelledby": "free-tab-" + st.sub')
             && free.includes('panel.setAttribute("aria-labelledby", "free-tab-" + st.sub)'));
 });
 

@@ -69,10 +69,11 @@ def candidates(v: View, n: str, display: bool = False) -> list[str]:
     return [rid for _, rid in sorted(scored)[:CANDIDATES]]
 
 
-def lookup(v: View, name: str, display: bool = False) -> tuple[str | None, list[str]]:
-    """(ref_id, candidates) for a name: exactly one own-alias hit, else exactly one seller-alias hit."""
+def lookup(v: View, name: str, display: bool = False, idx: dict | None = None) -> tuple[str | None, list[str]]:
+    """(ref_id, candidates) for a name: exactly one own-alias hit, else exactly one seller-alias hit. `idx` = the view's
+    `index(v, display)`, for callers that look many names up (v0.62.0)."""
     n = norm(name)
-    hits = index(v, display).get(n) if n else None
+    hits = (index(v, display) if idx is None else idx).get(n) if n else None
     if hits:
         for kind in TIERS:
             if len(hits[kind]) == 1:

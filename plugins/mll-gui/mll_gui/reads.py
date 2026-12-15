@@ -250,6 +250,20 @@ def display_label(p) -> str | None:
     return PUBLIC_LISTING if p.get("deployment.auth") == PUBLIC_LISTING else None
 
 
+def display_id(p) -> str | None:
+    """0.43.0 (core C): what tells one "public listing" from another: host[:port] and path
+    of the cleaned location, without the usual `/v1`; a bare root reads `host/`, so two bases of one host stay apart. Only
+    for a profile with that label; shown, never stored."""
+    if display_label(p) != PUBLIC_LISTING:
+        return None
+    loc = clean_location(p.target.location)
+    if "://" not in loc:
+        return None
+    host, _, path = loc.split("://", 1)[1].partition("/")
+    path = path.rstrip("/")
+    return host if path == "v1" else f"{host}/{path}"
+
+
 def _verdicts(p) -> dict:
     """0.31.0: `{"verdicts": {"answering", "exposure"}}` through `plugin_api.profile_verdicts` (core
     0.50.0, read-only, never raises); `{}` on an older core without it (capability check, no version string)."""
@@ -646,7 +660,8 @@ class Workbench:
                            ckey,                                            # 0.35.0: special context + refdata stamp
                            _core_special(p, sctx, rules, runs),             # 0.35.0 (S4): None = the old rule
                            _inputs(p),                                      # 0.35.0 (S5)
-                           _opaque(p))                                      # 0.38.0 (core)
+                           _opaque(p),                                      # 0.38.0 (core)
+                           display_id(p))                                   # 0.43.0: which public listing
                     self._lin[r["id"]] = hit
                 out.append({"model_id": r["id"], "kind": r["kind"], "family": r["family"], "name": r["name"],
                             "location": clean_location(r["location"]), "updated_at": r["updated_at"],
@@ -657,6 +672,8 @@ class Workbench:
                     out[-1]["vendor"] = hit[3]
                 if len(hit) > 11 and hit[11]:    # 0.28.0 (D9): the display label, only when the rule holds
                     out[-1]["display_label"] = hit[11]
+                if len(hit) > 16 and hit[16]:
+                    out[-1]["display_id"] = hit[16]
                 if len(hit) > 15 and hit[15]:    # 0.38.0: an opaque file (no Weights tab, the map's "?" badge)
                     out[-1]["opaque"] = True
                 badges = list(hit[5]) + (["parent_removed"] if out[-1]["parent_missing"] else []) \
@@ -744,6 +761,7 @@ class Workbench:
                             "children": [{"model_id": c["id"], "field": c["field"]} for c in children]},
                 "evidence_count": len(p.evidence),
                 **({"display_label": lab} if (lab := display_label(p)) else {}),
+                **({"display_id": did} if (did := display_id(p)) else {}),
                 **_verdicts(p),
                 **({"opaque": True} if _opaque(p) else {}),
                 **({"inputs": ins} if (ins := _inputs(p)) is not None else {})}

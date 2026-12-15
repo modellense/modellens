@@ -12,9 +12,13 @@
   const M = root.MLL = root.MLL || {};
   const TABS = [{ id: "proxy", label: "Proxy" }, { id: "drift", label: "Drift & triage" }];
   const SWEEP_NOTE = "A keyed sweep over more than one host is refused before any plan: pick a provider, or use Commands → drift.";
-  const TRIAGE_INTRO = "Endpoint profiles ranked by where to look first: tier 1 exposures, tier 2 measured contradictions, tier 3 " +
-                       "claims; within a tier by confidence, then date. Evidence, not a verdict. Read from the stored profiles " +
-                       "(`mll triage`, no request).";
+  const SWEEP_INTRO = [["What it does", "re-measures the stored endpoint profiles (`mll drift --all`, or one provider's)."],
+                       ["Plan and Run", "Plan shows what would be sent; Run sends it."],
+                       ["Parallel, repeat and prune", "Commands → drift."]];
+  const TRIAGE_INTRO = [["What is listed", "endpoint profiles ranked by where to look first: tier 1 exposures, tier 2 measured contradictions, tier 3 claims."],
+                        ["Within a tier", "by confidence, then date."],
+                        ["Source", "the stored profiles (`mll triage`, no request). Evidence, not a verdict."]];
+  M.SWEEP_INTRO = SWEEP_INTRO; M.TRIAGE_INTRO = TRIAGE_INTRO;
   const DROPPED_NOTE = "a listed provider name looked like a secret: use the terminal for that one";
 
   function str(v) { return typeof v === "string" ? v : ""; }
@@ -207,12 +211,9 @@
     filter.value = st.filter;
     filter.addEventListener("input", () => { st.filter = filter.value; paint(out); });
     panel.append(
-      el("h3", { text: "Drift sweep" }),
-      el("p", { class: "muted", text: "Re-measure the stored endpoint profiles (`mll drift --all`, or one provider's). Plan shows " +
-                                      "what would be sent; Run sends it. Parallel, repeat and prune: Commands → drift." }),
+      M.titleTip(el, "h3", "Drift sweep", SWEEP_INTRO),
       sweep, el("p", { class: "muted small", text: SWEEP_NOTE }),
-      el("h3", { text: "Triage" }),
-      el("p", { class: "muted", text: TRIAGE_INTRO }),
+      M.titleTip(el, "h3", "Triage", TRIAGE_INTRO),
       el("div", { class: "actions" },
         el("button", { type: "button", class: "primary", text: "Refresh", onclick: () => load(true, gen, msg, out) }),
         el("label", {}, "Filter ", filter)),

@@ -375,15 +375,20 @@
     }
   }
 
+  // 0.42.0: short lines, not one paragraph
+  const PROXY_INTRO = [["What it is", "mll-proxy, which sits between an agent and its LLM API."],
+                       ["Here you can", "start one, watch its requests live and read a session's report."],
+                       ["What it forwards", "the agent's requests, unchanged, with the agent's own key."],
+                       ["What it keeps", "hashes and counts only."]];
+  M.PROXY_INTRO = PROXY_INTRO;
+
   // 0.29.0: opts.nested (the Monitor view's Proxy tab) → the heading is an h3 under Monitor's h2
   async function mount(container, opts) {
     const el = M.el;
     const head = opts && opts.nested ? "h3" : "h2";
     ps.gen++;
     ps.sel = null; ps.live = []; ps.last = 0; ps.preview = null; ps.dry = null;
-    M.clear(container).append(el(head, { text: "Proxy" }),
-      el("p", { class: "muted", text: "mll-proxy between an agent and its LLM API: start one here, watch its requests live, read a session's report. " +
-                                       "It forwards the agent's requests unchanged with the agent's own key and keeps hashes and counts only." }),
+    M.clear(container).append(M.titleTip(el, head, "Proxy", PROXY_INTRO),
       el("datalist", { id: "px-endpoints" }), el("div", { id: "px-top" }),
       el("div", { class: "proxy-grid" }, el("div", { id: "px-sessions" }), el("div", { id: "px-detail" })));
     const s = await loadStatus();

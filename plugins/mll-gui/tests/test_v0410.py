@@ -66,11 +66,11 @@ def test_at3_a_row_with_only_a_chat_url_shows_its_base():
     assert [r["location"] for r in saved] == [BASE]
 
 
-def test_at6_no_show_as_table_and_the_bar_has_three_jumps():
+def test_at6_no_show_as_table_and_the_bar_reaches_three_sections():   # 0.42.0: sub-tabs (were jumps)
     eps = (STATIC / "endpoints.js").read_text(encoding="utf-8")
     assert "Show as table\" })" not in eps and '"Table view"' in eps
-    assert 'id: "ep-navbar"' in eps
+    assert 'id: "ep-nav", class: "sub-nav"' in eps
     for key in ("stats", "list", "saved"):
         assert f'["{key}",' in eps
     css = (STATIC / "app.css").read_text(encoding="utf-8")
-    assert ".ep-navbar { position: sticky;" in css
+    assert ".sub-nav { position: sticky;" in css

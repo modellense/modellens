@@ -210,7 +210,8 @@ test("AT8: proxy.mount draws its view heading through one helper: h3 when nested
   assert.ok(/async function mount\(container, opts\)/.test(body));
   assert.ok(!/el\("h2"/.test(body), "no literal h2 left in mount");
   const heads = body.match(/el\(head, \{ text: "Proxy" \}\)/g) || [];
-  assert.strictEqual(heads.length, 2, "both headings (normal and available: false) use the helper");
+  assert.strictEqual(heads.length, 1, "the heading of available: false uses the helper");
+  assert.ok(body.includes('M.titleTip(el, head, "Proxy", PROXY_INTRO)'), "0.43.0: the normal heading too, with its ?");
   assert.ok(/const head = opts && opts\.nested \? "h3" : "h2";/.test(body));
 });
 

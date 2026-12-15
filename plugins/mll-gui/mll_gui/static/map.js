@@ -452,7 +452,7 @@
   function matchesQ(m, q) {
     q = String(q || "").trim().toLowerCase();
     if (!q) return true;
-    return [m.model_id, m.name, m.family, m.location, m.provider && m.provider.name, m.vendor, m.display_label]   // 0.28.0: + the label
+    return [m.model_id, m.name, m.family, m.location, m.provider && m.provider.name, m.vendor, m.display_label, m.display_id]   // 0.28.0: + the label
       .some((v) => String(v || "").toLowerCase().includes(q));
   }
   // 0.12.0: what a model contributes to the drawn layout under the current options:
@@ -830,7 +830,7 @@
     const g = svg("g", { class: "node m" + famColor(m) + (file ? " file" : " ep") + (n.pinned ? " pinned" : ""), "data-id": n.id },
       svg("circle", { class: "halo", r: String(NODE_R + 7) }), shape,
       svg("text", { class: "mono-t", "text-anchor": "middle", dy: "0.35em", text: M.monogram ? M.monogram(name) : "?" }),
-      svg("text", { class: "nlabel" + (dn.label ? " name-label" : ""), "text-anchor": "middle", y: String(NODE_R + 15), text: trunc(M.show(dn.text, 80), 26) }),
+      svg("text", { class: "nlabel" + (dn.label ? " name-label" : ""), "text-anchor": "middle", y: String(NODE_R + 15), text: trunc(M.nameText(dn, dn.label ? 26 : 80), 26) }),
       badgesOf(m).map((b, i) => {      // along the top-right arc, clockwise from about 1 o'clock
         const a = (-50 + i * 34) * Math.PI / 180, R = NODE_R + 2;
         return svg("g", { class: "badge b-" + b.id, transform: "translate(" + (Math.cos(a) * R).toFixed(1) + "," + (Math.sin(a) * R).toFixed(1) + ")" },
@@ -1228,7 +1228,7 @@
     const n = nodeOf(id);
     if (!n || !n.g) return null;
     const m = n.model;
-    return { x: n.x, y: n.y, r: NODE_R, px: LABEL_PX, name: M.show(M.displayName(m, m.model_id).text, 120), hidden: S.view.k < 0.55 };
+    return { x: n.x, y: n.y, r: NODE_R, px: LABEL_PX, name: M.nameText(M.displayName(m, m.model_id), 120), hidden: S.view.k < 0.55 };
   }
   function paintLift() {
     const e = S.els;
@@ -1584,7 +1584,7 @@
     const id = m.model_id;
     const parent = m.parent_model_id && S.models.find((x) => x.model_id === m.parent_model_id);
     const kids = childrenOf(id);
-    const jump = (pid) => el("button", { type: "button", class: "linkish", text: M.show(M.displayName(S.models.find((x) => x.model_id === pid), pid).text, 60),
+    const jump = (pid) => el("button", { type: "button", class: "linkish", text: M.nameText(M.displayName(S.models.find((x) => x.model_id === pid), pid), 60),
                                           onclick: () => focusNode(pid) });
     const go = (tab) => () => { location.hash = M.modelHash(id, tab); };
     const second = S.second && S.models.find((x) => x.model_id === S.second);
@@ -1652,7 +1652,7 @@
     body.append(locBox, facts, extra,
       el("div", { class: "insp-actions" },
         el("button", { type: "button", text: "Focus", title: "Zoom to this model and its lineage", onclick: () => { const nb = neighbourhood(id); zoomTo(S.lay.nodes.filter((n) => nb.ids.has(n.id))); } })),
-      second ? el("div", { class: "insp-compare" }, el("span", { class: "muted", text: "second: " + M.show(M.displayName(second, second.model_id).text, 50) }),
+      second ? el("div", { class: "insp-compare" }, el("span", { class: "muted", text: "second: " + M.nameText(M.displayName(second, second.model_id), 50) }),
                   el("button", { type: "button", class: "primary", text: "Compare", onclick: () => { location.hash = M.compareHash(id, second.model_id); } }))
              : el("p", { class: "muted small", text: "Shift-click another model to compare." }),
       el("p", { class: "muted small in-legend", text: M.INPUT_LEGEND }));          // 0.35.0: a caption, not a help-sheet row
@@ -1740,7 +1740,7 @@
       return b;
     };
     const rows = ms.slice(0, 200).map((m) => el("li", {},
-      el("button", { type: "button", class: "linkish", text: M.show(M.displayName(m, m.model_id).text, 40), onclick: () => { focusNode(m.model_id); } }),
+      el("button", { type: "button", class: "linkish", text: M.nameText(M.displayName(m, m.model_id), 40), onclick: () => { focusNode(m.model_id); } }),
       badgesOf(m).map((b) => el("span", { class: "chip-b mini b-" + b.id, title: b.label, text: b.glyph })),
       specialsOf(m).filter((x) => !x.id.startsWith("watch:")).map((x) => el("span", { class: "chip-b mini s-" + x.id, title: x.label, text: x.glyph })),
       el("span", { class: "sp" }),
@@ -1981,7 +1981,7 @@
         { label: "Zoom to the selection", run: () => zoomTo(S.lay.nodes.filter((x) => S.multi.has(x.id))) },
         { label: "Copy " + ids.length + " IDs", run: () => CM.copy(ids.join("\n")) },
         { sep: true },
-        { label: "Inspect only " + M.show(CM.displayName(m), 30), run: () => select(id) },
+        { label: "Inspect only " + M.nameText(M.displayName(m, m.family || m.model_id), 30), run: () => select(id) },
         { label: "Remove it from the selection", run: () => setMulti(ids.filter((x) => x !== id)) },
         { label: "Clear the selection", hint: "Esc", run: () => setMulti([]) },
         { sep: true },
@@ -1989,7 +1989,7 @@
           run: () => M.consoleRun(["remove"], { model_ids: ids }, "remove") }];
     }
     const selM = S.sel && S.sel !== id ? S.models.find((x) => x.model_id === S.sel) : null;
-    const s = CM.modelItems(m, { ctx: S.ctx, sel: S.sel, selName: selM && CM.displayName(selM), modify: S.ctx && S.ctx.modify && S.ctx.modify.loaded, onMap: true });
+    const s = CM.modelItems(m, { ctx: S.ctx, sel: S.sel, selName: selM && CM.displayName(selM), selLabel: selM && M.displayName(selM, selM.family || selM.model_id), modify: S.ctx && S.ctx.modify && S.ctx.modify.loaded, onMap: true });
     const parent = m.parent_model_id && S.models.find((x) => x.model_id === m.parent_model_id);
     const kids = childrenOf(id);
     const nb = neighbourhood(id);

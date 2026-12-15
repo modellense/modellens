@@ -50,7 +50,7 @@
     if (cur === "watchlist") return M.watchlist.mount(panel, ctx);
     if (cur === "free") return M.free.mount(panel, ctx, sub);
     if (cur === "opaque") return M.opaqueView.mount(panel, ctx);
-    return M.endpointsView.mount(panel, ctx);
+    return M.endpointsView.mount(panel, ctx, sub);
   }
 
   const out = { discoverHash, discoverNextTab };

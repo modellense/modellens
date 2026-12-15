@@ -14,12 +14,12 @@
 // infrastructure, role mailboxes; a value click puts it in the search box), one box that searches every stored fact
 // and looks up a URL, name, bare host or IP, country codes with their regional-indicator flag (text, no asset).
 // mll-gui 0.22.0: the Statistics panel as charts (tiles, sorted bars with flags, donut, one stacked
-// bar, a shared-infrastructure graph; counts always as text; "Show as table"), "Filter endpoints" (typing filters only,
+// bar, a shared-infrastructure graph; counts always as text; "Table view"), "Filter endpoints" (typing filters only,
 // nothing is sent; an empty result for a URL/host/IP offers Fetch host details), Look up → Fetch host details wording,
 // and a measured HK/MO shown with CN when the core compared it with a listed China as the same (COUNTRY_GROUPS).
 // mll-gui 0.30.0: a world map of the measured countries beside the Countries bars (Natural
 // Earth 1:110m outlines from world.js, M.WORLD; fixed count bins in the --map-* amber ramp; countries without a shape
-// listed under it as "Not on the map"; Show as table leaves it out, its Countries table being its table view).
+// listed under it as "Not on the map"; Table view leaves it out, its Countries table being its table view).
 "use strict";
 (function (root) {
   const M = root.MLL = root.MLL || {};
@@ -40,7 +40,6 @@
   const GROUP_NAMES = { CN: "China", HK: "Hong Kong", MO: "Macao" };
   const TABLE_KEY = "mll-gui.endpoints.stats-table";
   const CITY_NOTE = "registry city of the address holder, not where the servers are";
-  const STATS_KEY = "mll-gui.endpoints.stats";
   const HTTPS = ["https", "//"].join(":");      // a bare host or IP is looked up as HTTPS + host (no URL literal here)
 
   function str(v) { return typeof v === "string" ? v : ""; }
@@ -430,32 +429,59 @@
 
   // ---------------------------------------------------------------- the view (browser only)
   const st = { rows: null, error: null, filter: { q: "", sort: "name", desc: false }, ctx: null, box: null, view: null, pane: null,
-              stats: null, statsMsg: "", statsOpen: null, statsTable: null };
+              stats: null, statsMsg: "", statsTable: null,
+              sub: "list", strip: null, reading: 0, saving: { running: false, msg: "" },
+              next: null, now: null, names: {} };
   function storage() { try { return root.localStorage; } catch (e) { return null; } }
 
-  async function load() {
-    const msg = M.$("ep-msg");
-    // 0.28.1: the window-centred lens on every read (first load, back to the tab, Refresh); paint() replaces it
-    if (M.$("ep-out")) M.loading(M.$("ep-out"), "the known endpoints", { screen: true, label: "reading the known endpoints…" });
-    const r = await M.api("GET", "/api/reads/endpoints");
-    if (r.status === 429) { if (msg) msg.textContent = "the list is being read for another view: press Refresh"; return unwait(); }
-    if (r.status !== 200) { if (msg) msg.textContent = M.show(r.data && r.data.error, 400); return unwait(); }
-    st.rows = Array.isArray(r.data.endpoints) ? r.data.endpoints : [];
-    st.savedEps = savedEndpointRows(r.data);         // 0.35.0
-    st.error = r.data.error || null;
-    if (msg) msg.textContent = st.error ? "endpoints: " + M.show(st.error, 400) : "";
-    const s = await M.api("GET", "/api/endpoint-stats");          // 0.21.0 (G2)
-    st.stats = s.status === 200 && s.data && s.data.available ? s.data.doc : null;
-    st.statsMsg = s.status === 200 && s.data && !s.data.available ? str(s.data.reason) : s.status !== 200 ? "statistics: " + str(s.data && s.data.error) : "";
-    paint();
-    if (st.jumpTo) { const k = st.jumpTo; st.jumpTo = null; jump(k); }      // 0.41.0: "Save them" from a probe's offer
+  // 0.42.0: one read at a time (the server takes one); calls made meanwhile share the one read that waits for it
+  function load() {
+    if (!st.next) {
+      const before = st.now;
+      const p = (async () => {
+        await before;
+        st.next = null;
+        st.now = p.catch(() => {});
+        return loadOnce();
+      })();
+      st.next = p;
+    }
+    return st.next;
   }
-
-  // 0.28.1 (review M1): an early exit never leaves the lens: the cached rows come back, else the lens goes
-  function unwait() {
-    const out = M.$("ep-out");
-    if (!out || !out.querySelector(".lens-load")) return;
-    if (st.rows !== null) paint(); else out.querySelectorAll(".lens-load").forEach((x) => x.remove());
+  // the lens sits in its own box above the panels, so it shows on every sub-tab. Both replies first, then the state and the
+  // page together: what is drawn and what a click finds are always the same rows
+  async function loadOnce() {
+    const msg = M.$("ep-msg");
+    if (M.$("ep-wait")) M.loading(M.$("ep-wait"), "the known endpoints", { screen: true, label: "reading the known endpoints…" });
+    st.reading += 1;
+    try {
+      const r = await M.api("GET", "/api/reads/endpoints");
+      if (r.status === 429) { if (msg) msg.textContent = "the list is being read for another view: press Refresh"; return; }
+      if (r.status !== 200) { if (msg) msg.textContent = M.show(r.data && r.data.error, 400); return; }
+      const s = await M.api("GET", "/api/endpoint-stats");          // 0.21.0 (G2)
+      st.rows = Array.isArray(r.data.endpoints) ? r.data.endpoints : [];
+      st.savedEps = savedEndpointRows(r.data);         // 0.35.0
+      st.error = r.data.error || null;
+      if (msg) msg.textContent = st.error ? "endpoints: " + M.show(st.error, 400) : "";
+      st.stats = s.status === 200 && s.data && s.data.available ? s.data.doc : null;
+      st.statsMsg = s.status === 200 && s.data && !s.data.available ? str(s.data.reason) : s.status !== 200 ? "statistics: " + str(s.data && s.data.error) : "";
+      paintAll();
+    } finally {
+      st.reading -= 1;
+      const w = M.$("ep-wait");
+      if (w && st.reading <= 0) M.clear(w);
+      if (st.rows === null) for (const id of ["ep-stats", "ep-saved-box"]) {
+        const box = M.$(id);
+        if (box) M.clear(box).append(M.el("p", { class: "muted", text: "The list could not be read: press Refresh." }));
+      }
+    }
+  }
+  // every panel (a read, or the view mounted again over the last read); typing in the filter repaints the list only
+  function paintAll() {
+    if (st.rows === null) return;
+    paint();
+    paintStats();
+    paintSaved();
   }
 
   // the pane: one endpoint (by name) or one typed URL; `pane` remembers which, for the refresh after a Look up
@@ -464,6 +490,7 @@
     if (!box) return;
     st.pane = target;
     box.hidden = false;
+    fitPane();
     const title = target.name ? str(target.name) + " · " + str(target.location) : str(target.url);
     M.loading(box, title, { label: "reading " + M.show(title, 200) + "…" });   // 0.28.1: the small lens
     const q = target.name ? "name=" + encodeURIComponent(str(target.name)) : "url=" + encodeURIComponent(str(target.url));
@@ -684,7 +711,7 @@
     return h("div", { class: "ep-graph-wrap" },
       s("svg", { class: "ep-graph", viewBox: "0 0 " + W + " " + H, width: String(W), height: String(H), role: "group", "aria-label": sec.title }, lines, left, right),
       g.moreGroups || sec.more || g.moreNames ? h("p", { class: "muted small", text: [g.moreGroups || sec.more ? "+" + (g.moreGroups || "") + " more shared values" : "",
-        g.moreNames ? g.moreNames + " more endpoints not drawn" : ""].filter(Boolean).join(", ") + " (mll endpoints stats --json; Show as table lists them all)" }) : null);
+        g.moreNames ? g.moreNames + " more endpoints not drawn" : ""].filter(Boolean).join(", ") + " (mll endpoints stats --json; Table view lists them all)" }) : null);
   }
 
   function renderList(h, sec, onPick) {
@@ -696,7 +723,7 @@
       sec.items.length > 12 || sec.more ? h("li", { class: "muted small", text: "+" + (sec.items.length > 12 ? sec.items.length - 12 : "") + " more (mll endpoints stats --json)" }) : null);
   }
 
-  // "Show as table": every section as a plain table (label, endpoints, share), values still clickable
+  // Table view: every section as a plain table (label, endpoints, share), values still clickable
   function renderTable(h, sec, onPick) {
     const head = h("tr", {}, h("th", { text: sec.kind === "graph" ? "Shared value" : "Value" }), h("th", { text: "Endpoints" }),
       h("th", { text: sec.kind === "graph" ? "Which" : "Share" }));
@@ -847,14 +874,6 @@
     if (st.box && st.box.isConnected) showPane(target);
   }
 
-  function loadStatsOpen(storage) {
-    try { return !storage || storage.getItem(STATS_KEY) !== "closed"; } catch (e) { return true; }
-  }
-  function saveStatsOpen(storage, open) {
-    if (!storage) return;
-    try { if (open) storage.removeItem(STATS_KEY); else storage.setItem(STATS_KEY, "closed"); } catch (e) { /* open next time */ }
-  }
-
   function loadTable(storage) { try { return !!storage && storage.getItem(TABLE_KEY) === "1"; } catch (e) { return false; } }
   function saveTable(storage, on) {
     if (!storage) return;
@@ -872,50 +891,58 @@
     const box = M.$("ep-stats");
     if (!box) return;
     M.clear(box);
-    if (st.statsOpen === null) st.statsOpen = loadStatsOpen(storage());
-    const toggle = M.el("button", { type: "button", class: "small-btn", "aria-expanded": st.statsOpen ? "true" : "false",
-      text: (st.statsOpen ? "▾ " : "▸ ") + "Statistics", onclick: () => { st.statsOpen = !st.statsOpen; saveStatsOpen(storage(), st.statsOpen); paintStats(); } });
     if (st.statsTable === null) st.statsTable = loadTable(storage());
     const asTable = M.el("button", { type: "button", class: "switch", role: "switch", "aria-checked": st.statsTable ? "true" : "false",
       title: "show every chart as a table (screen readers)", onclick: () => { st.statsTable = !st.statsTable; saveTable(storage(), st.statsTable); paintStats(); } },
       M.el("span", { class: "track", "aria-hidden": "true" }, M.el("span", { class: "knob" })), M.el("span", { text: "Table view" }));   // 0.41.0: was "Show as table"
-    box.append(M.el("div", { class: "ep-stats-head" }, toggle, st.statsOpen ? asTable : null));
-    if (!st.statsOpen) return;
+    box.append(M.el("div", { class: "ep-stats-head" }, asTable));
     if (!st.stats) { box.append(M.el("p", { class: "muted small", text: M.show(st.statsMsg || "no statistics yet: fetch host details first", 300) })); return; }
-    box.append(renderStats(M.el, st.stats, setSearch, { table: st.statsTable }),
+    box.append(renderStats(M.el, st.stats, pickStat, { table: st.statsTable }),
       M.el("p", { class: "muted small", text: "Countries and cities: the " + NOTE + ". Shared infrastructure and differences are evidence, not a verdict." }));
   }
 
-  // 0.41.0: the sticky bar's jump buttons: Statistics and map, Endpoints, Saved endpoints. A jump opens
-  // Statistics when it is closed and scrolls the section to just under the bar (scroll-margin from the bar's height).
-  const JUMPS = [["stats", "Statistics and map", "ep-stats"], ["list", "Endpoints", "ep-out"], ["saved", "Saved endpoints", "ep-saved"]];
-  function jumpLabels(total, shown, saved) {
-    return { stats: "Statistics and map", list: "Endpoints (" + (shown === total ? total : shown + " of " + total) + ")",
-             saved: "Saved endpoints (" + saved + ")" };
+  // 0.42.0: three sub-tabs, as Free's, in one sticky bar (were 0.41.0's "go to" buttons over one long
+  // page). The panels stay in the page and only the current one is shown, so a switch never interrupts a read or a save.
+  const EP_TABS = [["list", "All endpoints", "ep-panel-list"], ["stats", "Statistics and map", "ep-stats"], ["saved", "Saved endpoints", "ep-saved-box"]];
+  function epHash(sub) { return "#/discover/endpoints" + (sub === "stats" || sub === "saved" ? "/" + sub : ""); }
+  // counts only once the list was read (null before that)
+  function epSubLabels(n) {
+    if (!n) return Object.fromEntries(EP_TABS.map(([id, label]) => [id, label]));
+    return { list: "All endpoints (" + (n.shown === n.total ? n.total : n.shown + " of " + n.total) + ")",
+             stats: "Statistics and map", saved: "Saved endpoints (" + n.saved + ")" };
   }
-  function jump(key) {
-    if (key === "stats" && !st.statsOpen) { st.statsOpen = true; saveStatsOpen(storage(), true); paintStats(); }
-    const target = M.$((JUMPS.find((j) => j[0] === key) || [])[2]);
-    const bar = M.$("ep-navbar");
-    if (!target) return;
-    if (bar) target.style.scrollMarginTop = (bar.offsetHeight + 8) + "px";
-    target.scrollIntoView({ block: "start", behavior: "smooth" });
+  // the host pane sticks under the bar, not behind it; measured only with the All endpoints bar shown (W4)
+  function fitPane() {
+    const box = M.$("ep-detail"), nav = M.$("ep-nav");
+    if (!box || !nav || st.sub !== "list") return;
+    box.style.top = nav.offsetHeight + "px";
+    box.style.maxHeight = "calc(80vh - " + nav.offsetHeight + "px)";
   }
-  function paintJumps(view) {
-    const labels = jumpLabels(st.rows.length, view.rows.length + (view.rest || 0), (st.savedEps || []).length);
-    for (const [key] of JUMPS) {
-      const b = M.$("ep-jump-" + key);
-      if (!b) continue;
-      b.textContent = labels[key];
-      b.disabled = key === "saved" && !(st.savedEps || []).length;
-    }
+  function showSub() {
+    for (const [id, , panel] of EP_TABS) { const p = M.$(panel); if (p) p.hidden = id !== st.sub; }
+    for (const id of ["ep-filterbox", "ep-sort", "ep-view-switch"]) { const n = M.$(id); if (n) n.hidden = st.sub !== "list"; }
+    if (st.strip) st.strip.update({ current: st.sub });
+    fitPane();
+  }
+  function chooseSub(id) {
+    if (!EP_TABS.some((t) => t[0] === id)) return;
+    st.sub = id;
+    if (typeof history !== "undefined" && history.replaceState) history.replaceState(null, "", epHash(id));
+    showSub();
+    M.scrollUnder(M.$("ep-nav"), M.$(EP_TABS.find((t) => t[0] === id)[2]));
+  }
+  // a country, bar, slice or node of Statistics: filter by it and show the filtered list
+  function pickStat(v) {
+    setSearch(v);
+    chooseSub("list");
+    const q = M.$("ep-url");
+    if (q) q.focus({ preventScroll: true });
   }
 
   function paint() {
-    if (!st.box || !st.rows) return;
-    paintStats();
+    if (!st.box || !st.rows || !M.$("ep-out")) return;
     const view = endpointRows(st.rows, st.filter, st.stats);
-    paintJumps(view);
+    if (st.strip) st.strip.update({ current: st.sub, labels: epSubLabels({ total: st.rows.length, shown: view.rows.length + (view.rest || 0), saved: (st.savedEps || []).length }) });
     const out = M.clear(M.$("ep-out"));
     out.append(M.el("p", { class: "muted", text: view.rows.length + " of " + st.rows.length + " endpoints" +
       (view.rest ? " (" + view.rest + " more: narrow the filter)" : "") }));
@@ -936,36 +963,74 @@
       else if (b.getAttribute("data-act") === "lookup" && !r.local) lookup({ name: r.name });
     });
     out.append(t);
-    const se = renderSavedEndpoints(M.el, st.savedEps || []);     // 0.35.0: user-probed hosts no endpoints.yaml names
+  }
+
+  // names typed but not saved yet, by endpoint: a redraw keeps them
+  function keepNames(box) {
+    box.querySelectorAll("input.ep-save-name").forEach((n) => {
+      const r = (st.drawn || [])[Number(n.getAttribute("data-i"))];
+      if (!r) return;
+      if (n.value !== str(r.suggest.name)) st.names[r.location_key] = n.value; else delete st.names[r.location_key];
+    });
+  }
+  // 0.35.0: user-probed hosts no endpoints.yaml names; 0.42.0: its own sub-tab, redrawn by a read only
+  function paintSaved() {
+    const box = M.$("ep-saved-box");
+    if (!box) return;
+    keepNames(box);
+    M.clear(box);
+    const rows = st.savedEps || [];                    // the rows drawn: every click below means these
+    st.drawn = rows;
+    const se = renderSavedEndpoints(M.el, rows);
     if (se) {
+      se.querySelectorAll("input.ep-save-name").forEach((n) => {
+        const r = rows[Number(n.getAttribute("data-i"))];
+        if (Object.hasOwn(st.names, r.location_key)) n.value = st.names[r.location_key];
+      });
       se.addEventListener("click", (ev) => {
         const b = ev.target.closest && ev.target.closest("button[data-act]");
         if (!b) return;
         const act = b.getAttribute("data-act");
-        if (act === "save-ep" || act === "save-all-ep") { saveEndpoints(se, act === "save-ep" ? Number(b.getAttribute("data-i")) : null); return; }
-        const r = act === "saved-ep" ? (st.savedEps || [])[Number(b.getAttribute("data-i"))] : null;
+        if (act === "save-ep" || act === "save-all-ep") { saveEndpoints(rows, act === "save-ep" ? Number(b.getAttribute("data-i")) : null); return; }
+        const r = act === "saved-ep" ? rows[Number(b.getAttribute("data-i"))] : null;
         if (r) openSaved(r.location_key, r.location);
       });
-      out.append(se);
-    }
+      box.append(se);
+    } else box.append(M.el("p", { class: "muted", text: "Every endpoint you probed has a name in endpoints.yaml. Nothing to save." }));
+    if (!box.querySelector(".ep-save-msg")) box.append(M.el("p", { class: "muted small ep-save-msg", role: "status" }));
+    paintSaving();
+  }
+  // the save's message and its buttons, from `st`: a redraw or a new mount during a save shows the same
+  function paintSaving() {
+    const box = M.$("ep-saved-box");
+    if (!box) return;
+    const msg = box.querySelector(".ep-save-msg");
+    if (msg) msg.textContent = st.saving.msg;
+    box.querySelectorAll("button[data-act=save-ep], button[data-act=save-all-ep]").forEach((b) => { b.disabled = st.saving.running; });
   }
   // one `mll endpoints add NAME URL --style S --auth A` per row through /api/run (local, no request), one at a time; the
   // job's end by the long poll; then the list is read again (saved rows drop out of this section)
-  async function saveEndpoints(se, only) {
-    const msg = se.querySelector(".ep-save-msg");
-    const rows = st.savedEps || [];
-    const picks = rows.map((r, i) => [r, i]).filter(([r, i]) => canSave(r) && (only === null || i === only));
-    const say = (t) => { if (msg) msg.textContent = t; };
-    se.querySelectorAll("button[data-act=save-ep], button[data-act=save-all-ep]").forEach((b) => { b.disabled = true; });
+  async function saveEndpoints(rows, only) {
+    const box = M.$("ep-saved-box");
+    if (st.saving.running || !box) return;
+    const picks = rows.map((r, i) => [r, i]).filter(([r, i]) => canSave(r) && (only === null || i === only))
+      .map(([r, i]) => { const n = box.querySelector("input.ep-save-name[data-i='" + i + "']"); return [r, n ? n.value : r.suggest.name]; });
+    st.saving = { running: true, msg: "" };
+    paintSaving();
     let done = 0, err = "";
-    for (const [r, i] of picks) {
-      const box = se.querySelector("input.ep-save-name[data-i='" + i + "']");
-      const res = await runAdd(saveValues(r, box ? box.value : r.suggest.name));
-      if (!res.ok) { err = M.show(r.location, 200) + ": " + res.error; break; }
-      done += 1;
+    try {
+      for (const [r, name] of picks) {
+        const res = await runAdd(saveValues(r, name));
+        if (!res.ok) { err = M.show(r.location, 200) + ": " + res.error; break; }
+        done += 1;
+      }
+      st.saving.msg = err ? (done ? done + " saved; " : "") + err : done + " saved to endpoints.yaml";
+      paintSaving();
+      if (done) await load();                          // the buttons stay off until the new rows are drawn (W2)
+    } finally {
+      st.saving.running = false;
+      paintSaving();
     }
-    say(err ? (done ? done + " saved; " : "") + err : done + " saved to endpoints.yaml");
-    if (!err || done) await load(); else se.querySelectorAll("button[data-act=save-ep], button[data-act=save-all-ep]").forEach((b) => { b.disabled = false; });
   }
   async function runAdd(values) {
     const r = await M.api("POST", "/api/run", { path: ["endpoints", "add"], values });
@@ -1028,22 +1093,30 @@
       return;
     }
     host.append(h("p", { class: "muted small ep-offer" }, o.n + (o.n === 1 ? " probed endpoint is" : " probed endpoints are") + " not in endpoints.yaml. ",
-      h("a", { href: "#/discover/endpoints", text: "Save them in Discover → Endpoints", onclick: () => { st.jumpTo = "saved"; } })));
+      h("a", { href: epHash("saved"), text: "Save them in Discover → Endpoints → Saved endpoints" })));
   }
 
   function openSaved(key, label) {
     if (st.ctx && typeof st.ctx.showList === "function") st.ctx.showList({ loc: key, label: str(label) });
   }
 
-  function mount(container, ctx) {
+  // 0.42.0: short lines, not one paragraph
+  const ENDPOINTS_INTRO = [["What is listed", "the known endpoints (shipped ones and yours in `$MODELLENS_HOME/endpoints.yaml`), with the host details `mll endpoints lookup` kept."],
+                           ["Measured region", "the " + NOTE + ". A difference from the listed region is evidence, not a verdict."],
+                           ["Filter", "only filters the list; typing sends nothing."],
+                           ["Fetch host details", "runs at once in the console: DNS and RDAP queries to public registries, no key."]];
+
+  function mount(container, ctx, sub) {
     st.ctx = ctx;
     st.box = container;
+    st.sub = EP_TABS.some((t) => t[0] === sub) ? sub : "list";
+    if (!st.saving.running) st.saving.msg = "";
     const el = M.el;
     if (!st.view) st.view = loadView(storage());
     const sortSel = el("select", { id: "ep-sort", "aria-label": "sort endpoints" },
       COLS.map((c) => el("option", { value: c.key, text: "sort: " + c.label, selected: st.filter.sort === c.key })));
     sortSel.addEventListener("change", () => { st.filter.sort = sortSel.value; st.filter.desc = false; paint(); });
-    // 0.37.0: Cards/Table is one switch, the look of Statistics' "Show as table" and
+    // 0.37.0: Cards/Table is one switch, the look of Statistics' "Table view" and
     // the header's Dark switch (role switch, track and knob); on = Table; the stored choice keeps its 0.17.0 key and values
     const viewSw = el("button", { type: "button", id: "ep-view-switch", class: "switch", role: "switch",
                                   "aria-checked": st.view === "table" ? "true" : "false", title: "show the endpoints as a table instead of cards",
@@ -1058,24 +1131,24 @@
                               autocomplete: "off", spellcheck: "false", maxlength: "2048", value: st.filter.q });
     url.addEventListener("input", () => { st.filter.q = url.value; paint(); });
     url.addEventListener("keydown", (ev) => { if (ev.key === "Enter") ev.preventDefault(); });
-    container.append(el("h3", { text: "Endpoints" }),   // 0.24.0: inside Discover's panel
-      el("p", { class: "muted", text: "The known endpoints (shipped and $MODELLENS_HOME/endpoints.yaml) with the host details `mll endpoints " +
-        "lookup` kept. Measured region = the " + NOTE + "; a difference from the listed region is evidence, not a " +
-        "verdict. The filter box only filters; Fetch host details (DNS and RDAP queries to public registries, no key) runs at once in the console." }),
-      // 0.41.0: one sticky bar: filter, sort, Table view, fetch, and the jumps to each section
-      el("div", { id: "ep-navbar", class: "ep-navbar" },
-        el("div", { class: "actions ep-urlbox" }, el("label", { for: "ep-url", text: "Filter endpoints" }), url),
+    st.strip = M.subTabs(el, { id: "ep", label: "Endpoints sections", current: st.sub, onPick: chooseSub,
+                               tabs: EP_TABS.map(([id, label, controls]) => ({ id, label, controls })) });
+    container.append(M.titleTip(el, "h3", "Endpoints", ENDPOINTS_INTRO),   // 0.24.0: inside Discover's panel; 0.43.0: the intro behind the "?"
+      // 0.42.0: one sticky bar, the same as Free's: the sub-tabs, then the filter (All endpoints) and fetch
+      el("div", { id: "ep-nav", class: "sub-nav" }, st.strip.node,
+        el("div", { id: "ep-filterbox", class: "actions ep-urlbox" }, el("label", { for: "ep-url", text: "Filter endpoints" }), url),
         el("div", { class: "actions" }, sortSel, viewSw,
           el("button", { type: "button", text: "Fetch missing", title: FETCH_TITLE + " (endpoints without host details, or left unfinished)",
                          onclick: () => lookup({ all: true, only_new: true }) }),
           el("button", { type: "button", text: "Fetch all", title: FETCH_TITLE, onclick: () => lookup({ all: true }) }),
-          el("button", { type: "button", text: "Refresh", onclick: () => load() })),
-        el("nav", { class: "actions ep-jumps", "aria-label": "Endpoints sections" }, el("span", { class: "muted small", text: "Go to:" }),
-          JUMPS.map(([key, label]) => el("button", { type: "button", class: "small-btn", id: "ep-jump-" + key, text: label,
-                                                     onclick: () => jump(key) })))),
-      el("p", { id: "ep-msg", class: "muted" }),
-      el("div", { id: "ep-stats", class: "panel ep-stats-box" }),
-      el("div", { class: "ep-split" }, el("div", { id: "ep-out" }), el("aside", { id: "ep-detail", class: "ep-detail", hidden: true, "aria-label": "host details" })));
+          el("button", { type: "button", text: "Refresh", onclick: () => load() }))),
+      el("p", { id: "ep-msg", class: "muted" }), el("div", { id: "ep-wait" }),
+      el("div", { id: "ep-panel-list", class: "ep-split", role: "tabpanel", "aria-labelledby": "ep-tab-list" },
+        el("div", { id: "ep-out" }), el("aside", { id: "ep-detail", class: "ep-detail", hidden: true, "aria-label": "host details" })),
+      el("div", { id: "ep-stats", class: "panel ep-stats-box", role: "tabpanel", "aria-labelledby": "ep-tab-stats" }),
+      el("div", { id: "ep-saved-box", role: "tabpanel", "aria-labelledby": "ep-tab-saved" }));
+    showSub();
+    paintAll();                                        // the last read at once, then a fresh one
     return load();
   }
 
@@ -1276,8 +1349,8 @@
   }
 
   const out = { lookupValues, runLookup, hostFacts, hostBlock, hostLine, hostLineNodes, endpointRows, renderEndpoints, measuredText,
-                renderCards, hostSections, hostPane, jumpLabels, JUMPS, baseKey, saveOfferFor, saveOffer, shortUrl, typedTarget, loadEndpointsView: loadView, saveEndpointsView: saveView,
-                flag, countryName, ccText, endpointHaystack: haystack, statsSections, renderStats, ENDPOINT_STATS_KEY: STATS_KEY,
+                renderCards, hostSections, hostPane, ENDPOINTS_INTRO, EP_TABS, epHash, epSubLabels, baseKey, saveOfferFor, saveOffer, shortUrl, typedTarget, loadEndpointsView: loadView, saveEndpointsView: saveView,
+                flag, countryName, ccText, endpointHaystack: haystack, statsSections, renderStats,
                 statsModel, graphModel, mapModel, renderMap, MAP_BINS, measuredRegion, fetchTarget, emptyRow, ENDPOINT_COUNTRY_GROUPS: COUNTRY_GROUPS,
                 ENDPOINT_FETCH_TITLE: FETCH_TITLE, ENDPOINT_STATS_TABLE_KEY: TABLE_KEY,
                 ENDPOINTS_VIEW_KEY: VIEW_KEY, hlCode, mapHighlight, hlProps,

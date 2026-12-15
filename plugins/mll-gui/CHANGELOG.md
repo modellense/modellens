@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.43.0] - 2026-12-15
+- Input icons for free and anonymous models, public listings named by endpoint, and sub-tabs in New analysis.
+
+## [0.42.0] - 2026-12-15
+- Sub-tabs in Endpoints and clearer help.
+
 ## [0.41.0] - 2026-12-15
 - Help tips, easier navigation in Probe all and Endpoints, and a save offer after a probe.
 

@@ -65,8 +65,8 @@ test("AT3: every whole-view wait passes screen: true; index.html's placeholder i
 // ---------------------------------------------------------------- AT4 endpoints
 test("AT4: Endpoints always shows the screen lens while reading; the message line never says it is reading", () => {
   const ep = read("endpoints.js");
-  const load = ep.slice(ep.indexOf("async function load()"), ep.indexOf("async function showPane("));
-  assert.ok(/M\.loading\(M\.\$\("ep-out"\), "the known endpoints", \{ screen: true, label: "reading the known endpoints…" \}\)/.test(load));
+  const load = ep.slice(ep.indexOf("async function loadOnce()"), ep.indexOf("async function showPane("));
+  assert.ok(/M\.loading\(M\.\$\("ep-wait"\), "the known endpoints", \{ screen: true, label: "reading the known endpoints…" \}\)/.test(load));
   assert.ok(!/textContent = "reading the known endpoints…"/.test(load));
   assert.ok(!/st\.rows === null && M\.\$\("ep-out"\)/.test(load), "not only on the first load");
 });
@@ -108,10 +108,11 @@ test("D3: the analysis panel and the endpoint pane use the small lens with their
 // ---------------------------------------------------------------- review M1 (source level; the browser pass runs the paths)
 test("review M1: every exit of the Endpoints, Free and Watchlist reads clears the lens (cached list back, else removed)", () => {
   const ep = read("endpoints.js");
-  const load = ep.slice(ep.indexOf("async function load()"), ep.indexOf("function unwait()"));
-  const returns = load.match(/\breturn\b[^;]*;/g) || [];
-  assert.ok(returns.length >= 2 && returns.every((r) => /return unwait\(\);/.test(r)), "every early return of endpoints load() calls unwait()");
-  for (const [f, cached, box] of [["endpoints.js", "st.rows !== null", "ep-out"], ["free.js", "st.offers", "free-out"], ["watchlist.js", "st.doc", "wl-out"]]) {
+  // 0.42.0: Endpoints' lens has its own box above the sub-tab panels; one finally clears it on every exit and throw, once no
+  // read is running
+  const load = ep.slice(ep.indexOf("async function loadOnce()"), ep.indexOf("function paintAll()"));
+  assert.ok(/st\.reading \+= 1;\s+try \{/.test(load) && /\} finally \{\s+st\.reading -= 1;\s+const w = M\.\$\("ep-wait"\);\s+if \(w && st\.reading <= 0\) M\.clear\(w\);/.test(load), "endpoints load()");
+  for (const [f, cached, box] of [["free.js", "st.offers", "free-out"], ["watchlist.js", "st.doc", "wl-out"]]) {
     const js = read(f);
     const u = js.slice(js.indexOf("function unwait()"), js.indexOf("function unwait()") + 400);
     assert.ok(u.includes('M.$("' + box + '")') && u.includes("if (" + cached + ") paint(); else") && u.includes('querySelectorAll(".lens-load")'), f);

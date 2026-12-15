@@ -90,7 +90,9 @@ def list_doc(provider: str | None = None, source: str | None = None, all_: bool 
     that offer row, only when there is one), never twice. v0.54.0 (free vs anonymous): `offers` holds
     only free (no cost) rows, each with `anonymous` (None | "documented" | "measured"); `anonymous` holds the rows usable
     without a key that are not free (a tiers row with `free: false`), each with `anonymous` and, with `profiles`, `saved`
-    = [{id, name}] of the saved profiles it covers."""
+    = [{id, name}] of the saved profiles it covers. v0.62.0: every row has `inputs` ([{kind, state, source}] the
+    reference data lists for its model id; [] = unknown)."""
+    from ..inputs import offer_inputs, offer_view
     from .tiers import is_free
     check_source(source)
     srcs, offers, _ = fs.read()
@@ -101,8 +103,11 @@ def list_doc(provider: str | None = None, source: str | None = None, all_: bool 
     un_rows = [o for o in rows if not is_free(o) and anonymous_kind(o)]
     shown = list(dict.fromkeys(o["source"] for o in rows))
     as_of = max((str(o.get("last_checked") or "")[:10] for o in free_rows), default="")
-    pub = [{**public(o, srcs), "anonymous": anonymous_kind(o)} for o in free_rows]
-    un = [{**public(o, srcs), "anonymous": anonymous_kind(o)} for o in un_rows]
+    view, idx = offer_view() if free_rows or un_rows else (None, None)
+    row = lambda o: {**public(o, srcs), "anonymous": anonymous_kind(o),  # noqa: E731
+                     "inputs": [] if o["model"] == "all" else offer_inputs(o["model"], view, idx)}
+    pub = [row(o) for o in free_rows]
+    un = [row(o) for o in un_rows]
     doc = {"offers": pub, "anonymous": un, "attribution": attribution(srcs, offers, shown),
            "note": f"free per the listing on {as_of or 'no date'}; {WARNING}",
            "last_update": last_update(srcs)}           # v0.60.0: the GUI's "over a day old" notice

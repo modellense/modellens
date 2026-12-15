@@ -2,6 +2,9 @@
 
 All notable changes to ModelLens (core) are listed here. Plugins keep their own changelogs under `plugins/`.
 
+## [0.62.0] - 2026-12-15
+- Input types for free and anonymous models.
+
 ## [0.61.0] - 2026-12-15
 - One endpoint per base URL; small improvements to Probe all.
 

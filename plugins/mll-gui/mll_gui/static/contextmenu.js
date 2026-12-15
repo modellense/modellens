@@ -193,7 +193,7 @@
     return {
       open: [{ label: "Open", hint: o.onMap ? "↵" : undefined, run: go("overview") },
              tabs.filter((t) => TAB_ITEMS.includes(t.id)).map((t) => ({ label: "Open " + t.label, hint: String(t.n), run: go(t.id) }))],
-      compare: sel ? [{ label: "Compare with " + M.show(o.selName || sel, 30), run: () => { location.hash = M.compareHash(sel, id); } }] : [],
+      compare: sel ? [{ label: "Compare with " + (o.selLabel ? M.nameText(o.selLabel, 30) : M.show(o.selName || sel, 30)), run: () => { location.hash = M.compareHash(sel, id); } }] : [],
       forms: FORM_ITEMS.map((p) => actions.find((a) => a[1][0] === p)).filter(Boolean).map(form),
       copy: [{ label: "Copy ID", run: () => copy(id) }, m.location ? { label: m.kind === "endpoint" ? "Copy URL" : "Copy path", run: () => copy(m.location) } : null],
       guided: GUIDED[2].includes(m.kind) ? [{ label: GUIDED[0], cmd: "guided",

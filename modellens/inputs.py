@@ -10,6 +10,10 @@
 - text: listed, else yes when a chat was answered (the latest probe's counted replies or the anonymous check).
 
 `profile_inputs` returns [{kind, state: "yes"|"no", source: <refdata source name>|"measured"|"chat"}] in KINDS order.
+v0.62.0: `offer_inputs` gives the listed kinds of a model id alone (a free offer's row). A router's `:free` tag is no
+part of a model's name, so it is left out of the lookup; `profile_inputs` uses the same lookup for a profile without a
+reference model whose requested model ends in `:free` (its `deployment.reference_model` stays as it is).
+
 Pure: reads the profile and the reference view only, never raises, writes nothing. Evidence, not a verdict: a "no" is
 only ever measured.
 """
@@ -36,6 +40,42 @@ def ref_id_of(profile: Any) -> str | None:
         return None
     rid = rm.get("ref_id") if isinstance(rm, dict) else None
     return rid if isinstance(rid, str) and rid else None
+
+
+FREE_TAG = ":free"
+
+
+def ref_id_for(view: Any, model: Any, idx: dict | None = None) -> str | None:
+    """v0.62.0: the reference model of a bare model id: the id as it is, else without a trailing `:free`; None when the
+    reference data knows no single one. Never raises."""
+    if view is None or not isinstance(model, str) or not model.strip():
+        return None
+    from .refdata import match
+    names = [model] + ([model[:-len(FREE_TAG)]] if model.endswith(FREE_TAG) else [])
+    try:
+        for n in names:
+            rid = match.lookup(view, n, idx=idx)[0]
+            if rid is not None:
+                return rid
+    except Exception:  # noqa: BLE001 — never raises
+        pass
+    return None
+
+
+def offer_view() -> tuple[Any, dict | None]:
+    """v0.62.0: (the reference view, its index) read once for many `offer_inputs` calls; (None, None) when it cannot be
+    read."""
+    try:
+        from .refdata import match
+        v = _view()
+        return v, match.index(v)
+    except Exception:  # noqa: BLE001 — a damaged or locked refdata.sqlite: no listed kinds
+        return None, None
+
+
+def offer_inputs(model: Any, view: Any, idx: dict | None = None) -> list[dict]:
+    """v0.62.0: [{kind, state: "yes", source}] the reference data lists for a model id; [] when unknown."""
+    return [{"kind": k, "state": "yes", "source": s} for k, s in listed(view, ref_id_for(view, model, idx))]
 
 
 def listed(view: Any, ref_id: str | None, side: str = "input") -> list[tuple[str, str]]:
@@ -96,11 +136,15 @@ def profile_inputs(profile: Any, view: Any = None) -> list[dict]:
     """[{kind, state, source}] for a stored profile (see the module text); [] when nothing is known. Never raises."""
     try:
         rid = ref_id_of(profile)
-        if rid is not None and view is None:
+        hint = getattr(getattr(profile, "target", None), "model_hint", None)
+        tagged = rid is None and isinstance(hint, str) and hint.endswith(FREE_TAG)
+        if (rid is not None or tagged) and view is None:
             try:
                 view = _view()
             except Exception:  # noqa: BLE001 — a damaged or locked refdata.sqlite: no listed kinds
                 view = None
+        if tagged:
+            rid = ref_id_for(view, hint)
         lst = dict(listed(view, rid))
         meas = _measured(profile)
         chat = _chat_answered(profile)

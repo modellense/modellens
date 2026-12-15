@@ -147,7 +147,7 @@ test("D7: each Overview row's Field cell holds a disclosure whose summary is the
 test("AT8: displayName: name > model_hint > label > fallback; label true only for the label", () => {
   assert.deepStrictEqual(M.displayName({ name: "n", model_hint: "h", display_label: "public listing" }), { text: "n", label: false });
   assert.deepStrictEqual(M.displayName({ model_hint: "h", display_label: "public listing" }), { text: "h", label: false });
-  assert.deepStrictEqual(M.displayName({ display_label: "public listing", model_id: "0123456789ab" }, "id"), { text: "public listing", label: true });
+  assert.deepStrictEqual(M.displayName({ display_label: "public listing", model_id: "0123456789ab" }, "id"), { text: "public listing", label: true, title: M.NAME_LABEL_TITLE });   // 0.43.0: + its title
   assert.deepStrictEqual(M.displayName({ model_id: "0123456789ab" }, "0123456789ab"), { text: "0123456789ab", label: false });
   assert.deepStrictEqual(M.displayName({}), { text: "(no name)", label: false });
   assert.deepStrictEqual(M.displayName(null, "x"), { text: "x", label: false });
