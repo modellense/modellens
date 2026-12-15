@@ -691,6 +691,21 @@ def location_key(url: Any) -> str | None:
     return f"{scheme}://{host}{keep}{path}" + (f"?{u.query}" if u.query else "")
 
 
+def base_key(url: Any, api_style: str | None = None) -> str | None:
+    """mll-gui 0.41.0: `location_key` of the base URL after a full chat path is cut, so `…/v1` and
+    `…/v1/chat/completions` (or `:443`) are one endpoint. The key Saved endpoints, saved counts, `endpoints add` and the
+    catalogue's duplicate sets compare by. Style-free on purpose: only the OpenAI `/chat/completions` and
+    the Anthropic `/v1/messages` paths are cut, whatever `api_style` says, so every caller gets the same key with or without
+    a stored style (`service.target_identity` keeps the families' own cut for `--targets`)."""
+    return location_key(base_of(url) if isinstance(url, str) else url)
+
+
+def base_of(url: str) -> str:
+    """`base_key`'s cut as a URL: the base when `url` is a full OpenAI or Anthropic chat URL, else `url` unchanged."""
+    cut = chat_url_base(url, None) or chat_url_base(url, "anthropic")
+    return cut if cut is not None else url
+
+
 def check_stored_location(profile: Any) -> None:
     """v0.43.3 (review M2): before any plan or print that uses a stored endpoint profile's location."""
     t = getattr(profile, "target", None)

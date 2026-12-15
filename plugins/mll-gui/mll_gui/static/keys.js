@@ -34,7 +34,7 @@
     // other fields it only leaves the field (a second Esc then toggles)
     if (ev.key === "Escape") {
       if (ev.targetId === "search") return null;
-      return typing ? { action: "blur" } : { action: "toggleConsole" };
+      return typing || ev.helpTip ? { action: "blur" } : { action: "toggleConsole" };   // 0.41.0: Esc hides a focused "?" tip
     }
     if (typing) return null;
     const k = ev.key;
@@ -86,6 +86,7 @@
     if (view === undefined) { try { view = M.parseHash && root.location ? M.parseHash(root.location.hash).view : null; } catch (err) { view = null; } }
     return { key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, targetTag: tag,
              targetEditable: editable, confirmOpen, targetId: typeof t.id === "string" ? t.id : "",
+             helpTip: Boolean(t.classList && typeof t.classList.contains === "function" && t.classList.contains("help-tip")),
              mod: platformMod(e, platform), paletteOpen, serverDown, dialogOpen, view: view || null, repeat: Boolean(e.repeat) };
   }
 

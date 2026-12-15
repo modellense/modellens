@@ -80,6 +80,16 @@ def _field_count(p) -> int:
         return 0
 
 
+def endpoint_key(location) -> str | None:
+    """0.41.0: the core's `endpoint_base_key` (style-free: a full chat URL counts as its base, so `…/v1`
+    and `…/v1/chat/completions` are one endpoint), else `location_key` on an older core."""
+    fn = getattr(plugin_api, "endpoint_base_key", None)
+    if fn is not None:
+        return fn(location)
+    lk = getattr(plugin_api, "location_key", None)
+    return lk(location) if lk is not None else None
+
+
 def duplicate_sets(rows: list[dict]) -> list[dict]:
     """0.17.0 (review M5): sets of >= 2 catalogue rows with the same kind and target, from stored values only.
     Endpoints: the same `norm_url` base and the same model hint (None only with None); files: the same stored location
@@ -90,7 +100,7 @@ def duplicate_sets(rows: list[dict]) -> list[dict]:
     groups: dict = {}
     for r in rows:
         if r.get("kind") == "endpoint":
-            base = norm_url(r.get("location"))
+            base = endpoint_key(r.get("location")) or norm_url(r.get("location"))   # 0.41.0: a chat URL = its base
             if base is None:
                 continue
             key = ("endpoint", base, r.get("model_hint") or None)
@@ -462,7 +472,7 @@ def saved_endpoint_rows(store, lock, endpoints: list[dict]) -> tuple[dict | None
     the "Saved endpoints" rows: [{location, location_key, saved}] for the keys no listed endpoint has), or (None, None) on
     an older core. Only the store's `list` is read (kind and location of each row), under the one lock."""
     count = getattr(plugin_api, "endpoint_saved_counts", None)
-    key = getattr(plugin_api, "location_key", None)
+    key = endpoint_key if getattr(plugin_api, "location_key", None) is not None else None
     if count is None or key is None:
         return None, None
     with lock:
@@ -472,10 +482,16 @@ def saved_endpoint_rows(store, lock, endpoints: list[dict]) -> tuple[dict | None
     counts = count([_Row(loc) for loc in locs])
     listed = {key(clean_location(e.get("base_url"))) for e in endpoints}
     shown: dict = {}
+    base = getattr(plugin_api, "location_key", None)
     for loc in locs:
         k = key(loc)
-        if k and k not in listed and k not in shown:
-            shown[k] = loc
+        if not k or k in listed:
+            continue
+        # 0.41.0 (work check 2026-12-15): the row shows, and Save writes, the base: a stored spelling that is a base,
+        # else the base key itself (a URL: the chat path cut, default port and trailing `/` dropped), never a chat URL
+        is_base = base is not None and base(loc) == k
+        if k not in shown or (is_base and shown[k] == k):
+            shown[k] = loc if is_base else k
     saved = [{"location": loc, "location_key": k, "saved": int(counts.get(k, 0))} for k, loc in shown.items()]
     suggest = getattr(plugin_api, "endpoint_suggestions", None)       # core 0.60.0: Save to endpoints.yaml
     if suggest is not None and saved:
@@ -659,9 +675,8 @@ class Workbench:
                     out[-1]["special"] = spec
                 if hit[14]:                      # 0.35.0 (S5): the input kinds, only when something is known
                     out[-1]["inputs"] = hit[14]
-                lk = getattr(plugin_api, "location_key", None)
-                if lk is not None and r["kind"] == "endpoint":   # 0.35.0: the Endpoints view's "saved" filter
-                    k = lk(clean_location(r["location"]))
+                if r["kind"] == "endpoint":   # 0.35.0: the Endpoints view's "saved" filter; 0.41.0: the base's key
+                    k = endpoint_key(clean_location(r["location"]))
                     if k:
                         out[-1]["location_key"] = k
         # 0.17.0: duplicate sets from the stored values of these rows (no file-system access)

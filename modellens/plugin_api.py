@@ -302,7 +302,7 @@ def special_categories(profile, ctx: dict | None = None, rules=None, runs=None) 
 
 
 def endpoint_saved_counts(profiles) -> dict:
-    """v0.54.0 (api 2 addition, read-only): {`endpoint.location_key(location)`: number of the given
+    """v0.54.0 (api 2 addition, read-only; v0.61.0: keyed by `endpoint.base_key`): {key: number of the given
     stored endpoint profiles there} (the caller passes the catalogue's profiles; the Endpoints view looks a known
     endpoint up by `location_key` of its URL). Never raises; reads no store."""
     from . import special
@@ -313,7 +313,7 @@ def endpoint_saved_counts(profiles) -> dict:
 
 
 def endpoint_suggestions(store) -> dict:
-    """v0.60.0 (api 2 addition, read-only): {`location_key`: suggested endpoints.yaml entry} for the
+    """v0.60.0 (api 2 addition, read-only; v0.61.0: keyed by `endpoint.base_key`): {key: suggested entry} for the
     stored endpoint profiles no known endpoint names: `name`, `base_url`, `api_style`, `auth`, `local`, `problem` (None or
     why `mll endpoints add` would refuse it). Reads the given store only; never raises ({} on any failure)."""
     from . import endpoints
@@ -330,6 +330,16 @@ def location_key(url) -> str | None:
     from .detectors.endpoint import location_key as lk
     try:
         return lk(url)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def endpoint_base_key(url) -> str | None:
+    """v0.61.0 (api 2 addition, read-only): `endpoint.base_key`: `location_key` after a full OpenAI/Anthropic chat path is
+    cut (style-free), the key of `endpoint_saved_counts` and `endpoint_suggestions`. None for anything it cannot read."""
+    from .detectors.endpoint import base_key
+    try:
+        return base_key(url)
     except Exception:  # noqa: BLE001
         return None
 

@@ -175,11 +175,31 @@
     const o = opts && typeof opts === "object" ? opts : {};
     const w = typeof what === "string" && what.trim() ? " " + what.trim() : "";
     const text = typeof o.label === "string" && o.label.trim() ? o.label : "Loading" + w + "…";
-    return h("div", { class: o.screen ? "lens-load screen" : "lens-load", role: "status" },
+    return h(o.inline ? "span" : "div", { class: o.screen ? "lens-load screen" : (o.inline ? "lens-load inline" : "lens-load"), role: "status" },   // 0.41.0: inline
       sv("svg", { class: "lens-mark", viewBox: "0 0 240 240", "aria-hidden": "true", focusable: "false" },
          LENS.map(([tag, a]) => sv(tag, Object.assign({}, a)))),
       h("span", { class: "lens-text", text }));
   }
+  // 0.41.0: help as a "?" next to a field, its text shown on hover or keyboard focus instead of
+  // standing in the page. `h` is el() (or a test's builder); the text stays in the DOM (screen readers read it through
+  // aria-describedby). Returns null for no text.
+  let tipSeq = 0;
+  function helpTip(h, text, opts) {
+    const t = typeof text === "string" ? text.trim() : "";
+    if (!t) return null;
+    const o = opts && typeof opts === "object" ? opts : {};
+    const id = "help-tip-" + (++tipSeq);
+    const pop = h("span", { class: "help-pop" + (o.popClass ? " " + o.popClass : ""), role: "tooltip", id, text: t });
+    return h("span", { class: "help-tip", tabindex: "0", "aria-label": o.label || "Help", "aria-describedby": id },   // Esc blurs it (keys.js)
+             h("span", { class: "help-q", "aria-hidden": "true", text: "?" }), pop);
+  }
+
+  // a field's label with its "?" (no tip: the label alone, as before)
+  function fieldHead(h, label, text) {
+    const tip = helpTip(h, text);
+    return tip ? h("div", { class: "field-head" }, label, tip) : label;
+  }
+
   // the page's SVG builder for the lens (createElementNS; never a style, href or string handler)
   const SVGNS = ["http", "//www.w3.org/2000/svg"].join(":");
   function svgNode(tag, props, ...kids) {
@@ -314,7 +334,7 @@
   }
   const out = { MAX_TEXT, show, isModelId, modelHash, compareHash, okHref, okMedia, okDownload, pct, confidence, longCell, evTable, el, $, clear, api, setStyleHeight,
                 REPLAY_TITLE, REPLAY_OFF, splashOn, brandTitle, replaySplash,
-                NAME_LABEL_TITLE, displayName, nameProps, homePath, loadingTree, loading, svgNode,
+                NAME_LABEL_TITLE, displayName, nameProps, homePath, loadingTree, loading, svgNode, helpTip, fieldHead,
                 svgEl, INPUT_KINDS, INPUT_LEGEND, inputItems, inputLabel, inputIcons, inputText, ON_MAP_TITLE, onMapLink,
                 warningText, ackId, tickedCount, tickHeading, tickHint, slotStart, staleText, staleNotice, STALE_SENDS,
                 staleHidden };

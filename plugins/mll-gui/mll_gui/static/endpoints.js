@@ -380,7 +380,7 @@
   function renderSavedEndpoints(h, rows) {
     if (!rows.length) return null;
     const any = rows.some(canSave);
-    return h("section", { class: "ep-saved" },
+    return h("section", { class: "ep-saved", id: "ep-saved" },
       h("h4", { text: "Saved endpoints" }),
       h("p", { class: "muted small", text: "Endpoints you probed that no endpoints.yaml names. Nothing is sent when they are shown." +
                                             (any ? " Save one to keep it if modellens.db is lost." : "") }),
@@ -448,6 +448,7 @@
     st.stats = s.status === 200 && s.data && s.data.available ? s.data.doc : null;
     st.statsMsg = s.status === 200 && s.data && !s.data.available ? str(s.data.reason) : s.status !== 200 ? "statistics: " + str(s.data && s.data.error) : "";
     paint();
+    if (st.jumpTo) { const k = st.jumpTo; st.jumpTo = null; jump(k); }      // 0.41.0: "Save them" from a probe's offer
   }
 
   // 0.28.1 (review M1): an early exit never leaves the lens: the cached rows come back, else the lens goes
@@ -877,7 +878,7 @@
     if (st.statsTable === null) st.statsTable = loadTable(storage());
     const asTable = M.el("button", { type: "button", class: "switch", role: "switch", "aria-checked": st.statsTable ? "true" : "false",
       title: "show every chart as a table (screen readers)", onclick: () => { st.statsTable = !st.statsTable; saveTable(storage(), st.statsTable); paintStats(); } },
-      M.el("span", { class: "track", "aria-hidden": "true" }, M.el("span", { class: "knob" })), M.el("span", { text: "Show as table" }));
+      M.el("span", { class: "track", "aria-hidden": "true" }, M.el("span", { class: "knob" })), M.el("span", { text: "Table view" }));   // 0.41.0: was "Show as table"
     box.append(M.el("div", { class: "ep-stats-head" }, toggle, st.statsOpen ? asTable : null));
     if (!st.statsOpen) return;
     if (!st.stats) { box.append(M.el("p", { class: "muted small", text: M.show(st.statsMsg || "no statistics yet: fetch host details first", 300) })); return; }
@@ -885,10 +886,36 @@
       M.el("p", { class: "muted small", text: "Countries and cities: the " + NOTE + ". Shared infrastructure and differences are evidence, not a verdict." }));
   }
 
+  // 0.41.0: the sticky bar's jump buttons: Statistics and map, Endpoints, Saved endpoints. A jump opens
+  // Statistics when it is closed and scrolls the section to just under the bar (scroll-margin from the bar's height).
+  const JUMPS = [["stats", "Statistics and map", "ep-stats"], ["list", "Endpoints", "ep-out"], ["saved", "Saved endpoints", "ep-saved"]];
+  function jumpLabels(total, shown, saved) {
+    return { stats: "Statistics and map", list: "Endpoints (" + (shown === total ? total : shown + " of " + total) + ")",
+             saved: "Saved endpoints (" + saved + ")" };
+  }
+  function jump(key) {
+    if (key === "stats" && !st.statsOpen) { st.statsOpen = true; saveStatsOpen(storage(), true); paintStats(); }
+    const target = M.$((JUMPS.find((j) => j[0] === key) || [])[2]);
+    const bar = M.$("ep-navbar");
+    if (!target) return;
+    if (bar) target.style.scrollMarginTop = (bar.offsetHeight + 8) + "px";
+    target.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+  function paintJumps(view) {
+    const labels = jumpLabels(st.rows.length, view.rows.length + (view.rest || 0), (st.savedEps || []).length);
+    for (const [key] of JUMPS) {
+      const b = M.$("ep-jump-" + key);
+      if (!b) continue;
+      b.textContent = labels[key];
+      b.disabled = key === "saved" && !(st.savedEps || []).length;
+    }
+  }
+
   function paint() {
     if (!st.box || !st.rows) return;
     paintStats();
     const view = endpointRows(st.rows, st.filter, st.stats);
+    paintJumps(view);
     const out = M.clear(M.$("ep-out"));
     out.append(M.el("p", { class: "muted", text: view.rows.length + " of " + st.rows.length + " endpoints" +
       (view.rest ? " (" + view.rest + " more: narrow the filter)" : "") }));
@@ -953,6 +980,57 @@
       if (g.data.done) return g.data.exit === 0 ? { ok: true } : { ok: false, error: M.show(err || ("exit " + g.data.exit), 300) };
     }
   }
+  // 0.41.0 (+ review M4): after a probe, an offer to keep the endpoint in endpoints.yaml.
+  // `baseKey` is the core's `endpoint.base_key` rule for display matching only (the server decides what is saved):
+  // scheme/host case folded, default port and one trailing "/" dropped, a full OpenAI or Anthropic chat path cut.
+  function baseKey(url) {
+    const m = /^(https?):\/\/(\[[0-9A-Fa-f:.]+\]|[^/:?#[\]@\s]+)(?::(\d{1,5}))?([^?#]*)$/i.exec(str(url).trim());
+    if (!m) return null;
+    const scheme = m[1].toLowerCase();
+    const port = m[3] && !((scheme === "https" && m[3] === "443") || (scheme === "http" && m[3] === "80")) ? ":" + m[3] : "";
+    let path = m[4].endsWith("/") ? m[4].slice(0, -1) : m[4];
+    if (path.endsWith("/chat/completions")) path = path.slice(0, -"/chat/completions".length);
+    else if (path.endsWith("/v1/messages")) path = path.slice(0, -"/messages".length);
+    return scheme + "://" + m[2].toLowerCase() + port + path;
+  }
+  // which offer to make: {kind: "one", row} for a typed URL that is a savable Saved endpoints row, {kind: "some", n} when
+  // other probed endpoints are unnamed, else null (a NAME is in endpoints.yaml already)
+  function saveOfferFor(rows, typed) {
+    const list = Array.isArray(rows) ? rows : [];
+    const k = /^https?:\/\//i.test(str(typed).trim()) ? baseKey(typed) : null;
+    const row = k ? list.find((r) => r.location_key === k || baseKey(r.location) === k) : null;
+    if (row && canSave(row)) return { kind: "one", row };
+    return list.length ? { kind: "some", n: list.length } : null;
+  }
+  // draws the offer into `host` (replacing what was there); nothing is written without the Save click
+  async function saveOffer(host, typed, opts) {
+    if (!host) return;
+    M.clear(host);
+    const r = await M.api("GET", "/api/reads/endpoints");
+    if (r.status !== 200 || (opts && typeof opts.current === "function" && !opts.current())) return;   // review m6
+    const rows = savedEndpointRows(r.data);
+    const o = saveOfferFor(rows, typed);
+    if (!o) return;
+    const h = M.el;
+    if (o.kind === "one") {
+      const name = h("input", { type: "text", class: "ep-save-name", value: str(o.row.suggest.name), maxlength: "40",
+                                spellcheck: "false", "aria-label": "Name in endpoints.yaml" });
+      const say = h("span", { class: "muted small", role: "status" });
+      const btn = h("button", { type: "button", class: "small-btn", text: "Save to endpoints.yaml", title: SAVE_TITLE,
+        onclick: async () => {
+          btn.disabled = true;
+          const res = await runAdd(saveValues(o.row, name.value));
+          say.textContent = res.ok ? "saved as " + M.show(name.value.trim(), 40) + ": `mll probe " + M.show(name.value.trim(), 40) + "` works now" : res.error;
+          if (!res.ok) btn.disabled = false;
+        } });
+      host.append(h("div", { class: "panel ep-offer" }, h("p", {}, "Not in endpoints.yaml: " + M.show(o.row.location, 300) + ". ",
+        "Keep it under a name (written to your endpoints.yaml, no key, nothing sent):"), h("div", { class: "actions" }, name, btn, say)));
+      return;
+    }
+    host.append(h("p", { class: "muted small ep-offer" }, o.n + (o.n === 1 ? " probed endpoint is" : " probed endpoints are") + " not in endpoints.yaml. ",
+      h("a", { href: "#/discover/endpoints", text: "Save them in Discover → Endpoints", onclick: () => { st.jumpTo = "saved"; } })));
+  }
+
   function openSaved(key, label) {
     if (st.ctx && typeof st.ctx.showList === "function") st.ctx.showList({ loc: key, label: str(label) });
   }
@@ -984,12 +1062,17 @@
       el("p", { class: "muted", text: "The known endpoints (shipped and $MODELLENS_HOME/endpoints.yaml) with the host details `mll endpoints " +
         "lookup` kept. Measured region = the " + NOTE + "; a difference from the listed region is evidence, not a " +
         "verdict. The filter box only filters; Fetch host details (DNS and RDAP queries to public registries, no key) runs at once in the console." }),
-      el("div", { class: "actions ep-urlbox" }, el("label", { for: "ep-url", text: "Filter endpoints" }), url),
-      el("div", { class: "actions" }, sortSel, viewSw,
-        el("button", { type: "button", text: "Fetch missing", title: FETCH_TITLE + " (endpoints without host details, or left unfinished)",
-                       onclick: () => lookup({ all: true, only_new: true }) }),
-        el("button", { type: "button", text: "Fetch all", title: FETCH_TITLE, onclick: () => lookup({ all: true }) }),
-        el("button", { type: "button", text: "Refresh", onclick: () => load() })),
+      // 0.41.0: one sticky bar: filter, sort, Table view, fetch, and the jumps to each section
+      el("div", { id: "ep-navbar", class: "ep-navbar" },
+        el("div", { class: "actions ep-urlbox" }, el("label", { for: "ep-url", text: "Filter endpoints" }), url),
+        el("div", { class: "actions" }, sortSel, viewSw,
+          el("button", { type: "button", text: "Fetch missing", title: FETCH_TITLE + " (endpoints without host details, or left unfinished)",
+                         onclick: () => lookup({ all: true, only_new: true }) }),
+          el("button", { type: "button", text: "Fetch all", title: FETCH_TITLE, onclick: () => lookup({ all: true }) }),
+          el("button", { type: "button", text: "Refresh", onclick: () => load() })),
+        el("nav", { class: "actions ep-jumps", "aria-label": "Endpoints sections" }, el("span", { class: "muted small", text: "Go to:" }),
+          JUMPS.map(([key, label]) => el("button", { type: "button", class: "small-btn", id: "ep-jump-" + key, text: label,
+                                                     onclick: () => jump(key) })))),
       el("p", { id: "ep-msg", class: "muted" }),
       el("div", { id: "ep-stats", class: "panel ep-stats-box" }),
       el("div", { class: "ep-split" }, el("div", { id: "ep-out" }), el("aside", { id: "ep-detail", class: "ep-detail", hidden: true, "aria-label": "host details" })));
@@ -1193,7 +1276,7 @@
   }
 
   const out = { lookupValues, runLookup, hostFacts, hostBlock, hostLine, hostLineNodes, endpointRows, renderEndpoints, measuredText,
-                renderCards, hostSections, hostPane, shortUrl, typedTarget, loadEndpointsView: loadView, saveEndpointsView: saveView,
+                renderCards, hostSections, hostPane, jumpLabels, JUMPS, baseKey, saveOfferFor, saveOffer, shortUrl, typedTarget, loadEndpointsView: loadView, saveEndpointsView: saveView,
                 flag, countryName, ccText, endpointHaystack: haystack, statsSections, renderStats, ENDPOINT_STATS_KEY: STATS_KEY,
                 statsModel, graphModel, mapModel, renderMap, MAP_BINS, measuredRegion, fetchTarget, emptyRow, ENDPOINT_COUNTRY_GROUPS: COUNTRY_GROUPS,
                 ENDPOINT_FETCH_TITLE: FETCH_TITLE, ENDPOINT_STATS_TABLE_KEY: TABLE_KEY,

@@ -281,6 +281,8 @@
 
   // 0.28.1 (review M1): an early exit never leaves the lens: the stored offers come back, else the lens goes
   function unwait() {
+    const msg = M.$("free-msg");
+    if (msg && msg.querySelectorAll) msg.querySelectorAll(".lens-load.inline").forEach((x) => x.remove());
     const out = M.$("free-out");
     if (!out || !out.querySelector(".lens-load")) return;
     if (st.offers) paint(); else out.querySelectorAll(".lens-load").forEach((x) => x.remove());
@@ -291,6 +293,9 @@
   async function loadOnce(peek) {
     const msg = M.$("free-msg");
     if (!peek) {
+      // 0.41.0: a lens beside the status line for the whole read (also over rows shown from the last
+      // read); every exit below replaces the line's content, and unwait() removes it on a throw
+      if (msg) M.loading(msg, "free models", { inline: true, label: "free list: reading the stored offers…" });
       const s = await M.slotStart(M, "free-list", true, (b) => { msg.textContent = "waiting: " + M.show(b, 200) + " is running…"; });
       if (s.status === 429) { msg.textContent = "waiting: " + M.show(s.data.busy, 200) + " is running (Refresh again)"; return; }
       if (s.status !== 200) { msg.textContent = M.show(s.data.error); return; }

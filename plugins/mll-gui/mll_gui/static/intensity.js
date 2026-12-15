@@ -73,16 +73,19 @@
   // o: {id, value, onchange, label}; the wrapper holds the select and the hint line (the chosen level in words)
   function node(h, o) {
     const v = level(o.value) || 0;
-    const hint = h("p", { class: "muted small int-hint", text: levelText(v) });
+    // 0.41.0: the level's text behind a "?" (hover or focus), no longer a paragraph in the page
+    // the tip as M.helpTip builds it (one look); its text node is kept to follow the chosen level
+    const tip = M.helpTip(h, levelText(v), { popClass: "int-hint", label: "What this level sends" });
+    const hint = tip.kids ? tip.kids[tip.kids.length - 1] : tip.lastChild;     // the pop (a test's builder or the DOM)
     const sel = h("select", { id: o.id, class: "int-select", title: levelText(v), "aria-label": o.label || "probe intensity",
                               onchange: (ev) => {
                                 const t = ev.currentTarget, n = level(t.value) || 0;
                                 t.title = levelText(n);
-                                hint.textContent = levelText(n);
+                                if (hint) hint.textContent = levelText(n);
                                 if (o.onchange) o.onchange(n, ev);
                               } },
       [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => h("option", { value: String(n), title: levelText(n), text: optionLabel(n), selected: n === v })));
-    return h("div", { class: "int-ctl" }, sel, hint);
+    return h("div", { class: "int-ctl" }, sel, tip);
   }
   function read(sel) { return sel ? (level(sel.value) || 0) : 0; }
   // a probe's values with the control's level (0 = the key left out); the caller's object is never changed

@@ -253,6 +253,7 @@ def entry_for_profile(p: Any, taken: set) -> dict:
     `none`, else the style's header) and a suggested name; `problem` says why it cannot be saved (never a key)."""
     from .detectors import endpoint as ep
     loc = str(p.target.location or "")
+    loc = ep.base_of(loc)                                          # save the base, never a full chat URL (= base_key)
     style = ep.style_for(loc, p.target.api_style)
     hdr = ep.stored_auth_header(p)
     auth = "none" if hdr == ep.NO_AUTH else (hdr if hdr in AUTHS else ("x-api-key" if style == "anthropic" else "bearer"))
@@ -283,13 +284,13 @@ def unnamed(profiles: list) -> list[dict]:
     (the newest profile decides style and auth), each with a suggested entry."""
     from .detectors import endpoint as ep
     eps, _ = load()
-    named = {ep.location_key(e.base_url) for e in eps}
+    named = {ep.base_key(e.base_url) for e in eps}
     taken = {e.name for e in eps}
     seen: dict = {}
     for p in sorted(profiles, key=lambda x: str(getattr(x, "updated_at", "")), reverse=True):
         if p.target.kind != "endpoint":
             continue
-        k = ep.location_key(str(p.target.location or ""))
+        k = ep.base_key(str(p.target.location or ""))   # a full chat URL counts as its base
         if not k or k in named or k in seen:
             continue
         e = entry_for_profile(p, taken)
@@ -313,7 +314,7 @@ def add(entries: list[dict], *, dry_run: bool = False) -> list[dict]:
     from .paths import mll_home
     eps, _ = load()
     names = {e.name for e in eps}
-    keys_ = {ep.location_key(e.base_url) for e in eps}
+    keys_ = {ep.base_key(e.base_url) for e in eps}
     out = []
     for e in entries:
         e = {k: e.get(k) for k in ("name", "base_url", "api_style", "auth", "local")}
@@ -323,7 +324,7 @@ def add(entries: list[dict], *, dry_run: bool = False) -> list[dict]:
             raise ValueError(f"endpoint {str(e.get('name'))[:40]!r}: {why}")
         if e["name"] in names:
             raise ValueError(f"endpoint {e['name']!r}: the name is already known (shipped or in your endpoints.yaml)")
-        k = ep.location_key(e["base_url"])
+        k = ep.base_key(e["base_url"])   # `…/v1/chat/completions` is the endpoint `…/v1` names
         if k in keys_:
             raise ValueError(f"endpoint {e['name']!r}: an endpoint already names this URL")
         names.add(e["name"])

@@ -2,6 +2,9 @@
 
 All notable changes to ModelLens (core) are listed here. Plugins keep their own changelogs under `plugins/`.
 
+## [0.61.0] - 2026-12-15
+- One endpoint per base URL; small improvements to Probe all.
+
 ## [0.60.1] - 2026-12-14
 - More known endpoints and reference prices.
 

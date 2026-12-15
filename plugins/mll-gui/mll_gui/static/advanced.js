@@ -684,8 +684,7 @@ function showForm(c) {
     const lb = fieldLabel(f);
     const label = el("label", { for: "f-" + f.name, text: lb.text + (f.required ? " *" : "") },
                      lb.optional ? el("span", { class: "opt", text: " (optional)" }) : null);
-    box.append(el("div", { class: "field", id: "fld-" + f.name }, label, inputFor(f, c),
-                  f.help ? el("div", { class: "hint", text: helpText(f.help) }) : null));
+    box.append(el("div", { class: "field", id: "fld-" + f.name }, M.fieldHead(el, label, f.help ? helpText(f.help) : null), inputFor(f, c)));     // 0.41.0: help on hover
   }
   box.addEventListener("input", formChanged);
   box.addEventListener("change", formChanged);

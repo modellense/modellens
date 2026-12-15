@@ -23,6 +23,7 @@ from .detectors import endpoint as ep
 MAX_LINES = 256                  # cli.TARGETS_MAX
 MAX_BYTES = 60 * 1024            # mll-gui's TARGETS_MAX (below the core's 64 KiB)
 VERSION = 1
+DUPS_SHOWN = 50                  # mll-gui 0.41.0: duplicate rows named (the count is always whole)
 SKIP_REASONS = ("imported", "unclean", "duplicate", "nothing_keyless", "not_endpoint")
 
 
@@ -103,6 +104,48 @@ def _cut(lines: list[str]) -> list[list[str]]:
     return out
 
 
+def _part_hosts(lines: list) -> list[dict]:
+    """[{host, lines}] of a part, most lines first: the host name, `:port` only when not the scheme's default, an IPv6
+    address in brackets."""
+    seen: dict[str, int] = {}
+    for ln in lines:
+        ho = origin(ln.split(" ", 1)[0])
+        if ho:
+            name = f"[{ho[1]}]" if ":" in ho[1] else ho[1]
+            h = name + ("" if ho[2] == (443 if ho[0] == "https" else 80) else f":{ho[2]}")
+        else:
+            h = "?"
+        seen[h] = seen.get(h, 0) + 1
+    return [{"host": h, "lines": n} for h, n in sorted(seen.items(), key=lambda x: (-x[1], x[0]))]
+
+
+def _cut_hosts(lines: list[str]) -> list[list[str]]:
+    """mll-gui 0.41.0: `_cut`, keeping a host's lines in one part where they fit: hosts in origin order;
+    a host that does not fit in the part being filled starts the next part; only a host bigger than a part is cut across
+    parts (from a part of its own)."""
+    groups: dict[str, list[str]] = {}
+    for ln in sorted(lines):
+        o = origin(ln.split(" ", 1)[0])
+        groups.setdefault(origin_text(o) if o else "", []).append(ln)
+    out, cur, size = [], [], 0
+    for key in sorted(groups):
+        g = groups[key]
+        gb = sum(len(x.encode("utf-8")) + 1 for x in g)
+        if cur and (len(cur) + len(g) > MAX_LINES or size + gb > MAX_BYTES):
+            out.append(cur)
+            cur, size = [], 0
+        for ln in g:
+            b = len(ln.encode("utf-8")) + 1
+            if cur and (len(cur) >= MAX_LINES or size + b > MAX_BYTES):
+                out.append(cur)
+                cur, size = [], 0
+            cur.append(ln)
+            size += b
+    if cur:
+        out.append(cur)
+    return out
+
+
 def measured_with_key(p) -> bool:
     """eligible for the key only when mll measured this profile with a key (a keyed stage's evidence,
     source `endpoint:`), and it is neither keyless-only nor stored `auth: none`."""
@@ -135,7 +178,8 @@ def build(lens, *, keyed: bool = True, key: str | None = None, hosts=()) -> dict
     key_elsewhere = 0
     ticked = {str(h) for h in hosts or ()}
     candidates: dict[str, int] = {}
-    seen: set = set()
+    seen: dict = {}
+    dups: list[dict] = []                 # mll-gui 0.41.0: which profile each duplicate repeats
     anon: dict[str, list[str]] = {}
     keyed_groups: dict[tuple, list[str]] = {}
     profiles = 0
@@ -165,8 +209,11 @@ def build(lens, *, keyed: bool = True, key: str | None = None, hosts=()) -> dict
         dup = target_identity(loc, model, style)       # v0.60.0: the CLI's own rule, after the chat-path cut
         if o is None or dup in seen:
             skipped["duplicate" if o is not None else "unclean"] += 1
+            if o is not None and len(dups) < DUPS_SHOWN:
+                k = seen[dup]
+                dups.append({"id": p.id, "location": loc, "model": model, "kept": k[0], "kept_location": k[1]})
             continue
-        seen.add(dup)
+        seen[dup] = (p.id, loc)
         eligible = use_key and measured_with_key(p)
         picked = km.pick(loc, env_value=env or "") if eligible else None   # stored bindings only: the CLI part picks the same
         if eligible and env and (picked is None or picked.var == km.ENV):
@@ -185,7 +232,8 @@ def build(lens, *, keyed: bool = True, key: str | None = None, hosts=()) -> dict
     from . import chatcheck
     parts = []
     for style in sorted(anon):
-        for chunk in _cut(anon[style]):
+        # mll-gui 0.41.0: lines of one host stay together, so a part holds a few hosts, not all of them
+        for chunk in _cut_hosts(anon[style]):
             parts.append({"kind": "anonymous", "style": style, "origin": None, "auth_header": None, "lines": chunk,
                           "chat_ok": style in chatcheck.STYLES})
     for (o, style, header) in sorted(keyed_groups, key=lambda g: (origin_text(g[0]), g[1], g[2])):
@@ -197,12 +245,14 @@ def build(lens, *, keyed: bool = True, key: str | None = None, hosts=()) -> dict
         part["n"] = i
         part["count"] = len(part["lines"])
         part["with_model"] = sum(1 for ln in part["lines"] if " " in ln)
+        part["hosts"] = _part_hosts(part["lines"])    # mll-gui 0.41.0: the hosts a part holds, most lines first
     bound = set(km.bound())
     chosen = sorted(h for h in bound if h in candidates)
     digest = hashlib.sha256(json.dumps({"parts": parts, "hosts": chosen}, sort_keys=True,
                                        separators=(",", ":")).encode("utf-8")).hexdigest()
     return {"probe_all_version": VERSION, "keyed": use_key, "key_set": key_set, "key_vendor": vendor,
             "profiles": profiles, "parts": parts, "skipped": skipped, "key_elsewhere": key_elsewhere,
+            "duplicates": dups,
             "key_hosts": [{"origin": h, "profiles": candidates[h], "ticked": h in bound,
                            "bound": h in bound} for h in sorted(candidates)],
             "hosts": chosen, "digest": digest}

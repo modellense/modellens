@@ -122,6 +122,18 @@
     renderCatalogue();
   }
 
+  // 0.41.0: Probe all's "Show them" opens the Models list on the Duplicates filter (Deduplicate all is
+  // there: the removal dry run in the console, nothing removed without its confirm)
+  function showDuplicates() {
+    st.filter.only = null;
+    st.filter.dups = true;
+    M.openPane("catalogue");
+    if (location.hash !== "#/models/list") location.hash = "#/models/list";
+    paintDupChip();
+    renderCatalogue();
+  }
+  M.showDuplicates = showDuplicates;
+
   function renderCatalogue() {
     let shown = M.sortModels(M.filterModels(st.models, st.filter), st.sort);   // 0.32.0: the date sort
     const key = st.rows[st.cursor] && st.rows[st.cursor].type === "group" ? st.rows[st.cursor].key : null;

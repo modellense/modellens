@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.41.0] - 2026-12-15
+- Help tips, easier navigation in Probe all and Endpoints, and a save offer after a probe.
+
 ## [0.40.0] - 2026-12-11
 - Follows the check ladder; save probed endpoints to endpoints.yaml; Free and Watchlist load on visit and offer an update when old.
 

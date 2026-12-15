@@ -35,7 +35,7 @@ from .modflows import ModFlows
 from .importflows import ImportFlows
 from .promptflows import PromptFlows
 from .proxyflows import DELAYS as PROXY_DELAYS, MAX_WAIT as PROXY_MAX_WAIT, ProxyFlows
-from .reads import ID_RE, NotInCatalogue, Reads, Workbench, clean_location, norm_url, saved_endpoint_rows
+from .reads import ID_RE, NotInCatalogue, Reads, Workbench, clean_location, endpoint_key, norm_url, saved_endpoint_rows
 
 known_values = getattr(plugin_api, "known_values", None)          # core 0.30.1 (review M3: the floor is 0.30.1)
 escape_control = endpoint.escape_control
@@ -346,7 +346,7 @@ class App:
             counts, saved = None, None
         if counts is not None:
             for r, e in zip(rows, eps):
-                k = plugin_api.location_key(clean_location(e.get("base_url")))
+                k = endpoint_key(clean_location(e.get("base_url")))   # 0.41.0: the base's key
                 r["location_key"] = k
                 r["saved"] = int(counts.get(k, 0)) if k else 0
             out["saved_endpoints"] = saved

@@ -178,14 +178,14 @@ def show_lines(p, ctx: dict | None = None) -> list[str]:
 
 
 def saved_counts(profiles) -> dict[str, int]:
-    """{endpoint.location_key(location): saved endpoint profiles there}."""
-    from .detectors.endpoint import location_key
+    """{endpoint.base_key(location): saved endpoint profiles there} (mll-gui 0.41.0: a full chat URL counts as its base)."""
+    from .detectors.endpoint import base_key
     out: dict[str, int] = {}
     for p in profiles:
         try:
             if p.target.kind != "endpoint":
                 continue
-            k = location_key(p.target.location)
+            k = base_key(p.target.location)
         except Exception:  # noqa: BLE001
             continue
         if k:

@@ -146,7 +146,7 @@
   function set(k, v) { wz.s = Object.assign({}, wz.s, { [k]: v }); if (wz.hooks && wz.hooks.onChange) wz.hooks.onChange(); }
 
   function row(el, id, label, input, hint) {
-    return el("div", { class: "field" }, el("label", { for: id, text: label }), input, hint ? el("div", { class: "hint", text: hint }) : null);
+    return el("div", { class: "field" }, M.fieldHead(el, el("label", { for: id, text: label }), hint), input);   // 0.41.0
   }
 
   function select(el, id, opts, cur, onchange) {

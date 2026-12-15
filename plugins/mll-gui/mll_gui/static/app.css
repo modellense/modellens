@@ -287,6 +287,9 @@ dl.effects dd.example code { font-family: var(--font-mono); }
 .help { white-space: pre-wrap; color: var(--muted); }
 .field { margin: var(--s3) 0 var(--s4); }
 .field > label { display: block; font-family: var(--font-mono); font-size: 13px; font-weight: 600; margin-bottom: var(--s1); }
+/* 0.41.0: a field's label and its "?" on one line (M.fieldHead) */
+.field > .field-head { display: flex; align-items: center; gap: 2px; margin-bottom: var(--s1); }
+.field > .field-head > label { font-family: var(--font-mono); font-size: 13px; font-weight: 600; }
 .field .hint { color: var(--muted); font-size: var(--fs-sm); margin-top: var(--s1); white-space: pre-wrap; }
 .field input[type=text], .field input[type=number], .field select, .field textarea { width: 100%; max-width: 44em; }
 .field input[type=checkbox] { margin-right: var(--s1); }
@@ -1000,10 +1003,42 @@ td.anon { color: var(--badge-ok); font-weight: 600; }
 .loc-facts { font-family: var(--font-mono); font-size: 0.9em; }
 
 /* 0.39.0: the probe intensity control, the Options dialog and the plan's intensity line */
-.int-ctl { display: flex; flex-direction: column; gap: 2px; }
+.int-ctl { display: flex; flex-direction: row; align-items: center; gap: 2px; }   /* 0.41.0: the select and its "?" */
 .int-ctl .int-select { max-width: 26em; }
-.int-ctl .int-hint { margin: 0; max-width: 60em; }
+.int-ctl .int-hint { margin: 0; }
 .int-line { margin: 0 0 var(--s2); }
 /* 0.39.1: the button item takes the links' font (family and line height) and keeps the menu rule's size and colour */
 .umenu button[role="menuitem"] { white-space: nowrap; font-family: inherit; line-height: inherit; }
 .int-dialog { max-width: 40em; border: 1px solid var(--line); border-radius: var(--radius); padding: var(--s3); background: var(--bg); color: inherit; }
+
+/* 0.41.0: an inline lens beside a status line (Free models while `free list` runs) */
+.lens-load.inline { display: inline-flex; flex-direction: row; vertical-align: middle; margin: 0 var(--s2) 0 0; padding: 0; gap: var(--s1); }
+.lens-load.inline .lens-mark { width: 20px; height: 20px; }
+
+/* 0.41.0: help as a "?" beside a field; the text shows on hover or keyboard focus, never in the page */
+.help-tip { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 1.25em; height: 1.25em;
+            margin-left: var(--s1); border: 1px solid var(--line); border-radius: 50%; color: var(--muted); font-size: var(--fs-sm);
+            font-weight: 700; line-height: 1; cursor: help; vertical-align: middle; user-select: none; }
+.help-tip:hover, .help-tip:focus-visible { color: var(--fg); border-color: var(--accent); outline: none; }
+.help-tip .help-pop { display: none; position: absolute; z-index: 40; top: calc(100% + 6px); left: -8px; width: max-content;
+                      max-width: min(44em, 80vw); padding: var(--s2) var(--s3); background: var(--panel); color: var(--fg);
+                      border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px var(--shadow);
+                      font-size: var(--fs-sm); font-weight: 400; line-height: 1.45; white-space: pre-wrap; text-align: left; cursor: auto; }
+.help-tip:hover .help-pop, .help-tip:focus .help-pop, .help-tip:focus-within .help-pop { display: block; }
+.help-tip.left .help-pop { left: auto; right: -8px; }
+/* 0.41.0: Probe all's host finder and host lists */
+.pa-find-row .pa-find { width: 22em; max-width: 100%; }
+.pa-hosts details summary { cursor: pointer; white-space: normal; }
+.pa-hosts { min-width: 16em; }
+.pa-host-list { margin: var(--s1) 0 0; padding-left: 1.2em; max-height: 16em; overflow: auto; }
+tr.pa-miss { opacity: 0.45; }
+tr.pa-hit > td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+li.pa-hit > span:first-child { font-weight: 700; color: var(--accent); }
+.pa-dups summary { cursor: pointer; margin: var(--s2) 0; }
+.pa-legend .pa-term { margin-left: var(--s2); white-space: nowrap; }
+/* 0.41.0: the Endpoints view's bar stays at the top while the page scrolls; the jumps reach each section */
+.ep-navbar { position: sticky; top: calc(-1 * var(--s4)); z-index: 5; background: var(--bg); padding: calc(var(--s2) + var(--s4)) 0 var(--s2); margin-top: calc(-1 * var(--s4)); border-bottom: 1px solid var(--line); }
+.ep-navbar .actions { margin: var(--s1) 0; }
+.ep-jumps { align-items: center; gap: var(--s2); }
+.ep-offer { margin: var(--s3) 0; }
+.ep-offer .ep-save-name { width: 16em; }

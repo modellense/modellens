@@ -228,6 +228,39 @@
     return t + ".";
   }
 
+  // 0.41.0: what a part holds. Hosts come from the core (`parts[].hosts`: [{host, lines}], most lines
+  // first); a keyed part has one origin. `partHosts` = the cell's short text; `findHosts` = the parts holding a host whose
+  // name contains every word typed (case folded), with that host's lines.
+  function partHostList(p) {
+    return (Array.isArray(p && p.hosts) ? p.hosts : []).filter((x) => x && typeof x.host === "string" && Number.isInteger(x.lines));
+  }
+  function partHosts(p, shown) {
+    const hs = partHostList(p);
+    if (!hs.length) return p && p.origin ? String(p.origin) : "-";
+    const k = Number.isInteger(shown) ? shown : 3;
+    const head = hs.slice(0, k).map((x) => x.host + " (" + x.lines + ")").join(", ");
+    return (hs.length === 1 ? head : hs.length + " hosts: " + head + (hs.length > k ? ", +" + (hs.length - k) + " more" : ""));
+  }
+  function findHosts(parts, q) {
+    const words = String(q || "").toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return null;
+    const out = [];
+    for (const p of parts || []) {
+      const hit = partHostList(p).filter((x) => words.every((w) => x.host.toLowerCase().includes(w)));
+      if (hit.length) out.push({ n: p.n, hosts: hit });
+    }
+    return out;
+  }
+  const HOSTS_HELP = "The hosts a part sends to, with each host's lines. A host's lines stay in one part where they fit (a host with " +
+    "more than 256 lines fills several). Open a row's hosts to see them all.";
+  const LINES_HELP = "One `--targets` line per endpoint profile (a URL, and the MODEL when the profile has one). At most 256 lines a part.";
+  const MODEL_HELP = "Lines that name a MODEL: they get the chat checks (and the key, in a keyed part). The other lines name only a URL: " +
+    "the keyless check of that host (listings and service probes, no credential, no chat).";
+  const DUP_HELP = "The same endpoint and model stored twice under two spellings of its URL (a full chat URL such as …/v1/chat/completions " +
+    "and its base …/v1, or an explicit :443). Probe all sends each target once and skips the repeat. Show them opens the Models list on " +
+    "its Duplicates filter, where Deduplicate all removes the repeats after a dry run. Deduplicate keeps the profile with the most detail, " +
+    "which may be the one listed here as skipped.";
+
   // ---------------------------------------------------------------- the page
   const ns = { mode: "endpoint", check: null, token: null, entry: null, warnings: [], keySet: null, specs: null,
                guided: false, pending: null,       // 0.19.0: the guided probe, and a prefill waiting for the next mount
@@ -299,8 +332,11 @@
     if (ns.entry !== null && M.staleEntry) M.staleEntry(ns.entry);
     ns.token = null; ns.entry = null; ns.check = null;
     ns.refused = false; ns.planDoc = null; ns.planDigest = null; ns.armed = false;
+    ns.offerGen = (ns.offerGen || 0) + 1;            // 0.41.0: a pending save offer is stale
     const box = M.$("new-acks");
     if (box) M.clear(box);
+    const offer = M.$("new-offer");
+    if (offer) M.clear(offer);
     ns.warnings = [];
     setStatus("");
     updateHint();
@@ -356,11 +392,16 @@
 
   async function follow(d) {
     ns.job = d.job;
+    // 0.41.0: the offer matches the URL as it was run, and is drawn only while nothing changed since
+    const typed = ns.mode === "endpoint" ? form().base_url : "", gen = ns.offerGen = (ns.offerGen || 0) + 1;
     updateConfirm();
     setStatus("running: see the console");
     try { await M.advanced.watchJob(d.job, d.cmdline, "mll probe"); } finally { ns.job = null; updateConfirm(); }
     if (M.advanced.loadLists) M.advanced.loadLists();
     setStatus("finished: the log is in the console");
+    // 0.41.0: offer to keep what was probed in endpoints.yaml (nothing written without Save)
+    if (M.saveOffer && (ns.mode === "endpoint" || ns.mode === "list") && gen === ns.offerGen)
+      M.saveOffer(M.$("new-offer"), typed, { current: () => gen === ns.offerGen });
   }
 
   function keylessResult(started, res) {
@@ -435,7 +476,8 @@
   }
 
   function field(id, label, input, hint) {
-    return M.el("div", { class: "field" }, M.el("label", { for: id, text: label }), input, hint ? M.el("div", { class: "hint", text: hint }) : null);
+    // 0.41.0: the help is a "?" beside the label (hover or focus), not text in the page
+    return M.el("div", { class: "field" }, M.fieldHead(M.el, M.el("label", { for: id, text: label }), hint), input);
   }
 
   // 0.36.0: up to 8 path fields (+ Browse…), Dry run → the counts → Import N profiles
@@ -475,12 +517,13 @@
   // (a keyed part is always planned first). 0.40.0 (core 0.60.0, check ladder): no Use my key or Chat check switch: every
   // part runs the anonymous checks; a tick binds MODELLENS_API_KEY to that host for good (`mll keys bind`, the stored
   // consent), an untick unbinds it; vendor variables need no tick (their own hosts only)
-  const pa = { keyed: true, chat: false, hosts: new Set(), doc: null, done: new Set(), seq: 0 };
+  const pa = { keyed: true, chat: false, hosts: new Set(), doc: null, done: new Set(), seq: 0, find: "" };
   function probeAllForm() {
     const el = M.el;
     const out = el("div", { class: "probe-all-out" });
     const hostsBox = el("div", { class: "probe-all-hosts" });
     const say = el("p", { class: "status small", "aria-live": "polite" });
+    const paOffer = el("div", { class: "pa-offer" });       // 0.41.0: probed endpoints endpoints.yaml does not name
     async function bindHost(origin, on) {
       const r = await M.api("POST", on ? "/api/keys/bind" : "/api/keys/unbind", { host: origin });
       if (r.status !== 200) say.textContent = M.show(r.data && r.data.error, 300);
@@ -519,29 +562,81 @@
     }
     function paintParts() {
       M.clear(out);
+      out.append(paOffer);
       const d = pa.doc;
       // a part that ran changes the catalogue, so the next plan may answer 409: Read again fetches the parts afresh
       out.append(el("p", { class: "muted" }, probeAllSummary(d) + " ",
         el("button", { type: "button", class: "small-btn pa-reread", text: "Read again", title: "read the catalogue's parts again (no request is sent)",
                        onclick: () => load() })));
+      const dl = Array.isArray(d.duplicates) ? d.duplicates : [];
+      if (dl.length) {          // 0.41.0: which profiles the skipped duplicates repeat
+        const n = (d.skipped && d.skipped.duplicate) || dl.length;
+        out.append(el("details", { class: "pa-dups" },
+          el("summary", { text: n + (n === 1 ? " duplicate skipped" : " duplicates skipped") }),
+          el("p", { class: "muted small" }, "Why they are skipped and how to remove them", M.helpTip(el, DUP_HELP)),
+          M.evTable(el, el("tr", {}, ["Skipped", "Location", "Model", "Same target as", "Location"].map((t) => el("th", { text: t }))),
+            dl.map((x) => el("tr", {}, el("td", {}, el("code", { text: M.show(x.id, 12) })), M.longCell(el, M.show(x.location, 300)),
+                                     el("td", { text: x.model ? M.show(x.model, 120) : "-" }),
+                                     el("td", {}, el("code", { text: M.show(x.kept, 12) })), M.longCell(el, M.show(x.kept_location, 300))))),
+          M.showDuplicates ? el("p", {}, el("button", { type: "button", class: "small-btn", text: "Show them in the Models list",
+                                                        title: "the Duplicates filter: Deduplicate all runs the removal dry run first", onclick: () => M.showDuplicates() })) : null));
+      }
       if (!d.parts.length) { out.append(el("p", { class: "muted", text: "Nothing to probe." })); return; }
-      const head = el("tr", {}, ["Part", "Sends", "Style", "Host", "Lines", "With a model", ""].map((t) => el("th", { text: t })));
+      // 0.41.0: which part holds a host: a filter over the parts' hosts (nothing is sent)
+      const find = el("input", { type: "search", class: "pa-find", placeholder: "Find a host, e.g. openrouter", autocomplete: "off",
+                                 spellcheck: "false", maxlength: "200", value: pa.find || "", "aria-label": "Find which part holds a host" });
+      const found = el("p", { class: "muted small pa-found", "aria-live": "polite" });
+      // the column help sits above the table (a tip inside the table's scroller would be clipped)
+      const legend = el("p", { class: "muted small pa-legend" }, "Columns:",
+        [["Hosts", HOSTS_HELP], ["Lines", LINES_HELP], ["With a model", MODEL_HELP]].map(([t, tip]) => el("span", { class: "pa-term" }, " " + t, M.helpTip(el, tip))));
+      const head = el("tr", {}, ["Part", "Sends", "Style", "Hosts", "Lines", "With a model", ""].map((t) => el("th", { text: t })));
       const rows = d.parts.map((p) => {
         const cell = el("td", { class: "pa-run" });
-        const tr = el("tr", { class: pa.done.has(d.digest + ":" + p.n) ? "done" : "" },
+        const hs = partHostList(p);
+        const hostCell = hs.length > 1
+          ? el("td", { class: "pa-hosts" }, el("details", {}, el("summary", { text: partHosts(p) }),
+              el("ul", { class: "pa-host-list" }, hs.map((x) => el("li", { "data-host": x.host }, el("span", { text: M.show(x.host, 200) }),
+                                                                     el("span", { class: "muted", text: " · " + x.lines + (x.lines === 1 ? " line" : " lines") }))))))
+          : el("td", { class: "pa-hosts", text: M.show(partHosts(p), 300) });
+        const tr = el("tr", { class: pa.done.has(d.digest + ":" + p.n) ? "done" : "", "data-part": String(p.n) },
           el("td", { text: String(p.n) + (pa.done.has(d.digest + ":" + p.n) ? " ✓" : "") }),
           el("td", { text: p.kind === "keyed" ? "key " + M.show(p.key_var || "", 40) : "anonymous checks" }),
-          el("td", { text: M.show(p.style, 20) }), el("td", { text: p.origin ? M.show(p.origin, 200) : "several" }),
-          el("td", { text: String(p.count) }), el("td", { text: String(p.with_model) }), cell);
+          el("td", { text: M.show(p.style, 20) }), hostCell,
+          el("td", { class: "num", text: String(p.count) }), el("td", { class: "num", text: String(p.with_model) }), cell);
         M.stepButton.plan(cell, { path: ["probe"], name: "Part " + p.n, values: () => ({}), route: "/api/probe-all/plan",
           body: (v, acks) => probeAllBody(Object.assign({}, pa, { intensity: pageIntensity() }), p.n, acks), canSkip: p.kind !== "keyed",
-          onDone: () => { pa.done.add(d.digest + ":" + p.n); if (M.reloadCatalogue) M.reloadCatalogue(); } });
+          onDone: () => { pa.done.add(d.digest + ":" + p.n); if (M.reloadCatalogue) M.reloadCatalogue();
+                          if (M.saveOffer) M.saveOffer(paOffer, ""); } });     // 0.41.0 (review M4)
         return tr;
       });
-      out.append(M.evTable(el, head, rows));
+      const table = M.evTable(el, head, rows);
+      const applyFind = () => {
+        pa.find = find.value;
+        const hits = findHosts(d.parts, find.value);
+        const by = new Map((hits || []).map((x) => [x.n, x]));
+        for (const tr of table.querySelectorAll("tr[data-part]")) {
+          const hit = by.get(Number(tr.getAttribute("data-part")));
+          tr.classList.toggle("pa-hit", Boolean(hits && hit));
+          tr.classList.toggle("pa-miss", Boolean(hits && !hit));
+          const det = tr.querySelector("details");
+          if (det) det.open = Boolean(hit);
+          for (const li of tr.querySelectorAll("li[data-host]")) {
+            li.classList.toggle("pa-hit", Boolean(hit && hit.hosts.some((x) => x.host === li.getAttribute("data-host"))));
+          }
+        }
+        if (!hits) { found.textContent = ""; return; }
+        found.textContent = hits.length
+          ? hits.map((x) => "part " + x.n + ": " + x.hosts.slice(0, 4).map((h) => h.host + " (" + h.lines + ")").join(", ") +
+                                 (x.hosts.length > 4 ? ", +" + (x.hosts.length - 4) + " more" : "")).join(" · ")
+          : "No part sends to a host matching " + M.show(String(find.value).trim(), 120) + ".";
+      };
+      find.addEventListener("input", applyFind);
+      out.append(el("div", { class: "actions pa-find-row" }, el("label", { text: "Which part holds a host?" }), find), found, legend, table);
+      applyFind();
     }
     const box = el("div", { class: "probe-all" },
-      el("p", { class: "muted small", text: "Probes every endpoint profile in the catalogue, in parts of at most 256 lines. Every part runs the anonymous checks (no credential; one chat check per line with a MODEL, at most once a day). A key goes only to its own hosts: a vendor variable to its vendor, MODELLENS_API_KEY to the hosts ticked below, one host per part, each part planned first. Imported scans are skipped." }),
+      el("p", { class: "muted small" }, "Probes every endpoint profile in the catalogue, in parts of at most 256 lines.",
+        M.helpTip(el, "Every part runs the anonymous checks (no credential; one chat check per line with a MODEL, at most once a day). A key goes only to its own hosts: a vendor variable to its vendor, MODELLENS_API_KEY to the hosts ticked below, one host per part, each part planned first. Imported scans are skipped.")),
       hostsBox,
       intensityField("pa-int", () => { if (pa.doc) paintParts(); }),     // 0.39.0: a new level drops every part's plan
       say, out);
@@ -564,8 +659,7 @@
   }
 
   function switchField(id, text, hint) {
-    return M.el("div", { class: "field" }, M.el("label", { class: "sw-row" }, W().switchNode(M.el, { id, text, label: text })),
-                hint ? M.el("div", { class: "hint", text: hint }) : null);
+    return M.el("div", { class: "field" }, M.fieldHead(M.el, M.el("label", { class: "sw-row" }, W().switchNode(M.el, { id, text, label: text })), hint));
   }
 
   function modeBody(mode) {
@@ -640,7 +734,8 @@
     body.addEventListener("change", changed);
     container.append(el("h2", { text: "New analysis" }),
       el("p", { class: "muted", text: "Probe an endpoint, scan a local model, probe a list of endpoints or the whole catalogue, or import a scan. Anything that sends requests is planned first; nothing is sent until you press Run (with Plan first off, Run now plans and runs in one click and still stops at the plan on any warning)." }),
-      tabs, body, el("div", { id: "new-acks" }), el("p", { id: "new-status", class: "status", "aria-live": "polite" }));
+      tabs, body, el("div", { id: "new-acks" }), el("p", { id: "new-status", class: "status", "aria-live": "polite" }),
+      el("div", { id: "new-offer" }));
     updateHint();
     updateConfirm();
   }
@@ -664,7 +759,7 @@
 
   if (M.onConsoleChange) M.onConsoleChange(() => { if (HAS_DOM) updateConfirm(); });
 
-  M.newAnalysis = { tickAll, allTicked, KEYED_KEY, keyedStored, saveKeyed, probeAllQuery, probeAllBody, probeAllSummary, TARGETS_MAX, MODES, IMPORT_MAX, importPaths, importCount, importLabels, importSummaryNode, importStepOptions, endpointValues, endpointPlanBody, keylessBody, localBody, listPlanBody, listProblem, listTitle,
+  M.newAnalysis = { partHosts, partHostList, findHosts, tickAll, allTicked, KEYED_KEY, keyedStored, saveKeyed, probeAllQuery, probeAllBody, probeAllSummary, TARGETS_MAX, MODES, IMPORT_MAX, importPaths, importCount, importLabels, importSummaryNode, importStepOptions, endpointValues, endpointPlanBody, keylessBody, localBody, listPlanBody, listProblem, listTitle,
                     targetsBytes, mount, needsCheck, planHint, targetHost, endpointFlow, listSpecs, NOKEY_HINT, openGuided,
                     guidedState: () => ({ guided: ns.guided, pending: ns.pending, mode: ns.mode }) };
   if (typeof module !== "undefined") module.exports = M.newAnalysis;
