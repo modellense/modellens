@@ -270,6 +270,8 @@ a list is shown.
   Since 0.42.0 the view has the sub-tabs All endpoints, Statistics and map, and Saved endpoints.
 - **New analysis (0.43.0)** has the sub-tabs Endpoint, Local model, List, Probe all and Import scan, each with its own link.
 - **Public listings (0.43.0)** are named by their address, such as "public listing (api.llm7.io)"; hover for the full URL.
+- **Map and Statistics (0.44.0).** Statistics shows shared infrastructure as a star map; the models map has **Path**
+  (the shortest connection between two models) and **Whole map | Focus** (key `o`).
 - **Watchlist.** The "profiles with no match" count is a button: the Models list without the listed profiles.
 - **Input icons.** What a model takes as input (`plugin_api.profile_inputs`: text, image, audio, video, PDF, from
   models.dev, measured by `probe --media`, or a chat that answered) as small glyphs of our own in Models list rows, the

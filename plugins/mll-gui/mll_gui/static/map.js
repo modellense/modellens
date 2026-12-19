@@ -5,6 +5,10 @@
 // wheel, + / -), drag nodes (pinned, remembered), collapse a cluster into one bubble, hover to light up a neighbourhood,
 // search, minimap, keyboard (arrows move between nodes, Enter opens, f fits, g regroups, x collapses).
 // The layout is computed synchronously; motion is CSS transitions only (no timers, no frame callbacks).
+// mll-gui 0.44.0: Find a path (Path; a model's menu): the shortest link between two models over lineage,
+// then the same host, provider or family (findPath, pure), drawn as one emphasised curve per step with a step list; and
+// Whole map | Focus (key o, mll-gui.map.focus): Focus keeps the selected model's lineage, its cluster and the path, dims the rest
+// (classes holding/held; hover keeps focusing/lit and both may apply). The zoom actions are "Zoom to its lineage".
 "use strict";
 (function (root) {
   const M = root.MLL = root.MLL || {};
@@ -486,6 +490,120 @@
     return changed ? "update" : "none";
   }
 
+  // ---------------------------------------------------------------- 0.44.0: Find a path, Focus (pure, node-testable)
+  // A path between two models over an undirected graph: lineage (parent ↔ child) is the cheapest link, then the same
+  // host, the same provider, the same family. A shared value is a hub (half its weight on each side), so a family of
+  // 500 models costs 500 links, not 125 000. Dijkstra with a binary heap; ties go to the link found first (stable).
+  const PATH_LINKS = [
+    { kind: "host", w: 3, label: "same host", key: (m) => (m && m.kind === "endpoint" ? hostOf(m) : "") },
+    { kind: "provider", w: 4, label: "same provider", key: (m) => (m && m.provider && m.provider.name) || "" },
+    { kind: "family", w: 5, label: "same family", key: (m) => (m && m.family) || "" },
+  ];
+  const LINEAGE_W = 1;
+  function heapPush(h, x) {
+    h.push(x);
+    for (let i = h.length - 1; i > 0;) { const p = (i - 1) >> 1; if (less(h[p], h[i])) break; [h[p], h[i]] = [h[i], h[p]]; i = p; }
+  }
+  function less(a, b) { return a.d < b.d || (a.d === b.d && a.seq < b.seq); }
+  function heapPop(h) {
+    const top = h[0], last = h.pop();
+    if (h.length) {
+      h[0] = last;
+      for (let i = 0; ;) {
+        const l = 2 * i + 1, r = l + 1; let m = i;
+        if (l < h.length && less(h[l], h[m])) m = l;
+        if (r < h.length && less(h[r], h[m])) m = r;
+        if (m === i) break;
+        [h[m], h[i]] = [h[i], h[m]]; i = m;
+      }
+    }
+    return top;
+  }
+  // findPath(models, from, to) -> null (no connection or an unknown id) | {ids: [model ids in order], cost,
+  //   steps: [{from, to, kind: "lineage"|"host"|"provider"|"family", value, up}]}; `up` (lineage only): `from` is the child
+  function findPath(models, from, to) {
+    const byId = new Map();
+    for (const m of models || []) if (m && typeof m.model_id === "string") byId.set(m.model_id, m);
+    if (!byId.has(from) || !byId.has(to)) return null;
+    if (from === to) return { ids: [from], steps: [], cost: 0 };
+    const adj = new Map();
+    const add = (a, b, w, link) => {
+      (adj.get(a) || adj.set(a, []).get(a)).push({ to: b, w, link });
+      (adj.get(b) || adj.set(b, []).get(b)).push({ to: a, w, link });
+    };
+    for (const [id, m] of byId) {
+      const p = m.parent_model_id;
+      if (p && p !== id && byId.has(p)) add("m:" + id, "m:" + p, LINEAGE_W, { kind: "lineage", child: id });
+      for (const L of PATH_LINKS) {
+        const v = String(L.key(m) || "");
+        if (!v || v.startsWith("(")) continue;             // "(unknown host)", "(no family)": no shared value
+        add("m:" + id, "h:" + L.kind + "\u0000" + v, L.w / 2, { kind: L.kind, value: v });
+      }
+    }
+    const start = "m:" + from, goal = "m:" + to, dist = new Map([[start, 0]]), prev = new Map(), heap = [];
+    let seq = 0;
+    heapPush(heap, { d: 0, seq: seq++, n: start });
+    while (heap.length) {
+      const cur = heapPop(heap);
+      if (cur.d > dist.get(cur.n)) continue;
+      if (cur.n === goal) break;
+      for (const e of adj.get(cur.n) || []) {
+        const d = cur.d + e.w;
+        if (!dist.has(e.to) || d < dist.get(e.to)) { dist.set(e.to, d); prev.set(e.to, { n: cur.n, link: e.link }); heapPush(heap, { d, seq: seq++, n: e.to }); }
+      }
+    }
+    if (!dist.has(goal)) return null;
+    const chain = [goal];
+    for (let n = goal; n !== start;) { n = prev.get(n).n; chain.unshift(n); }
+    const ids = chain.filter((n) => n.startsWith("m:")).map((n) => n.slice(2));
+    const steps = [];
+    for (let i = 0; i + 1 < ids.length; i++) {
+      const link = prev.get("m:" + ids[i + 1]).link;
+      steps.push(link.kind === "lineage"
+        ? { from: ids[i], to: ids[i + 1], kind: "lineage", value: "", up: link.child === ids[i] }
+        : { from: ids[i], to: ids[i + 1], kind: link.kind, value: link.value });
+    }
+    return { ids, steps, cost: dist.get(goal) };
+  }
+  // one step's words: "derived from" / "parent of" / "same host api.x"
+  function stepLabel(st) {
+    if (!st) return "";
+    if (st.kind === "lineage") return st.up ? "derived from" : "parent of";
+    const L = PATH_LINKS.find((x) => x.kind === st.kind);
+    return (L ? L.label : st.kind) + " " + String(st.value || "");
+  }
+  // "A —derived from→ B —same host api.x→ C"; name(id) gives a model's shown name (default: the id)
+  function pathText(path, name) {
+    if (!path) return "no connection";
+    const nm = typeof name === "function" ? name : (id) => id;
+    return path.ids.map((id, i) => (i ? " —" + stepLabel(path.steps[i - 1]) + "→ " : "") + nm(id)).join("");
+  }
+  // the lineage of one model: itself, every ancestor and every descendant (siblings and cousins are not lineage)
+  function lineageSet(models, id) {
+    const byId = new Map(), kids = new Map();
+    for (const m of models || []) if (m && m.model_id) byId.set(m.model_id, m);
+    for (const m of byId.values()) if (m.parent_model_id && byId.has(m.parent_model_id)) (kids.get(m.parent_model_id) || kids.set(m.parent_model_id, []).get(m.parent_model_id)).push(m.model_id);
+    const out = new Set();
+    if (!byId.has(id)) return out;
+    out.add(id);
+    for (let p = byId.get(id).parent_model_id; p && byId.has(p) && !out.has(p); p = byId.get(p).parent_model_id) out.add(p);
+    const queue = [id];
+    while (queue.length) for (const c of kids.get(queue.pop()) || []) if (!out.has(c)) { out.add(c); queue.push(c); }
+    return out;
+  }
+  // what Focus keeps on screen: the selected model's lineage, every model of its cluster (clusterOf(id) -> key), and the
+  // shown path; null = nothing to focus on (no selection and no path): the whole map stays
+  function focusIds(models, sel, clusterOf, pathIds) {
+    const ids = new Set(pathIds || []);
+    if (sel && (models || []).some((m) => m && m.model_id === sel)) {
+      for (const x of lineageSet(models, sel)) ids.add(x);
+      const key = typeof clusterOf === "function" ? clusterOf(sel) : undefined;   // no clusterOf: lineage and path only
+      if (key !== undefined && key !== null) for (const m of models) if (m && clusterOf(m.model_id) === key) ids.add(m.model_id);
+    }
+    return ids.size ? ids : null;
+  }
+  const FOCUS_KEY = "mll-gui.map.focus";   // "true" = Focus, anything else = Whole map
+
   function famColor(m) { return M.monoIndex ? M.monoIndex(M.monoSource ? M.monoSource(m) : (m.family || "")) : 0; }
   function trunc(s, n) { s = String(s || ""); return s.length > n ? s.slice(0, n - 1) + "…" : s; }
 
@@ -510,14 +628,19 @@
     drag: [[["release"], "pin it here (remembered)"], [["u"], "unpins the selected model"], [["Re-layout"], "forgets every pin"]],
     pan: [[["release"], "stop"], [["f"], "fit everything"], [["dbl-click"], "the background fits"]],
     search: [[["Enter"], "fly to the first match"], [["Esc"], "clear the search"]],
+    // 0.44.0: picking a path's end; Focus with nothing selected
+    pathPick: [[["click"], "a model: the path's start or end"], [["←↑→↓"], "choose one"], [["Enter"], "pick it"], [["/"], "find it, then Enter"], [["Esc"], "cancel the path"]],
+    focusIdle: [[["click"], "a model to focus on its lineage and cluster"], [["o"], "whole map"], [["?"], "all keys"]],
   };
   // what the hint line should show: a passing context (hover, drag, Shift held) wins over the selection's
   function hintKey(st) {
+    if (st.pathPick) return "pathPick";
     if (st.passing === "node") return st.multi ? "nodeMulti" : st.sel ? "node" : "nodeFree";
     if (st.passing) return st.passing;
     if (st.multi >= 2) return "multi";
     if (st.sel && st.second) return "two";
     if (st.sel) return st.pinned ? "onePinned" : "one";
+    if (st.focus) return "focusIdle";
     return st.far ? "far" : "idle";
   }
   // the full list for the ? panel: [title, rows, scope]; scope "map" (default: the map's own keys, handled by onKey),
@@ -543,6 +666,10 @@
                         [["r"], "probe (same as p)", ["r"]], [["d"], "drift check", ["d"]], [["Enter"], "open its workspace (List)", ["Enter"]],
                         [["drag the panel edge"], "resize the side panel"], [["←", "→"], "on the panel edge: wider / narrower", ["ArrowLeft", "ArrowRight"], "panel edge"],
                         [["Home", "End"], "on the panel edge: narrowest / widest", ["Home", "End"], "panel edge"]]],
+    ["Path and focus", [[["Path"], "find a path: from the selected model (or the next click) to the next model you click, find, or choose with the arrows and Enter; lineage first, then the same host, provider or family"],
+                        [["right-click"], "a model's menu: a path from here, or from the selected model to it"],
+                        [["o"], "Focus ↔ Whole map: keep the selected model's lineage, its cluster and the path, dim the rest (remembered)", ["o"]],
+                        [["Esc"], "cancels picking a path, then closes the path (Focus stays until o or Whole map)", ["Escape"]]]],
     ["Layout", [[["drag a model"], "pin it (remembered per grouping)"], [["drag a collapsed bubble"], "move it (remembered; Unpin in its menu)"],
                 [["u"], "unpin the selected model (or Unpin in the panel)", ["u"]], [["Re-layout"], "forget pins, expand everything"]]],
     ["Map", [[["?", "h"], "open / close this help (anywhere on the Map view)", ["?", "h"]],
@@ -560,7 +687,7 @@
   ];
   // the keys onKey handles (by ev.key); onKey returns at once for any other key (Shift only repaints the hint line)
   const KEY_TABLE = ["?", "h", "Escape", "ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown", "Enter", "f", "0", "+", "=", "-", "_",
-                     "g", "x", "X", "u", "i", "s", "p", "r", "d", "/"];
+                     "g", "x", "X", "u", "i", "s", "p", "r", "d", "/", "o"];
   // the help window's closing sentence, read from the Plan first switch when the window opens (G3)
   function helpSentence(planFirst) {
     return "⌘ is Ctrl outside macOS. The map's keys work while the map has focus (click it once); p, h and ? work anywhere on " +
@@ -594,7 +721,8 @@
   function nextNames(mode) { const i = NAMES_MODES.indexOf(mode); return NAMES_MODES[(i < 0 ? 1 : i + 1) % NAMES_MODES.length]; }
   const S = { mounted: false, models: [], group: load("mll-gui.map.group", "family"), within: load("mll-gui.map.within", ""), kind: "",
               flagged: load("mll-gui.map.flagged", false) === true, special: load("mll-gui.map.special", false) === true, multi: new Set(), visited: new Set(), q: "", lineage: true,
-              view: { k: 1, x: 0, y: 0 }, names: NAMES_MODES.includes(load(NAMES_KEY, "fit")) ? load(NAMES_KEY, "fit") : "fit", lay: null, sel: null, inspTab: load("mll-gui.map.insp.tab", "info"), inspW: load(INSP_W_KEY, null), fit: null, autofit: (() => { try { return store().getItem("mll-gui.map.insp.autofit") === "1"; } catch (e) { return false; } })(), full: null, second: null, ctx: null, els: null, hoverId: null };
+              view: { k: 1, x: 0, y: 0 }, names: NAMES_MODES.includes(load(NAMES_KEY, "fit")) ? load(NAMES_KEY, "fit") : "fit", lay: null, sel: null, inspTab: load("mll-gui.map.insp.tab", "info"), inspW: load(INSP_W_KEY, null), fit: null, autofit: (() => { try { return store().getItem("mll-gui.map.insp.autofit") === "1"; } catch (e) { return false; } })(), full: null, second: null, ctx: null, els: null, hoverId: null,
+              focus: load(FOCUS_KEY, false) === true, path: null, pathPick: null };
 
   function within() { return S.within && S.within !== S.group ? S.within : ""; }
   function pinsKey() { return "mll-gui.map.pins." + S.group + (within() ? "." + within() : ""); }
@@ -618,9 +746,10 @@
     const grid = svg("rect", { class: "map-grid", x: "-50000", y: "-50000", width: "100000", height: "100000", fill: "url(#map-grid)" });
     const vp = svg("g", { class: "viewport" });
     const lHulls = svg("g", { class: "hulls" }), lEdges = svg("g", { class: "edges" }), lNodes = svg("g", { class: "nodes" }), lLabels = svg("g", { class: "clabels" });
-    const lLift = svg("g", { class: "lift", "aria-hidden": "true" });     // 0.13.0 (M4): above every label, no pointer
+    const lLift = svg("g", { class: "lift", "aria-hidden": "true" });
+    const lPath = svg("g", { class: "paths", "aria-hidden": "true" });   // 0.44.0: the found path, above the lineage arrows     // 0.13.0 (M4): above every label, no pointer
     const lLasso = svg("g", { class: "lasso" });
-    vp.append(grid, lHulls, lEdges, lNodes, lLabels, lLift, lLasso);
+    vp.append(grid, lHulls, lEdges, lPath, lNodes, lLabels, lLift, lLasso);
     S.liftHover = null; S.liftKey = null; S.liftSig = null; S.liftOff = false;
     stage.append(defs, vp);
 
@@ -645,6 +774,12 @@
                                        title: "Collapse every cluster to one bubble (Shift-click: collapse only the sub-bubbles)" });
     const expandBtn = el("button", { type: "button", class: "icon wide", text: "Expand all", title: "Expand every bubble and cluster" });
     const stats = el("span", { class: "map-stats muted" });
+    // 0.44.0: Find a path; Whole map | Focus (remembered in mll-gui.map.focus, key o)
+    const pathBtn = el("button", { type: "button", class: "tog", "aria-pressed": "false", text: "Path",
+                                   title: "Find a path between two models: the selected one (or the next click), then click or find the end. Esc cancels." });
+    const viewSeg = el("div", { class: "seg", role: "radiogroup", "aria-label": "Whole map or focus" },
+      [["whole", "Whole map", "Every model at full strength"], ["focus", "Focus", "Keep the selected model's lineage, its cluster and the path; dim the rest (o)"]]
+        .map(([v, t, ti]) => el("button", { type: "button", role: "radio", "data-v": v, title: ti, "aria-checked": (v === "focus") === S.focus ? "true" : "false", text: t })));
     const helpBtn = el("button", { type: "button", class: "icon", "aria-label": "Keys and features (?)", title: "Keys and features (?)", text: "?", onclick: () => toggleHelp() });
     // owner (2026-11-30): Names fit | all | none (overlapping cluster names hidden, every name drawn, or no names; hover
     // still lifts a name and the card names its cluster)
@@ -654,7 +789,7 @@
     // owner (2026-11-30): row 1 = search and filters, row 2 = the view tools from Collapse all to ?, stats on the right
     const bar = el("div", { class: "map-bar glass" },
                    el("div", { class: "bar-row" }, search, el("span", { class: "lbl", text: "Cluster" }), groupBar,
-                      el("span", { class: "lbl", text: "within" }), withinSel, kindBar, linBtn, flagBtn, specBtn),
+                      el("span", { class: "lbl", text: "within" }), withinSel, kindBar, linBtn, flagBtn, specBtn, viewSeg, pathBtn),
                    el("div", { class: "bar-row tools" }, collapseBtn, expandBtn, zoomOut, zoomIn, fitBtn, resetBtn, namesBtn, helpBtn,
                       el("span", { class: "sp" }), namesNote, stats));
     const insp = el("aside", { class: "map-insp glass", "aria-live": "polite", hidden: true });
@@ -663,11 +798,13 @@
     miniBox.append(mini);
     const hintLine = el("div", { class: "lg-row hint-line", "aria-live": "polite" });
     const legend = el("div", { class: "map-legend glass muted small" }, hintLine,
-      el("div", { class: "lg-row" }, el("span", { class: "lg file" }), "file ", el("span", { class: "lg ep" }), "endpoint ", el("span", { class: "lg ln" }), "lineage"),
+      el("div", { class: "lg-row" }, el("span", { class: "lg file" }), "file ", el("span", { class: "lg ep" }), "endpoint ", el("span", { class: "lg ln" }), "lineage ",
+        el("span", { class: "lg pth", title: "A found path (Path): solid = lineage, dashed = same host, dotted = same provider, dash-dot = same family" }), "path (Path); Focus (o) keeps the selected model's lineage and cluster"),
       el("div", { class: "lg-row" }, BADGES.flatMap((b) => [el("span", { class: "lg-b b-" + b.id, text: b.glyph }), b.label + "  "])),
       el("div", { class: "lg-row" }, "special: ", legendSpecials()
         .flatMap((x) => [el("span", { class: "lg-b s-" + x.id, title: x.title || x.label, text: x.glyph }), x.label + "  "])));
     const tip = el("div", { class: "map-tip", hidden: true });
+    const pathBox = el("div", { class: "map-pathbox glass", hidden: true, role: "region", "aria-label": "Path between two models", "aria-live": "polite" });
     const helpNote = el("p", { class: "muted small", text: helpSentence(!M.runButton || M.runButton.current() !== false) });
     const helpBox = el("div", { class: "map-help glass", hidden: true, role: "dialog", "aria-label": "Map keys and features" },
       el("div", { class: "insp-head" }, el("strong", { text: "Map keys and features" }),
@@ -680,10 +817,10 @@
     const dwell = el("span", { class: "map-dwell", "aria-hidden": "true" });
     const leader = svg("svg", { class: "map-leader", "aria-hidden": "true" });
     const card = el("div", { class: "map-card glass", "aria-hidden": "true", hidden: true });   // review M5: `i` speaks it
-    const wrap = el("div", { class: "map-wrap" }, stage, bar, insp, miniBox, legend, tip, helpBox, leader, card, dwell);
+    const wrap = el("div", { class: "map-wrap" }, stage, bar, insp, miniBox, legend, tip, pathBox, helpBox, leader, card, dwell);
     dwell.addEventListener("animationend", (ev) => { if (ev.animationName === "map-dwell") showCard(); });
     work.append(wrap);
-    S.els = { hintLine, helpBox, helpNote, flagBtn, specBtn, stage, vp, lHulls, lEdges, lNodes, lLabels, lLift, lLasso, search, groupBar, withinSel, kindBar, linBtn, insp, mini, miniBox, stats, namesNote, tip, wrap, dwell, leader, card };
+    S.els = { pathBtn, viewSeg, pathBox, lPath, hintLine, helpBox, helpNote, flagBtn, specBtn, stage, vp, lHulls, lEdges, lNodes, lLabels, lLift, lLasso, search, groupBar, withinSel, kindBar, linBtn, insp, mini, miniBox, stats, namesNote, tip, wrap, dwell, leader, card };
     S.mounted = true;
     setInspW(S.inspW);
     if (M.onPendingChange) M.onPendingChange(paintPending);
@@ -693,7 +830,7 @@
     search.addEventListener("focus", () => updateHint("search"));
     search.addEventListener("blur", () => updateHint(null));
     search.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") { e.preventDefault(); const hit = S.lay.nodes.filter((n) => matches(n.model)); if (hit.length) { select(hit[0].id); zoomTo(hit); stage.focus(); } }
+      if (e.key === "Enter") { e.preventDefault(); const hit = S.lay.nodes.filter((n) => matches(n.model)); if (hit.length) { if (S.pathPick) { pathPicked(hit[0].id); stage.focus(); return; } select(hit[0].id); zoomTo(hit); stage.focus(); } }
       if (e.key === "Escape") { e.stopPropagation(); search.value = ""; S.q = ""; paintMatches(); stage.focus(); }
     });
     groupBar.addEventListener("click", (e) => { const b = e.target.closest("button[data-g]"); if (b) setGroup(b.getAttribute("data-g")); });
@@ -702,6 +839,8 @@
     kindBar.addEventListener("click", (e) => { const b = e.target.closest("button[data-k]"); if (b) { S.kind = b.getAttribute("data-k"); relayout(true); } });
     flagBtn.addEventListener("click", () => { S.flagged = !S.flagged; save("mll-gui.map.flagged", S.flagged); flagBtn.setAttribute("aria-pressed", S.flagged ? "true" : "false"); relayout(true); });
     specBtn.addEventListener("click", () => { S.special = !S.special; save("mll-gui.map.special", S.special); specBtn.setAttribute("aria-pressed", S.special ? "true" : "false"); relayout(true); });
+    pathBtn.addEventListener("click", () => { if (S.pathPick || S.path) cancelPath(); else startPath(); });
+    viewSeg.addEventListener("click", (e) => { const b = e.target.closest("button[data-v]"); if (b) setFocus(b.getAttribute("data-v") === "focus"); });
     linBtn.addEventListener("click", () => { S.lineage = !S.lineage; linBtn.setAttribute("aria-pressed", S.lineage ? "true" : "false"); S.els.lEdges.classList.toggle("off", !S.lineage); });
     zoomIn.addEventListener("click", () => zoomBy(1.3));
     zoomOut.addEventListener("click", () => zoomBy(1 / 1.3));
@@ -739,7 +878,7 @@
       if (S.hintShown !== "sticky") { S.hintShown = "sticky"; S.els.hintLine.textContent = S.hintSticky; }
       return;
     }
-    const key = hintKey({ passing: S.passing, multi: S.multi.size, sel: S.sel, second: S.second, far: S.view.k < 0.3, pinned: Boolean(sn && sn.pinned) });
+    const key = hintKey({ pathPick: Boolean(S.pathPick), focus: S.focus && !S.sel && !S.path, passing: S.passing, multi: S.multi.size, sel: S.sel, second: S.second, far: S.view.k < 0.3, pinned: Boolean(sn && sn.pinned) });
     if (key === S.hintShown) return;
     S.hintShown = key;
     const { el } = M;
@@ -865,6 +1004,7 @@
     paintMatches();
     paintMini();
     S.liftSig = null; paintLift();     // M4: the keyboard's lift follows the redrawn node (its new name)
+    refreshOverlays();                 // 0.44.0: new host/provider/family may change the path
     if (S.sel || S.multi.size >= 2) { S.full = null; renderInspector(); }
   }
 
@@ -931,6 +1071,7 @@
     S.declutterKey = null;
     declutter();
     S.liftHover = null; S.liftSig = null; paintLift();
+    refreshOverlays();
   }
 
   // hide the labels that would overlap a more important one at this zoom (bigger clusters win; outer before sub)
@@ -1132,6 +1273,135 @@
   }
 
   // ---------------------------------------------------------------- selection, hover, inspector
+  // ---------------------------------------------------------------- 0.44.0: Find a path and Focus (page)
+  function shownName(id) {
+    const m = S.models.find((x) => x.model_id === id);
+    return m ? M.nameText(M.displayName(m, m.family || m.model_id), 40) : id;
+  }
+  // where a model is drawn: its node, or the collapsed bubble that holds it (edgePath takes both)
+  function endFor(id) {
+    const n = nodeOf(id);
+    if (n) return { kind: "node", ref: n };
+    const key = S.lay && S.lay.clusterOf ? S.lay.clusterOf.get(id) : undefined;
+    const c = key !== undefined ? S.lay.clusters.find((x) => x.collapsed && x.key === key) : null;
+    return c ? { kind: "cluster", ref: c } : null;
+  }
+  // after any redraw (paint, update, a drag) the path is recomputed over the shown models (a filter, a
+  // regroup or new data may change it), its layer redrawn and Focus re-applied to the new elements
+  function refreshOverlays() {
+    if (S.path) S.path.res = findPath(visibleModels(), S.path.from, S.path.to);
+    paintPath(); renderPathBox();
+  }
+  // Path: the selected model is the start (or the next click is), the next click or find (Enter) the end
+  function startPath(from) {
+    S.pathPick = { from: from || S.sel || null };
+    if (S.path) { S.path = null; paintPath(); }
+    renderPathBox(); S.hintShown = null; updateHint();
+    if (S.els && S.els.pathBtn) S.els.pathBtn.setAttribute("aria-pressed", "true");
+  }
+  function cancelPath() {
+    S.pathPick = null; S.path = null;
+    paintPath(); renderPathBox(); S.hintShown = null; updateHint();
+    if (S.els && S.els.pathBtn) S.els.pathBtn.setAttribute("aria-pressed", "false");
+  }
+  // a click or a find while picking: the start first (when there was none), then the end
+  function pathPicked(id) {
+    if (!S.pathPick || !id) return;
+    if (!S.pathPick.from) { S.pathPick.from = id; select(id); renderPathBox(); S.hintShown = null; updateHint(); return; }
+    if (id === S.pathPick.from) return;
+    setPath(S.pathPick.from, id);
+  }
+  function setPath(a, b) {
+    S.pathPick = null;
+    S.path = { from: a, to: b, res: findPath(visibleModels(), a, b) };
+    if (S.els && S.els.pathBtn) S.els.pathBtn.setAttribute("aria-pressed", "true");
+    paintPath(); renderPathBox(); S.hintShown = null; updateHint();
+    const ends = S.path.res ? S.path.res.ids.map(endFor).filter(Boolean).map((e) => e.ref) : [a, b].map(endFor).filter(Boolean).map((e) => e.ref);
+    if (ends.length) zoomTo(ends, 1.3);
+  }
+  // the path layer: one emphasised curve per step (dash pattern by kind), path nodes marked, the rest dimmed (CSS)
+  function paintPath() {
+    if (!S.els || !S.lay || !S.els.lPath) return;
+    const e = S.els;
+    M.clear(e.lPath);
+    for (const x of S.onPath || []) x.classList.remove("onpath");
+    S.onPath = [];
+    const res = S.path && S.path.res;
+    e.stage.classList.toggle("pathing", Boolean(res));
+    if (res) {
+      for (const st of res.steps) {
+        const a = endFor(st.from), b = endFor(st.to);
+        if (!a || !b || a.ref === b.ref) continue;
+        e.lPath.append(svg("path", { class: "path-seg k-" + st.kind, d: edgePath(a, b) }, svg("title", { text: shownName(st.from) + " — " + stepLabel(st) + " → " + shownName(st.to) })));
+      }
+      for (const id of res.ids) { const en = endFor(id); const g = en && en.ref.g; if (g && !S.onPath.includes(g)) S.onPath.push(g); }
+      for (const g of S.onPath) g.classList.add("onpath");
+    }
+    paintHeld();
+  }
+  // the small box under the toolbar: what to pick, or the steps (each a button that selects that model), or no connection
+  function renderPathBox() {
+    if (!S.els || !S.els.pathBox) return;
+    const { el } = M, box = S.els.pathBox;
+    if (!S.pathPick && !S.path) { box.hidden = true; M.clear(box); return; }
+    box.hidden = false;
+    box.style.top = Math.round(inset().top + 8) + "px";
+    const close = el("button", { type: "button", class: "icon tiny", "aria-label": "Close the path", title: "Close the path (Esc)", text: "✕", onclick: cancelPath });
+    if (S.pathPick) {
+      const what = S.pathPick.from ? "From " + shownName(S.pathPick.from) + ": click the end model, or find it and press Enter." : "Click the start model, or find it and press Enter.";
+      M.clear(box).append(el("div", { class: "insp-head" }, el("strong", { text: "Find a path" }), close), el("p", { class: "small", text: what }),
+        el("p", { class: "muted small", text: "Links: lineage first, then the same host, provider or family. Esc cancels." }));
+      return;
+    }
+    const res = S.path.res;
+    if (!res) {
+      M.clear(box).append(el("div", { class: "insp-head" }, el("strong", { text: "No connection" }), close),
+        el("p", { class: "small", text: shownName(S.path.from) + " and " + shownName(S.path.to) + " share no lineage, host, provider or family among the models shown." }));
+      return;
+    }
+    const go = (id) => () => { focusNode(id); };
+    const items = [el("li", {}, el("button", { type: "button", class: "linkish", text: shownName(res.ids[0]), title: res.ids[0], onclick: go(res.ids[0]) }))];
+    res.steps.forEach((st) => items.push(el("li", {}, el("span", { class: "path-kind k-" + st.kind, "aria-hidden": "true" }),
+      el("span", { class: "muted", text: stepLabel(st) + " → " }),
+      el("button", { type: "button", class: "linkish", text: shownName(st.to), title: st.to, onclick: go(st.to) }))));
+    const n = res.steps.length;
+    M.clear(box).append(el("div", { class: "insp-head" }, el("strong", { text: "Path: " + n + (n === 1 ? " step" : " steps") }), close),
+      el("ol", { class: "path-steps", "aria-label": pathText(res, shownName) }, items),
+      el("p", { class: "muted small", text: "Shared facts link models: evidence, not a verdict." }));
+  }
+  // Focus: the selected model's lineage, its cluster and the path stay; the rest is dimmed until Whole map (or Esc)
+  function setFocus(on) {
+    S.focus = Boolean(on);
+    save(FOCUS_KEY, S.focus);
+    if (S.els && S.els.viewSeg) for (const b of S.els.viewSeg.querySelectorAll("button")) b.setAttribute("aria-checked", (b.getAttribute("data-v") === "focus") === S.focus ? "true" : "false");
+    paintHeld(); S.hintShown = null; updateHint();
+  }
+  function paintHeld() {
+    if (!S.els || !S.lay || !S.lay.clusterOf) return;
+    for (const x of S.held || []) x.classList.remove("held");
+    S.held = [];
+    const byCluster = S.group === "none" ? null : (id) => S.lay.clusterOf.get(id);    // grouping None: one cluster = everything
+    const ids = S.focus ? focusIds(visibleModels(), S.sel, byCluster, S.path && S.path.res ? S.path.res.ids : null) : null;
+    S.els.stage.classList.toggle("holding", Boolean(ids));
+    if (!ids) return;
+    const keys = new Set();
+    for (const id of ids) {
+      const key = S.lay.clusterOf.get(id);
+      if (key === undefined) continue;
+      keys.add(key);
+      const n = nodeOf(id); if (n && n.g) S.held.push(n.g);
+    }
+    for (const c of S.lay.clusters) if (keys.has(c.key)) {
+      for (const x of [c.g, c.hull, c.labG]) if (x) S.held.push(x);
+      if (c.parent) for (const x of [c.parent.hull, c.parent.labG]) if (x) S.held.push(x);
+    }
+    for (const ed of S.lay.edges) {
+      const a = ed.from.kind === "node" ? ed.from.ref.id : null, b = ed.to.kind === "node" ? ed.to.ref.id : null;
+      if (a && b && ids.has(a) && ids.has(b) && ed.p) S.held.push(ed.p);
+    }
+    for (const x of S.held) x.classList.add("held");
+  }
+
   function nodeOf(id) { return (S.lay && id && S.lay.byId.get(id)) || undefined; }
 
   // several models at once (lasso, or shift-click while several are chosen); fewer than two = back to one
@@ -1163,6 +1433,7 @@
       const g = S.els.lNodes.querySelector('g.cnode[data-cluster="' + CSS.escape(c.key) + '"]');
       if (g) g.classList.toggle("multi", c.members.some((m) => S.multi.has(m.model_id)));
     }
+    paintHeld();
   }
 
   // the node's whole lineage tree: every ancestor and descendant reachable over drawn lineage edges
@@ -1651,7 +1922,7 @@
     fillLoc();
     body.append(locBox, facts, extra,
       el("div", { class: "insp-actions" },
-        el("button", { type: "button", text: "Focus", title: "Zoom to this model and its lineage", onclick: () => { const nb = neighbourhood(id); zoomTo(S.lay.nodes.filter((n) => nb.ids.has(n.id))); } })),
+        el("button", { type: "button", text: "Zoom to its lineage", title: "Zoom to this model and its lineage (Focus, key o, keeps it on screen)", onclick: () => { const nb = neighbourhood(id); zoomTo(S.lay.nodes.filter((n) => nb.ids.has(n.id))); } })),
       second ? el("div", { class: "insp-compare" }, el("span", { class: "muted", text: "second: " + M.nameText(M.displayName(second, second.model_id), 50) }),
                   el("button", { type: "button", class: "primary", text: "Compare", onclick: () => { location.hash = M.compareHash(id, second.model_id); } }))
              : el("p", { class: "muted small", text: "Shift-click another model to compare." }),
@@ -1860,6 +2131,7 @@
       if (drag.cnode) {
         const r = stage.getBoundingClientRect(), [wx, wy] = toWorld(ev.clientX - r.left, ev.clientY - r.top), c = drag.cnode.c;
         moveBubble(c, wx + drag.cnode.ox, wy + drag.cnode.oy);
+        if (S.path) paintPath();
         return;
       }
       if (drag.id) {
@@ -1872,6 +2144,7 @@
         n.g.style.transform = "translate(" + wx + "px," + wy + "px)";
         for (const ed of S.lay.adj.get(n.id) || []) ed.p.setAttribute("d", edgePath(ed.from, ed.to));
         stretch(n.cluster);
+        if (S.path) paintPath();
       } else {
         stage.classList.add("panning");
         S.view = { k: S.view.k, x: drag.vx + dx, y: drag.vy + dy };
@@ -1893,12 +2166,12 @@
         const c = d.cnode.c, pins = load(pinsKey(), {});
         pins[CPIN + c.key] = [Math.round(c.x), Math.round(c.y)]; save(pinsKey(), pins);
         c.pinned = true; if (c.g) c.g.classList.remove("dragging");
-        paintMini(); S.declutterKey = null; declutter();
+        paintMini(); S.declutterKey = null; declutter(); refreshOverlays();
         return;
       }
       if (d.moved && d.id) {
         const n = nodeOf(d.id);
-        if (n) { n.g.classList.remove("dragging"); const pins = load(pinsKey(), {}); pins[n.id] = [Math.round(n.x), Math.round(n.y)]; save(pinsKey(), pins); paintMini(); if (S.sel === n.id) { renderInspector(); S.hintShown = null; updateHint(); } S.declutterKey = null; declutter(); }
+        if (n) { n.g.classList.remove("dragging"); const pins = load(pinsKey(), {}); pins[n.id] = [Math.round(n.x), Math.round(n.y)]; save(pinsKey(), pins); paintMini(); if (S.sel === n.id) { renderInspector(); S.hintShown = null; updateHint(); } S.declutterKey = null; declutter(); refreshOverlays(); }
         return;
       }
       if (d.moved) return;
@@ -1906,6 +2179,7 @@
         const next = new Set(S.multi); if (next.has(d.id)) next.delete(d.id); else next.add(d.id);
         setMulti(Array.from(next)); return;
       }
+      if (d.id && S.pathPick && !d.shift) { pathPicked(d.id); return; }      // 0.44.0: picking a path's start or end
       if (d.id) { select(d.id, d.shift && S.sel && S.sel !== d.id); return; }
       if (d.cluster !== null && d.cluster !== undefined) { toggleCluster(d.cluster); return; }
       if (ev.type === "pointerup") select(null);
@@ -1997,8 +2271,10 @@
     return [{ heading: CM.displayName(m) }, s.open, { sep: true }, s.compare,
       S.sel !== id && !S.multi.size ? { label: "Inspect", run: () => select(id) } : null,
       base.length ? { label: "Add to the selection", title: "Select several models (like Shift-drag)", run: () => setMulti(base.concat([id])) } : null,
-      nb.ids.size > 1 ? { label: "Focus its lineage (" + nb.ids.size + ")", run: () => { select(id); zoomTo(S.lay.nodes.filter((x) => nb.ids.has(x.id))); } } : null,
+      nb.ids.size > 1 ? { label: "Zoom to its lineage (" + nb.ids.size + ")", run: () => { select(id); zoomTo(S.lay.nodes.filter((x) => nb.ids.has(x.id))); } } : null,
       nb.ids.size > 1 ? { label: "Select its lineage", run: () => setMulti(Array.from(nb.ids)) } : null,
+      S.sel && S.sel !== id ? { label: "Path from the selected model to here", title: "Lineage first, then the same host, provider or family", run: () => setPath(S.sel, id) } : null,
+      { label: "Find a path from here…", title: "Then click or find the end model (Esc cancels)", run: () => { select(id); startPath(id); } },
       parent ? { label: "Go to parent", run: () => focusNode(parent.model_id) } : null,
       kids.length === 1 ? { label: "Go to child", run: () => focusNode(kids[0].model_id) } : null,
       { sep: true }, s.forms, s.guided, s.more, { sep: true }, s.copy, { sep: true },
@@ -2059,6 +2335,7 @@
       if (next) { select(next.id); ensureVisible(next); S.liftKey = next.id; hover(next.id); paintLift(); }
       return;
     }
+    if (k === "Enter" && S.pathPick) { ev.preventDefault(); ev.stopPropagation(); if (S.sel) pathPicked(S.sel); return; }   // M4: arrows choose, Enter picks
     if (k === "Enter" && S.sel) { ev.preventDefault(); ev.stopPropagation(); location.hash = M.modelHash(S.sel, "overview"); return; }
     if (k === "f" || k === "0") { ev.stopPropagation(); fit(true); return; }
     if (k === "+" || k === "=") { ev.stopPropagation(); zoomBy(1.3); return; }
@@ -2078,6 +2355,10 @@
     if ((k === "s" || k === "d" || k === "r" || k === "p") && S.sel) { if (runKey(k)) { ev.preventDefault(); ev.stopPropagation(); } return; }
     if (k === "X") { ev.stopPropagation(); const n = nodeOf(S.sel); if (n) toggleCluster((n.cluster.parent || n.cluster).key); return; }
     if (k === "/") { ev.preventDefault(); ev.stopPropagation(); S.els.search.focus(); }
+    if (k === "o") { ev.preventDefault(); ev.stopPropagation(); setFocus(!S.focus); return; }
+    // 0.44.0: Esc cancels a path pick, then closes the path (before clearing a selection of several); it never changes
+    // Focus, a stored setting: only o and the Whole map | Focus radio group do
+    if (k === "Escape" && (S.pathPick || S.path)) { ev.preventDefault(); ev.stopPropagation(); cancelPath(); return; }
     if (k === "Escape" && S.multi.size) { ev.preventDefault(); ev.stopPropagation(); setMulti([]); }
   }
   // keep a node in the free part of the map: not under the toolbar, the inspector or the legend
@@ -2107,8 +2388,8 @@
 
   const out = { HINTS, KEYS, KEY_TABLE, helpSentence, hintKey, inPolygon, lassoIds, GROUPS, BADGES, badgesOf, SPECIALS, specialsOf, legendSpecials, hostOf, orgOf, splitCluster, packCircles, SPLIT_AT, spiral, lineageOrder, layout, bounds, fitView, nearestInDirection,
                 matchesQ, clusterMatches, collapseKeys, zoomFocus, labelScale, labelStep, nextNames, clampShift, nextSticky, clusterStats, clusterSummary, freeSide, mapChange, labelSmall, liftTarget,
-                inspBounds, overflowOf, fitWidth, fitToggle, gripKey, autofitOn, autoFitWidth, overflowing, AUTOFIT_KEY, LABEL_PX, CNAME_PX, LIFT_MIN_PX, LIFT_PX };
-  M.map = Object.assign({ actionRow, mount, unmount, update, isMounted, onKey, toggleHelp, helpOpen, probeSelected, focusNode, select: (id) => select(id), hover: (id, lift) => hover(id, lift), catHover: (id) => catHover(id), state: S }, out);
+                findPath, stepLabel, pathText, lineageSet, focusIds, PATH_LINKS, FOCUS_KEY, inspBounds, overflowOf, fitWidth, fitToggle, gripKey, autofitOn, autoFitWidth, overflowing, AUTOFIT_KEY, LABEL_PX, CNAME_PX, LIFT_MIN_PX, LIFT_PX };
+  M.map = Object.assign({ setPath: (a, b) => setPath(a, b), setFocus: (on) => setFocus(on), cancelPath: () => cancelPath(), actionRow, mount, unmount, update, isMounted, onKey, toggleHelp, helpOpen, probeSelected, focusNode, select: (id) => select(id), hover: (id, lift) => hover(id, lift), catHover: (id) => catHover(id), state: S }, out);
   M.mapChange = mapChange;
   if (typeof module !== "undefined") module.exports = out;
 })(typeof window !== "undefined" ? window : globalThis);

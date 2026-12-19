@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.44.0] - 2026-12-18
+- Star map of shared infrastructure, and Find a path and Focus on the models map.
+
 ## [0.43.0] - 2026-12-15
 - Input icons for free and anonymous models, public listings named by endpoint, and sub-tabs in New analysis.
 
