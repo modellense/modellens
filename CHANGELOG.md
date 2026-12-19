@@ -2,6 +2,9 @@
 
 All notable changes to ModelLens (core) are listed here. Plugins keep their own changelogs under `plugins/`.
 
+## [0.63.0] - 2026-12-19
+- The watchlist shows what an endpoint lists as one row per endpoint.
+
 ## [0.62.0] - 2026-12-15
 - Input types for free and anonymous models.
 

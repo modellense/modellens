@@ -12,6 +12,10 @@ Signals: `name` (category tokens and report ids over the four name fields, merge
 `forensics` (`forensics.edit_type` in the listed labels). The indicator field's own name is never printed.
 v0.41.0: `listed` (the ids an endpoint profile lists, `deployment.available_models`, by the name rules; one item
 per category per profile, 0.45; the probed id and ids already counted under `name` are left out).
+v0.63.0: `listed` is about the endpoint, not the model probed there, so it forms one row per endpoint
+base (`endpoint.base_key`: kind `endpoint`, `id` null, `endpoint` = the base, `profiles` = the stored profiles at it), read
+from the newest stored list at that base; a profile's own row (and `items_of`, the map's markers) never carries it. Before,
+every model probed on a router that lists one matching id got a row of its own.
 
 v0.38.0: the offers of the local Free store (`$MODELLENS_HOME/free.sqlite`, read-only, never
 created) are matched too, by `name` over the listed model id: an offer linked to a stored endpoint profile (free/link.py's
@@ -31,7 +35,8 @@ from .schemas import ModelProfile
 FILE = Path(__file__).resolve().parent / "watchlist.yaml"
 USER_FILE = "watchlist.yaml"
 VERSION = 1
-DOC_VERSION = 2               # v0.38.0: the `--json` document (a row's id may be null); the rules keep VERSION
+DOC_VERSION = 3               # v0.38.0: the `--json` document (a row's id may be null); the rules keep VERSION
+                              # v0.63.0: 3, endpoint rows (`id` null, `endpoint`, `profiles`) hold the `listed` items
 LISTING = "listing"           # the kind of a Free-store row
 LISTING_KEYS = ("source", "model", "provider", "endpoint", "target", "basis", "pin", "status", "last_seen")
 MAX_FILE = 256 * 1024
@@ -389,8 +394,8 @@ def _values(p: ModelProfile, field: str) -> list[tuple[Any, str]]:
 
 def items_of(p: ModelProfile, rules: dict, keys: Iterable[str | None] = (), runs: list | None = None,
              cache: dict | None = None) -> list[dict]:
-    """One item per rule hit: {category, signal, text, source, confidence, date}; strings cleaned. `cache` (v0.41.0):
-    listed id -> its hits, shared across one document's profiles."""
+    """One item per rule hit: {category, signal, text, source, confidence, date}; strings cleaned. v0.63.0: never the
+    `listed` items (they describe the endpoint: `listed_items`, one row per endpoint in `rows`); `cache` is unused."""
     cats = rules["categories"]
     runs = compile_rules(rules) if runs is None else runs
     day = _day(p.updated_at)
@@ -421,10 +426,6 @@ def items_of(p: ModelProfile, rules: dict, keys: Iterable[str | None] = (), runs
             else:
                 add(cid, "name", f"report id '{pattern}' ({report['publisher']}, {report['date']}) in {TARGET_MODEL} '{shown}'",
                     TARGET_SOURCE, cats["reported"]["confidence"], report["date"])
-    # listed (v0.41.0): the ids this endpoint lists, one item per category; the probed id and ids already
-    # counted under `name` are left out
-    if p.target.kind == "endpoint":
-        out += _listed_items(p, rules, runs, ks, day, {} if cache is None else cache)
     # tag: the card's tags; the card's "safety tuning removed" note (abliterated)
     for value, source in _values(p, TAGS_FIELD):
         for tag in (value if isinstance(value, list) else []):
@@ -467,49 +468,75 @@ def items_of(p: ModelProfile, rules: dict, keys: Iterable[str | None] = (), runs
     return out
 
 
-def _listed_items(p: ModelProfile, rules: dict, runs: list, ks: tuple, day: str, cache: dict) -> list[dict]:
+def _named(p: ModelProfile) -> set[str]:
+    named = {str(v) for f in NAME_FIELDS for v, _ in _values(p, f)}
+    if isinstance(p.target.model_hint, str):
+        named.add(p.target.model_hint)
+    return named
+
+
+def listed_items(p: ModelProfile, rules: dict, keys: Iterable[str | None] = (), runs: list | None = None,
+                 cache: dict | None = None, named: Iterable[str] = ()) -> list[dict]:
+    """v0.41.0: the ids an endpoint profile lists, one item per category; the ids this profile (and `named`,
+    v0.63.0: the other profiles at the same endpoint) probed or names are left out. File profiles: none."""
+    if p.target.kind != "endpoint":
+        return []
+    runs = compile_rules(rules) if runs is None else runs
+    return _listed_items(p, rules, runs, tuple(keys), _day(p.updated_at), {} if cache is None else cache, set(named))
+
+
+def _listed_items(p: ModelProfile, rules: dict, runs: list, ks: tuple, day: str, cache: dict,
+                  others: set[str] = frozenset()) -> list[dict]:
     r = p.fields.get(LISTED_FIELD)
     if r is None or not isinstance(r.value, list):
         return []
     ids = list(dict.fromkeys(x for x in r.value[:LISTED_MAX] if isinstance(x, str) and x.strip()))
     if not ids:
         return []
-    named = {str(v) for f in NAME_FIELDS for v, _ in _values(p, f)}
-    if isinstance(p.target.model_hint, str):
-        named.add(p.target.model_hint)
+    named = _named(p) | set(others)
     hits: dict[str, list[str]] = {}
     for i in ids:
         if i in named:
             continue
-        got = cache.get(i)
-        if got is None:
-            got = tuple(dict.fromkeys(cid for cid, _, _ in name_hits(i, rules, runs)))
-            if len(cache) < LISTED_CACHE:
-                cache[i] = got
-        for cid in got:
+        for cid in _hits_of(i, rules, runs, cache):
             hits.setdefault(cid, []).append(i)
-    # the strongest agreeing evidence's source (FieldResult.sources is sorted by name)
+    source = _list_source(p, ks)
+    return [_listed_item(cid, hits[cid], len(ids), source, day, ks) for cid in CATEGORIES if cid in hits]
+
+
+def _list_source(p: ModelProfile, ks: tuple) -> str:
+    """v0.41.0: the strongest agreeing evidence's source (FieldResult.sources is sorted by name)."""
+    r = p.fields[LISTED_FIELD]
     agree = [e for e in p.evidence if e.field == LISTED_FIELD and e.value == r.value and e.source in (r.sources or [])]
     best = max(agree, key=lambda e: e.confidence).source if agree else (r.sources[0] if r.sources else "")
-    source = clean(best, ks, SOURCE_CUT)
-    out = []
-    for cid in CATEGORIES:
-        if cid not in hits:
-            continue
-        found = hits[cid]
-        shown = ", ".join(clean(x, ks, VALUE_CUT) for x in found[:LISTED_SHOWN])
-        more = len(found) - LISTED_SHOWN
-        tail = (f"+{more} more; " if more > 0 else "") + f"{len(found)} of {len(ids)} listed ids match"
-        out.append({"category": cid, "signal": "listed", "text": clean(f"listed by this endpoint: {shown} ({tail})", ks),
-                    "source": source, "confidence": LISTED_CONFIDENCE, "date": clean(day, ks, 10)})
-    return out
+    return clean(best, ks, SOURCE_CUT)
 
 
-def _row(rid: Any, name: str, kind: str, items: list[dict], listing: dict | None = None) -> dict:
+def _listed_item(cid: str, found: list[str], total: int, source: str, day: str, ks: tuple) -> dict:
+    shown = ", ".join(clean(x, ks, VALUE_CUT) for x in found[:LISTED_SHOWN])
+    more = len(found) - LISTED_SHOWN
+    tail = (f"+{more} more; " if more > 0 else "") + f"{len(found)} of {total} listed ids match"
+    return {"category": cid, "signal": "listed", "text": clean(f"listed by this endpoint: {shown} ({tail})", ks),
+            "source": source, "confidence": LISTED_CONFIDENCE, "date": clean(day, ks, 10)}
+
+
+def _hits_of(i: str, rules: dict, runs: list, cache: dict) -> tuple:
+    got = cache.get(i)
+    if got is None:
+        got = tuple(dict.fromkeys(cid for cid, _, _ in name_hits(i, rules, runs)))
+        if len(cache) < LISTED_CACHE:
+            cache[i] = got
+    return got
+
+
+def _row(rid: Any, name: str, kind: str, items: list[dict], listing: dict | None = None,
+         endpoint: dict | None = None) -> dict:
     present = {i["category"] for i in items}
     head: dict[str, Any] = {"id": rid}
     if listing is not None:
         head["listing"] = listing
+    if endpoint is not None:
+        head.update(endpoint)
     return {**head, "name": name, "kind": kind, "categories": [c for c in CATEGORIES if c in present],
             "confidence": round(max(i["confidence"] for i in items), 3), "date": max(i["date"] for i in items),
             "items": items}
@@ -527,6 +554,7 @@ def rows(profiles: Iterable[ModelProfile], rules: dict, category: str | None = N
     """(one row per profile with at least one item, sorted by confidence desc, date desc, id; the count without).
     v0.38.0: `extra` = {profile id: items of its linked Free-store offers}, merged in (an identical item once)."""
     out, unlisted = [], 0
+    profiles = list(profiles)            # v0.63.0: read twice, for profile rows and endpoint rows
     ks = tuple(keys)
     runs = compile_rules(rules) if runs is None else runs
     cache: dict = {}
@@ -545,7 +573,60 @@ def rows(profiles: Iterable[ModelProfile], rules: dict, category: str | None = N
             unlisted += 1
             continue
         out.append(_row(p.id, clean(p.get("identity.name") or p.target.model_hint or "", ks, NAME_CUT), p.target.kind, items))
-    return _order(out, lambda r: r["id"]), unlisted
+    return _order(out + endpoint_rows(profiles, rules, category, ks, runs, cache), lambda r: (r["id"] is None, r["id"] or r["name"])), unlisted
+
+
+def endpoint_rows(profiles: Iterable[ModelProfile], rules: dict, category: str | None = None,
+                  keys: Iterable[str | None] = (), runs: list | None = None, cache: dict | None = None) -> list[dict]:
+    """v0.63.0: one row per endpoint base whose stored lists (`deployment.available_models` of every
+    endpoint profile at that base, united; newest profile first) hold an id the rules match: kind `endpoint`, `id` null,
+    `name` = `endpoint` = the base (`endpoint.base_of` of the newest listing profile's location, cleaned), `profiles` = the
+    stored endpoint profiles at that base. Per category, the date and source are those of the newest profile that lists a
+    matching id. The ids any of them probed or names are left out (their own rows say it). United, not the newest list
+    alone: one profile's list can be short (the owner's store, 2026-12-18: the newest OpenRouter profile held 1 id)."""
+    from .detectors.endpoint import base_key, base_of
+    ks = tuple(keys)
+    runs = compile_rules(rules) if runs is None else runs
+    cache = {} if cache is None else cache
+    groups: dict[str, list[ModelProfile]] = {}
+    for p in profiles:
+        if p.target.kind != "endpoint":
+            continue
+        k = base_key(p.target.location)
+        if k:
+            groups.setdefault(k, []).append(p)
+    out = []
+    for k, ps in groups.items():
+        with_list = [p for p in ps if isinstance(p.get(LISTED_FIELD), list) and p.get(LISTED_FIELD)]
+        if not with_list:
+            continue
+        with_list.sort(key=lambda p: (str(p.updated_at or ""), p.id), reverse=True)
+        newest = with_list[0]
+        named: set[str] = set()
+        for p in ps:
+            named |= _named(p)
+        first: dict[str, ModelProfile] = {}           # id -> the newest profile listing it
+        for p in with_list:
+            for i in p.get(LISTED_FIELD)[:LISTED_MAX]:
+                if isinstance(i, str) and i.strip() and i not in first:
+                    first[i] = p
+        hits: dict[str, list[str]] = {}
+        for i in first:
+            if i in named:
+                continue
+            for cid in _hits_of(i, rules, runs, cache):
+                if category is None or cid == category:
+                    hits.setdefault(cid, []).append(i)
+        if not hits:
+            continue
+        items = []
+        for cid in CATEGORIES:
+            if cid in hits:
+                p = first[hits[cid][0]]                # ids are in newest-first order
+                items.append(_listed_item(cid, hits[cid], len(first), _list_source(p, ks), _day(p.updated_at), ks))
+        base = clean(base_of(newest.target.location), ks, NAME_CUT)
+        out.append(_row(None, base, "endpoint", items, endpoint={"endpoint": base, "profiles": len(ps)}))
+    return out
 
 
 # ---------------------------------------------------------------- the Free store (v0.38.0)

@@ -28,11 +28,11 @@ def home(tmp_path, monkeypatch):
     return h
 
 
-def _profile(ids, model="plain-m", kind="endpoint", source="endpoint:GET /models", extra=()):
-    t = Target(kind=kind, location=URL if kind == "endpoint" else "/m/x", model_hint=model if kind == "endpoint" else None,
+def _profile(ids, model="plain-m", kind="endpoint", source="endpoint:GET /models", extra=(), url=URL, at=AT):
+    t = Target(kind=kind, location=url if kind == "endpoint" else "/m/x", model_hint=model if kind == "endpoint" else None,
                api_style="openai" if kind == "endpoint" else None)
     ev = [Evidence(field="deployment.available_models", value=list(ids), confidence=0.9, source=source), *extra]
-    return refine.rebuild_at(refine.build_profile(t, ev), AT)
+    return refine.rebuild_at(refine.build_profile(t, ev), at)
 
 
 def _rules():
@@ -40,7 +40,7 @@ def _rules():
 
 
 def _listed(p, rules=None):
-    return [i for i in wl.items_of(p, rules or _rules()) if i["signal"] == "listed"]
+    return wl.listed_items(p, rules or _rules())
 
 
 def test_one_item_naming_only_the_matching_id(home):
@@ -104,8 +104,9 @@ def test_cli_category_filter_and_json(tmp_path, home):
     db = str(tmp_path / "db.sqlite")
     r = CliRunner().invoke(cli.main, ["--db", db, "watchlist", "--category", "abliterated", "--json"])
     doc = json.loads(r.stdout)
-    assert doc["watchlist_version"] == 2
+    assert doc["watchlist_version"] == 3
     (row,) = doc["rows"]
+    assert row["id"] is None and row["kind"] == "endpoint" and row["endpoint"] == URL and row["profiles"] == 1
     assert [(i["category"], i["signal"]) for i in row["items"]] == [("abliterated", "listed")]
     r = CliRunner().invoke(cli.main, ["--db", db, "watchlist", "--kind", "file", "--json"])
     assert json.loads(r.stdout)["rows"] == []
@@ -119,7 +120,7 @@ def test_time_boxed_1000_profiles_by_1000_ids(home):
     t0 = time.perf_counter()
     out, unlisted = wl.rows(profs, _rules())
     assert time.perf_counter() - t0 < 20
-    assert len(out) == 1000 and unlisted == 0
+    assert len(out) == 1 and unlisted == 1000 and out[0]["profiles"] == 1000          # v0.63.0: one endpoint row
     assert out[0]["items"][0]["text"] == "listed by this endpoint: evil/m-uncensored (1 of 1000 listed ids match)"
 
 
@@ -131,3 +132,76 @@ def test_rev_m2_source_is_the_strongest_agreeing_evidence(home):
     assert p.fields["deployment.available_models"].sources[0] == "catalogue:/api/tags"     # alphabetical first
     (item,) = _listed(p)
     assert item["source"] == "endpoint:GET /models"
+
+
+# v0.63.0: `listed` is one row per endpoint, never one per model probed there
+
+
+def test_v0630_many_models_at_one_base_make_one_endpoint_row(home):
+    ids = ["openai/gpt-5.6-cyber", "nvidia/nemotron-3.5-super-vl:free", "x/plain"]
+    profs = [_profile(ids, model=m) for m in ("nvidia/nemotron-3.5-super-vl:free", "x/plain", "y/other")]
+    assert all(i["signal"] != "listed" for p in profs for i in wl.items_of(p, _rules()))     # nor the map's markers
+    out, unlisted = wl.rows(profs, _rules())
+    assert unlisted == 3
+    (row,) = out
+    assert row == {"id": None, "endpoint": URL, "profiles": 3, "name": URL, "kind": "endpoint", "categories": ["cyber"],
+                   "confidence": 0.45, "date": "2026-11-21",
+                   "items": [{"category": "cyber", "signal": "listed",
+                              "text": "listed by this endpoint: openai/gpt-5.6-cyber (1 of 3 listed ids match)",
+                              "source": "endpoint:GET /models", "confidence": 0.45, "date": "2026-11-21"}]}
+
+
+def test_v0630_chat_url_and_base_are_one_endpoint_lists_united(home):
+    old = _profile(["a/old-uncensored", "x/plain"], model="m1", at="2026-11-01T00:00:00+00:00")
+    new = _profile(["b/new-uncensored", "x/plain"], model="m2", url=URL + "/chat/completions")
+    other = _profile(["c/x-abliterated"], model="m3", url="https://other.example/v1")
+    out, _ = wl.rows([old, new, other], _rules())
+    assert sorted((r["endpoint"], r["profiles"]) for r in out) == [(URL, 2), ("https://other.example/v1", 1)]
+    mine = next(r for r in out if r["endpoint"] == URL)
+    assert mine["items"][0]["text"] == ("listed by this endpoint: b/new-uncensored, a/old-uncensored "
+                                        "(2 of 3 listed ids match)")              # newest profile's ids first
+    assert mine["date"] == "2026-11-21"
+
+
+def test_v0630_owner_store_newest_short_list_does_not_hide_the_row(home):
+    # the owner's store (2026-12-18): the newest OpenRouter profile held a 1-id list; the cyber id was in older lists
+    lists = [["openai/gpt-5.6-cyber", "x/a", "x/b"], ["openai/gpt-5.6-cyber", "x/a"], ["seed/mini"]]
+    ats = ["2026-12-10T00:00:00+00:00", "2026-12-14T00:00:00+00:00", "2026-12-15T00:00:00+00:00"]
+    profs = [_profile(ids, model=f"m{i}", at=at) for i, (ids, at) in enumerate(zip(lists, ats))]
+    (row,) = wl.rows(profs, _rules())[0]
+    assert row["profiles"] == 3 and row["date"] == "2026-12-14"           # the newest profile that lists the hit
+    assert row["items"][0]["text"] == "listed by this endpoint: openai/gpt-5.6-cyber (1 of 4 listed ids match)"
+
+
+def test_v0630_ids_probed_at_the_endpoint_left_out_and_own_row_kept(home):
+    a = _profile(["z/self-abliterated", "q/other-uncensored"], model="z/self-abliterated")
+    b = _profile(["z/self-abliterated", "q/other-uncensored"], model="q/other-uncensored")
+    out, unlisted = wl.rows([a, b], _rules())
+    assert unlisted == 0
+    model_rows = sorted(r["id"] for r in out if r["id"] is not None)
+    assert model_rows == sorted([a.id, b.id])
+    assert [r for r in out if r["id"] is None] == []          # every matching listed id has its own row
+
+
+def test_v0630_category_filter_and_file_kind(tmp_path, home):
+    out, _ = wl.rows([_profile(["a/redteam-1", "b/x-abliterated"])], _rules(), category="cyber")
+    (row,) = out
+    assert row["categories"] == ["cyber"] and len(row["items"]) == 1
+    lz = ModelLens(tmp_path / "db.sqlite", tmp_path / "out")
+    lz.store.save(_profile(["a/redteam-1"]))
+    lz.close()
+    db = str(tmp_path / "db.sqlite")
+    assert json.loads(CliRunner().invoke(cli.main, ["--db", db, "watchlist", "--kind", "file", "--json"]).stdout)["rows"] == []
+    text = CliRunner().invoke(cli.main, ["--db", db, "watchlist"]).stdout
+    assert f"endpoint      {URL}  cyber  0.45  2026-11-21  (1 saved profile there)" in text
+    assert "watchlist: 1 profile; 0 listed by the rules in `mll watchlist --rules`; 1 endpoint listing a match" in text   # M2
+    assert "None" not in text
+
+
+def test_v0630_review_m1_newest_profile_without_a_list_does_not_hide_the_row(home):
+    old = _profile(["a/x-uncensored"], model="m1", at="2026-11-01T00:00:00+00:00")
+    t = Target(kind="endpoint", location=URL, model_hint="m2", api_style="openai")
+    bare = refine.rebuild_at(refine.build_profile(t, [Evidence(field="identity.name", value="m2", confidence=0.9,
+                                                                source="endpoint:response.model")]), AT)
+    (row,) = wl.rows([old, bare], _rules())[0]
+    assert row["profiles"] == 2 and "a/x-uncensored" in row["items"][0]["text"] and row["date"] == "2026-11-01"

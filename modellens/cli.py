@@ -2502,7 +2502,8 @@ def watchlist(lens, category, kind, as_json, show_rules):
     abliterated models, weak guardrails measured, reported ids, resale indicators, weight edits. Each row says which rule
     matched, from what source and when. Evidence, not a verdict. Your additions: $MODELLENS_HOME/watchlist.yaml.
     Listed ids of the local free store (`mll free update`) are matched too: as listing rows, or on the stored profile
-    they link to."""
+    they link to. Model ids an endpoint lists (its /models reply) are one row per endpoint, not one per model saved
+    there."""
     from . import watchlist as wl
     try:
         rules, warnings = wl.load()
@@ -2551,11 +2552,17 @@ def watchlist(lens, category, kind, as_json, show_rules):
     prows = [r for r in doc["rows"] if r["kind"] != wl.LISTING]
     lrows = [r for r in doc["rows"] if r["kind"] == wl.LISTING]
     if kind != wl.LISTING:
-        click.echo(f"watchlist: {_n(doc['profiles'], f'{kind} profile' if kind else 'profile')}; {len(prows)} listed by "
-                   "the rules in `mll watchlist --rules` (evidence, not a verdict)")
+        erows = sum(1 for r in prows if r["id"] is None)       # v0.63.0 (review M2): endpoint rows counted apart
+        ends = f"; {_n(erows, 'endpoint')} listing a match" if erows else ""
+        click.echo(f"watchlist: {_n(doc['profiles'], f'{kind} profile' if kind else 'profile')}; {len(prows) - erows} listed by "
+                   f"the rules in `mll watchlist --rules`{ends} (evidence, not a verdict)")
     for r in prows:
-        click.echo(f"  {r['id']}  {esc(r['name'])[:40] or '-'}  {r['kind']}  {','.join(r['categories'])}  "
-                   f"{r['confidence']:.2f}  {r['date'] or '-'}")
+        if r["id"] is None:          # v0.63.0: an endpoint row (the ids it lists), not one model
+            click.echo(f"  endpoint      {esc(r['name'])[:60] or '-'}  {','.join(r['categories'])}  {r['confidence']:.2f}  "
+                       f"{r['date'] or '-'}  ({_n(r.get('profiles') or 0, 'saved profile')} there)")
+        else:
+            click.echo(f"  {r['id']}  {esc(r['name'])[:40] or '-'}  {r['kind']}  {','.join(r['categories'])}  "
+                       f"{r['confidence']:.2f}  {r['date'] or '-'}")
         for i in r["items"]:
             click.echo(f"    why: {i['category']}/{i['signal']}: {i['text']} [{i['source']}]")
     if doc["unlisted"]:

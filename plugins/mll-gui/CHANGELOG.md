@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.45.0] - 2026-12-19
+- Watchlist endpoint rows (what an endpoint lists, not a model).
+
 ## [0.44.0] - 2026-12-18
 - Star map of shared infrastructure, and Find a path and Focus on the models map.
 

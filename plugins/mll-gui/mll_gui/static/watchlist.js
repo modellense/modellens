@@ -55,6 +55,16 @@
     return M.probeValues(r.listing);
   }
 
+  // core 0.63.0: an endpoint row (`id` null, kind endpoint) holds the ids an endpoint lists,
+  // once per endpoint instead of once per model saved there
+  function isEndpointRow(r) {
+    return Boolean(r && r.kind === "endpoint" && r.id === null && typeof r.endpoint === "string");
+  }
+  function endpointLine(r) {
+    const n = typeof r.profiles === "number" ? r.profiles : 0;
+    return "endpoint: what it lists, not a model; " + M.show(n, 20) + (n === 1 ? " saved model" : " saved models") + " there";
+  }
+
   function listingLine(r) {
     const li = r.listing;
     return "listing: " + M.show(str(li.source) || "-", 40) + " via " + M.show(str(li.provider) || "-", 120) +
@@ -78,6 +88,7 @@
           : M.onMapLink(h, id);      // 0.37.0: the shared link
         return h("tr", {},
           listing ? h("td", {}, h("div", { text: name }), h("div", { class: "muted small", text: listingLine(r) }))
+            : isEndpointRow(r) ? h("td", {}, h("div", { text: name }), h("div", { class: "muted small", text: endpointLine(r) }))
                   : h("td", {}, id ? h("a", Object.assign({ href: "#/model/" + id, text: name }, nameAttrs)) : name),
           h("td", { text: M.show(r.kind, 20) }),
           h("td", { text: M.show(Array.isArray(r.categories) ? r.categories.join(", ") : r.categories, 200) }),
@@ -94,6 +105,8 @@
     const all = list(d.rows);
     let line = shown + " of " + all.length + " listed shown; " + M.show(d.unlisted, 20) + " of " + M.show(d.profiles, 20) +
       " profiles with no match (not listed)";
+    const ends = all.filter((r) => isEndpointRow(r)).length;    // core 0.63.0 (review M2): endpoint rows counted apart
+    if (ends > 0) line += "; " + ends + (ends === 1 ? " endpoint row" : " endpoint rows") + " (what an endpoint lists)";
     if (typeof d.listings === "number" && d.listings > 0) {
       line += "; " + M.show(d.listings, 20) + " offer(s) read from the free store, " +
         all.filter((r) => isListing(r)).length + " as listing rows, " + M.show(d.listings_linked, 20) +
@@ -282,7 +295,7 @@
     return load(false);
   }
 
-  const out = { watchlistRows, watchlistCategories, whyLines, renderWatchlist, renderRules, listingProbe, summaryLine, summaryNode, profileIds };
+  const out = { isEndpointRow, endpointLine, watchlistRows, watchlistCategories, whyLines, renderWatchlist, renderRules, listingProbe, summaryLine, summaryNode, profileIds };
   Object.assign(M, out);
   M.watchlist = { mount, load };
   if (typeof module !== "undefined") module.exports = out;
