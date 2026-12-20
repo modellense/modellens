@@ -1,9 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
 """v0.58.0 (plan with review revisions 1-16): model files mll cannot read, listed as
-file profiles (an inventory). Only the first HEAD_BYTES are looked at (format magic, entropy class) and the whole file is
-hashed in CHUNK reads; nothing else is read from the body, nothing is decrypted, executed or analysed. A `model_meta.json`
-beside the file may name it (a claim, 0.5)."""
+file profiles (an inventory). The first HEAD_BYTES are looked at (format magic, entropy class) and the whole file is
+hashed in CHUNK reads; nothing is decrypted, executed or analysed. A `model_meta.json` beside the file may name it
+(a claim, 0.5).
+
+v0.64.0 (plan): for a file whose bytes match the bounded "v3" container shape
+(`detectors/container.read_v3`), `file.container` lists the section names, sizes and an entropy/text class per section
+(an inventory, still read-only: section bodies are only sampled to classify entropy, ≤ container.MAX_BYTES total via
+`os.pread`; nothing decrypted). A v3 file whose sections are all text is labelled "packed script (not weights)"."""
 from __future__ import annotations
 
 import errno
@@ -35,7 +40,8 @@ HIGH_LABEL = "unreadable: high entropy (encrypted or compressed)"
 TOKENIZER_NAMES = {"tokenizer.model", "spiece.model", "sentencepiece.bpe.model"}
 TOKENIZER_SIBLINGS = ("config.json", "tokenizer_config.json")
 SOURCE_HEADER, SOURCE_HASH, SOURCE_MANIFEST = "opaque:header", "opaque:hash", "opaque:manifest"
-FIELDS = ("file.size_bytes", "file.sha256", "file.entropy", "file.opaque")
+SOURCE_CONTAINER = "opaque:container"          # v0.64.0: the bounded container listing
+FIELDS = ("file.size_bytes", "file.sha256", "file.entropy", "file.opaque", "file.container")
 FORMATS_FILE = Path(__file__).resolve().parent.parent / "opaque_formats.yaml"
 _ID = re.compile(r"^[a-z0-9-]{1,40}$")
 _HEX = re.compile(r"^(?:[0-9a-f]{2}){1,16}$")
@@ -281,6 +287,20 @@ def manifest_name(path: Path) -> str | None:
 
 # ---------------------------------------------------------------- one unit
 
+def _container(fd: int, size: int):
+    """v0.64.0: the bounded v3 container listing, via os.pread on the open fd (never past `size`)."""
+    from . import container as _c
+
+    def pread(off: int, n: int) -> bytes:
+        if off < 0 or n <= 0 or off >= size:
+            return b""
+        try:
+            return os.pread(fd, min(n, size - off), off)
+        except OSError:
+            return b""
+    return _c.read_v3(pread, size)
+
+
 def _chunks(fd: int, size: int):
     left = size
     while left > 0:
@@ -304,6 +324,7 @@ def read_unit(path: str | Path, progress=None) -> list[Evidence]:
         size = st.st_size
         ev: list[Evidence] = []
         head = b""
+        container = None
         if size > HASH_MAX:
             head = os.read(fd, HEAD_BYTES)
             ev.append(E("file.size_bytes", size, 0.95, SOURCE_HASH, note="too large to hash"))
@@ -322,6 +343,7 @@ def read_unit(path: str | Path, progress=None) -> list[Evidence]:
                     st.st_size, st.st_mtime_ns, st.st_ino):
                 raise OpaqueError("changed while reading")
             ev += [E("file.size_bytes", size, 0.95, SOURCE_HASH), E("file.sha256", h.hexdigest(), 0.95, SOURCE_HASH)]
+        container = _container(fd, size)       # v0.64.0: bounded, read-only, while the fd is open
     except OSError as exc:
         raise OpaqueError(f"cannot read ({errno.errorcode.get(exc.errno, exc.errno)})") from None
     finally:
@@ -331,9 +353,15 @@ def read_unit(path: str | Path, progress=None) -> list[Evidence]:
     magic_row = fid is not None and any(r["id"] == fid and r["magic"] for r in formats())
     if not magic_row and klass == "high":
         label = HIGH_LABEL
+    if container and container["sections"] and all(s["class"] == "text" for s in container["sections"]):
+        from .container import SCRIPT_LABEL      # v0.64.0: an all-text v3 file is a packed script, not weights
+        label = SCRIPT_LABEL
     ev += [E("architecture.format", label or "unrecognised file", 0.9, SOURCE_HEADER),
            E("file.entropy", klass, 0.9, SOURCE_HEADER, note=f"measured on the first {HEAD_BYTES // 1024} KiB"),
            E("file.opaque", True, 0.95, SOURCE_HEADER)]
+    if container:
+        ev.append(E("file.container", container, 0.9, SOURCE_CONTAINER,
+                    note=f"{len(container['sections'])} section(s), read-only; bodies not decoded"))
     if name := manifest_name(path):
         ev.append(E("identity.name", name, 0.5, SOURCE_MANIFEST, note=f"from {MANIFEST}"))
     return ev

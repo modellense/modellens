@@ -60,7 +60,8 @@ test("facts line for an opaque profile's fields; null for any other", () => {
   const fields = [{ field: "file.opaque", value: true }, { field: "file.size_bytes", value: 20480 },
                   { field: "file.sha256", value: SHA }, { field: "architecture.format", value: "ByteNN v4" },
                   { field: "file.entropy", value: "high" }];
-  assert.deepStrictEqual(M.opaqueFacts(fields), { text: "20.0 KiB · sha256 0123…cdef · ByteNN v4 · entropy high: encrypted or compressed", sha256: SHA });
+  assert.deepStrictEqual(M.opaqueFacts(fields),   // 0.46.0: a sections list is added (empty with no v3 container)
+    { text: "20.0 KiB · sha256 0123…cdef · ByteNN v4 · entropy high: encrypted or compressed", sha256: SHA, sections: [] });
   assert.strictEqual(M.opaqueFacts([{ field: "file.size_bytes", value: 1 }]), null);
   assert.strictEqual(M.opaqueFacts(null), null);
 });

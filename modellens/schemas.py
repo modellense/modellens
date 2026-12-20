@@ -56,6 +56,7 @@ PROFILE_FIELDS = (
     "security.pickle_unsafe", "security.pickle_globals", "security.dangerous_globals", "security.findings",
     "exposure.findings",                                                                            # v0.28.0
     "file.size_bytes", "file.sha256", "file.entropy", "file.opaque",   # v0.58.0: opaque model files (inventory only)
+    "file.container",                                                 # v0.64.0: v3 container section listing
 )
 
 

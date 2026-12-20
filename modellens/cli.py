@@ -60,6 +60,7 @@ def value_lines(val, indent: int = ITEM_INDENT) -> list[str]:
 
 
 SKIP_IN_TABLE = {("file", "size_bytes"), ("file", "sha256"), ("file", "entropy"), ("file", "opaque"),   # v0.58.0
+                 ("file", "container"),             # v0.64.0: its own block (`container_lines`)
                  ("guardrails", "discrepancies"),   # v0.14.0: printed in their own section
                  ("deployment", "listing_paths"),        # v0.41.0: its own block (`_print_listing_paths`)
                  # v0.17.0 (review M10): bookkeeping, and drift has its own section
@@ -414,6 +415,8 @@ def _print_profile(p, lookup=None, *, show: bool = False, evidence: bool = False
     if p.get("file.opaque"):                # v0.58.0: an opaque file's inventory line, under the header
         click.echo(opaque_line(p))
         click.echo("  unreadable by mll: no weights, layers or parameters can be read")
+        for ln in container_lines(p):       # v0.64.0: the v3 container section listing, when present
+            click.echo(ln)
     summary = p.summary()
     if "exposure" in summary:              # v0.28.0: exposure findings right after the security section
         order = [s for s in summary if s != "exposure"]
@@ -472,6 +475,25 @@ def opaque_line(p) -> str:
     if ent := p.get("file.entropy"):
         parts.append(f"entropy {ent} (first 64 KiB)" if ent != "unknown" else "entropy unknown (file too small)")
     return "  file: " + " · ".join(parts)
+
+
+CLASS_WORDS = {"high-entropy": "high entropy (encrypted or compressed)", "low-entropy": "low entropy",
+               "text": "text", "unknown": "entropy unknown (section too small)"}
+
+
+def container_lines(p) -> list[str]:
+    """v0.64.0 (plan): the v3 container section listing (name · size · class), evidence only, never decoded."""
+    from .detectors.endpoint import escape_control
+    c = p.get("file.container")
+    if not isinstance(c, dict) or not isinstance(c.get("sections"), list):
+        return []
+    secs = c["sections"]
+    out = [f"  container: {c.get('shape', '?')} · {len(secs)} section(s) (read-only, bodies not decoded):"]
+    for s in secs[:256]:
+        name = escape_control(str(s.get("name") or "(unnamed)"))[:60]
+        out.append(f"    {name:<22} {size_text(s['size']) if isinstance(s.get('size'), int) else '?':>10}"
+                   f"   {CLASS_WORDS.get(s.get('class'), s.get('class') or '?')}")
+    return out
 
 
 VERDICT_SUFFIX = "(evidence, not a verdict)"

@@ -22,6 +22,15 @@
   }
   function shortHash(h) { return /^[0-9a-f]{64}$/.test(str(h)) ? h.slice(0, 4) + "…" + h.slice(-4) : "-"; }
   function entropyText(e) { return ENTROPY_TEXT[str(e)] || "-"; }
+  // 0.46.0 (core): a v3 container's section rows, DOM-free; [] when there is no readable container
+  const CLASS_TEXT = { "high-entropy": "high entropy (encrypted or compressed)", "low-entropy": "low entropy",
+                       text: "text", unknown: "entropy unknown (section too small)" };
+  function classText(c) { return CLASS_TEXT[str(c)] || "-"; }
+  function containerSections(container) {
+    const secs = container && Array.isArray(container.sections) ? container.sections : [];
+    return secs.slice(0, 256).map((s) => ({ name: str(s && s.name) || "(unnamed)",
+      size: typeof (s && s.size) === "number" ? s.size : null, cls: str(s && s.class) }));
+  }
 
   // the rows of a reply, cleaned (DOM-free): only rows with a model ID and a location
   function opaqueRows(doc) {
@@ -29,7 +38,8 @@
     return rows.filter((r) => r && M.isModelId(r.id) && str(r.location))
       .map((r) => ({ id: r.id, name: str(r.name) || str(r.location).split("/").pop(), fromManifest: r.name_from_manifest === true,
                      format: str(r.format), entropy: str(r.entropy), size: typeof r.size_bytes === "number" ? r.size_bytes : null,
-                     sha256: /^[0-9a-f]{64}$/.test(str(r.sha256)) ? r.sha256 : null, location: str(r.location), folder: str(r.folder) }));
+                     sha256: /^[0-9a-f]{64}$/.test(str(r.sha256)) ? r.sha256 : null, location: str(r.location), folder: str(r.folder),
+                     container: r.container && typeof r.container === "object" ? r.container : null }));
   }
   // a filter over name, format, folder and hash (case-insensitive substring); blank = every row
   function opaqueFilter(rows, q) {
@@ -58,7 +68,11 @@
                    /^[0-9a-f]{64}$/.test(str(f["file.sha256"])) ? "sha256 " + shortHash(f["file.sha256"]) : "not hashed (too large)"];
     if (str(f["architecture.format"])) parts.push(M.show(str(f["architecture.format"]), 80));
     if (str(f["file.entropy"])) parts.push("entropy " + entropyText(f["file.entropy"]));
-    return { text: parts.join(" · "), sha256: /^[0-9a-f]{64}$/.test(str(f["file.sha256"])) ? f["file.sha256"] : null };
+    const container = f["file.container"] && typeof f["file.container"] === "object" ? f["file.container"] : null;
+    const sections = containerSections(container);          // 0.46.0: the v3 container section list
+    if (sections.length) parts.push(str(container.shape || "container") + " container, "
+      + sections.length + (sections.length === 1 ? " section" : " sections"));
+    return { text: parts.join(" · "), sha256: /^[0-9a-f]{64}$/.test(str(f["file.sha256"])) ? f["file.sha256"] : null, sections };
   }
 
   // ---------------------------------------------------------------- the view (browser only)
@@ -115,7 +129,7 @@
     return load(out);
   }
 
-  const out = { opaqueRows, opaqueFilter, opaqueGroups, opaqueCounts, opaqueFacts, renderOpaque };
+  const out = { opaqueRows, opaqueFilter, opaqueGroups, opaqueCounts, opaqueFacts, renderOpaque, containerSections, classText };
   Object.assign(M, out);
   M.opaqueView = { mount, load, EMPTY, NEEDS_CORE, sizeText, shortHash, entropyText };
   if (typeof module !== "undefined") module.exports = { ...out, EMPTY, NEEDS_CORE, sizeText, shortHash, entropyText };

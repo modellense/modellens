@@ -2,6 +2,9 @@
 
 All notable changes to ModelLens (core) are listed here. Plugins keep their own changelogs under `plugins/`.
 
+## [0.64.0] - 2026-12-20
+- List the sections inside an unreadable "v3" container file (name, size, and a text or entropy class).
+
 ## [0.63.0] - 2026-12-19
 - The watchlist shows what an endpoint lists as one row per endpoint.
 

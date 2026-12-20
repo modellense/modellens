@@ -11,7 +11,7 @@ import os
 
 import click
 
-__version__ = "0.45.0"
+__version__ = "0.46.0"
 PLUGIN_API = 2
 
 O3_WARNING = ("single-user machine only: while it runs, any local process that can reach 127.0.0.1:{port} can use this "

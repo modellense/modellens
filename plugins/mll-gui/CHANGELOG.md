@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.46.0] - 2026-12-20
+- Unreadable models: show a v3 container file's sections (name, size, class). Requires modellens 0.64.0.
+
 ## [0.45.0] - 2026-12-19
 - Watchlist endpoint rows (what an endpoint lists, not a model).
 

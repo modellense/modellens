@@ -1355,6 +1355,13 @@
         facts ? h("div", { class: "loc-opaque" },
           h("span", { class: "chip chip-opaque", title: "mll cannot read this file's format: no weights, layers or parameters", text: "opaque" }),
           h("span", { class: "loc-facts", title: facts.sha256 || "", text: facts.text })) : null,
+        facts && facts.sections && facts.sections.length ? h("div", { class: "loc-sections" },   // 0.46.0 (core)
+          h("div", { class: "muted", text: "Container sections (read-only, bodies not decoded):" }),
+          h("table", { class: "op-sections" }, h("tbody", {}, facts.sections.map((s) => h("tr", {},
+            h("td", {}, M.show(s.name, 60)),
+            h("td", { class: "num" }, typeof s.size === "number" && M.opaqueView ? M.opaqueView.sizeText(s.size) : "-"),
+            h("td", {}, M.classText ? M.classText(s.cls) : s.cls))))))
+          : null,
         h("div", { class: "loc-actions" },
           btn("⧉", "Copy path", "Copy the full path", () => copyText(m.location)),
           btn("▸", "Show in folder browser", "Opens the folder browser at the file's folder (read-only: nothing is chosen)", browse)),

@@ -251,7 +251,7 @@ def profile_verdicts(profile) -> dict:
 
 def opaque_row(profile) -> dict | None:
     """v0.58.0 (review 4; api 2 addition, read-only): one inventory row for an opaque file profile, else None:
-    {"id", "name", "name_from_manifest", "format", "entropy", "size_bytes", "sha256" (None when too large to hash),
+    {"id", "name", "name_from_manifest", "format", "entropy", "size_bytes", "sha256" (None when too large to hash), "container" (v0.64.0: the v3 section listing, or None),
     "location", "folder"}. Stored values only (scrubbed and cut, not escaped). Never raises; reads no store."""
     try:
         import os
@@ -268,6 +268,7 @@ def opaque_row(profile) -> dict | None:
                 "format": str(profile.get("architecture.format") or "")[:120], "entropy": profile.get("file.entropy"),
                 "size_bytes": size if isinstance(size, int) else None,
                 "sha256": sha if isinstance(sha, str) and len(sha) == 64 else None,
+                "container": profile.get("file.container") if isinstance(profile.get("file.container"), dict) else None,
                 "location": loc, "folder": os.path.dirname(loc)}
     except Exception:  # noqa: BLE001 — never raises (any other object)
         return None

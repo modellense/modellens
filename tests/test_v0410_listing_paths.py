@@ -335,6 +335,7 @@ def test_at3_listing_details_and_cleaning():
     assert lp.classify(200, None, {"data": [{"id": "a"}, {"id": None}] * 1}, None).cls == "other"
 
 
+@pytest.mark.quiet   # v0.64.0 (backlog 263): a wall-clock budget; run it alone, not under parallel-suite contention
 def test_at3_time_boxed_hostile_bodies():
     t0 = time.perf_counter()
     deep = ep.parse_body(b"[" * 600 + b"]" * 600, False)
