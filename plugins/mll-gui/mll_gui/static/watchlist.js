@@ -192,13 +192,22 @@
     if (!out || !out.querySelector(".lens-load")) return;
     if (st.doc) paint(); else out.querySelectorAll(".lens-load").forEach((x) => x.remove());
   }
+  // the window's lens over the view while `watchlist` runs, drawn once (0.28.1 review m1); added over rows already shown
+  // (app.css: the screen lens is a plate in the page colour), which paint() replaces and unwait() removes
+  function showRunning() {
+    const out = M.$("wl-out");
+    if (out && !out.querySelector(".lens-load")) out.append(M.loading(null, "the watchlist", { screen: true, label: "watchlist: running…" }));
+  }
   async function load(refresh) {
     try { return await loadOnce(refresh); } finally { unwait(); }
   }
   async function loadOnce(refresh) {
     const msg = M.$("wl-msg");
     if (!msg) return;
-    const s = await M.slotStart(M, "watchlist", Boolean(refresh), (b) => { msg.textContent = "waiting: " + M.show(b, 200) + " is running…"; });
+    // a busy slot keeps a lens beside the line (its text alone looked like nothing was happening)
+    const s = await M.slotStart(M, "watchlist", Boolean(refresh), (b) => {
+      M.loading(msg, "the watchlist", { inline: true, label: "waiting: " + M.show(b, 200) + " is running…" });
+    });
     if (s.status === 429) {
       st.note = "waiting: " + M.show(s.data.busy, 200) + " is running; showing the stored list (Refresh again later)";
     } else if (s.status !== 200) {
@@ -206,6 +215,9 @@
       return;
     } else {
       st.note = "";
+      // as Free models: the window's lens from the start of the run. It was drawn only when a long-poll
+      // came back still running, i.e. after 25 s: a `watchlist` that ends sooner never showed it
+      if (s.data && s.data.state === "running") showRunning();
     }
     let d;
     for (;;) {                                 // a long poll on the slot (the server holds the GET up to 25 s), never a
@@ -213,8 +225,7 @@
       if (g.status !== 200) { msg.textContent = M.show(g.data.error); return; }
       d = g.data;
       if (d.state !== "running") break;
-      const out = M.$("wl-out");            // 0.28.1 (review m1): drawn once, not again each long-poll round
-      if (out && !out.querySelector(".lens-load")) M.loading(out, "the watchlist", { screen: true, label: "watchlist: running…" });
+      showRunning();
     }
     if (d.state === "none") { msg.textContent = st.note || "Nothing to show yet: Refresh lists the stored profiles (no request is sent)."; return; }
     if (d.state === "error") { msg.textContent = "watchlist failed: " + M.show(d.error); return; }

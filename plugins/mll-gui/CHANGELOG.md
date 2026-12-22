@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.48.0] - 2026-12-22
+- Host group filter in the Models list and map; small fixes. Requires modellens 0.66.0.
+
 ## [0.46.0] - 2026-12-20
 - Unreadable models: show a v3 container file's sections (name, size, class). Requires modellens 0.64.0.
 

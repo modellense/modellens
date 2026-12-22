@@ -269,7 +269,7 @@ def test_theme_js_is_allow_listed_and_nothing_else_new():
     assert "theme.js" not in server.SCRIPTS and "splash.js" not in server.SCRIPTS
     assert server.SCRIPTS == ("core.js", "serverwatch.js", "router.js", "keys.js", "header.js", "runbutton.js", "catalogue.js", "drawer.js", "widgets.js", "intensity.js", "dupes.js", "tab_overview.js",
                               "tab_evidence.js", "tab_history.js", "tab_weights.js", "tab_evals.js", "tab_modify.js",
-                              "tab_chat.js", "compare.js", "advanced.js", "stepbutton.js", "free.js", "discover.js", "specialcat.js",
+                              "tab_chat.js", "compare.js", "advanced.js", "stepbutton.js", "free.js", "discover.js", "specialcat.js", "hostgroups.js",
                               "watchlist.js", "opaque.js", "monogram.js", "history.js", "shell.js", "newanalysis.js", "wizard.js", "prompts.js", "proxy.js",
                               "monitor.js", "palette.js", "contextmenu.js", "map.js", "world.js", "endpoints.js", "workspace.js")
     # 0.4.0; 0.6.0: palette.js; 0.7.0: monogram/history/shell/newanalysis; 0.8.0: tab_chat.js; 0.10.0: special.js,

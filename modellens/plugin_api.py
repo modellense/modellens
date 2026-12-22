@@ -68,7 +68,8 @@ __all__ = ["PLUGIN_API", "deps", "forensics", "paths", "procs", "quantformat", "
            "endpoint_kind",      # v0.44.2
            "passive_record", "usage_fields", "key_alias",   # v0.45.0
            "profile_verdicts",   # v0.50.0
-           "profile_inputs", "special_categories", "endpoint_saved_counts", "location_key"]     # v0.54.0
+           "profile_inputs", "special_categories", "endpoint_saved_counts", "location_key",     # v0.54.0
+           "host_groups"]        # v0.66.0
 
 # v0.41.1: the chat media limits (read-only copies of `media`'s; one source)
 from .media import KINDS as MEDIA_KINDS  # noqa: E402
@@ -351,6 +352,15 @@ def endpoint_kind(name: str) -> str | None:
     unknown name or anything else. Never raises; reads no store."""
     from . import hostinfo
     return hostinfo.kind(name)
+
+
+def host_groups(locations) -> dict:
+    """v0.66.0 (B; api 2 addition, read-only): what kind of host answers at each base URL, from
+    host_groups.yaml (shipped, and the user's in the home, whose match wins): `{"groups": [{"id", "label", "help"}], "hosts":
+    {location: {"groups": [lab|cloud|inference|router, at most two], "local", "name", "why", "basis", "source"}}, "digest",
+    "warnings"}`. No row = `groups` []: never guessed. A sorting aid, not a measurement. Never raises for strings; sends nothing."""
+    from . import hostgroups
+    return hostgroups.lookup(locations)
 
 
 def host_stamp() -> tuple:

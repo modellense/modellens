@@ -255,15 +255,48 @@ def cost_text(doc: dict) -> str:
 LARGE_PLAN = 100      # 0.26.0 (review m1): a skip stops at the plan from this many requests (summed requests_max)
 
 
+def _sends_no_key(cred) -> bool:
+    return isinstance(cred, dict) and cred.get("sent") is False
+
+
+def _listing_read(stage) -> bool:
+    """A stage that says it is a keyless read: no credential, no output asked from a model. Anything odd = no."""
+    tokens = stage.get("max_output_tokens") if isinstance(stage, dict) else None
+    return type(tokens) is int and tokens == 0 and stage.get("credentials") == "none"
+
+
+def _counted_max(doc: dict, ts: list[dict]) -> list:
+    """Each target's requests_max for the size stops (None = no maximum). Keyless listing reads do not count when the
+    core says the plan is keyless throughout (`needs_confirm` literally false) and it is `free update`, or a probe or
+    drift of one target: they cost nothing, and their maximum is a guard (free update) or unknown (a paged listing), so
+    Run now could never run them. Sweeps, lists and prompts count as before."""
+    cmd = doc.get("command")
+    if doc.get("needs_confirm") is not False or not (cmd == "free update" or (cmd in ("probe", "drift") and len(ts) == 1)):
+        return [t.get("requests_max") for t in ts]
+    out = []
+    for t in ts:
+        stages = t.get("stages")
+        if not isinstance(stages, list) or not stages:
+            out.append(t.get("requests_max"))
+            continue
+        left = [s.get("requests_max") if isinstance(s, dict) else None for s in stages if not _listing_read(s)]
+        out.append(sum(left) if all(type(n) is int for n in left) else None)      # an odd maximum = no maximum
+    return out
+
+
 def big_plan(doc: dict) -> str | None:
     """0.26.0 (review m1): why a one-click run stops at the plan even without a warning, or None."""
     ts = [t for t in doc.get("targets") or [] if isinstance(t, dict)]
-    if any(t.get("requests_max") is None for t in ts):
+    counts = _counted_max(doc, ts)
+    if any(n is None for n in counts):
         return "the plan is unbounded (no request maximum): look at it before Run"
-    origins = {origin_of(t.get("credentials")) or repr(t.get("credentials")) for t in ts}
+    # in a plan the core calls keyless, a target that sends no key is no credential origin, whatever reason it gives
+    keyless = doc.get("needs_confirm") is False
+    origins = {origin_of(t.get("credentials")) or repr(t.get("credentials")) for t in ts
+               if not (keyless and _sends_no_key(t.get("credentials")))}
     if len(origins) > 1:
         return f"the plan reaches {len(origins)} credential origins: look at it before Run"
-    total = sum(int(t.get("requests_max") or 0) for t in ts)
+    total = sum(int(n or 0) for n in counts)
     if total >= LARGE_PLAN:
         return f"the plan sends up to {total} requests (≥ {LARGE_PLAN}): look at it before Run"
     return None

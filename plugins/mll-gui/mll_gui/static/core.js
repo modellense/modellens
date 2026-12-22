@@ -368,7 +368,7 @@
     }));
   }
   // 0.37.0: the one "On the map" link (Watchlist, Free and anonymous), always in the Actions column
-  const ON_MAP_TITLE = "Open this model on the map; probe it from the side panel, which plans first";
+  const ON_MAP_TITLE = "Open this model on the map; probe it from the side panel";
   function onMapLink(h, id) {
     return isModelId(id) ? h("a", { class: "map-link", href: "#/models/map/" + id, text: "On the map", title: ON_MAP_TITLE }) : null;
   }
@@ -401,8 +401,7 @@
     const days = Math.floor(age / DAY_MS);
     return "The free listings are " + days + (days === 1 ? " day" : " days") + " old (last update " + last.slice(0, 16).replace("T", " ") + " UTC).";
   }
-  const STALE_SENDS = "Update sends keyless GETs to the free-model listings (no key, no prompt) and the anonymous checks; " +
-                      "it plans first.";
+  const STALE_SENDS = "Update sends keyless GETs to the free-model listings (no key, no prompt) and the anonymous checks.";
   const staleHidden = new Set();          // "Not now" for the rest of this page session, per view
   // the notice: text, what Update sends, a Plan/Run Update button (stepbutton.js, so a request command plans first), Not now
   function staleNotice(Mx, view, last, onDone) {

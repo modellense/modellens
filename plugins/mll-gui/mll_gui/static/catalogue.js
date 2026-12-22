@@ -16,6 +16,7 @@
         const sp = Array.isArray(m.special) ? m.special : [];
         if (f.special === "*" ? !sp.length : !sp.includes(f.special)) return false;
       }
+      if (f && f.hostGroup && !M.inHostGroup(m, f.hostGroup)) return false;   // 0.48.0
       if (f && f.only && !inOnly(m, f.only)) return false;   // 0.35.0: opened from Discover (an endpoint, unlisted)
       if (!q) return true;
       return [m.model_id, m.name, m.family, m.location, m.display_label, m.display_id].some((v) => String(v || "").toLowerCase().includes(q));
@@ -268,7 +269,8 @@
         const gopen = !closed.has(key);
         const pv = g.kind === "e" ? providerOf(g.models) : { provider: null, text: null };
         rows.push({ type: "group", n: rows.length, key, label: g.label, full: g.full, depth: g.depth, count: g.count !== undefined ? g.count : g.models.length,
-                    open: gopen, provider: pv.provider, providerText: pv.text });
+                    open: gopen, provider: pv.provider, providerText: pv.text,
+                    hostTag: g.kind === "e" && M.hostGroupTag ? M.hostGroupTag(g.models) : "" });     // 0.48.0
         if (!gopen) { hideBelow = g.depth; continue; }
         for (const r of buildTree(g.models, { lineage })) {
           const p = r.model.parent_model_id;
@@ -371,13 +373,14 @@
   }
 
   function renderGroupRow(h, row, st) {
+    const sub = [row.hostTag, row.providerText].filter(Boolean).join(" · ");       // 0.48.0: the host group first (the pane cuts the end)
     return h("li", { class: ["row", "group", st && st.cursor ? "cur" : ""].filter(Boolean).join(" "), role: "treeitem",
                      id: rowId(row), "aria-expanded": row.open ? "true" : "false", "aria-level": String(row.depth + 1),
                      "aria-setsize": row.setsize ? String(row.setsize) : null, "aria-posinset": row.posinset ? String(row.posinset) : null,
-                     title: M.show(row.full, 300) },
+                     title: M.show(row.full, 300) + (row.hostTag ? "\n" + sub : "") },
       h("span", { class: "indent d" + Math.min(row.depth, 8), text: row.open ? "▾" : "▸" }),
       h("span", { class: "nm", text: M.show(row.label, 160) + " (" + row.count + ")" }),
-      h("span", { class: "id", text: row.providerText ? row.providerText : "" }));
+      h("span", { class: "id", text: sub }));
   }
 
   // 0.43.0 (C): the 300 px pane fits about 22 characters after the badges: a public listing is its host alone there
@@ -393,7 +396,7 @@
     return h("li", { class: cls, role: "treeitem", id: rowId(row), "aria-selected": st && st.selected ? "true" : "false",
                      "aria-level": String(row.depth + 1), "data-id": M.isModelId(m.model_id) ? m.model_id : "",
                      "aria-setsize": row.setsize ? String(row.setsize) : null, "aria-posinset": row.posinset ? String(row.posinset) : null,
-                     title: M.show(m.location, 300) + (M.specialTitle ? M.specialTitle(m) : "") },
+                     title: M.show(m.location, 300) + (M.specialTitle ? M.specialTitle(m) : "") + (M.hostGroupTitle ? M.hostGroupTitle(m) : "") },
       h("span", { class: "indent d" + Math.min(row.depth, 8), text: lin ? "└" : "" }),
       h("span", { class: "kind", text: M.show(m.kind, 20) }),
       M.monoBadge ? M.monoBadge(h, m) : null,                // 0.7.0 (N4): aria-hidden; the name stays in the text

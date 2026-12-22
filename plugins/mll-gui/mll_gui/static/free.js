@@ -313,6 +313,12 @@
     if (!out || !out.querySelector(".lens-load")) return;
     if (st.offers) paint(); else out.querySelectorAll(".lens-load").forEach((x) => x.remove());
   }
+  // the window's lens over the view while `free list` runs, drawn once (0.28.1 review m1); added over rows already shown
+  // (app.css: the screen lens is a plate in the page colour), which paint() replaces and unwait() removes
+  function showRunning() {
+    const out = M.$("free-out");
+    if (out && !out.querySelector(".lens-load")) out.append(M.loading(null, "free models", { screen: true, label: "free list: running…" }));
+  }
   async function load(peek) {
     try { return await loadOnce(peek); } finally { unwait(); }
   }
@@ -322,9 +328,15 @@
       // 0.41.0: a lens beside the status line for the whole read (also over rows shown from the last
       // read); every exit below replaces the line's content, and unwait() removes it on a throw
       if (msg) M.loading(msg, "free models", { inline: true, label: "free list: reading the stored offers…" });
-      const s = await M.slotStart(M, "free-list", true, (b) => { msg.textContent = "waiting: " + M.show(b, 200) + " is running…"; });
+      // the lens stays while the slot is busy (the line's text alone looked like nothing was happening)
+      const s = await M.slotStart(M, "free-list", true, (b) => {
+        if (msg) M.loading(msg, "free models", { inline: true, label: "waiting: " + M.show(b, 200) + " is running…" });
+      });
       if (s.status === 429) { msg.textContent = "waiting: " + M.show(s.data.busy, 200) + " is running (Refresh again)"; return; }
       if (s.status !== 200) { msg.textContent = M.show(s.data.error); return; }
+      // "no waiting animation while reading": the window's lens from the start of the run. It was drawn only
+      // when a long-poll came back still running, i.e. after 25 s: a `free list` that ends sooner never showed it
+      if (s.data && s.data.state === "running") showRunning();
     }
     let d;
     for (;;) {
@@ -333,8 +345,7 @@
       if (g.status !== 200) { msg.textContent = M.show(g.data.error); return; }
       d = g.data;
       if (d.state !== "running") break;
-      const out = M.$("free-out");          // 0.28.1 (review m1): drawn once, not again each long-poll round
-      if (out && !out.querySelector(".lens-load")) M.loading(out, "free models", { screen: true, label: "free list: running…" });
+      showRunning();
     }
     if (d.state === "none") { msg.textContent = "No stored free offers read yet: Refresh reads them (no request is sent)."; return "none"; }
     if (d.state === "error") { msg.textContent = "free list failed: " + M.show(d.error); return; }

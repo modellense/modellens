@@ -546,6 +546,23 @@ def _watch_rules():
         return None, None, ""
 
 
+HOST_BASIS = {"page": "from its own page", "listing": "from its model list", "known": "general knowledge"}
+
+
+def _host_groups(locations) -> dict | None:
+    """0.48.0 (core C): `plugin_api.host_groups`'s document for these cleaned locations, or None (older core)."""
+    fn = getattr(plugin_api, "host_groups", None)
+    return None if fn is None else fn(locations)
+
+
+def _host_why(h: dict) -> str | None:
+    """"OpenRouter: one interface to many hosts (from its own page)"; None for a host without a row."""
+    if not h.get("groups"):
+        return None
+    note = "from your host_groups.yaml" if h.get("source") == "user" else HOST_BASIS.get(h.get("basis"))
+    return str(h.get("name")) + (f": {h['why']}" if h.get("why") else "") + (f" ({note})" if note else "")
+
+
 def _source_method(source) -> str:
     return str(source or "").split(":", 1)[0]
 
@@ -640,6 +657,7 @@ class Workbench:
         sctx = _special_context()
         ckey = (sctx.get("digest"), _refdata_stamp())
         labels = dict(SPECIAL)
+        hgs = _host_groups({clean_location(r["location"]) for r in rows if r["kind"] == "endpoint"})      # 0.48.0
         out = []
         with self._cache_lock:
             for k in [k for k in self._lin if k not in ids]:
@@ -696,6 +714,11 @@ class Workbench:
                     k = endpoint_key(clean_location(r["location"]))
                     if k:
                         out[-1]["location_key"] = k
+                    hg = hgs and hgs["hosts"].get(out[-1]["location"])      # 0.48.0: [] = not classified
+                    if hg:
+                        out[-1]["host_groups"] = ["local"] if hg["local"] else hg["groups"]
+                        if why := _host_why(hg):
+                            out[-1]["host_why"] = why
         # 0.17.0: duplicate sets from the stored values of these rows (no file-system access)
         hints = {k: (v[7], v[8]) for k, v in self._lin.items()}
         locs = {r["id"]: r["location"] for r in rows}
@@ -720,9 +743,15 @@ class Workbench:
             if m["kind"] == "endpoint" and m["model_id"] in links:
                 m["provider"] = links[m["model_id"]]
         digest = hashlib.sha256(json.dumps(sorted((k, v["name"], v["kind"]) for k, v in links.items())).encode())
-        return {"version": f"{len(rows)}:{newest}:{digest.hexdigest()[:12]}:{wdig}:{sctx['digest']}", "models": out,
-                "home": os.path.expanduser("~"), "special": [{"id": k, "label": v} for k, v in labels.items()],
-                "duplicates": dups}
+        doc = {"version": f"{len(rows)}:{newest}:{digest.hexdigest()[:12]}:{wdig}:{sctx['digest']}", "models": out,
+               "home": os.path.expanduser("~"), "special": [{"id": k, "label": v} for k, v in labels.items()],
+               "duplicates": dups}
+        if hgs:                                  # 0.48.0: the groups' labels and help, and a refused user file
+            doc["version"] += ":" + hgs["digest"]
+            doc["host_groups"] = hgs["groups"]
+            if hgs["warnings"]:
+                doc["host_group_note"] = "; ".join(hgs["warnings"])
+        return doc
 
     def provider_links(self) -> dict:
         """{profile id: {name, kind}} through the store's provider reads: the hop-0 link, else the lowest hop."""

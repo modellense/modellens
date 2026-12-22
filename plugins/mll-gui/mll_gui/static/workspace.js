@@ -9,7 +9,7 @@
   const { el, $, clear, api, show } = M;
   const ROW_H = 44;
   const st = { models: [], rows: [], version: null, sel: null, second: null, model: null, tab: "overview",
-               modify: { ok: false, loaded: false, reason: "loading" }, prefill: null, filter: { q: "", kind: "", family: "", special: "", dups: false, only: null },   // 0.24.0: special
+               modify: { ok: false, loaded: false, reason: "loading" }, prefill: null, filter: { q: "", kind: "", family: "", special: "", hostGroup: "", dups: false, only: null },   // 0.24.0: special
                dupSets: [],                    // 0.17.0: the catalogue's duplicate sets
                lineage: true, group: true, home: "", closed: M.loadClosed(storage()), view: null, cursor: -1,
                sort: M.loadSort(storage()) };      // 0.32.0
@@ -24,7 +24,7 @@
   M.reloadCatalogue = reloadCatalogue;
 
   function applyCatalogue(data) {
-    $("cat-note").textContent = "";
+    $("cat-note").textContent = catNote(data);
     st.models = data.models || [];
     st.version = data.version;
     st.home = typeof data.home === "string" ? data.home : "";
@@ -37,11 +37,12 @@
     }
     st.catDoc = data;                          // 0.24.0: the Special filter's options and counts
     paintSpecial();
+    paintHostGroup();
     renderCatalogue();
     if (onMap()) {                             // 0.12.0: a save keeps the map's view; new or gone models remount
       const change = M.mapChange(M.map.state.models, st.models);
       if (change === "remount") route();
-      else if (change === "update") M.map.update(st.models);
+      else if (change === "update") M.map.update(st.models, st.catDoc);
     }
     if (st.model && $("changed-bar")) {        // only while the List shows that model (not on the map)
       const row = st.models.find((m) => m.model_id === st.model.model_id);
@@ -65,6 +66,16 @@
                                                          selected: o.value === st.filter.special })));
     sel.value = st.filter.special;
   }
+
+  // 0.48.0 (core): the Host group filter: options and counts from the catalogue; hidden on an older core
+  function paintHostGroup() {
+    const sel = $("f-hostgroup");
+    if (!sel) return;
+    st.filter.hostGroup = M.paintHostGroups(el, sel, st.catDoc, st.filter.hostGroup);
+    $("f-hostgroup-box").hidden = !M.hasHostGroups(st.catDoc);
+  }
+  // a host_groups.yaml that could not be used says so above the list
+  function catNote(doc) { return doc && typeof doc.host_group_note === "string" ? show(doc.host_group_note, 400) : ""; }
 
   // 0.17.0: the "duplicates: N sets" chip toggles the Duplicates filter; Deduplicate all shows with it
   function paintDupChip() {
@@ -107,7 +118,7 @@
   // unlisted ones): one note with Show all; the search box, the other filters and the sort still apply on top
   function paintOnly(n) {
     const note = $("cat-note");
-    if (!st.filter.only) { if (st.onlyShown) { clear(note); st.onlyShown = false; } return; }
+    if (!st.filter.only) { if (st.onlyShown) { clear(note).append(catNote(st.catDoc)); st.onlyShown = false; } return; }
     st.onlyShown = true;
     clear(note).append(M.onlyNote(st.filter.only, n) + " ",
       el("button", { type: "button", class: "linkish", text: "Show all", onclick: () => { st.filter.only = null; renderCatalogue(); } }));
@@ -116,7 +127,9 @@
     st.filter.only = M.listOnly(spec);
     if (!st.filter.only) return;
     st.filter.special = "";
+    st.filter.hostGroup = "";
     paintSpecial();
+    paintHostGroup();
     M.openPane("catalogue");
     if (location.hash !== "#/models/list") location.hash = "#/models/list";
     renderCatalogue();
@@ -126,7 +139,9 @@
   // there: the removal dry run in the console, nothing removed without its confirm)
   function showDuplicates() {
     st.filter.only = null;
+    st.filter.hostGroup = "";
     st.filter.dups = true;
+    paintHostGroup();
     M.openPane("catalogue");
     if (location.hash !== "#/models/list") location.hash = "#/models/list";
     paintDupChip();
@@ -435,7 +450,7 @@
       if (!st.models.length) return showEmpty();
       setNav("models");
       const w = work();
-      M.map.mount(w, ctx, st.models, r.id || st.sel);
+      M.map.mount(w, ctx, st.models, r.id || st.sel, st.catDoc);
       refocusSwitch();
       return;
     }
@@ -596,6 +611,7 @@
     $("f-kind").addEventListener("change", () => { st.filter.kind = $("f-kind").value; renderCatalogue(); });
     $("f-family").addEventListener("change", () => { st.filter.family = $("f-family").value; renderCatalogue(); });
     $("f-special").addEventListener("change", () => { st.filter.special = $("f-special").value; renderCatalogue(); });   // 0.24.0
+    $("f-hostgroup").addEventListener("change", () => { st.filter.hostGroup = $("f-hostgroup").value; renderCatalogue(); });   // 0.48.0
     $("cat-dups").addEventListener("click", () => { st.filter.dups = !st.filter.dups; paintDupChip(); renderCatalogue(); });   // 0.17.0
     $("cat-dedupe").addEventListener("click", () => dedupe(null));
     paintSort();                                     // 0.32.0: the date sort, kept in localStorage

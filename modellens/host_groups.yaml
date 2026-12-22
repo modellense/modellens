@@ -1,0 +1,984 @@
+# ModelLens host groups (core 0.66.0): what kind of host answers at a base URL, for mll-gui's Models Map and List.
+# Groups: lab (sells models it makes itself), cloud (a computing cloud that also serves models), inference (runs mostly
+# open models itself), router (passes requests on to other hosts, or resells them). A host may have two; one with no row
+# here is shown as "Not classified", never guessed. Cloud or cloud + inference: a general cloud (servers, storage and more) is
+# cloud alone; a GPU or AI cloud that also sells its own open-model API is both. An inference host may use a network of other
+# people's machines. A row covers its domains and their subdomains; `*` stands for any characters inside one label (a cloud's
+# customers get names under its domain too, so only its model services are listed); the longest match wins.
+# `basis` says what the row rests on: page (the provider's own home page, read on `read`), listing (the model ids mll
+# stored from the host's own list), known (general knowledge; the page did not load or did not say). It is a sorting
+# aid, not a measurement: nobody can see from outside where a host really runs a model.
+# Your own rows go in $MODELLENS_HOME/host_groups.yaml (same format; they win over these).
+version: 1
+read: '2026-12-22'
+hosts:
+  - name: 'Anthropic'
+    domains: ['anthropic.com']
+    groups: [lab]
+    basis: page
+    why: 'sells its own Claude models'
+  - name: 'Google Gemini API'
+    domains: ['generativelanguage.googleapis.com']
+    groups: [lab]
+    basis: known
+    why: 'Google''s own Gemini models'
+  - name: 'Google Vertex AI'
+    domains: ['aiplatform.googleapis.com', '*-aiplatform.googleapis.com']
+    groups: [lab, cloud]
+    basis: known
+    why: 'Google Cloud''s platform; also sells Google''s own Gemini models'
+  - name: 'Mistral AI'
+    domains: ['mistral.ai']
+    groups: [lab]
+    basis: page
+    why: 'builds its own open-weight models'
+  - name: 'xAI'
+    domains: ['x.ai']
+    groups: [lab]
+    basis: known
+    why: 'sells its own Grok models'
+  - name: 'Cohere'
+    domains: ['cohere.ai', 'cohere.com']
+    groups: [lab]
+    basis: page
+    why: 'builds its own models'
+  - name: 'Perplexity'
+    domains: ['perplexity.ai']
+    groups: [lab]
+    basis: known
+    why: 'sells its own Sonar models'
+  - name: 'DeepSeek'
+    domains: ['deepseek.com']
+    groups: [lab]
+    basis: page
+    why: 'researches and sells its own models'
+  - name: 'Moonshot AI'
+    domains: ['moonshot.ai', 'moonshot.cn', 'kimi.com']
+    groups: [lab]
+    basis: page
+    why: 'sells its own Kimi models'
+  - name: 'Z.ai / Zhipu'
+    domains: ['z.ai', 'bigmodel.cn']
+    groups: [lab]
+    basis: page
+    why: 'sells its own GLM models'
+  - name: 'MiniMax'
+    domains: ['minimax.io', 'minimaxi.com', 'minimax.chat']
+    groups: [lab]
+    basis: page
+    why: 'sells its own multimodal models'
+  - name: 'OpenAI'
+    domains: ['openai.com']
+    groups: [lab]
+    basis: page
+    why: 'sells its own GPT models'
+  - name: 'StepFun'
+    domains: ['stepfun.ai', 'stepfun.com']
+    groups: [lab]
+    basis: page
+    why: 'sells its own Step models'
+  - name: '01.AI'
+    domains: ['01.ai', 'lingyiwanwu.com']
+    groups: [lab]
+    basis: known
+    why: 'sells its own Yi models'
+  - name: 'Baichuan'
+    domains: ['baichuan-ai.com']
+    groups: [lab]
+    basis: page
+    why: 'builds its own models'
+  - name: 'AI21'
+    domains: ['ai21.com']
+    groups: [lab]
+    basis: known
+    why: 'sells its own Jamba models'
+  - name: 'Inception'
+    domains: ['inceptionlabs.ai']
+    groups: [lab]
+    basis: page
+    why: 'builds its own diffusion language models'
+  - name: 'Fastino'
+    domains: ['fastino.ai']
+    groups: [lab]
+    basis: page
+    why: 'builds its own GLiNER models'
+  - name: 'meraGPT'
+    domains: ['meragpt.com']
+    groups: [lab]
+    basis: page
+    why: 'trains small single-task models'
+  - name: 'LucidQuery'
+    domains: ['lucidquery.com']
+    groups: [lab]
+    basis: page
+    why: 'calls itself an AI lab building its own models'
+  - name: 'Tracer'
+    domains: ['tracerml.ai']
+    groups: [lab]
+    basis: page
+    why: 'an AI research lab; its list holds only its own Echo models'
+  - name: 'Reka'
+    domains: ['reka.ai']
+    groups: [lab]
+    basis: page
+    why: 'builds its own multimodal models'
+  - name: 'Upstage'
+    domains: ['upstage.ai']
+    groups: [lab]
+    basis: page
+    why: 'builds its own Solar models'
+  - name: 'TypeSafe AI'
+    domains: ['typesafe.ai']
+    groups: [lab]
+    basis: page
+    why: 'an AI lab with its own model'
+  - name: 'Xiaomi MiMo'
+    domains: ['xiaomimimo.com']
+    groups: [lab]
+    basis: known
+    why: 'Xiaomi''s own MiMo models'
+  - name: 'Meituan LongCat'
+    domains: ['longcat.chat']
+    groups: [lab]
+    basis: known
+    why: 'Meituan''s own LongCat models'
+  - name: 'InternLM'
+    domains: ['intern-ai.org.cn']
+    groups: [lab]
+    basis: known
+    why: 'Shanghai AI Laboratory''s own Intern models'
+  - name: 'Zidong Taichu'
+    domains: ['zidongtaichu.com']
+    groups: [lab]
+    basis: page
+    why: 'its own Taichu models'
+  - name: 'SenseTime SenseNova'
+    domains: ['sensenova.cn']
+    groups: [lab]
+    basis: page
+    why: 'SenseTime''s own model platform'
+  - name: 'iFlytek Spark'
+    domains: ['spark-api-open.xf-yun.com']
+    groups: [lab]
+    basis: known
+    why: 'iFlytek''s own Spark models'
+  - name: 'Sber GigaChat'
+    domains: ['gigachat.devices.sberbank.ru']
+    groups: [lab]
+    basis: known
+    why: 'Sber''s own GigaChat models'
+  - name: 'Meta'
+    domains: ['llama.com', 'meta.ai']
+    groups: [lab]
+    basis: page
+    why: 'Meta''s own models'
+  - name: 'Amazon Nova'
+    domains: ['nova.amazon.com']
+    groups: [lab]
+    basis: known
+    why: 'Amazon''s own Nova models'
+  - name: 'Microsoft AI'
+    domains: ['microsoft.ai']
+    groups: [lab]
+    basis: known
+    why: 'Microsoft AI''s own models'
+  - name: 'Jina AI'
+    domains: ['jina.ai']
+    groups: [lab]
+    basis: page
+    why: 'its own search, embedding and small language models'
+  - name: 'Liquid AI'
+    domains: ['liquid.ai']
+    groups: [lab]
+    basis: page
+    why: 'builds its own Liquid Foundation Models'
+  - name: 'IFM'
+    domains: ['ifm.ai']
+    groups: [lab]
+    basis: listing
+    why: 'its list holds only its own IFM models'
+  - name: 'Ant Ling'
+    domains: ['ant-ling.com']
+    groups: [lab]
+    basis: known
+    why: 'Ant Group''s own Ling models'
+  - name: 'ModelBest'
+    domains: ['modelbest.cn']
+    groups: [lab]
+    basis: page
+    why: 'builds its own models'
+  - name: 'Celeris'
+    domains: ['celeris.ai']
+    groups: [lab]
+    basis: page
+    why: 'an AI research lab building its own models'
+  - name: 'Thinking Machines'
+    domains: ['thinkingmachines.dev']
+    groups: [lab, inference]
+    basis: known
+    why: 'its own Inkling models; Tinker also tunes and samples other open models'
+  - name: 'Sarvam'
+    domains: ['sarvam.ai']
+    groups: [lab, inference]
+    basis: listing
+    why: 'its own Indian-language models, plus open models such as GLM and Gemma'
+  - name: 'Morph'
+    domains: ['morphllm.com']
+    groups: [lab, inference]
+    basis: page
+    why: 'its own code-edit models, plus open models such as GLM'
+  - name: 'NVIDIA'
+    domains: ['api.nvidia.com']
+    groups: [lab, inference]
+    basis: listing
+    why: 'its own Nemotron models, plus other makers'' open models'
+  - name: 'Amazon Bedrock'
+    domains: ['bedrock.*.amazonaws.com', 'bedrock-fips.*.amazonaws.com', 'bedrock-runtime.*.amazonaws.com', 'bedrock-runtime-fips.*.amazonaws.com', 'bedrock-mantle.*.amazonaws.com', 'bedrock.*.api.aws', 'bedrock-fips.*.api.aws', 'bedrock-runtime.*.api.aws', 'bedrock-runtime-fips.*.api.aws', 'bedrock-mantle.*.api.aws']
+    groups: [cloud]
+    basis: page
+    why: 'a general cloud; mostly other makers'' models, and Amazon''s own Nova'
+  - name: 'Microsoft Azure'
+    domains: ['openai.azure.com', 'openai.azure.us', 'services.ai.azure.com', 'models.ai.azure.com', 'inference.ai.azure.com', 'cognitiveservices.azure.com']
+    groups: [cloud]
+    basis: known
+    why: 'a general cloud that serves models'
+  - name: 'OVHcloud'
+    domains: ['endpoints.kepler.ai.cloud.ovh.net']
+    groups: [cloud]
+    basis: known
+    why: 'a general cloud that serves models'
+  - name: 'Scaleway'
+    domains: ['scaleway.ai', 'scaleway.com']
+    groups: [cloud]
+    basis: known
+    why: 'a general cloud that serves models'
+  - name: 'DigitalOcean'
+    domains: ['do-ai.run']
+    groups: [cloud]
+    basis: known
+    why: 'a general cloud that serves models'
+  - name: 'Vultr'
+    domains: ['vultrinference.com']
+    groups: [cloud]
+    basis: known
+    why: 'a general cloud that serves models'
+  - name: 'Nebius'
+    domains: ['nebius.com']
+    groups: [cloud, inference]
+    basis: page
+    why: 'an AI cloud with its own model API'
+  - name: 'Crusoe'
+    domains: ['crusoecloud.com']
+    groups: [cloud, inference]
+    basis: page
+    why: 'a GPU cloud with its own model API'
+  - name: 'Nscale'
+    domains: ['nscale.com']
+    groups: [cloud, inference]
+    basis: page
+    why: 'a GPU cloud with its own model API'
+  - name: 'Bitdeer AI Cloud'
+    domains: ['bitdeer.ai']
+    groups: [cloud, inference]
+    basis: page
+    why: 'a GPU cloud with its own model API'
+  - name: 'Verda'
+    domains: ['verda.com']
+    groups: [cloud, inference]
+    basis: page
+    why: 'an AI cloud with its own model API'
+  - name: 'Modal'
+    domains: ['modal.com']
+    groups: [cloud]
+    basis: page
+    why: 'cloud infrastructure for training and serving models'
+  - name: 'Akash Network'
+    domains: ['chatapi.akash.network']
+    groups: [cloud, inference]
+    basis: page
+    why: 'a marketplace for computing power, with an open-model API'
+  - name: 'ResetData'
+    domains: ['resetdata.ai']
+    groups: [cloud, inference]
+    basis: page
+    why: 'a GPU cloud with its own model API'
+  - name: 'Zenifra'
+    domains: ['zenifra.com']
+    groups: [cloud]
+    basis: page
+    why: 'a cloud for apps, databases and AI'
+  - name: 'Qiniu Cloud'
+    domains: ['qiniu.com', 'qnaigc.com']
+    groups: [cloud]
+    basis: page
+    why: 'a media cloud that also serves models'
+  - name: 'Kuaishou StreamLake'
+    domains: ['streamlake.ai', 'streamlakeapi.com']
+    groups: [lab, cloud]
+    basis: known
+    why: 'a video cloud with a model platform; also Kuaishou''s own KAT-Coder models'
+  - name: 'Huawei Cloud ModelArts'
+    domains: ['modelarts-maas.com']
+    groups: [cloud]
+    basis: known
+    why: 'Huawei Cloud''s model platform'
+  - name: 'Tencent Cloud'
+    domains: ['lkeap.cloud.tencent.com', 'tencentcloudmaas.com']
+    groups: [cloud]
+    basis: known
+    why: 'a general cloud that serves models'
+  - name: 'Tencent Hunyuan'
+    domains: ['hunyuan.cloud.tencent.com']
+    groups: [lab, cloud]
+    basis: known
+    why: 'Tencent''s own Hunyuan models, on Tencent Cloud'
+  - name: 'Alibaba Cloud Model Studio'
+    domains: ['dashscope*.aliyuncs.com', 'maas.aliyuncs.com']
+    groups: [lab, cloud]
+    basis: known
+    why: 'a general cloud; also sells Alibaba''s own Qwen models'
+  - name: 'Volcengine / BytePlus Ark'
+    domains: ['ark.*.volces.com', 'ark.*.bytepluses.com']
+    groups: [lab, cloud]
+    basis: known
+    why: 'ByteDance''s cloud; also sells its own Seed models'
+  - name: 'Baidu Qianfan'
+    domains: ['qianfan.baidubce.com']
+    groups: [lab, cloud]
+    basis: known
+    why: 'Baidu''s cloud; also sells its own ERNIE models'
+  - name: 'Together AI'
+    domains: ['together.ai', 'together.xyz']
+    groups: [cloud, inference]
+    basis: page
+    why: 'serves open models and rents GPU clusters'
+  - name: 'Hyperbolic'
+    domains: ['hyperbolic.ai', 'hyperbolic.xyz']
+    groups: [cloud, inference]
+    basis: page
+    why: 'rents GPUs and serves models'
+  - name: 'Runcrate'
+    domains: ['runcrate.ai']
+    groups: [cloud, inference]
+    basis: page
+    why: 'rents GPUs and serves open models'
+  - name: 'Kosmik Compute'
+    domains: ['koscompute.com']
+    groups: [cloud, inference]
+    basis: page
+    why: 'rents GPUs and serves models'
+  - name: 'SubModel'
+    domains: ['submodel.ai']
+    groups: [cloud, inference]
+    basis: page
+    why: 'GPU cloud and serverless inference'
+  - name: 'PPIO'
+    domains: ['ppinfra.com']
+    groups: [cloud, inference]
+    basis: page
+    why: 'model API, sandboxes and GPU computing'
+  - name: 'Confidential AI'
+    domains: ['confidential.ai']
+    groups: [cloud, inference]
+    basis: page
+    why: 'sells GPU machines and inference'
+  - name: 'Chutes'
+    domains: ['chutes.ai']
+    groups: [cloud, inference]
+    basis: page
+    why: 'runs open models, containers and virtual machines'
+  - name: 'Phala'
+    domains: ['phala.com']
+    groups: [cloud, inference]
+    basis: page
+    why: 'a confidential cloud with private inference'
+  - name: 'Tinfoil'
+    domains: ['tinfoil.sh']
+    groups: [cloud, inference]
+    basis: page
+    why: 'a private cloud with an inference API and containers'
+  - name: 'GMI Cloud'
+    domains: ['gmi-serving.com']
+    groups: [cloud, inference]
+    basis: known
+    why: 'rents GPUs and serves models'
+  - name: 'io.net'
+    domains: ['io.solutions']
+    groups: [cloud, inference]
+    basis: known
+    why: 'rents GPUs and serves open models'
+  - name: 'Groq'
+    domains: ['groq.com']
+    groups: [inference]
+    basis: page
+    why: 'runs models on its own chips'
+  - name: 'Fireworks AI'
+    domains: ['fireworks.ai']
+    groups: [inference]
+    basis: page
+    why: 'runs and tunes open models'
+  - name: 'Cerebras'
+    domains: ['cerebras.ai']
+    groups: [inference]
+    basis: page
+    why: 'runs open models on its own chips'
+  - name: 'SambaNova'
+    domains: ['sambanova.ai']
+    groups: [inference]
+    basis: page
+    why: 'runs open models on its own chips'
+  - name: 'DeepInfra'
+    domains: ['deepinfra.com']
+    groups: [inference]
+    basis: page
+    why: 'runs mostly open models'
+  - name: 'SiliconFlow'
+    domains: ['siliconflow.com', 'siliconflow.cn']
+    groups: [inference]
+    basis: page
+    why: 'runs many makers'' models'
+  - name: 'Novita AI'
+    domains: ['novita.ai']
+    groups: [inference]
+    basis: page
+    why: 'runs mostly open models'
+  - name: 'Featherless'
+    domains: ['featherless.ai']
+    groups: [inference]
+    basis: page
+    why: 'serverless hosting of open models'
+  - name: 'FriendliAI'
+    domains: ['friendli.ai']
+    groups: [inference]
+    basis: page
+    why: 'runs open-weight models'
+  - name: 'Ollama Cloud'
+    domains: ['ollama.com']
+    groups: [inference]
+    basis: page
+    why: 'runs open models'
+  - name: 'Berget AI'
+    domains: ['berget.ai']
+    groups: [inference]
+    basis: page
+    why: 'an inference service in the EU'
+  - name: 'Baseten'
+    domains: ['baseten.co']
+    groups: [inference]
+    basis: page
+    why: 'serves open and custom models'
+  - name: 'Parasail'
+    domains: ['parasail.io']
+    groups: [inference]
+    basis: page
+    why: 'runs open models'
+  - name: 'Replicate'
+    domains: ['replicate.com']
+    groups: [inference]
+    basis: page
+    why: 'runs open models, and offers some closed ones'
+  - name: 'W&B Inference'
+    domains: ['inference.wandb.ai']
+    groups: [inference]
+    basis: known
+    why: 'runs open models'
+  - name: 'Clarifai'
+    domains: ['clarifai.com']
+    groups: [inference]
+    basis: known
+    why: 'serves open and custom models'
+  - name: 'Infinigence'
+    domains: ['infini-ai.com']
+    groups: [cloud, inference]
+    basis: known
+    why: 'an AI cloud with its own model API'
+  - name: 'ModelScope'
+    domains: ['modelscope.cn']
+    groups: [inference]
+    basis: page
+    why: 'a model community that runs open models'
+  - name: 'Gitee AI / Moark'
+    domains: ['ai.gitee.com', 'moark.com']
+    groups: [inference]
+    basis: page
+    why: 'runs open models'
+  - name: 'Tensormesh'
+    domains: ['tensormesh.ai']
+    groups: [inference]
+    basis: known
+    why: 'runs open models'
+  - name: 'Regolo'
+    domains: ['regolo.ai']
+    groups: [inference]
+    basis: known
+    why: 'runs open models in the EU'
+  - name: 'LibertAI'
+    domains: ['libertai.io']
+    groups: [inference]
+    basis: page
+    why: 'runs open models'
+  - name: 'Prism'
+    domains: ['prisminference.com']
+    groups: [inference]
+    basis: page
+    why: 'runs open models for agents'
+  - name: 'Sail Research'
+    domains: ['sailresearch.com']
+    groups: [inference]
+    basis: page
+    why: 'runs open models'
+  - name: 'Darkbloom'
+    domains: ['darkbloom.dev']
+    groups: [inference]
+    basis: page
+    why: 'a decentralised inference network'
+  - name: 'Ambient'
+    domains: ['ambient.xyz']
+    groups: [inference]
+    basis: page
+    why: 'a decentralised inference network for open models'
+  - name: 'AI Power Grid'
+    domains: ['aipowergrid.io']
+    groups: [inference]
+    basis: page
+    why: 'a community GPU network that runs models'
+  - name: 'Kitani'
+    domains: ['kitani.ai']
+    groups: [inference]
+    basis: page
+    why: 'free inference of open models'
+  - name: 'Engy'
+    domains: ['engy.ai']
+    groups: [inference]
+    basis: page
+    why: 'runs open models'
+  - name: 'Entrim'
+    domains: ['entrim.ai']
+    groups: [inference]
+    basis: page
+    why: 'runs open models'
+  - name: 'Inceptron'
+    domains: ['inceptron.io']
+    groups: [inference]
+    basis: page
+    why: 'runs open and custom models'
+  - name: 'Inco AI'
+    domains: ['inco.ai']
+    groups: [inference]
+    basis: page
+    why: 'runs models on its own inference stack'
+  - name: 'Isoquant'
+    domains: ['isoquant.ai']
+    groups: [inference]
+    basis: page
+    why: 'runs open models'
+  - name: 'Keln'
+    domains: ['keln.ai']
+    groups: [inference]
+    basis: page
+    why: 'runs open models'
+  - name: 'Mallard AI'
+    domains: ['mallardai.co.uk']
+    groups: [inference]
+    basis: page
+    why: 'inference in the UK'
+  - name: 'Munito AI'
+    domains: ['munito.ai']
+    groups: [inference]
+    basis: page
+    why: 'runs open models in the EU'
+  - name: 'Neuralwatt'
+    domains: ['neuralwatt.com']
+    groups: [inference]
+    basis: listing
+    why: 'its list holds only open models'
+  - name: 'Powerspring'
+    domains: ['powerspring.eu']
+    groups: [inference]
+    basis: page
+    why: 'hosts open models in the EU'
+  - name: 'PrimaLabs'
+    domains: ['primalabs.ai']
+    groups: [inference]
+    basis: page
+    why: 'serverless inference of open models'
+  - name: 'Pareto Inference'
+    domains: ['paretoinference.com']
+    groups: [inference]
+    basis: page
+    why: 'tunes and runs open models'
+  - name: 'CoralBricks'
+    domains: ['coralbricks.ai']
+    groups: [inference]
+    basis: page
+    why: 'runs open models'
+  - name: 'RunAnywhere'
+    domains: ['runanywhere.ai']
+    groups: [inference]
+    basis: page
+    why: 'runs open models'
+  - name: 'Supernova Labs'
+    domains: ['supernova-labs.ai']
+    groups: [inference]
+    basis: page
+    why: 'runs open models'
+  - name: 'Systalyze'
+    domains: ['systalyze.com']
+    groups: [inference]
+    basis: page
+    why: 'runs models through its own API and compares its speed with other hosts'
+  - name: 'Makora'
+    domains: ['makora.com']
+    groups: [inference]
+    basis: page
+    why: 'runs models on tuned GPUs'
+  - name: 'Wafer'
+    domains: ['wafer.ai']
+    groups: [inference]
+    basis: page
+    why: 'runs open models'
+  - name: 'Umans AI'
+    domains: ['umans.ai']
+    groups: [inference]
+    basis: page
+    why: 'runs open coding models on its own stack'
+  - name: 'TokenWatt'
+    domains: ['tokenwatt.io']
+    groups: [inference]
+    basis: page
+    why: 'tunes and serves open-weight models'
+  - name: 'Logits'
+    domains: ['logits.com']
+    groups: [inference]
+    basis: page
+    why: 'trains custom models and runs open ones'
+  - name: 'ai&'
+    domains: ['aiand.com']
+    groups: [inference]
+    basis: page
+    why: 'an inference company; its list holds open models'
+  - name: 'Modular'
+    domains: ['modular.com']
+    groups: [inference]
+    basis: page
+    why: 'an inference stack that serves open models'
+  - name: 'SCX.ai'
+    domains: ['scx.ai']
+    groups: [inference]
+    basis: listing
+    why: 'AI infrastructure; its list holds open models'
+  - name: 'AbliteratedLLM'
+    domains: ['abliteratedllm.dev']
+    groups: [inference]
+    basis: page
+    why: 'serves modified open-weight models'
+  - name: 'Unrestricted'
+    domains: ['unrestricted.sh']
+    groups: [inference]
+    basis: page
+    why: 'serves modified open-weight models'
+  - name: 'Venice'
+    domains: ['venice.ai']
+    groups: [inference, router]
+    basis: listing
+    why: 'lists open models and other labs'' closed ones'
+  - name: 'NEAR AI'
+    domains: ['near.ai']
+    groups: [inference, router]
+    basis: listing
+    why: 'private inference of open models; also lists closed ones'
+  - name: 'EmpirioLabs'
+    domains: ['empiriolabs.ai']
+    groups: [inference, router]
+    basis: page
+    why: 'hosts open models and offers access to closed ones'
+  - name: 'MegaNova'
+    domains: ['meganova.ai']
+    groups: [inference, router]
+    basis: listing
+    why: 'an inference cloud that also lists other labs'' closed models'
+  - name: 'LLMTR'
+    domains: ['llmtr.com']
+    groups: [inference, router]
+    basis: page
+    why: 'a gateway that also hosts models of its own'
+  - name: 'OpenRouter'
+    domains: ['openrouter.ai']
+    groups: [router]
+    basis: page
+    why: 'one interface to many hosts'
+  - name: 'Hugging Face Inference Providers'
+    domains: ['router.huggingface.co']
+    groups: [router]
+    basis: known
+    why: 'passes requests to partner hosts'
+  - name: 'Kilo'
+    domains: ['kilo.ai']
+    groups: [router]
+    basis: page
+    why: 'a gateway to 500+ models'
+  - name: 'Abacus.AI RouteLLM'
+    domains: ['routellm.abacus.ai']
+    groups: [router]
+    basis: listing
+    why: 'lists several labs'' closed models'
+  - name: 'AIGROW'
+    domains: ['aigrow.gg']
+    groups: [router]
+    basis: page
+    why: 'resells other labs'' APIs'
+  - name: 'AI/ML API'
+    domains: ['aimlapi.com']
+    groups: [router]
+    basis: listing
+    why: 'one API to many makers'' models'
+  - name: 'AIHubMix'
+    domains: ['aihubmix.com']
+    groups: [router]
+    basis: page
+    why: 'one API to many makers'' models'
+  - name: '302.AI'
+    domains: ['302.ai']
+    groups: [router]
+    basis: page
+    why: 'an aggregator of model APIs'
+  - name: 'AssemblyAI LLM Gateway'
+    domains: ['llm-gateway.assemblyai.com']
+    groups: [router]
+    basis: known
+    why: 'a gateway to other labs'' models'
+  - name: 'BUMO.AI'
+    domains: ['bumo.ai']
+    groups: [router]
+    basis: listing
+    why: 'lists several labs'' closed models'
+  - name: 'ChatAnywhere'
+    domains: ['chatanywhere.com.cn']
+    groups: [router]
+    basis: known
+    why: 'resells other labs'' APIs'
+  - name: 'Cline'
+    domains: ['cline.bot']
+    groups: [router]
+    basis: listing
+    why: 'lists several labs'' closed models'
+  - name: 'CometAPI'
+    domains: ['cometapi.com']
+    groups: [router]
+    basis: page
+    why: 'one API to 500+ models'
+  - name: 'Command Code'
+    domains: ['commandcode.ai']
+    groups: [router]
+    basis: listing
+    why: 'lists several labs'' closed models'
+  - name: 'Concentrate'
+    domains: ['concentrate.ai']
+    groups: [router]
+    basis: listing
+    why: 'lists several labs'' closed models'
+  - name: 'Cortecs'
+    domains: ['cortecs.ai']
+    groups: [router]
+    basis: page
+    why: 'a router over EU hosts'
+  - name: 'Dothoosh Gateway'
+    domains: ['dothoosh.com']
+    groups: [router]
+    basis: page
+    why: 'a gateway to other labs'' models'
+  - name: 'Eden AI'
+    domains: ['edenai.run']
+    groups: [router]
+    basis: listing
+    why: 'lists several labs'' closed models'
+  - name: 'FastRouter'
+    domains: ['fastrouter.ai']
+    groups: [router]
+    basis: page
+    why: 'a gateway to 200+ models'
+  - name: 'FreeModel'
+    domains: ['freemodel.dev']
+    groups: [router]
+    basis: page
+    why: 'routes each request to a model'
+  - name: 'Gisoo'
+    domains: ['gisoo.pro']
+    groups: [router]
+    basis: page
+    why: 'access to other labs'' models'
+  - name: 'Helicone'
+    domains: ['helicone.ai']
+    groups: [router]
+    basis: page
+    why: 'an AI gateway'
+  - name: 'Hubris'
+    domains: ['hubris.pw']
+    groups: [router]
+    basis: page
+    why: 'a gateway to 600+ models'
+  - name: 'impossibl'
+    domains: ['impossibl.com']
+    groups: [router]
+    basis: page
+    why: 'one API to many makers'' models'
+  - name: 'InferAll'
+    domains: ['inferall.ai']
+    groups: [router]
+    basis: page
+    why: 'an aggregator of model APIs'
+  - name: 'Architect Inference'
+    domains: ['inference.ai.exchange']
+    groups: [router]
+    basis: page
+    why: 'providers compete for each request'
+  - name: 'IteraCompute'
+    domains: ['iteracompute.com']
+    groups: [router]
+    basis: page
+    why: 'an LLM API gateway'
+  - name: 'Jiekou AI'
+    domains: ['jiekou.ai']
+    groups: [router]
+    basis: page
+    why: 'an aggregator of model APIs'
+  - name: 'Kenari'
+    domains: ['kenari.id']
+    groups: [router]
+    basis: page
+    why: 'one key for many makers'' models'
+  - name: 'LLM7'
+    domains: ['llm7.io']
+    groups: [router]
+    basis: listing
+    why: 'lists several labs'' closed models'
+  - name: 'LLM Gateway'
+    domains: ['llmgateway.io']
+    groups: [router]
+    basis: page
+    why: 'routes to 40+ providers'
+  - name: 'LowRouter'
+    domains: ['lowrouter.ai']
+    groups: [router]
+    basis: page
+    why: 'routes by price, carbon and jurisdiction'
+  - name: 'Moneo'
+    domains: ['moneo.one']
+    groups: [router]
+    basis: listing
+    why: 'lists another lab''s closed models'
+  - name: 'NanoGPT'
+    domains: ['nano-gpt.com']
+    groups: [router]
+    basis: page
+    why: 'many makers'' models in one place'
+  - name: 'Neosantara'
+    domains: ['neosantara.xyz']
+    groups: [router]
+    basis: page
+    why: 'a unified gateway'
+  - name: 'Nadir'
+    domains: ['getnadir.com']
+    groups: [router]
+    basis: page
+    why: 'picks a model for each task'
+  - name: 'Obscurify'
+    domains: ['obscurify.ai']
+    groups: [router]
+    basis: listing
+    why: 'lists several labs'' closed models'
+  - name: 'OfoxAI'
+    domains: ['ofox.ai']
+    groups: [router]
+    basis: page
+    why: 'one API to many makers'' models'
+  - name: 'OpenCode'
+    domains: ['opencode.ai']
+    groups: [router]
+    basis: listing
+    why: 'lists several labs'' closed models'
+  - name: 'OrcaRouter'
+    domains: ['orcarouter.ai']
+    groups: [router]
+    basis: page
+    why: 'a gateway with adaptive routing'
+  - name: 'Phase'
+    domains: ['router.phase.xyz']
+    groups: [router]
+    basis: listing
+    why: 'lists several labs'' closed models'
+  - name: 'Pinference'
+    domains: ['pinference.ai']
+    groups: [router]
+    basis: listing
+    why: 'lists several labs'' closed models'
+  - name: 'Poe'
+    domains: ['poe.com']
+    groups: [router]
+    basis: listing
+    why: 'lists several labs'' closed models'
+  - name: 'Portkey'
+    domains: ['portkey.ai']
+    groups: [router]
+    basis: page
+    why: 'an AI gateway'
+  - name: 'PrivateDeskAI'
+    domains: ['privatedeskai.com']
+    groups: [router]
+    basis: page
+    why: 'a gateway with failover between providers'
+  - name: 'Requesty'
+    domains: ['requesty.ai']
+    groups: [router]
+    basis: page
+    why: 'a gateway to 600+ models'
+  - name: 'routing.run'
+    domains: ['routing.run']
+    groups: [router]
+    basis: page
+    why: 'one API to many makers'' models'
+  - name: 'SparrowCodes'
+    domains: ['sparrowcodes.com']
+    groups: [router]
+    basis: page
+    why: 'one API to many makers'' models'
+  - name: 'Standard Compute'
+    domains: ['stdcmpt.com']
+    groups: [router]
+    basis: listing
+    why: 'lists several labs'' closed models'
+  - name: 'The Grid'
+    domains: ['thegrid.ai']
+    groups: [router]
+    basis: page
+    why: 'routes each request to the cheapest option'
+  - name: 'TokenLab'
+    domains: ['tokenlab.sh']
+    groups: [router]
+    basis: page
+    why: 'an AI API gateway'
+  - name: 'TrustedRouter'
+    domains: ['trustedrouter.com']
+    groups: [router]
+    basis: page
+    why: 'one API to 1,000+ models'
+  - name: 'UnoRouter'
+    domains: ['unorouter.com']
+    groups: [router]
+    basis: page
+    why: 'one key for many makers'' models'
+  - name: 'UplinkSwitch'
+    domains: ['uplinkswitch.com']
+    groups: [router]
+    basis: page
+    why: 'one key for 570 models, with failover'
+  - name: 'Vercel AI Gateway'
+    domains: ['ai-gateway.vercel.sh']
+    groups: [router]
+    basis: known
+    why: 'a gateway to many hosts'
+  - name: 'Xpersona'
+    domains: ['xpersona.co']
+    groups: [router]
+    basis: listing
+    why: 'lists several labs'' closed models'

@@ -272,6 +272,10 @@ a list is shown.
 - **Public listings (0.43.0)** are named by their address, such as "public listing (api.llm7.io)"; hover for the full URL.
 - **Map and Statistics (0.44.0).** Statistics shows shared infrastructure as a star map; the models map has **Path**
   (the shortest connection between two models) and **Whole map | Focus** (key `o`).
+- **Host groups (0.48.0, needs modellens 0.66.0).** The **Host group** select of the Models list and the map filters by the kind
+  of host: Labs, Cloud platforms, Inference hosts, Routers, More than one group, Not classified, Local. The map can also
+  cluster by it. A sorting aid from the core's `host_groups.yaml`, not a measurement; place a host yourself in
+  `$MODELLENS_HOME/host_groups.yaml` (same format).
 - **Watchlist.** The "profiles with no match" count is a button: the Models list without the listed profiles.
 - **Input icons.** What a model takes as input (`plugin_api.profile_inputs`: text, image, audio, video, PDF, from
   models.dev, measured by `probe --media`, or a chat that answered) as small glyphs of our own in Models list rows, the

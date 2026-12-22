@@ -604,7 +604,8 @@ def test_a11_plugin_api_gains_exactly_exporter_and_export_context():
                                                    "passive_record", "usage_fields", "key_alias",   # + v0.45.0
                                                    "profile_verdicts",   # + v0.50.0
                                                    "profile_inputs", "special_categories",
-                                                   "endpoint_saved_counts", "location_key"}     # + v0.54.0
+                                                   "endpoint_saved_counts", "location_key",     # + v0.54.0
+                                                   "host_groups"}     # + v0.66.0
     assert V0231_ALL <= set(plugin_api.__all__)
     assert plugin_api.PLUGIN_API == 2 and plugin_api.SUPPORTED_APIS == (1, 2)
     assert plugin_api.Exporter is hooks.Exporter and plugin_api.ExportContext is hooks.ExportContext

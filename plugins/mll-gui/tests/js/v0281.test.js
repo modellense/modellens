@@ -131,7 +131,7 @@ test("review m1: the console sits above the window-centred lens", () => {
 });
 
 test("review m1: a long poll draws the lens once (no blink each round); the analysis progress updates in place", () => {
-  for (const [f, box] of [["free.js", "out"], ["watchlist.js", "out"]]) assert.ok(new RegExp("if \\(" + box + " && !" + box + "\\.querySelector\\(\"\\.lens-load\"\\)\\) M\\.loading\\(").test(read(f)), f);
+  for (const [f, box] of [["free.js", "out"], ["watchlist.js", "out"]]) assert.ok(new RegExp("if \\(" + box + " && !" + box + "\\.querySelector\\(\"\\.lens-load\"\\)\\) (out\\.append\\()?M\\.loading\\(").test(read(f)), f);
   const ws = read("workspace.js");
   assert.ok(ws.includes('const pre = panel.querySelector("pre") || panel.appendChild(el("pre"));'));
   assert.strictEqual((ws.match(/label: kind \+ ": running…"/g) || []).length, 1, "one lens per analysis run");

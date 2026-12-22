@@ -135,7 +135,8 @@ async function showStatus(container) {
   page.append(el("p", { class: pf ? "muted" : "warn", id: "status-planfirst",
     text: pf ? "Plan first: on. Plan shows what would be sent; Run sends it. The header switch turns it off for this browser."
              : "Plan first: off in this browser. Run now plans and runs in one click (the plan is still logged in the console); " +
-               "it still stops at the plan on any warning, a plan of 100 or more requests, an unbounded plan, or more than one credential origin. Removal always stops at its dry run." }));
+               "it still stops at the plan on any warning, a plan that sends a key or can cost money, a plan of 100 or more requests or without a maximum " +
+               "(keyless listing reads for Update, or for one model, do not count), or more than one credential origin. Removal always stops at its dry run." }));
   if (r && r.status === 200 && r.data && typeof r.data.plan_first === "boolean")    // the server's default too
     page.append(el("p", { class: "muted small", id: "status-planfirst-default",
       text: "Server default: Plan first " + (r.data.plan_first ? "on" : "off (started with --no-plan-step or MODELLENS_GUI_NO_PLAN_STEP=1)") + "." }));

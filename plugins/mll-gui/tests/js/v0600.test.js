@@ -60,7 +60,7 @@ test("staleText: null under a day; days and the time over it; never updated with
   assert.strictEqual(M.staleText("2026-12-08T02:00:00Z", now), "The free listings are 3 days old (last update 2026-12-08 02:00 UTC).");
   assert.strictEqual(M.staleText("2026-12-10T02:00:00Z", now), "The free listings are 1 day old (last update 2026-12-10 02:00 UTC).");
   assert.strictEqual(M.staleText(null, now), "The free listings were never updated here.");
-  assert.ok(/keyless GETs/.test(M.STALE_SENDS) && /plans first/.test(M.STALE_SENDS));
+  assert.ok(/keyless GETs/.test(M.STALE_SENDS) && !/plans first/.test(M.STALE_SENDS));
 });
 
 test("the notice never starts an update by itself: Update is the Plan/Run button of free update; Not now hides it per view", () => {

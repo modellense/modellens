@@ -333,3 +333,46 @@ test("n1: an edited value is one line: trailing line breaks dropped, inner ones 
   assert.match(M.editValue("a\nb").error, /^one line only/);
   assert.deepStrictEqual(M.editValue("plain"), { text: "plain" });
 });
+
+// ---------------------------------------------------------------- 0.48.0 (core): the Host group filter on a mounted map
+test("0.48.0: the map's Host group filter, its counts after an update, a model opened from elsewhere, and an older core", async () => {
+  storage.clear();
+  M.api = async () => ({ status: 200, data: { fields: [], evidence_count: 1, refinement_rounds: 0 } });
+  const S = M.map.state, GROUPS = ["lab", "cloud", "inference", "router"].map((id) => ({ id, label: id, help: "" }));
+  const ms = edit(edit(base(), A, { host_groups: ["lab"] }), C, { host_groups: ["inference", "router"] });
+  const docOf = (models) => ({ models, host_groups: GROUPS });
+  const fire = (n, t) => { for (const f of n.listeners[t] || []) f({ target: n }); };
+  const labels = () => S.els.hostSel.children.map((o) => o.textContent);
+  const shown = () => S.lay.nodes.map((n) => n.id).sort();
+  Object.assign(S, { group: "hostgroup", within: "", kind: "", hostGroup: "", flagged: false, special: false, q: "", sel: null });
+  let work = new N("div"); doc.body.append(work);
+  M.map.mount(work, { onSelect() {} }, ms, null, docOf(ms));
+  assert.strictEqual(S.els.hostSel.hidden, false);
+  assert.deepStrictEqual(S.lay.outers.map((o) => o.key).sort(), ["Inference hosts + Routers", "Labs", "Local"]);
+  assert.ok(labels()[0] === "Host group: all" && labels().includes("Routers (1)") && labels().includes("Local (2)"), labels().join());
+  S.els.hostSel.value = "router"; fire(S.els.hostSel, "change");
+  assert.deepStrictEqual(shown(), [C]);
+  const next = edit(ms, C, { host_groups: ["router"], updated_at: "x2" });
+  assert.strictEqual(M.mapChange(ms, next), "remount");                    // the default options carry the grouping and the filter
+  S.group = "family";
+  assert.strictEqual(M.mapChange(ms, next), "update");
+  M.map.update(next, docOf(next));
+  assert.ok(labels().includes("More than one group (0)"));     // counts follow
+  assert.strictEqual(S.els.hostSel.value, "router");
+  M.map.focusNode(A);                                                      // hidden by the filter: the filter gives way
+  assert.match(S.els.insp.textContent, /Host groupLabs/);
+  assert.strictEqual(S.hostGroup, ""); assert.strictEqual(S.els.hostSel.value, "");
+  assert.strictEqual(S.sel, A); assert.strictEqual(shown().length, 4);
+  M.map.unmount && M.map.unmount();
+  work.remove(); work = new N("div"); doc.body.append(work);
+  Object.assign(S, { group: "hostgroup", within: "hostgroup", hostGroup: "router" });
+  M.map.mount(work, { onSelect() {} }, base(), null, { models: base() });  // no groups from the core
+  assert.strictEqual(S.group, "family"); assert.strictEqual(S.within, ""); assert.strictEqual(S.els.hostSel.hidden, true);
+  assert.strictEqual(shown().length, 4);
+  assert.ok(!S.els.groupBar.querySelectorAll("button").some((b) => b.attrs["data-g"] === "hostgroup"));
+  assert.ok(!S.els.withinSel.children.some((o) => o.attrs.value === "hostgroup" || o.value === "hostgroup"));
+  S.group = "host";
+  M.map.onKey({ key: "g", preventDefault() {}, stopPropagation() {} });
+  assert.strictEqual(S.group, "kind");                                     // the g key skips it too
+  work.remove();
+});

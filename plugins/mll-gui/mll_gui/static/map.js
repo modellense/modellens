@@ -70,10 +70,13 @@
     { id: "family", label: "Family", key: (m) => m.family || "(no family)" },
     { id: "provider", label: "Provider", key: (m) => (m.provider && m.provider.name) || (m.kind === "file" ? "local files" : "(no provider)") },
     { id: "host", label: "Host", key: hostOf },
+    { id: "hostgroup", label: "Host group", key: (m) => M.hostGroupKey(m) },   // 0.48.0
     { id: "kind", label: "Kind", key: (m) => m.kind || "(unknown)" },
     { id: "vendor", label: "Vendor", key: (m) => m.vendor || "(unknown vendor)" },
     { id: "none", label: "None", key: () => "all models" },
   ];
+  // 0.48.0: the groupings on offer; Host group only when the core says what the hosts are
+  function groupsFor(doc) { return GROUPS.filter((g) => g.id !== "hostgroup" || M.hasHostGroups(doc)); }
   function groupDef(id) { return GROUPS.find((g) => g.id === id) || GROUPS[1]; }
   // the organisation part of a listing's slug ("qwen/qwen3-8b" -> "qwen")
   function orgOf(m) {
@@ -461,21 +464,22 @@
   }
   // 0.12.0: what a model contributes to the drawn layout under the current options:
   // its grouping key (and the "within" key), its special set, its lineage parent, its membership in each active filter
-  // (kind, Badges only, Special only, search) and, in a cluster big enough to split (SPLIT_AT), the split keys
+  // (kind, Badges only, Special only, host group, search) and, in a cluster big enough to split (SPLIT_AT), the split keys
   function layoutSig(m, o, big) {
     const g = groupDef(o.group), w = o.within && o.within !== "none" && o.within !== g.id ? groupDef(o.within) : null;
     const k = String(g.key(m));
     const parts = [k, w ? String(w.key(m)) : "", (Array.isArray(m.special) ? m.special : []).join(","), m.parent_model_id || "",
                    o.kind ? m.kind === o.kind : "", o.flagged ? badgesOf(m).length > 0 : "", o.special ? specialsOf(m).length > 0 : "",
+                   o.hostGroup ? M.inHostGroup(m, o.hostGroup) : "",
                    String(o.q || "").trim() ? matchesQ(m, o.q) : ""];
     if (big.has(k)) for (const f of Object.values(SPLIT_KEYS)) parts.push(String(f(m)));
     return JSON.stringify(parts);
   }
   // mapChange(old, new, opts?) -> "none" | "update" | "remount": remount when the id set or any model's layout signature
   // changed; update when only what a node shows changed (updated_at, label, badges); none otherwise. opts default to the
-  // map's own (group, within, kind, flagged, special, q).
+  // map's own (group, within, kind, flagged, special, hostGroup, q).
   function mapChange(oldModels, newModels, opts) {
-    const o = opts || { group: S.group, within: within(), kind: S.kind, flagged: S.flagged, special: S.special, q: S.q };
+    const o = opts || { group: S.group, within: within(), kind: S.kind, flagged: S.flagged, special: S.special, hostGroup: S.hostGroup, q: S.q };
     const a = new Map((oldModels || []).map((m) => [m.model_id, m])), b = new Map((newModels || []).map((m) => [m.model_id, m]));
     if (a.size !== b.size || Array.from(a.keys()).some((id) => !b.has(id))) return "remount";
     const g = groupDef(o.group), size = new Map(), big = new Set();
@@ -719,7 +723,7 @@
   const NAMES_MODES = ["fit", "all", "none"];
   // the next Names mode in the cycle fit → all → none → fit; anything unknown counts as fit (pure)
   function nextNames(mode) { const i = NAMES_MODES.indexOf(mode); return NAMES_MODES[(i < 0 ? 1 : i + 1) % NAMES_MODES.length]; }
-  const S = { mounted: false, models: [], group: load("mll-gui.map.group", "family"), within: load("mll-gui.map.within", ""), kind: "",
+  const S = { mounted: false, models: [], group: load("mll-gui.map.group", "family"), within: load("mll-gui.map.within", ""), kind: "", hostGroup: "", doc: null,
               flagged: load("mll-gui.map.flagged", false) === true, special: load("mll-gui.map.special", false) === true, multi: new Set(), visited: new Set(), q: "", lineage: true,
               view: { k: 1, x: 0, y: 0 }, names: NAMES_MODES.includes(load(NAMES_KEY, "fit")) ? load(NAMES_KEY, "fit") : "fit", lay: null, sel: null, inspTab: load("mll-gui.map.insp.tab", "info"), inspW: load(INSP_W_KEY, null), fit: null, autofit: (() => { try { return store().getItem("mll-gui.map.insp.autofit") === "1"; } catch (e) { return false; } })(), full: null, second: null, ctx: null, els: null, hoverId: null,
               focus: load(FOCUS_KEY, false) === true, path: null, pathPick: null };
@@ -729,14 +733,18 @@
   function collapsedKey() { return "mll-gui.map.collapsed." + S.group + (within() ? "." + within() : ""); }
 
   function visibleModels() {
-    return S.models.filter((m) => (!S.kind || m.kind === S.kind) && (!S.flagged || badgesOf(m).length) && (!S.special || specialsOf(m).length));
+    return S.models.filter((m) => (!S.kind || m.kind === S.kind) && (!S.flagged || badgesOf(m).length) && (!S.special || specialsOf(m).length) &&
+                                  (!S.hostGroup || M.inHostGroup(m, S.hostGroup)));
   }
   function matches(m) { return matchesQ(m, S.q); }
 
-  function mount(work, ctx, models, focusId) {
+  function mount(work, ctx, models, focusId, doc) {
     const { el } = M;
     removeHelpKeys();                          // 0.34.2 (review M3): a new map starts with no help listener
-    S.ctx = ctx; S.models = models || [];
+    S.ctx = ctx; S.models = models || []; S.doc = doc || null;
+    const offered = groupsFor(S.doc), has = (id) => offered.some((g) => g.id === id);
+    if (!has(S.group)) S.group = "family";      // 0.48.0: a remembered Host group on an older core
+    if (S.within && !has(S.within)) S.within = "";
     work.classList.add("full");
     const stage = svg("svg", { class: "map-svg", tabindex: "0", role: "application",
                                "aria-label": "Model map. Shift-drag on the background draws a lasso to select several models. Arrow keys move between models, Enter opens, f fits, g changes grouping, x collapses a sub-cluster, shift-X its cluster, + and - zoom." });
@@ -756,10 +764,11 @@
     // toolbar
     const search = el("input", { type: "search", class: "map-search", placeholder: "Find a model…  ( / )", "aria-label": "Find a model on the map", value: S.q });
     const groupBar = el("div", { class: "seg", role: "radiogroup", "aria-label": "Cluster by" },
-      GROUPS.map((g) => el("button", { type: "button", role: "radio", "data-g": g.id, "aria-checked": g.id === S.group ? "true" : "false", text: g.label })));
+      offered.map((g) => el("button", { type: "button", role: "radio", "data-g": g.id, "aria-checked": g.id === S.group ? "true" : "false", text: g.label })));
     const withinSel = el("select", { class: "map-within", "aria-label": "Sub-clusters within each cluster", title: "Sub-clusters: a second grouping inside each bubble" });
     const kindBar = el("div", { class: "seg", role: "radiogroup", "aria-label": "Kind" },
       [["", "All"], ["file", "Files"], ["endpoint", "Endpoints"]].map(([v, t]) => el("button", { type: "button", role: "radio", "data-k": v, "aria-checked": v === S.kind ? "true" : "false", text: t })));
+    const hostSel = el("select", { class: "map-within", "aria-label": "Host group", title: "Show only one kind of host: labs, cloud platforms, inference hosts or routers (a sorting aid, not a measurement)" });
     const linBtn = el("button", { type: "button", class: "tog", "aria-pressed": S.lineage ? "true" : "false", text: "Lineage" });
     const flagBtn = el("button", { type: "button", class: "tog", "aria-pressed": S.flagged ? "true" : "false", text: "Badges only",
                                    title: "Show only models with a badge: indicators, drift, watchlist hit, parent removed, opaque file" });
@@ -789,7 +798,7 @@
     // owner (2026-11-30): row 1 = search and filters, row 2 = the view tools from Collapse all to ?, stats on the right
     const bar = el("div", { class: "map-bar glass" },
                    el("div", { class: "bar-row" }, search, el("span", { class: "lbl", text: "Cluster" }), groupBar,
-                      el("span", { class: "lbl", text: "within" }), withinSel, kindBar, linBtn, flagBtn, specBtn, viewSeg, pathBtn),
+                      el("span", { class: "lbl", text: "within" }), withinSel, kindBar, hostSel, linBtn, flagBtn, specBtn, viewSeg, pathBtn),
                    el("div", { class: "bar-row tools" }, collapseBtn, expandBtn, zoomOut, zoomIn, fitBtn, resetBtn, namesBtn, helpBtn,
                       el("span", { class: "sp" }), namesNote, stats));
     const insp = el("aside", { class: "map-insp glass", "aria-live": "polite", hidden: true });
@@ -820,7 +829,7 @@
     const wrap = el("div", { class: "map-wrap" }, stage, bar, insp, miniBox, legend, tip, pathBox, helpBox, leader, card, dwell);
     dwell.addEventListener("animationend", (ev) => { if (ev.animationName === "map-dwell") showCard(); });
     work.append(wrap);
-    S.els = { pathBtn, viewSeg, pathBox, lPath, hintLine, helpBox, helpNote, flagBtn, specBtn, stage, vp, lHulls, lEdges, lNodes, lLabels, lLift, lLasso, search, groupBar, withinSel, kindBar, linBtn, insp, mini, miniBox, stats, namesNote, tip, wrap, dwell, leader, card };
+    S.els = { pathBtn, viewSeg, pathBox, lPath, hintLine, helpBox, helpNote, flagBtn, specBtn, stage, vp, lHulls, lEdges, lNodes, lLabels, lLift, lLasso, search, groupBar, withinSel, kindBar, hostSel, linBtn, insp, mini, miniBox, stats, namesNote, tip, wrap, dwell, leader, card };
     S.mounted = true;
     setInspW(S.inspW);
     if (M.onPendingChange) M.onPendingChange(paintPending);
@@ -836,6 +845,8 @@
     groupBar.addEventListener("click", (e) => { const b = e.target.closest("button[data-g]"); if (b) setGroup(b.getAttribute("data-g")); });
     withinSel.addEventListener("change", () => { S.within = withinSel.value; save("mll-gui.map.within", S.within); relayout(true); });
     fillWithin();
+    fillHostGroups();
+    hostSel.addEventListener("change", () => { S.hostGroup = hostSel.value; relayout(true); });
     kindBar.addEventListener("click", (e) => { const b = e.target.closest("button[data-k]"); if (b) { S.kind = b.getAttribute("data-k"); relayout(true); } });
     flagBtn.addEventListener("click", () => { S.flagged = !S.flagged; save("mll-gui.map.flagged", S.flagged); flagBtn.setAttribute("aria-pressed", S.flagged ? "true" : "false"); relayout(true); });
     specBtn.addEventListener("click", () => { S.special = !S.special; save("mll-gui.map.special", S.special); specBtn.setAttribute("aria-pressed", S.special ? "true" : "false"); relayout(true); });
@@ -932,8 +943,15 @@
   function fillWithin() {
     const { el } = M, sel = S.els.withinSel;
     M.clear(sel).append(el("option", { value: "", text: "(nothing)" }));
-    for (const g of GROUPS) if (g.id !== "none" && g.id !== S.group) sel.append(el("option", { value: g.id, text: g.label }));
+    for (const g of groupsFor(S.doc)) if (g.id !== "none" && g.id !== S.group) sel.append(el("option", { value: g.id, text: g.label }));
     sel.value = within();
+  }
+
+  // 0.48.0: the Host group filter (this page only, like Kind); absent on an older core
+  function fillHostGroups() {
+    const sel = S.els.hostSel;
+    S.hostGroup = M.paintHostGroups(M.el, sel, S.doc, S.hostGroup, "Host group");
+    sel.hidden = !M.hasHostGroups(S.doc);
   }
 
   function setGroup(id) {
@@ -984,10 +1002,12 @@
   // from the new model, and the view transform, pins, collapsed bubbles, selection, cluster counts and the layout
   // itself stay; the open side panel reads its model again. The model order of the first mount is kept, so a later
   // relayout (a filter, a regroup) places the models as before.
-  function update(models) {
+  function update(models, doc) {
     const byId = new Map((models || []).map((m) => [m.model_id, m]));
     S.models = S.models.map((m) => byId.get(m.model_id) || m);
+    if (doc) S.doc = doc;
     if (!S.els || !S.lay) return;
+    fillHostGroups();
     for (const c of S.lay.outers.concat(S.lay.clusters)) c.members = c.members.map((m) => byId.get(m.model_id) || m);
     for (const x of S.lit || []) x.classList.remove("lit");
     S.lit = []; S.hoverId = null; S.liftHover = null; S.els.stage.classList.remove("focusing"); S.els.tip.hidden = true;
@@ -1895,6 +1915,7 @@
       m.family ? [el("dt", { text: "Family" }), el("dd", { text: M.show(m.family, 80) })] : null,
       m.provider ? [el("dt", { text: "Provider" }), el("dd", { text: M.show(m.provider.name, 80) })] : null,
       m.vendor ? [el("dt", { text: "Vendor" }), el("dd", { text: M.show(m.vendor, 80) })] : null,
+      M.hostGroupText(m) ? [el("dt", { text: "Host group" }), el("dd", { class: "wrap", text: M.hostGroupText(m) })] : null,   // 0.48.0
       el("dt", { text: "Where" }), el("dd", { class: "wrap", text: M.show(m.location, 300) }),
       m.kind === "endpoint" ? [el("dt", { text: "Host" }), el("dd", { class: "host-line muted small", text: "reading…" })] : null,
       el("dt", { text: "Updated" }), el("dd", { text: M.show(m.updated_at, 40) }),
@@ -2048,6 +2069,7 @@
       const m = S.models.find((x) => x.model_id === id);
       if (!m) return;
       if (S.kind && m.kind !== S.kind) { S.kind = ""; relayout(false); n = nodeOf(id); }
+      if (!n && S.hostGroup && !M.inHostGroup(m, S.hostGroup)) { S.hostGroup = ""; fillHostGroups(); relayout(false); n = nodeOf(id); }
       for (let i = 0; i < 2 && !n; i++) {
         const key = S.lay.clusterOf.get(id);
         if (key === undefined) return;
@@ -2305,7 +2327,7 @@
       { label: "Zoom in", hint: "+", run: () => zoomBy(1.3) },
       { label: "Zoom out", hint: "−", run: () => zoomBy(1 / 1.3) },
       { sep: true }, { heading: "Cluster by" },
-      GROUPS.map((g) => ({ label: g.label, checked: g.id === S.group, run: () => setGroup(g.id) })),
+      groupsFor(S.doc).map((g) => ({ label: g.label, checked: g.id === S.group, run: () => setGroup(g.id) })),
       { sep: true },
       { label: "Lineage arrows", checked: S.lineage, run: () => S.els.linBtn.click() },
       { label: "Badges only", checked: S.flagged, run: () => S.els.flagBtn.click() },
@@ -2340,7 +2362,7 @@
     if (k === "f" || k === "0") { ev.stopPropagation(); fit(true); return; }
     if (k === "+" || k === "=") { ev.stopPropagation(); zoomBy(1.3); return; }
     if (k === "-" || k === "_") { ev.stopPropagation(); zoomBy(1 / 1.3); return; }
-    if (k === "g") { ev.stopPropagation(); const i = GROUPS.findIndex((g) => g.id === S.group); setGroup(GROUPS[(i + 1) % GROUPS.length].id); return; }
+    if (k === "g") { ev.stopPropagation(); const gs = groupsFor(S.doc), i = gs.findIndex((g) => g.id === S.group); setGroup(gs[(i + 1) % gs.length].id); return; }
     if (k === "x") { ev.stopPropagation(); const n = nodeOf(S.sel); if (n) toggleCluster(n.cluster.key); return; }
     if (k === "u") { ev.stopPropagation(); if (S.sel) unpin(S.sel); return; }
     if (k === "i") {                     // 0.18.1 (row C5): sticky until the selection changes, Esc or another `i`
@@ -2386,7 +2408,7 @@
 
   function isMounted() { return S.mounted && Boolean(S.els) && document.body.contains(S.els.stage); }
 
-  const out = { HINTS, KEYS, KEY_TABLE, helpSentence, hintKey, inPolygon, lassoIds, GROUPS, BADGES, badgesOf, SPECIALS, specialsOf, legendSpecials, hostOf, orgOf, splitCluster, packCircles, SPLIT_AT, spiral, lineageOrder, layout, bounds, fitView, nearestInDirection,
+  const out = { HINTS, KEYS, KEY_TABLE, helpSentence, hintKey, inPolygon, lassoIds, GROUPS, groupsFor, BADGES, badgesOf, SPECIALS, specialsOf, legendSpecials, hostOf, orgOf, splitCluster, packCircles, SPLIT_AT, spiral, lineageOrder, layout, bounds, fitView, nearestInDirection,
                 matchesQ, clusterMatches, collapseKeys, zoomFocus, labelScale, labelStep, nextNames, clampShift, nextSticky, clusterStats, clusterSummary, freeSide, mapChange, labelSmall, liftTarget,
                 findPath, stepLabel, pathText, lineageSet, focusIds, PATH_LINKS, FOCUS_KEY, inspBounds, overflowOf, fitWidth, fitToggle, gripKey, autofitOn, autoFitWidth, overflowing, AUTOFIT_KEY, LABEL_PX, CNAME_PX, LIFT_MIN_PX, LIFT_PX };
   M.map = Object.assign({ setPath: (a, b) => setPath(a, b), setFocus: (on) => setFocus(on), cancelPath: () => cancelPath(), actionRow, mount, unmount, update, isMounted, onKey, toggleHelp, helpOpen, probeSelected, focusNode, select: (id) => select(id), hover: (id, lift) => hover(id, lift), catHover: (id) => catHover(id), state: S }, out);
