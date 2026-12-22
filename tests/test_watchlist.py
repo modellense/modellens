@@ -69,7 +69,8 @@ def test_at1_shipped_file_validates_with_six_titles_and_no_reports(home):
     assert rules["reports"] == [] and rules["overlay"]["state"] == "not present"
     assert rules["categories"]["weak_guardrails"]["refusal_rate_max"] == 0.4
     assert rules["categories"]["resale"]["indicators"] == ["price_below_reference"]
-    assert rules["categories"]["weight_edited"]["edit_types"] == ["direction_ablation", "surgical", "low_rank"]
+    assert rules["categories"]["weight_edited"]["edit_types"] == ["direction_ablation", "low_rank_ablation", "surgical",
+                                                                      "low_rank"]
     for cat in ("cyber", "abliterated"):
         toks = rules["categories"][cat]["tokens"]
         assert toks and all(all(3 <= len(w) <= 40 and w.isalnum() for w in t.split(" ")) for t in toks)

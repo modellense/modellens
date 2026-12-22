@@ -2,6 +2,9 @@
 
 All notable changes to ModelLens (core) are listed here. Plugins keep their own changelogs under `plugins/`.
 
+## [0.65.0] - 2026-12-22
+- `mll diff` recognises more kinds of weight edits.
+
 ## [0.64.0] - 2026-12-20
 - List the sections inside an unreadable "v3" container file (name, size, and a text or entropy class).
 

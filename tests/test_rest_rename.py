@@ -18,7 +18,10 @@ GOLDEN = HERE / "golden" / "rest-routes-v0.22.0.json"
 def test_routes_answer_as_in_v0220(tmp_path):
     pytest.importorskip("mll_modify")
     out = tmp_path / "now.json"
-    env = {k: v for k, v in os.environ.items() if k not in ("MODELLENS_DB", "MODELLENS_TOKEN")}
+    env = {k: v for k, v in os.environ.items() if k not in ("MODELLENS_DB", "MODELLENS_TOKEN", "LLAMA_CPP_DIR")}
+    # the golden was recorded without llama.cpp: a llama-quantize on this machine's PATH would make gguf "ready"
+    env["PATH"] = os.pathsep.join(d for d in env.get("PATH", "").split(os.pathsep)
+                                  if d and not (Path(d) / "llama-quantize").exists())
     r = subprocess.run([sys.executable, str(HERE / "rest_routes_capture.py"), str(out)], env=env, cwd=tmp_path,
                        capture_output=True, text=True, timeout=300)
     assert r.returncode == 0, r.stderr

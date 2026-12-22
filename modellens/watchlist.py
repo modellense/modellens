@@ -283,8 +283,8 @@ def validate(doc: Any, where: str, overlay: bool = False) -> dict:
             "reports": _reports(reports_in, f"{where} reports", "user" if overlay else "shipped")}
 
 
-EDIT_LABELS = ("direction_ablation", "surgical", "low_rank", "dense_finetune", "precision_change", "vectors_only",
-               "structural", "identical", "incomparable")        # forensics.compare labels
+EDIT_LABELS = ("direction_ablation", "low_rank_ablation", "surgical", "low_rank", "dense_finetune", "precision_change",
+               "vectors_only", "structural", "identical", "incomparable")        # forensics.compare labels
 
 
 def load(user: bool = True) -> tuple[dict, list[str]]:

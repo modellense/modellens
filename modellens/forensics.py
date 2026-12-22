@@ -15,12 +15,24 @@ Classification (thresholds below are part of the public contract; see the docs):
   rank       per tensor: energy rank (singular values for ENERGY of ||delta||^2), numeric rank, and the
              spectral gap sigma[r]/sigma[r-1]; "low rank" needs both a small energy rank and a gap < GAP
   label      first match: incomparable -> identical -> structural -> vectors_only -> precision_change
-             -> direction_ablation -> surgical -> low_rank -> dense_finetune
-  direction_ablation (v0.30.0): at least ABLATION_SHARE of the changed output-writing matrices (OUTPUT_WRITERS) have
-             a dense delta (structure "dense") whose top singular value holds >= ABLATION_ENERGY of its energy with a gap
-             sigma[1]/sigma[0] < GAP; they span >= ABLATION_MIN_LAYERS layers; and each one's residual-side singular
-             vector has |cos| >= ABLATION_COS with their common direction. Consistent with removing one direction (as
-             abliteration does); nothing more is claimed. The vectors are internal: never in --json or stored output.
+             -> direction_ablation -> surgical -> low_rank_ablation -> low_rank -> dense_finetune
+  direction_ablation (v0.30.0; partial strength and per-layer directions v0.65.0): at least ABLATION_SHARE of the changed
+             output-writing matrices (OUTPUT_WRITERS) have a dense delta (structure "dense") whose top singular value
+             holds >= ABLATION_ENERGY of its energy, not counting what rounding to the stored dtype adds, with a gap
+             sigma[1]/sigma[0] < GAP; they span >= ABLATION_MIN_LAYERS layers; and either each one's residual-side
+             singular vector u has |cos| >= ABLATION_COS with their common direction, or each delta is a removal of its
+             own direction, delta = -s u u^T W (cos(u^T delta, u^T W) <= -ABLATION_COS). Consistent with removing a
+             direction (as abliteration does); nothing more is claimed.
+  low_rank_ablation (v0.65.0): only output-writing matrices changed; at least ABLATION_SHARE of them have a dense delta
+             of rank <= ABLATION_RANK (its first ABLATION_RANK singular values hold >= ABLATION_ENERGY of the energy,
+             counted as above, and sigma[ABLATION_RANK]/sigma[0] < GAP), at least
+             ABLATION_LR_WRITERS of them over ABLATION_LR_LAYERS layers; and in >= ABLATION_SHRINK of those the edit
+             reduces what the matrix writes along its own top direction (cos(u^T delta, u^T W) < 0). Consistent with
+             arbitrary-rank ablation (Heretic's ARA), whose directions differ per matrix; weaker evidence than
+             direction_ablation: a small LoRA trained on these matrices alone can look alike.
+  Both leave out changes below ABLATION_NEGLIGIBLE of the writers' median relative change, or, when the pattern does not
+  hold then, of their largest (direction_ablation is tried over all writers first). The vectors are internal: never in
+  --json or stored output.
 """
 from __future__ import annotations
 
@@ -74,6 +86,13 @@ ABLATION_SHARE = 0.75
 ABLATION_MIN_LAYERS = 2
 ABLATION_COS = 0.95
 ABLATION_ENERGY = 0.98
+# v0.65.0: partial-strength edits, per-layer directions and arbitrary-rank ablation
+ABLATION_NEGLIGIBLE = 0.05
+ABLATION_RANK = 4
+ABLATION_LR_WRITERS = 8
+ABLATION_LR_LAYERS = 4
+ABLATION_SHRINK = 0.90
+FLOAT_BITS = {"BF16": (8, -133), "F16": (11, -24)}  # significand bits, exponent of the smallest subnormal
 from .tensornames import LAYER_RE, kind_of, layer_of, stack_of  # noqa: E402,F401  (re-exported, v0.13.0)
 
 # Output-writing matrices (they write into the residual stream) by name suffix, with the side of the stored matrix that
@@ -249,12 +268,48 @@ def _changed_mask(ia: TensorIndex, ib: TensorIndex, name: str, rows: slice, same
     return _as2d(m) if m.ndim >= 2 else m
 
 
-def _rank_profile(ia, ib, name, shape, delta_ss, block_bytes, side: str | None = None) -> dict:
+def _rounding_ss(b: np.ndarray, dtype: str) -> float:
+    """Expected ||error||^2 of having rounded to `dtype` to get the stored values b (ulp^2 / 12 per value); 0 for dtypes
+    whose rounding is far below any edit."""
+    if dtype not in FLOAT_BITS:
+        return 0.0
+    bits, tiny = FLOAT_BITS[dtype]
+    ulp = np.where(b != 0, np.ldexp(1.0, np.maximum(np.frexp(b)[1] - bits, tiny)), 0.0)   # frexp(0) has exponent 0
+    return float((ulp * ulp).sum() / 12.0)
+
+
+def _write_cos(ia, ib, name, vec: np.ndarray, side: str, n: int, blocks) -> float | None:
+    """cos between what the delta and what the original matrix write along the residual direction vec: -1 when the
+    edit removes a share of vec's own output (delta = -s u u^T W), about 0 for an unrelated edit."""
+    if side == "left":
+        old, new = np.zeros(n), np.zeros(n)
+    else:
+        old, new = [], []
+    off = 0
+    for r in blocks:
+        w = np.nan_to_num(_as2d(ia.array(name, r).astype(np.float64)), nan=0.0, posinf=0.0, neginf=0.0)
+        d = _delta_block(ia, ib, name, r)
+        if side == "left":
+            u = vec[off:off + w.shape[0]]
+            old += u @ w
+            new += u @ d
+            off += w.shape[0]
+        else:
+            old.append(w @ vec)
+            new.append(d @ vec)
+    if side == "right":
+        old, new = np.concatenate(old), np.concatenate(new)
+    scale = float(np.linalg.norm(old) * np.linalg.norm(new))
+    return float(old @ new) / scale if scale > 0 else None
+
+
+def _rank_profile(ia, ib, name, shape, delta_ss, block_bytes, side: str | None = None, rounding_ss: float = 0.0) -> dict:
     """Randomized range finder over row blocks: top singular values of the delta.
 
     Memory is O((rows + cols) x 72) float32 for the sketches plus one row block,
     never rows x cols. v0.30.0: `side` (an output writer) also keeps, under private `_` keys that `diff` removes, the
-    top singular value's energy share, sigma[1]/sigma[0] and the residual-side top singular vector (float32).
+    top singular value's energy share (without `rounding_ss`, the expected energy of rounding to the stored dtype),
+    sigma[1]/sigma[0], sigma[ABLATION_RANK]/sigma[0], the residual-side top singular vector (float32) and `_write_cos`.
     """
     m, n = shape[0], int(np.prod(shape[1:]))
     k = min(RANK_CAP + OVERSAMPLE, m, n)
@@ -295,8 +350,13 @@ def _rank_profile(ia, ib, name, shape, delta_ss, block_bytes, side: str | None =
         u_s, s, vt = np.linalg.svd(bsmall, full_matrices=False)
         if s.size and s[0] > 0 and delta_ss:
             vec = (q.astype(np.float64) @ u_s[:, 0]) if side == "left" else vt[0]
-            private = {"_share": float(s[0] ** 2 / delta_ss), "_gap01": float(s[1] / s[0]) if s.size > 1 else 0.0,
-                       "_vec": np.asarray(vec, dtype=np.float32)}
+            signal = delta_ss - rounding_ss
+            private = {"_share": float(min(1.0, s[0] ** 2 / signal)) if signal > 0 else 0.0,
+                       "_gap01": float(s[1] / s[0]) if s.size > 1 else 0.0,
+                       "_sharek": float(min(1.0, (s[:ABLATION_RANK] ** 2).sum() / signal)) if signal > 0 else 0.0,
+                       "_gapk": float(s[ABLATION_RANK] / s[0]) if s.size > ABLATION_RANK else 0.0,
+                       "_vec": np.asarray(vec, dtype=np.float32),
+                       "_cos": _write_cos(ia, ib, name, np.asarray(vec, dtype=np.float64), side, n, blocks)}
     else:
         s = np.linalg.svd(bsmall, compute_uv=False)
     energy = np.cumsum(s ** 2) / delta_ss if delta_ss else np.ones_like(s)
@@ -332,7 +392,8 @@ def diff_tensor(ia: TensorIndex, ib: TensorIndex, name: str, block_bytes: int = 
     da, db = ia.dtype(name), ib.dtype(name)
     same = da == db
     changed = 0
-    d_ss = a_ss = 0.0
+    d_ss = a_ss = r_ss = 0.0
+    side = writer_side(name) if len(shape) == 2 else None
     nan_a = nan_b = 0
     is2d = len(shape) >= 2
     rows_changed = []
@@ -351,6 +412,8 @@ def diff_tensor(ia: TensorIndex, ib: TensorIndex, name: str, block_bytes: int = 
         if mask.any():
             d = np.where(fa & fb, b - a, 0.0)
             d_ss += float((d * d).sum())
+            if side is not None:
+                r_ss += _rounding_ss(np.where(fb, b, 0.0), db)
         a_ss += float(np.where(fa, a * a, 0.0).sum())
     n = ia.numel(name)
     rec: dict[str, Any] = {"shape": shape, "dtype_a": da, "dtype_b": db, "layer": layer_of(name),
@@ -365,9 +428,8 @@ def diff_tensor(ia: TensorIndex, ib: TensorIndex, name: str, block_bytes: int = 
         rf, cf = n_rows / shape[0], n_cols / cols_changed.size
         structure = ("block" if rf <= SPARSE_SHARE and cf <= SPARSE_SHARE else
                      "columns" if cf <= SPARSE_SHARE else "rows" if rf <= SPARSE_SHARE else "dense")
-        side = writer_side(name) if len(shape) == 2 else None
         rec.update(changed_rows=n_rows, changed_cols=n_cols, structure=structure,
-                   **_rank_profile(ia, ib, name, shape, d_ss, block_bytes, side))
+                   **_rank_profile(ia, ib, name, shape, d_ss, block_bytes, side, r_ss))
         if side is not None:
             rec["_writer"] = side
         if n_cols <= 256:
@@ -387,29 +449,80 @@ def _is_low_rank(t: dict) -> bool:
     return r <= min(RANK_CAP, max(1, min(m, n) // 4)) and gap is not None and gap < GAP
 
 
+def _floors(writers: list[dict]) -> list[float]:
+    """Relative changes below which a change is negligible, in the order to try: by the median writer (one outlier moves
+    nothing), then by the largest (most writers may carry only merge noise)."""
+    rel = [v["relative_change"] for v in writers]
+    return [ABLATION_NEGLIGIBLE * float(np.median(rel)), ABLATION_NEGLIGIBLE * max(rel)]
+
+
+def _layers(recs: list[dict]) -> list[int]:
+    return sorted({v["layer"] for v in recs if v.get("layer") is not None})
+
+
 def direction_ablation(changed: dict[str, dict]) -> dict | None:
     """v0.30.0: the direction_ablation pattern over the changed tensors (see the module docstring), or None.
-    Returns {writers, layers, min_cos}; never a vector."""
+    Returns {writers, layers, min_cos, shared}; never a vector. `shared` False (v0.65.0): each matrix lost its own
+    direction, and min_cos is then the weakest removal match instead of the weakest match with a common direction."""
     writers = [v for v in changed.values() if v.get("_writer") and "energy_rank" in v]
     if not writers:
         return None
+    for floor in (0.0, *_floors(writers)):
+        found = _directions([v for v in writers if v["relative_change"] >= floor])
+        if found:
+            return found
+    return None
+
+
+def _directions(writers: list[dict]) -> dict | None:
     counted = [v for v in writers if v.get("_vec") is not None and v.get("structure") == "dense"
                and v.get("_share", 0.0) >= ABLATION_ENERGY and v.get("_gap01", 1.0) < GAP]
     if not counted or len(counted) < ABLATION_SHARE * len(writers):
         return None
-    layers = sorted({v["layer"] for v in counted if v.get("layer") is not None})
-    if len(layers) < ABLATION_MIN_LAYERS or len({v["_vec"].size for v in counted}) != 1:
+    layers = _layers(counted)
+    if len(layers) < ABLATION_MIN_LAYERS:
         return None
-    m = np.stack([v["_vec"].astype(np.float64) for v in counted])
-    norms = np.linalg.norm(m, axis=1)
-    if not np.all(norms > 0):
+    if len({v["_vec"].size for v in counted}) == 1:
+        m = np.stack([v["_vec"].astype(np.float64) for v in counted])
+        norms = np.linalg.norm(m, axis=1)
+        if np.all(norms > 0):
+            m = m / norms[:, None]
+            low = float(np.abs(m @ np.linalg.svd(m, full_matrices=False)[2][0]).min())
+            if low >= ABLATION_COS:
+                return {"writers": len(counted), "layers": layers, "min_cos": round(low, 4), "shared": True}
+    removed = [v for v in counted if v.get("_cos") is not None and v["_cos"] <= -ABLATION_COS]
+    layers = _layers(removed)
+    if len(removed) < ABLATION_SHARE * len(writers) or len(layers) < ABLATION_MIN_LAYERS:
         return None
-    m = m / norms[:, None]
-    common = np.linalg.svd(m, full_matrices=False)[2][0]
-    cos = np.abs(m @ common)
-    if float(cos.min()) < ABLATION_COS:
+    return {"writers": len(removed), "layers": layers, "min_cos": round(min(-v["_cos"] for v in removed), 4),
+            "shared": False}
+
+
+def low_rank_ablation(changed: dict[str, dict]) -> dict | None:
+    """v0.65.0: the low_rank_ablation pattern (see the module docstring), or None. Returns {writers, layers, shrinking,
+    smaller_changes}: the last counts the changed tensors left out as negligible."""
+    writers = [v for v in changed.values() if v.get("_writer") and "energy_rank" in v]
+    if not writers:
         return None
-    return {"writers": len(counted), "layers": layers, "min_cos": round(float(cos.min()), 4)}
+    for floor in _floors(writers):
+        edited = [v for v in changed.values() if v["relative_change"] >= floor]
+        found = _low_rank_writers(edited)
+        if found:
+            return found | {"smaller_changes": len(changed) - len(edited)}
+    return None
+
+
+def _low_rank_writers(writers: list[dict]) -> dict | None:
+    if any(not v.get("_writer") for v in writers):
+        return None
+    counted = [v for v in writers if v.get("_cos") is not None and v.get("structure") == "dense"
+               and v.get("_gapk", 1.0) < GAP and v.get("_sharek", 0.0) >= ABLATION_ENERGY]
+    layers = _layers(counted)
+    shrinking = sum(v["_cos"] < 0 for v in counted)
+    if (len(counted) < max(ABLATION_LR_WRITERS, ABLATION_SHARE * len(writers)) or len(layers) < ABLATION_LR_LAYERS
+            or shrinking < ABLATION_SHRINK * len(counted)):
+        return None
+    return {"writers": len(counted), "layers": layers, "shrinking": shrinking}
 
 
 def classify(tensors: dict[str, dict], total_params: int, n_tensors: int, missing, extra, reshaped) -> dict:
@@ -438,6 +551,7 @@ def classify(tensors: dict[str, dict], total_params: int, n_tensors: int, missin
     dtype_changed = [v for v in changed.values() if v["dtype_a"] != v["dtype_b"]]
     grids = [v for v in mats if v.get("quant_grid")]
     abl = direction_ablation(changed)
+    lr_abl = low_rank_ablation(changed) if abl is None else None
     reasons = []
     if n_tensors == 0:
         label, reasons = "incomparable", ["no tensors with the same name and shape"]
@@ -454,9 +568,18 @@ def classify(tensors: dict[str, dict], total_params: int, n_tensors: int, missin
     elif abl is not None:
         label, reasons = "direction_ablation", [
             f"rank-1 edits share one residual-stream direction across {len(abl['layers'])} layers: consistent with "
-            "removing one direction, as abliteration does"]
+            "removing one direction, as abliteration does" if abl["shared"] else
+            f"rank-1 edits each remove one residual-stream direction, not the same one, across {len(abl['layers'])} "
+            "layers: consistent with abliteration using per-layer directions"]
     elif scope == "surgical":
         label, reasons = "surgical", [f"{frac_w:.4%} of weights in {len(changed)} tensor(s)"]
+    elif lr_abl is not None:
+        label, reasons = "low_rank_ablation", [
+            f"{'apart from far smaller changes, ' if lr_abl['smaller_changes'] else ''}only matrices that write "
+            f"to the residual stream changed, by rank <= {ABLATION_RANK} edits across "
+            f"{len(lr_abl['layers'])} layers, and {lr_abl['shrinking']} of {lr_abl['writers']} reduce what the matrix "
+            "writes along the edited direction: consistent with arbitrary-rank ablation (as Heretic does); a small LoRA "
+            "trained on these matrices alone can look alike"]
     elif mats and sum(_is_low_rank(v) for v in mats) >= LOW_RANK_SHARE * len(mats):
         label, reasons = "low_rank", ["deltas are low rank with a spectral cliff (LoRA merge or rank-k edits)"]
     else:
@@ -482,7 +605,8 @@ def classify(tensors: dict[str, dict], total_params: int, n_tensors: int, missin
             "missing": len(missing), "extra": len(extra), "reshaped": len(reshaped),
             "nan_inf_tensors": sum(1 for v in tensors.values() if v.get("nan_inf_a") or v.get("nan_inf_b")),
             # v0.30.0: only when the pattern is found (earlier documents, e.g. mll-modify's pinned job output, unchanged)
-            **({"direction_ablation": abl} if abl is not None else {})}
+            **({"direction_ablation": abl} if abl is not None else {}),
+            **({"low_rank_ablation": lr_abl} if label == "low_rank_ablation" else {})}
 
 
 def diff(a: str | Path, b: str | Path, block_bytes: int = 64 << 20) -> dict:
@@ -517,4 +641,7 @@ def _diff(ia, ib, a, b, block_bytes: int) -> dict:
                            "global_tensors": GLOBAL_TENSORS, "sparse_share": SPARSE_SHARE, "energy": ENERGY,
                            "rank_cap": RANK_CAP, "gap": GAP, "precision_rel": PRECISION_REL, "precision_flat": PRECISION_FLAT,
                            "ablation_share": ABLATION_SHARE, "ablation_min_layers": ABLATION_MIN_LAYERS,
-                           "ablation_cos": ABLATION_COS, "ablation_energy": ABLATION_ENERGY}}
+                           "ablation_cos": ABLATION_COS, "ablation_energy": ABLATION_ENERGY,
+                           "ablation_negligible": ABLATION_NEGLIGIBLE, "ablation_rank": ABLATION_RANK,
+                           "ablation_lr_writers": ABLATION_LR_WRITERS, "ablation_lr_layers": ABLATION_LR_LAYERS,
+                           "ablation_shrink": ABLATION_SHRINK}}

@@ -67,5 +67,5 @@ categories:
     indicators: [price_below_reference]
   weight_edited:
     title: weight-edited
-    edit_types: [direction_ablation, surgical, low_rank]
+    edit_types: [direction_ablation, low_rank_ablation, surgical, low_rank]
 reports: []
