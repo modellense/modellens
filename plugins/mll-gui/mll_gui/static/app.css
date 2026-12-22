@@ -1133,3 +1133,17 @@ li.pa-hit > span:first-child { font-weight: 700; color: var(--accent); }
 /* 0.44.0 review W1: hover still lights its neighbourhood under Focus or a drawn path (more specific, later) */
 .map-svg.holding.focusing .node.lit, .map-svg.holding.focusing .cnode.lit, .map-svg.pathing.focusing .node.lit, .map-svg.pathing.focusing .cnode.lit { opacity: 1; }
 .map-svg.holding.focusing .edge.lit, .map-svg.pathing.focusing .edge.lit { stroke-opacity: 1; stroke-width: 2.6; }
+
+/* the indicators list in Overview and the labels that lead to it. The outline stays while it has the
+   focus; the flash plays once per click and not at all with reduced motion */
+.panel.indicators { border-left: 3px solid var(--b); scroll-margin-top: var(--s3); }
+.panel.indicators h3 { margin-top: 0; }
+.panel.indicators ul { margin: 0; padding-left: 1.2em; }
+.panel.indicators li { margin: var(--s2) 0; overflow-wrap: anywhere; }
+.panel.indicators:focus { outline: 2px solid var(--b); outline-offset: 2px; }
+.panel.indicators.hit { animation: ind-hit 1.2s ease-out 1; }
+@keyframes ind-hit { from { background: color-mix(in srgb, var(--b) 35%, var(--panel)); } }
+.map-insp button.chip-b { background: transparent; min-width: 0; line-height: inherit; cursor: pointer; }
+button.chip-ind { min-width: 0; background: transparent; color: var(--b); border-color: var(--b); font-weight: 600; cursor: pointer; }
+.map-insp button.chip-b:hover, button.chip-ind:hover { background: var(--hover); text-decoration: underline; }
+@media (prefers-reduced-motion: reduce) { .panel.indicators.hit { animation: none; } }

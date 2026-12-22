@@ -548,7 +548,7 @@
     async function load() {
       const seq = ++pa.seq;
       M.clear(out); M.clear(hostsBox);
-      M.loading(out, "the parts", { label: "reading the catalogue…" });
+      M.loading(out, "the parts", { screen: true, label: "reading the catalogue…" });   // the size of every other view
       let r;
       try { r = await M.api("GET", probeAllQuery(true, [])); } finally { if (seq === pa.seq) M.clear(out); }
       if (seq !== pa.seq) return;

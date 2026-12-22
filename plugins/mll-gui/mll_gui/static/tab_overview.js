@@ -91,6 +91,45 @@
              h("div", { class: "panel" }, parts));
   }
 
+  // ---------------------------------------------------------------- indicators in words
+  // deployment.rogue_indicators as a readable list near the top of Overview, and the one jump to it: every "indicators"
+  // label (the Map panel's badge and Info line, the workspace header) opens Overview, scrolls to the list and marks it
+  const INDICATORS = "deployment.rogue_indicators";
+  function indicatorsOf(m) {
+    const f = ((m && m.fields) || []).find((x) => x && x.field === INDICATORS);
+    return f && Array.isArray(f.value) ? f.value.filter((x) => x && typeof x === "object" && !Array.isArray(x)) : [];
+  }
+  function indicatorCount(n) { return n + (n === 1 ? " indicator" : " indicators"); }
+  function renderIndicators(h, m) {
+    const items = indicatorsOf(m);
+    if (!items.length) return null;
+    return h("section", { class: "panel indicators b-indicators", tabindex: "-1", "aria-label": indicatorCount(items.length) },
+      h("h3", { text: indicatorCount(items.length) }),
+      h("p", { class: "muted small", text: "Evidence for a closer look, not a verdict." }),
+      h("ul", {}, items.map((x) => h("li", {},
+        h("strong", { text: M.show(x.kind, 80).replace(/_/g, " ") }), ": " + M.show(x.text, 2000),
+        h("div", { class: "muted small", text: ["confidence " + (typeof x.confidence === "number" ? x.confidence.toFixed(2) : "?"),
+          x.source ? "source " + M.show(x.source, 200) : "", x.date ? "since " + M.show(x.date, 40).slice(0, 10) : ""].filter(Boolean).join(" · ") })))));
+  }
+  // scrolls only the pane that holds the list (scrollIntoView also moved a short Map panel's own frame)
+  function scrollToIndicators(s) {
+    const pane = s.closest(".insp-body, #work");
+    if (!pane) return null;
+    pane.scrollTop += s.getBoundingClientRect().top - pane.getBoundingClientRect().top - 12;
+    return pane;
+  }
+  // scrolls to the list inside `box` and marks it: focus keeps an outline until the user moves on; false when not drawn (yet)
+  function showIndicators(box) {
+    const s = box && box.querySelector(".indicators");
+    if (!s) return false;
+    s.classList.remove("hit");
+    void s.offsetWidth;                          // a second click plays the flash again
+    s.classList.add("hit");
+    s.focus({ preventScroll: true });
+    scrollToIndicators(s);
+    return true;
+  }
+
   // ---------------------------------------------------------------- 0.28.0 (review m2): evidence per field
   // fetched once per model on the first opening, from the existing /api/model/<id>/evidence read: at most EV_PAGES pages of
   // EV_PAGE rows (or until the total); a cut list says so with a plain link to the Evidence tab
@@ -267,13 +306,23 @@
       const ic = M.inputIcons(M.el, M.svgEl, m.inputs);
       if (ic) line.append(M.el("div", { class: "in-row small", title: M.INPUT_LEGEND }, M.el("span", { class: "muted", text: "Inputs " }), ic));
     };
-    box.append(line, node);
+    const ind = renderIndicators(M.el, m);
+    box.append(line, ind || "", node);
+    // a jump lands as soon as the list is drawn; once the reads below have filled the lines above it, the
+    // list is put back in place unless the pane was scrolled meanwhile
+    let pane = null, at = 0;
+    const land = () => {
+      if (!box.isConnected || !ctx.takeJump || !ctx.takeJump(m.model_id) || !showIndicators(box)) return;
+      pane = ind.closest(".insp-body, #work");
+      at = pane ? pane.scrollTop : 0;
+    };
     let fillHost = async () => {};
     if (m.kind === "endpoint" && M.hostBlock) {     // 0.15.0: host details below the fields
       const hb = M.el("div", { class: "host-box" });
       M.loading(hb, "host details");
       box.append(hb);
       paintLine(null, null);
+      land();
       fillHost = async () => {                       // read again after a Look up run from this block ends
         const r = await M.api("GET", "/api/model/" + m.model_id + "/host");
         if (!hb.isConnected) return;
@@ -288,14 +337,15 @@
         paintLine(reply, hb);
       };
       await fillHost();
-    } else paintLine(null, null);
+    } else { paintLine(null, null); land(); }
+    if (pane && ind.isConnected && pane.scrollTop === at) scrollToIndicators(ind);
     if (m.lineage && m.lineage.parent_model_id && ctx.modify.ok) {
       const g = await M.api("GET", "/api/model/" + m.model_id + "/gates");
       if (g.status === 200 && g.data.available && g.data.gates.length) box.append(M.renderGate(M.el, g.data.gates[0]));
     }
   }
 
-  const out = { renderOverview, conflictKind, setArg, refineError, runRefine, editValue,
+  const out = { indicatorsOf, indicatorCount, renderIndicators, showIndicators, renderOverview, conflictKind, setArg, refineError, runRefine, editValue,
                 EV_PAGE, EV_PAGES, fieldEvidence, evidenceNext, evidenceCut, renderFieldEvidence };
   Object.assign(M, out);
   M.tabLoaders = Object.assign(M.tabLoaders || {}, { overview: load });

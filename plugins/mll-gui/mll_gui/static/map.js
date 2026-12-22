@@ -399,12 +399,15 @@
 
   // the badges and special categories of one model as chips (tooltip, inspector); null when it has none. Watchlist
   // categories are named in full here (the W badge says only that there is a hit).
-  function badgeChips(m, cls) {
+  // `onIndicators` (the side panel): the indicators badge is a button that leads to them; a tooltip's stays text
+  function badgeChips(m, cls, onIndicators) {
     const b = badgesOf(m), sp = specialsOf(m);
     if (!b.length && !sp.length) return null;
     return M.el("div", { class: "chips " + cls },
       b.flatMap((x) => x.id === "watchlist" && sp.some((y) => y.id.startsWith("watch:")) ? [] :
-        [M.el("span", { class: "chip-b b-" + x.id, text: x.glyph + " " + x.label })]),
+        [x.id === "indicators" && onIndicators
+          ? M.el("button", { type: "button", class: "chip-b b-" + x.id, title: "Show the indicators", text: x.glyph + " " + x.label, onclick: onIndicators })
+          : M.el("span", { class: "chip-b b-" + x.id, text: x.glyph + " " + x.label })]),
       sp.map((x) => M.el("span", { class: "chip-b " + (x.id.startsWith("watch:") ? "b-watchlist" : "s-" + x.id), title: x.title || x.label, text: x.glyph + " " + x.label })));
   }
 
@@ -1435,6 +1438,7 @@
   }
 
   function select(id, second) {
+    if (!second && S.sel !== id) S.jump = null;      // an unfinished jump is for its own model only
     if (!second && S.multi.size) S.multi.clear();
     if (second) { S.second = id && id !== S.sel ? id : null; }
     else { S.hintSticky = nextSticky(S.hintSticky, { type: "select", same: S.sel === id }); S.sel = id; if (S.second === id) S.second = null; if (!id && S.liftKey) { S.liftKey = null; paintLift(); } }
@@ -1800,6 +1804,7 @@
     const base = S.ctx || {};
     const ROUTE = (M.ctxMenu && M.ctxMenu.ROUTE_OF) || {};
     return Object.assign({}, base, { ids: base.ids || (() => new Set(S.models.map((m) => m.model_id))), modify: base.modify || { ok: false },
+      takeJump: (id) => { const hit = S.jump === id && S.sel === id && S.inspTab === "overview"; S.jump = null; return hit; },
       reloadModel: () => { S.full = null; if (S.els) renderInspector(); },              // after an inline correction
       advanced: (path, vals) => (ROUTE[path[0]] && M.consoleRun ? M.consoleRun(path, vals, ROUTE[path[0]]) : base.advanced(path, vals)) });
   }
@@ -1838,6 +1843,15 @@
     if (loader) { try { await loader(box, d, inspCtx()); } catch (e) { box.append(el0("p", { class: "bad", text: "this tab failed to load" })); } finally { lens.remove(); } }
     else lens.remove();
     if (S.sel === id && S.inspTab === tab && box.isConnected) autoFit();
+  }
+  // "indicators" leads to them: the panel's Overview tab, scrolled to the list (at once when it is
+  // already drawn, else when the tab has loaded). A jump, not a tab choice: the remembered tab is not changed
+  function goIndicators(id) {
+    if (S.sel !== id) return;
+    S.jump = null;
+    if (S.inspTab === "overview" && M.showIndicators(S.els.insp)) return;
+    S.jump = id;
+    if (S.inspTab !== "overview") { S.inspTab = "overview"; renderInspector(); }
   }
   function el0(tag, attrs) { return M.el(tag, attrs); }
 
@@ -1884,7 +1898,7 @@
     const body = el("div", { class: "insp-body", role: "tabpanel" });
     const nav = el("div", { class: "insp-tabs", role: "tablist", "aria-label": "model details" },
       tabs.map((t) => el("button", { type: "button", role: "tab", "aria-selected": t.id === S.inspTab ? "true" : "false", text: t.label,
-        onclick: () => { S.inspTab = t.id; save("mll-gui.map.insp.tab", t.id); renderInspector(); } })));
+        onclick: () => { S.jump = null; S.inspTab = t.id; save("mll-gui.map.insp.tab", t.id); renderInspector(); } })));
     const wbLink = el("button", { type: "button", class: "linkish wb-link", title: "The model's workspace in the List view: Weights, Modify, Chat, Compare (Enter)", text: "Workspace ↗",
                                   onclick: go(S.inspTab === "info" ? "overview" : S.inspTab) });
     M.clear(box).append(
@@ -1895,7 +1909,7 @@
                        title: "Fit the panel to its content; press again for the width before (double-click the edge does the same)",
                        onclick: () => fitPress() }, el("span", { "aria-hidden": "true", text: "↔" })),
         wbLink, el("button", { type: "button", class: "icon tiny", "aria-label": "Close", title: "Close", text: "✕", onclick: () => select(null) })),
-      badgeChips(m, "insp-b") || "", actionRow(m) || "", pendingBox(), nav, body);   // never append(null): it writes "null"
+      badgeChips(m, "insp-b", () => goIndicators(id)) || "", actionRow(m) || "", pendingBox(), nav, body);   // never append(null): it writes "null"
     // outside the tablist (a tablist holds tabs only), right after it
     box.insertBefore(el("label", { class: "insp-autofit muted small", title: "Fit the panel to each tab when it opens (your own width is kept)" },
       el("input", { type: "checkbox", checked: S.autofit, onchange: (ev) => {
@@ -1969,11 +1983,11 @@
       if (!d) { extra.textContent = ""; return; }
       const f = new Map((d.fields || []).map((x) => [x.field, x]));
       const bits = [d.evidence_count + " evidence", d.refinement_rounds + " refinement rounds"];
-      const ind = f.get("deployment.rogue_indicators");
-      if (ind && Array.isArray(ind.value) && ind.value.length) bits.push(ind.value.length + " indicators");
+      const ind = M.indicatorsOf(d).length;
       const conf = f.get("identity.name");
       if (conf) bits.push("name confidence " + Number(conf.confidence).toFixed(2));
-      extra.textContent = bits.join(" · ");
+      M.clear(extra).append(bits.join(" · "), ind ? " · " : "",
+        ind ? el("button", { type: "button", class: "linkish", title: "Show the indicators", text: M.indicatorCount(ind), onclick: () => goIndicators(id) }) : "");
     });
   }
   // s / d / p (r) on the map: the selected model's Show, drift, probe (the menu's items, so they follow Plan first)

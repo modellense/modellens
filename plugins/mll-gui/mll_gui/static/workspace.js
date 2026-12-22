@@ -380,11 +380,21 @@
     analysis: (box, kind, id, opts) => analysisPanel(box, kind, id, opts || {}),
     reloadModel: () => { if (st.model) openModel(st.model.model_id, st.tab); },     // after an inline correction
     row: (id) => st.models.find((m) => m.model_id === id) || null,   // 0.28.0 (review m6): the provider link
+    takeJump: (id) => { const hit = st.jump === id && st.sel === id && st.tab === "overview"; st.jump = null; return hit; },
     home: () => st.home,                                              // 0.28.0 (review m5): the catalogue's home for `~`
     showList,                                                         // 0.35.0: the Models list filtered from Discover
   };
 
+  // the header's indicators chip: Overview, scrolled to the list (at once when it is already drawn)
+  function goIndicators(id) {
+    st.jump = null;
+    if (st.tab === "overview" && M.showIndicators($("work"))) return;
+    st.jump = id;
+    if (st.tab !== "overview") location.hash = M.modelHash(id, "overview");
+  }
+
   async function openModel(id, tab) {
+    if (st.jump !== id || tab !== "overview") st.jump = null;      // a jump is for the very next Overview of its model
     const current = openGuard();
     setNav("models");
     const r = await api("GET", "/api/model/" + id);
@@ -399,7 +409,7 @@
     const tabs = M.tabsFor(m.kind, st.modify.loaded, m.opaque === true);   // 0.38.0: no Weights for an opaque file
     if (!tabs.some((t) => t.id === tab)) tab = "overview";
     st.tab = tab;
-    const w = work();
+    const w = work(), nInd = M.indicatorsOf(m).length;
     const copy = el("button", { type: "button", text: "Copy ID", onclick: () => navigator.clipboard && navigator.clipboard.writeText(m.model_id) });
     // 0.26.1: Remove… beside Copy ID: the one button for removal (Dry run → Show dry run →
     // Remove 1 profile, always two steps; the dry run in the console); after it, back to the list
@@ -408,6 +418,7 @@
       el("div", { class: "mhead" }, M.monoBadge(el, m), el("h2", M.nameProps(M.displayName(m, ""), "", 200, { full: true })), el("code", { text: m.model_id }), copy, rm,
         el("span", { class: "chip", text: show(m.kind, 20) }),
         m.opaque === true ? el("span", { class: "chip chip-opaque", title: "mll cannot read this file's format", text: "opaque" }) : null, m.family ? el("span", { class: "chip", text: "family: " + show(m.family, 60) }) : null,
+        nInd ? el("button", { type: "button", class: "chip b-indicators chip-ind", title: "Show the indicators", text: "! " + M.indicatorCount(nInd), onclick: () => goIndicators(id) }) : null,
         el("span", { class: "muted", text: show(m.location, 400) })),
       el("p", { class: "muted small", text: "updated " + show(m.updated_at, 40) }));
     if (M.stepButton) {

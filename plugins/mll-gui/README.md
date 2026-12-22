@@ -281,6 +281,8 @@ a list is shown.
   row; the console keeps the log. **Probe…**, On the map and the `mll free show` command are in the row's **⋯** menu. **Update
   listings** above the list is the one update button. Offers that are no longer free are listed in grey; the count above the
   table hides or shows them.
+- **Indicators in words (0.50.0).** Overview lists a model's indicators near the top: kind, text, confidence, source and date
+  (evidence, not a verdict). **indicators** in the Map's side panel and the chip beside a model's name in the List open that list.
 - **Watchlist.** The "profiles with no match" count is a button: the Models list without the listed profiles.
 - **Input icons.** What a model takes as input (`plugin_api.profile_inputs`: text, image, audio, video, PDF, from
   models.dev, measured by `probe --media`, or a chat that answered) as small glyphs of our own in Models list rows, the
