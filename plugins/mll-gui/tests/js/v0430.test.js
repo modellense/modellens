@@ -127,7 +127,7 @@ test("AT4: every view has its introduction behind the ?, with its facts", () => 
     ["newanalysis.js", '"New analysis"', M.newAnalysis.INTRO, ["planned first", "GET /models, no key", "only when you press Run", "Plan first off", "one click", "warning", "large plan", "import a scan", "local model"]],
     ["proxy.js", '"Proxy"', M.PROXY_INTRO, ["between an agent and its LLM API", "unchanged", "agent's own key", "hashes and counts only", "live", "report"]],
     ["free.js", '"Free"', M.FREE_INTRO, ["mll free update", "may log or train on prompts", "mll free show", "no request", "press Run"]],
-    ["watchlist.js", '"Watchlist"', M.WATCHLIST_INTRO, ["not a verdict", "which rule matched, from what source and when", "Nothing is sent", "Probe in the map's side panel", "mll free update".slice(4), "free tiers change"]],
+    ["watchlist.js", '"Watchlist"', M.WATCHLIST_INTRO, ["not a verdict", "which rule matched, from what source and when", "Nothing goes out with your key", "Check and Probe show what they send in the row", "mll free update".slice(4), "free tiers change"]],
     ["opaque.js", '"Unreadable models"', M.OPAQUE_INTRO, ["cannot read", "SHA-256", "first bytes", "encrypted or compressed", "Nothing is decrypted or run"]],
     ["monitor.js", '"Drift sweep"', M.SWEEP_INTRO, ["mll drift --all", "one provider's", "Plan shows what would be sent", "Run sends it", "Commands → drift"]],
     ["monitor.js", '"Triage"', M.TRIAGE_INTRO, ["tier 1 exposures", "tier 2 measured contradictions", "tier 3 claims", "by confidence, then date", "not a verdict", "mll triage", "no request"]]];

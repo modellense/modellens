@@ -211,10 +211,16 @@
     notify();
   }
 
-  // a new entry, shown at once (and the console opened); returns the entry
-  function consoleEntry(e) {
+  // a new entry, shown at once (and the console opened); returns the entry. opts.quiet: only logged, for
+  // a button that shows its plan and result in the row; the console stays as it is
+  function consoleEntry(e, opts) {
     const entry = addEntry(cs, e);
     if (M.historyLink) M.historyLink(entry);            // 0.7.0 (N2): a History row opens its entry
+    if (opts && opts.quiet) {
+      if (cs.shown === null) selectEntry(cs, entry.id);
+      paint(); notify();
+      return entry;
+    }
     selectEntry(cs, entry.id);
     paint();
     setOpen(true);
@@ -226,9 +232,9 @@
   // 0.2.0's name: a panel (plan, review, refusal) as an entry
   function showPanel(title, node, cmdline) { return consoleEntry({ kind: "panel", title, node, cmdline: cmdline || "" }); }
 
-  async function watchJob(id, cmdline, title) {
+  async function watchJob(id, cmdline, title, opts) {
     const entry = consoleEntry({ kind: "job", title: title || "Job", cmdline: cmdline || "", badge: "running",
-                                 status: "running", jobId: id });
+                                 status: "running", jobId: id }, opts);
     cs.running = id;
     paint();
     let since = 0;

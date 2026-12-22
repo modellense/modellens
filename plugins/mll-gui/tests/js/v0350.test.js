@@ -144,12 +144,11 @@ test("AT10: Free tab offer cell: Anonymous with the how in the title; a refused 
   assert.strictEqual(M.nokeyBadge(OFFER), null);
   for (const b of [meas, doc, ref]) assert.ok(!/free|unauth|needs a key|\(documented\)|\(measured/i.test(b.text));
   const t = M.renderFree(h, M.freeRows([Object.assign({}, OFFER, { nokey: { outcome: "answered", at: "2026-12-08" } })], {}));
-  // 0.37.0: one Labels column holds Free and Anonymous (was an "Anonymous" column)
-  assert.ok(find(t, (n) => n.tag === "th").some((n) => n.props.text === "Labels"));
+  // 2026-12-22: the labels sit beside the name; Last check says what a check found
   // the outcome is read out, not only in the title ("-" alone says nothing to a screen reader)
   const rt = M.renderFree(h, M.freeRows([Object.assign({}, OFFER, { nokey: { outcome: "refused", at: "2026-12-08" } })], {}));
-  const dash = find(rt, (n) => n.tag === "span" && n.props.text === "-")[0];
-  assert.ok(dash && dash.props["aria-label"] === dash.props.title && dash.props.title.includes("refused"));
+  const cell = find(rt, (n) => n.tag === "td" && n.props.text === "needs a key · 2026-12-08")[0];
+  assert.ok(cell && cell.props.title.includes("refused"));
   assert.ok(find(t, (n) => n.props.class === "badge" && n.props.text === "Anonymous" && n.props.title.startsWith(ANON)).length === 1);
 });
 

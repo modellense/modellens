@@ -129,7 +129,8 @@ def test_g1_watchlist_js_bans_and_listing_kind():
         assert word not in js, word
     assert "href=" not in js.replace(" ", "") and re.search(r"\beval\b", js) is None
     assert 'const KINDS = ["file", "endpoint", "listing"];' in js
-    assert 'M.stepButton.plan(strip, { path: ["probe"], values: vals' in js and "() => v;" in js   # 0.39.0: + the intensity strip and "a profile, the free store or the overlay changed since" in js
+    assert 'M.stepButton.rows({ id: "wl"' in js and "M.stepButton.rowCell(h, watchSpec(" in js   # 2026-12-22: Check and Probe in the row
+    assert "a profile, the free store or the overlay changed since" in js
     assert "0.11.0" in js.split('"use strict"')[0]
     low = js.lower()
     for w in ("hidden", "rogue", "malicious", "fraud", "rogue_indicators"):

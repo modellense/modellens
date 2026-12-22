@@ -117,7 +117,7 @@ test("review M1: every exit of the Endpoints, Free and Watchlist reads clears th
     const u = js.slice(js.indexOf("function unwait()"), js.indexOf("function unwait()") + 400);
     assert.ok(u.includes('M.$("' + box + '")') && u.includes("if (" + cached + ") paint(); else") && u.includes('querySelectorAll(".lens-load")'), f);
   }
-  for (const f of ["free.js", "watchlist.js"]) assert.ok(/try \{ return await loadOnce\([a-z]+\); \} finally \{ unwait\(\); \}/.test(read(f)), f);
+  for (const f of ["free.js", "watchlist.js"]) assert.ok(/try \{ return await loadOnce\([a-z, ]+\); \} finally \{ unwait\(\); \}/.test(read(f)), f);
   const adv = read("advanced.js");
   assert.ok(/finally \{ page\.querySelectorAll\("\.lens-load"\)/.test(adv), "Status");
   assert.ok(/main\.querySelectorAll\("\.lens-load"\)\.forEach/.test(adv), "Commands");

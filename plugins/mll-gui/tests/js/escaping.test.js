@@ -11,7 +11,7 @@ const ID = "3f9a1c22b7e0";
 const CORPUS = ["<script>alert(1)</script>", "<img src=x onerror=alert(1)>", "javascript:alert(1)",
                 "a\u202eevil\u2066x", "zero\u200bwidth", "x".repeat(1024 * 1024), ID, "&amp;&#x3c;", "\u0007\u001b[31m"];
 const ALLOWED_PROPS = new Set(["class", "text", "title", "href", "type", "value", "id", "for", "role", "tabindex",
-  "checked", "disabled", "hidden", "colspan", "aria-label", "aria-selected", "aria-expanded", "data-id", "data-tab",
+  "checked", "disabled", "hidden", "colspan", "aria-label", "aria-selected", "aria-expanded", "data-id", "data-tab", "data-act", "data-i", "aria-haspopup",
   "aria-level", "aria-setsize", "aria-posinset", "data-key",   // 0.3.0: the catalogue tree
   "name", "min", "max", "step", "placeholder", "selected", "style-width",
   "style-height", "aria-current",   // 0.5.0: the console (height, the shown entry)

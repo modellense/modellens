@@ -61,13 +61,13 @@ test("rows render buttons only where an action applies, no links", () => {
   const hrefs = [];
   (function walk(n) {
     if (!n || typeof n !== "object") return;
-    if (n.tag === "button") buttons.push(n.props["data-tab"]);
+    if (n.tag === "button") buttons.push(n.props["data-act"]);
     if (n.props && n.props.href) hrefs.push(n.props.href);
     for (const k of n.kids || []) walk(k);
   })(t);
   assert.deepStrictEqual(hrefs, []);
-  assert.strictEqual(buttons.filter((b) => b === "probe").length, 4);
-  assert.strictEqual(buttons.filter((b) => b === "check").length, 4);
+  assert.strictEqual(buttons.filter((b) => b === "menu").length, 5);        // Probe is in the "⋯" menu (2026-12-22); the `all` tier has only Copy there
+  assert.strictEqual(buttons.filter((b) => b === "main").length, 4);
 });
 
 test("an Update that ends re-reads only while the view is mounted; nothing reads on its own", () => {

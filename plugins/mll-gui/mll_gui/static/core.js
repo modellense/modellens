@@ -404,14 +404,15 @@
   const STALE_SENDS = "Update sends keyless GETs to the free-model listings (no key, no prompt) and the anonymous checks.";
   const staleHidden = new Set();          // "Not now" for the rest of this page session, per view
   // the notice: text, what Update sends, a Plan/Run Update button (stepbutton.js, so a request command plans first), Not now
-  function staleNotice(Mx, view, last, onDone) {
+  // opts.noButton: the view has its own "Update listings" button, so the notice only names it
+  function staleNotice(Mx, view, last, onDone, opts) {
     const text = staleText(last, Date.now());
     if (!text || staleHidden.has(view)) return null;
     const box = Mx.el("div", { class: "panel stale-notice", role: "status" },
-      Mx.el("p", { text: text + " Update in the background? " + STALE_SENDS }));
+      Mx.el("p", { text: text + (opts && opts.noButton ? " Press Update listings to read them again. " : " Update in the background? ") + STALE_SENDS }));
     const row = Mx.el("div", { class: "actions" });
     box.append(row);
-    Mx.stepButton.plan(row, { path: ["free", "update"], values: () => ({}), name: "Update", onDone });
+    if (!(opts && opts.noButton)) Mx.stepButton.plan(row, { path: ["free", "update"], values: () => ({}), name: "Update", onDone });
     row.append(Mx.el("button", { type: "button", class: "small-btn", text: "Not now",
                                  onclick: () => { staleHidden.add(view); box.remove(); } }));
     return box;

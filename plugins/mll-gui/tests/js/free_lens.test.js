@@ -13,7 +13,7 @@ const read = (f) => fs.readFileSync(path.join(STATIC, f), "utf8");
 test("free list: the screen lens follows a start that says running, before the long-poll", () => {
   const src = read("free.js");
   const start = src.indexOf('M.slotStart(M, "free-list"');
-  const early = src.indexOf('if (s.data && s.data.state === "running") showRunning();');
+  const early = src.indexOf('if (s.data && s.data.state === "running" && !quiet) showRunning();');   // quiet: after a row's own check
   const poll = src.indexOf('"/api/analysis/free-list?wait=25"');
   assert.ok(start > 0 && early > start && poll > early, "showRunning() between the start and the poll");
   assert.match(src, /function showRunning\(\) \{[^}]*out\.append\(M\.loading\(null, "free models", \{ screen: true/);

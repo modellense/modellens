@@ -2,18 +2,18 @@
 // Copyright 2026 Filip Palian
 // mll-gui 0.10.0: the Watchlist tab of the Special view. Rows come from `mll watchlist --json`, run in
 // the analysis slot (kind watchlist, no model ID), whose cached document is stamped with the catalogue's version: the
-// view asks for it on mount (refresh false: served from the cache while no profile changed) and re-runs it on Refresh.
-// Evidence, not a verdict: every row says which rule matched, from what source and when; nothing is sent (re-checking
-// behaviour is Probe in the map's side panel). Report URLs are shown as text, never as links. Every
+// view asks for it on mount (refresh false: served from the cache while no profile changed) and re-runs it after Update listings.
+// Evidence, not a verdict: every row says which rule matched, from what source and when; nothing is sent until
+// Run (Check and Probe open in the row, stepbutton.js `rows`). Report URLs are shown as text, never as links. Every
 // element through `h`/`el` and textContent; links only #/model/<id> and #/models/map/<id> (0.25.0; was #/map/<id>).
 // 0.11.0: rows of kind `listing` (offers of the local free store, `id` null) get no link; their
-// "Probe this" opens the Advanced probe form with free.js's `probeValues` (plan → confirm), never a run. The cached
+// Check and Probe use free.js's `checkValues` and `probeValues` (plan, then Run). The cached
 // document is also stamped with the free store and the overlay.
 "use strict";
 (function (root) {
   const M = root.MLL = root.MLL || {};
   const INTRO = [["Evidence, not a verdict", "each row says which rule matched, from what source and when."],
-                 ["Nothing is sent", "re-check behaviour with Probe in the map's side panel (plan → confirm)."],
+                 ["Nothing goes out with your key", "until you press Run: Check and Probe show what they send in the row first. With Plan first off they run at once."],
                  ["Listing rows", "ids the local free store lists (as of its last `free update`); free tiers change."]];
   M.WATCHLIST_INTRO = INTRO;
   const KINDS = ["file", "endpoint", "listing"];
@@ -73,7 +73,19 @@
 
   // 0.28.0 (review m3): rowOf(id) = the catalogue row of a profile row (the label "public listing" when it has no
   // name); optional
-  function renderWatchlist(h, rows, rowOf) {
+  // a row's actions as in Free models (stepbutton.js `rows`)
+  function watchSpec(h, r, keySet, rowOf) {
+    if (isListing(r)) {
+      const probe = listingProbe(r), li = r.listing, c = probe ? M.checkControl(li, keySet) : null, cmd = M.showCommand(li);
+      return { key: ["offer", li.source, li.model, li.provider].map(str).join(" "), name: M.show(str(li.model), 80), probe, link: null,
+               main: c ? Object.assign({ path: ["free", "check"], values: M.checkValues(li) }, c) : null,
+               items: probe && cmd ? [{ label: "Copy `mll free show` command", run: () => M.ctxMenu.copy(cmd) }] : [] };
+    }
+    const id = M.isModelId(r.id) ? r.id : null;
+    return { key: "id " + (id || str(r.endpoint)), name: M.show(str(r.name) || id || "", 80), main: null, link: M.onMapLink(h, id),
+             probe: id ? M.savedProbe(id, rowOf) : null, items: [] };
+  }
+  function renderWatchlist(h, rows, rowOf, keySet) {
     const head = ["Model", "Kind", "Categories", "Confidence", "Date", "Why", "Actions"];
     return M.evTable(h, h("tr", {}, head.map((t) => h("th", { text: t }))),
       list(rows).filter((r) => r && typeof r === "object").map((r, i) => {
@@ -83,9 +95,6 @@
         const dn = M.displayName(Object.assign({}, cm || {}, { name: str(r.name) }), str(r.id) || "-");
         const name = M.nameText(dn, 300);
         const nameAttrs = dn.label ? { class: "name-label", title: M.show(dn.title, 400) } : {};
-        const action = listing
-          ? (listingProbe(r) ? h("button", { type: "button", "data-probe": String(i), text: "Probe this" }) : null)
-          : M.onMapLink(h, id);      // 0.37.0: the shared link
         return h("tr", {},
           listing ? h("td", {}, h("div", { text: name }), h("div", { class: "muted small", text: listingLine(r) }))
             : isEndpointRow(r) ? h("td", {}, h("div", { text: name }), h("div", { class: "muted small", text: endpointLine(r) }))
@@ -95,7 +104,7 @@
           h("td", {}, M.confidence(h, r.confidence)),
           h("td", { text: M.show(str(r.date).slice(0, 10), 20) }),
           h("td", { class: "long" }, h("div", { class: "cell" }, whyLines(r).map((l) => h("div", { text: M.show(l, 600) })))),
-          h("td", {}, action));
+          M.stepButton.rowCell(h, watchSpec(h, r, keySet, rowOf), i));
       }));
   }
 
@@ -173,7 +182,7 @@
   }
 
   // ---------------------------------------------------------------- the view (browser only)
-  const st = { doc: null, as_of: null, note: "", filter: { category: "", kind: "" }, ctx: null, box: null };
+  const st = { ra: null, keySet: undefined, doc: null, as_of: null, note: "", filter: { category: "", kind: "" }, ctx: null, box: null };
 
   async function fetchAll(name) {
     const items = [];
@@ -209,7 +218,7 @@
       M.loading(msg, "the watchlist", { inline: true, label: "waiting: " + M.show(b, 200) + " is running…" });
     });
     if (s.status === 429) {
-      st.note = "waiting: " + M.show(s.data.busy, 200) + " is running; showing the stored list (Refresh again later)";
+      st.note = "waiting: " + M.show(s.data.busy, 200) + " is running; showing the stored list";
     } else if (s.status !== 200) {
       msg.textContent = M.show(s.data.error);
       return;
@@ -227,7 +236,7 @@
       if (d.state !== "running") break;
       showRunning();
     }
-    if (d.state === "none") { msg.textContent = st.note || "Nothing to show yet: Refresh lists the stored profiles (no request is sent)."; return; }
+    if (d.state === "none") { msg.textContent = st.note || "Nothing to show yet."; return; }
     if (d.state === "error") { msg.textContent = "watchlist failed: " + M.show(d.error); return; }
     const sum = d.summary || {};
     const rows = Array.isArray(sum.rows) ? sum.rows : (sum.rows && sum.rows.list ? await fetchAll("rows") : []);
@@ -235,12 +244,14 @@
     const sb = M.$("wl-stale");                 // the listing rows' age (the free store)
     if (sb && Object.prototype.hasOwnProperty.call(sum, "free_last_update")) {
       M.clear(sb);
-      const n = M.staleNotice(M, "watchlist", sum.free_last_update, () => { if (st.box && st.box.isConnected) load(true); });
+      const n = M.staleNotice(M, "watchlist", sum.free_last_update, () => { if (st.box && st.box.isConnected) load(true); }, { noButton: true });
       if (n) sb.append(n);
     }
     st.as_of = d.as_of;
-    msg.textContent = (st.note ? st.note + " · " : "") + "as of " + M.show(d.as_of, 40) + " · " + M.show(d.cmdline, 200) +
-      (d.state === "stale" ? " · a profile, the free store or the overlay changed since: Refresh" : "");
+    const last = str(sum.free_last_update);
+    msg.textContent = [st.note, last ? "Listings updated " + M.show(last.slice(0, 16).replace("T", " "), 20) + " UTC" : "",
+      d.state === "stale" ? "a profile, the free store or the overlay changed since: open this tab again" : ""].filter(Boolean).join(" · ");
+    msg.title = "list read " + M.show(d.as_of, 40) + " by " + M.show(d.cmdline, 200);
     paint();
   }
 
@@ -260,24 +271,9 @@
     const showList = st.ctx && typeof st.ctx.showList === "function" ? st.ctx.showList : null;
     out.append(summaryNode(M.el, st.doc, rows.length, showList
       ? (ids) => showList({ except: ids, label: "with no watchlist match" }) : null));
-    const t = renderWatchlist(M.el, rows, st.ctx && st.ctx.row);
-    t.addEventListener("click", (ev) => {
-      const b = ev.target.closest("button");
-      if (!b || !b.hasAttribute("data-probe")) return;
-      const row = rows[Number(b.getAttribute("data-probe"))];
-      const v = listingProbe(row);
-      if (!v) return;
-      // 0.26.1: the one Plan/Run button under the table, labelled with the listing; nothing is sent until Run
-      const strip = M.clear(out.querySelector(".wl-act"));
-      const prefix = "Probe " + M.show(v.model || "", 80) + ":";
-      // 0.39.0: the intensity control beside the button (first the Options default)
-      const ctl = M.intensity ? M.intensity.node(M.el, { id: "wl-int", value: M.intensity.current() }) : null;
-      if (ctl) strip.append(M.el("div", { class: "field" }, M.el("label", { for: "wl-int", text: "--intensity N" }), ctl));
-      const vals = ctl ? () => M.intensity.withLevel(v, M.intensity.read(ctl.querySelector("select"))) : () => v;
-      M.stepButton.plan(strip, { path: ["probe"], values: vals, ownIntensity: Boolean(ctl), watch: ctl ? [ctl] : [], prefix,
-                                 name: prefix.replace(/:$/, "") }).btn.focus();
-    });
-    out.append(t, M.el("div", { class: "wl-act" }));
+    const rowOf = st.ctx && st.ctx.row, t = renderWatchlist(M.el, rows, rowOf, st.keySet);
+    out.append(t);
+    st.ra.attach(t, rows.map((r) => watchSpec(M.el, r, st.keySet, rowOf)));
     for (const w of list(st.doc.warnings)) out.append(M.el("p", { class: "warn small", text: M.show(w, 400) }));
     out.append(M.el("details", { class: "wl-details" }, M.el("summary", { text: "Rules" }), renderRules(M.el, st.doc.rules)));
   }
@@ -290,12 +286,20 @@
     kind.append(el("option", { value: "", text: "all" }));
     for (const k of KINDS) kind.append(el("option", { value: k, text: k }));
     kind.value = st.filter.kind;
+    const upd = el("span", { class: "free-update" }), updDetail = el("div", { class: "step-detail panel" });
+    st.ra = st.ra || M.stepButton.rows({ id: "wl", onDone: () => {} });
     container.append(M.titleTip(el, "h3", "Watchlist", INTRO),
       el("div", { class: "actions" },
-        el("button", { type: "button", class: "primary", text: "Refresh", onclick: () => load(true) }),
         el("label", {}, "Category ", el("select", { id: "wl-category", "aria-label": "category" })),
-        el("label", {}, "Kind ", kind)),
+        el("label", {}, "Kind ", kind), el("span", { class: "bar-end" }, upd)), updDetail,
       el("p", { id: "wl-msg", class: "muted" }), el("div", { id: "wl-stale" }), el("div", { id: "wl-out" }));
+    M.stepButton.plan(upd, { path: ["free", "update"], values: () => ({}), name: "Update listings", firstLabel: "Update listings",
+                             inline: { detail: updDetail, cancel: true }, onDone: () => { if (st.box && st.box.isConnected) load(true); } });
+    const start = M.header && M.header.startShared ? M.header.startShared(M) : M.api("GET", "/api/start");
+    Promise.resolve(start).then((r) => {
+      const k = r && r.status === 200 && r.data && typeof r.data.key_set === "boolean" ? r.data.key_set : undefined;
+      if (k !== st.keySet) { st.keySet = k; if (st.box && st.box.isConnected) paint(); }
+    }).catch(() => {});
     const changed = () => {
       st.filter = { category: M.$("wl-category").value, kind: kind.value };
       paint();
@@ -306,7 +310,7 @@
     return load(false);
   }
 
-  const out = { isEndpointRow, endpointLine, watchlistRows, watchlistCategories, whyLines, renderWatchlist, renderRules, listingProbe, summaryLine, summaryNode, profileIds };
+  const out = { watchSpec, isEndpointRow, endpointLine, watchlistRows, watchlistCategories, whyLines, renderWatchlist, renderRules, listingProbe, summaryLine, summaryNode, profileIds };
   Object.assign(M, out);
   M.watchlist = { mount, load };
   if (typeof module !== "undefined") module.exports = out;

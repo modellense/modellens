@@ -206,13 +206,13 @@ test("AT7 (0.11.0): watchlistRows filters kind listing", () => {
   assert.strictEqual(M.watchlistRows(doc, {}).length, 5);
 });
 
-test("AT7 (0.11.0): listing rows have no href; Probe this only with listing.probe, equal to probeValues of the offer", () => {
+test("AT7 (0.11.0): listing rows have no href; Check and Probe only with listing.probe, equal to probeValues of the offer", () => {
   const live = listingRow();
   const t = M.renderWatchlist(h, [...ROWS, live, listingRow({ status: "gone", probe: null }), listingRow({ probe: null }),
                                   listingRow({ status: "gone" }), listingRow({ model: "all" })]);
   assert.deepStrictEqual(hrefs(t), [`#/model/${ID}`, `#/models/map/${ID}`, `#/model/${ID2}`, `#/models/map/${ID2}`,
                                     "#/model/bbbbbbbbbbb2", "#/models/map/bbbbbbbbbbb2"]);
-  assert.deepStrictEqual(buttons(t).map((b) => [b.props.text, b.props["data-probe"]]), [["Probe this", "3"]]);
+  assert.deepStrictEqual(buttons(t).map((b) => [b.props.text, b.props["data-act"], b.props["data-i"]]), [["Check", "main", "3"], ["⋯", "menu", "3"]]);
   assert.deepStrictEqual(M.listingProbe(live), M.probeValues(OFFER));
   assert.deepStrictEqual(M.listingProbe(live), { base_url: "openrouter", model: "stub/cyber-helper:free",
                                                   route_pref: ["pin:nvidia"] });
@@ -243,7 +243,7 @@ test("AT7 (0.11.0): listing rows over the escaping corpus: text nodes only, no f
         assert.ok(v.length <= M.MAX_TEXT + 40, `text not cut (${v.length})`);
       }
     });
-    for (const b of buttons(tree)) assert.ok(M.listingProbe(shown[Number(b.props["data-probe"])]));
+    for (const b of buttons(tree)) assert.ok(M.listingProbe(shown[Number(b.props["data-i"])]));
   }
 });
 

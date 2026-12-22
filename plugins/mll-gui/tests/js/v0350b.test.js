@@ -38,13 +38,13 @@ test("sentence: a reason continues as its own sentence", () => {
   assert.strictEqual(M.sentence(null), "");
 });
 
-test("Where: the catalogue's full base URL, else the core's host; the Saved table says Where", () => {
+test("Where: the catalogue's full base URL, else the core's host; a saved row shows it under its name", () => {
   const r = { id: A, host: "127.0.0.1", model: "m", name: "n" };
   assert.strictEqual(M.whereOf(r, [{ model_id: A, location: "http://127.0.0.1:49517/v1" }]), "http://127.0.0.1:49517/v1");
   assert.strictEqual(M.whereOf(r, () => ({ location: "https://gw.example/v1" })), "https://gw.example/v1");
   assert.strictEqual(M.whereOf(r, []), "127.0.0.1");
   const t = M.renderSaved(h, [r], () => ({ location: "http://127.0.0.1:49517/v1" }), sv);
-  assert.ok(find(t, (n) => n.tag === "th").some((n) => n.props.text === "Where"));
+  assert.ok(JSON.stringify(t).includes("http://127.0.0.1:49517/v1"));   // under the name (2026-12-22)
   assert.ok(!find(t, (n) => n.tag === "th").some((n) => n.props.text === "Host"));
   const rows = M.anonRows({ saved: [{ id: C, model: "x", host: "gw", anonymous: "documented" }],
                             offers: [{ model: "o:free", source: "openrouter", status: "current", endpoint: "https://or.example/api/v1",
@@ -64,7 +64,7 @@ test("badges: Free before Anonymous in both groups", () => {
 test("free.js: no parenthetical count, the no-offers line, the tab and palette labels", () => {
   const free = read("free.js");
   assert.ok(!free.includes("an offer's own saved models are named under it)"));
-  assert.strictEqual(M.NO_OFFERS, "No offers stored yet. Run Update.");
+  assert.strictEqual(M.NO_OFFERS, "No offers stored yet. Press Update listings.");
   // 0.37.0: the no-offers line only when nothing is shown; no empty table
   assert.ok(/else if \(!st\.offers\.length && !rows\.length\) out\.append/.test(free) && /if \(rows\.length\) \{/.test(free));
   assert.ok(read("discover.js").includes('{ id: "free", label: "Free" }'));

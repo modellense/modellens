@@ -84,7 +84,7 @@ test("P5: a keyed part is always planned first (the step button never offers Run
 // ---------------------------------------------------------------- G1/G2 Free | Anonymous
 const OFFER = { model: "a/b:free", source: "openrouter", provider: "P", basis: "free_id", status: "current", last_checked: "2026-12-08T09:00:00Z",
                 endpoint: "https://or.example/api/v1", context: 8192, usable: { status: "yes", at: "2026-12-08" } };
-const COLS = ["Model", "Where", "Source", "Provider", "Context", "Last checked", "Status", "Usable", "Labels", "Inputs", "Actions"];
+const COLS = ["Model", "Context", "Inputs", "Last check", "Actions"];   // 2026-12-22: was 11
 const heads = (t) => find(t, (n) => n.tag === "th").map((n) => n.props.text);
 
 test("G1: two sub-tabs, Free and Anonymous; #/discover/free/anonymous is a route and an allowed link", () => {
@@ -132,17 +132,17 @@ test("G2: the Free tab lists saved models first, then the filtered offers; Anony
   const an = { offers: [Object.assign({}, OFFER, { nokey: { outcome: "answered" } }), Object.assign({}, OFFER, { model: "x", provider: "Q", nokey: { outcome: "answered" } })] };
   assert.deepStrictEqual(M.anonTabRows(an, [], { provider: "Q" }).map((r) => r.model), ["x"]);
   assert.deepStrictEqual(M.anonTabRows(an, [], {}).map((r) => r.model), ["a/b:free", "x"]);
-  // an anonymous offer keeps its actions (Probe this, Check)
+  // an anonymous offer keeps its actions (Check, and Probe in the menu)
   const t = M.renderRows(h, M.anonTabRows(an, [], {}), null, null, {});
-  assert.strictEqual(find(t, (n) => n.tag === "button" && n.props["data-tab"] === "probe").length, 2);
+  assert.strictEqual(find(t, (n) => n.tag === "button" && n.props["data-act"] === "menu").length, 2);
 });
 
-test("G2: Labels: Free before Anonymous; a refused anonymous check is a read-out dash, never mixed words", () => {
+test("G2: Labels: Free before Anonymous; a refused anonymous check says a key is needed, never mixed words", () => {
   const t = M.renderRows(h, [M.fromOffer(Object.assign({}, OFFER, { nokey: { outcome: "answered", at: "2026-12-08" } }))], null, null, {});
   assert.deepStrictEqual(find(t, (n) => n.props.class === "badge").map((n) => n.props.text), ["Free", "Anonymous"]);
-  const rt = M.renderRows(h, [M.fromOffer(Object.assign({}, OFFER, { nokey: { outcome: "refused", at: "2026-12-08" } }))], null, null, {});
-  const dash = find(rt, (n) => n.props.text === "-" && n.props["aria-label"])[0];
-  assert.ok(dash && dash.props.title.includes("refused"));
+  const rt = M.renderRows(h, [M.fromOffer(Object.assign({}, OFFER, { nokey: { outcome: "refused", at: "2026-12-09" } }))], null, null, {});
+  const cell = find(rt, (n) => n.tag === "td" && String(n.props.text).startsWith("needs a key"))[0];
+  assert.ok(cell && cell.props.title.includes("refused"));
 });
 
 // ---------------------------------------------------------------- G3 On the map
@@ -171,18 +171,18 @@ test("C2: Check says what it sends: keyed, known anonymous, no key = the anonymo
   const anon = M.checkControl(Object.assign({}, OFFER, { anonymous: "documented" }), true);
   assert.ok(anon.text === "Check" && anon.title.includes("no credentials"));
   const nokey = M.checkControl(OFFER, false);
-  assert.strictEqual(nokey.text, "Check (no key)");
+  assert.strictEqual(nokey.text, "Check");
   assert.ok(nokey.title.includes("anonymous check"));
   const needs = M.checkControl(Object.assign({}, OFFER, { source: "tiers", facts: { needs_key: true } }), false);
   assert.deepStrictEqual([needs.text, needs.none], ["needs a key", true]);
   assert.ok(needs.title.includes("MODELLENS_API_KEY"));
   // a tier that needs a key but is known anonymous is not refused
-  assert.strictEqual(M.checkControl(Object.assign({}, OFFER, { facts: { needs_key: true }, anonymous: "measured" }), false).text, "Check (no key)");
+  assert.strictEqual(M.checkControl(Object.assign({}, OFFER, { facts: { needs_key: true }, anonymous: "measured" }), false).text, "Check");
   assert.strictEqual(M.checkControl(Object.assign({}, OFFER, { status: "gone" }), false), null);
   // unknown key state = the 0.35.0 keyed wording
   assert.strictEqual(M.checkControl(OFFER, undefined).text, "Check");
   const t = M.renderRows(h, [M.fromOffer(Object.assign({}, OFFER, { facts: { needs_key: true }, source: "tiers" }))], null, null, { keySet: false });
-  assert.strictEqual(find(t, (n) => n.tag === "button" && n.props["data-tab"] === "check").length, 0);
+  assert.strictEqual(find(t, (n) => n.tag === "button" && n.props["data-act"] === "main").length, 0);
   assert.strictEqual(find(t, (n) => n.props.text === "needs a key").length, 1);
 });
 
@@ -237,7 +237,7 @@ test("G6: input tooltips never name models.dev; measured and chat sources stay",
 test("browser check: a missing value reads '-'; Probe all's key hint follows the switch; key hosts one per line", () => {
   const t = M.renderRows(h, [M.fromSaved({ id: A, name: "kept", model: "a/b", host: "gw" }, () => null)], () => null, sv, {});
   const tds = find(t, (n) => n.tag === "td" && n.props.text === "-");
-  assert.ok(tds.length >= 4);
+  assert.ok(tds.length >= 2);      // context and last check
   const na = read("newanalysis.js");
   // 0.40.0 (core 0.60.0): no Use my key switch any more; a tick is stored (`mll keys bind`)
   assert.ok(!na.includes("Use my key\"") && na.includes("A tick is kept (`mll keys bind`)"));

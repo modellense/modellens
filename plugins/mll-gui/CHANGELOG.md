@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.49.0] - 2026-12-22
+- Free and Watchlist: actions stay in the row; a simpler table. Requires modellens 0.66.0.
+
 ## [0.48.0] - 2026-12-22
 - Host group filter in the Models list and map; small fixes. Requires modellens 0.66.0.
 

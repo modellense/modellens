@@ -882,11 +882,32 @@ td.grouped, .grouped { color: var(--fg); }
 /* 0.26.1: the one Plan/Run button placed in a page (stepbutton.js): button, status line, ticks, typed count */
 .step-run { display: inline-flex; align-items: center; gap: .5em; flex-wrap: wrap; }
 .step-prefix { color: var(--muted); }
-.step-msg:empty { display: none; }
+.step-msg:empty { display: none; } .step-msg.bad { color: var(--bad); } .step-msg.warn { color: var(--warn); }
 .step-acks, .step-typed { margin: .4em 0; }
 .step-acks .pc-ack { display: block; }
 .step-typed-in { width: 5em; margin-left: .3em; }
-.free-act, .wl-act { margin: .6em 0; }
+/* offers no longer free are listed by default, in the muted colour */
+#free-out tr.gone td { color: var(--muted); }
+/* a row's actions stay in one place: the main button changes its words, the detail is a row below */
+table.ev td.ra { width: 1%; }
+#free-out > .tscroll th:last-child, #wl-out > .tscroll th:last-child { text-align: center; }
+.ra-box { display: flex; gap: var(--s1); align-items: flex-start; justify-content: flex-end; }
+.ra-main { min-width: 13.6em; text-align: center; }        /* fits "Run: 1 request, about $0": no column moves */
+.ra-main > button { width: 100%; }
+/* Plan first off: a row's Check runs at once, so it has the colour of every other Run now button */
+body:has(#planfirst-switch[aria-checked="false"]) .ra-main > button[data-act="main"] { background: var(--badge-warn); border-color: var(--badge-warn); color: var(--bg); }
+.ra-end { flex: none; width: 34px; }
+.ra-more { width: 100%; padding-left: 0; padding-right: 0; }
+.ra-main:has(> [data-action="stop"]) + .ra-end { visibility: hidden; }
+tr.ra-open > td { border-bottom-color: transparent; background: var(--sel); }
+table.ev tr.ra-detail > td, table.ev tr.ra-detail:hover > td { white-space: normal; background: var(--sel); padding-top: 0; }
+table.ev tr.ra-note > td, table.ev tr.ra-note:hover > td { background: none; }
+.ra-panel { max-width: 70em; font-size: var(--fs-sm); }
+.ra-panel p, .step-detail p { margin: 0 0 var(--s1); }
+.ra-panel .ra-head { font-weight: 600; }
+.ra-panel .linkish { margin-left: var(--s2); }
+.step-detail details { margin: var(--s1) 0; }
+.bar-end { display: inline-flex; gap: var(--s2); align-items: center; margin-left: auto; }
 .mhead-remove { display: inline-flex; }
 .mhead-remove .step-acks, .mhead-remove .step-typed { display: block; }
 

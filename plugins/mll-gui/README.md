@@ -276,6 +276,11 @@ a list is shown.
   of host: Labs, Cloud platforms, Inference hosts, Routers, More than one group, Not classified, Local. The map can also
   cluster by it. A sorting aid from the core's `host_groups.yaml`, not a measurement; place a host yourself in
   `$MODELLENS_HOME/host_groups.yaml` (same format).
+- **Actions in the row (0.49.0).** In Free and Watchlist, **Check** plans in the row: a line under it says how many requests it
+  sends, which credentials it uses and what it costs, and the same button becomes **Run: 1 request**. The result stays in the
+  row; the console keeps the log. **Probe…**, On the map and the `mll free show` command are in the row's **⋯** menu. **Update
+  listings** above the list is the one update button. Offers that are no longer free are listed in grey; the count above the
+  table hides or shows them.
 - **Watchlist.** The "profiles with no match" count is a button: the Models list without the listed profiles.
 - **Input icons.** What a model takes as input (`plugin_api.profile_inputs`: text, image, audio, video, PDF, from
   models.dev, measured by `probe --media`, or a chat that answered) as small glyphs of our own in Models list rows, the

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
 // mll-gui 0.4.0: the "Free models" view (#/free). Rows come from `mll free list
-// --all --json`, run in the analysis slot (kind free-list, no model ID) only on an explicit Refresh and after an Update
-// job ends; nothing is read or sent when the view opens but the cached result. 0.26.1: "Update", "Probe this" and "Check"
+// --all --json`, run in the analysis slot (kind free-list, no model ID) when the view opens, after a row's check and after an
+// Update job ends (a local read; nothing is sent). 0.26.1: "Update", "Probe this" and "Check"
 // are the one Plan/Run button in place (stepbutton.js: Plan → Show plan → Run, Plan first off = Run now). Every
 // element through `h`/`el` and textContent. 0.10.0: mounted as the Free tab of the Special view
 // (#/special/free; #/free redirects there); nothing below this comment changed. 0.19.2: the poll always waits (G1).
@@ -10,7 +10,7 @@
 "use strict";
 (function (root) {
   const M = root.MLL = root.MLL || {};
-  const SORTS = { model: "model", checked: "last checked (newest first)" };
+  const SORTS = { model: "model", checked: "last check (newest first)" };
   const NOT_CHECKED = "not checked";
 
   function str(v) { return typeof v === "string" ? v : ""; }
@@ -25,7 +25,7 @@
     const byModel = (a, b) => str(a.model).localeCompare(str(b.model)) || str(a.source).localeCompare(str(b.source))
       || str(a.provider).localeCompare(str(b.provider));
     if (opt.sort === "checked") {
-      return rows.sort((a, b) => str(b.last_checked).localeCompare(str(a.last_checked)) || byModel(a, b));
+      return rows.sort((a, b) => checkedAt(b).localeCompare(checkedAt(a)) || str(b.last_checked).localeCompare(str(a.last_checked)) || byModel(a, b));
     }
     return rows.sort(byModel);
   }
@@ -59,6 +59,25 @@
     return v;
   }
 
+  // the newest result of a check of the offer itself (keyed `usable`, anonymous `nokey`); the listing's
+  // own read date is not a check
+  function lastCheck(o) {
+    const u = o && o.usable && typeof o.usable === "object" ? { at: str(o.usable.at), what: str(o.usable.status), key: true, note: str(o.usable.note) } : null;
+    const n = o && o.nokey && typeof o.nokey === "object" && str(o.nokey.outcome) ? { at: str(o.nokey.at), what: o.nokey.outcome, key: false } : null;
+    return u && n ? (n.at > u.at ? n : u) : u || n;
+  }
+  function checkedAt(o) { const c = lastCheck(o); return c ? c.at : ""; }
+  const NOT_YET = "not checked";
+  const CHECK_WORDS = { 401: "key refused", 402: "payment needed", 429: "rate limited", not_found: "not served" };
+  function checkText(o) {
+    const c = lastCheck(o);
+    if (!c) return { text: NOT_YET, cls: "muted", title: "No check of this offer is stored" };
+    const word = Object.prototype.hasOwnProperty.call(CHECK_WORDS, c.what) ? CHECK_WORDS[c.what] : "";
+    const what = c.key ? word || M.show(c.what, 40) : c.what === "answered" ? "answered without a key" : c.what === "refused" ? "needs a key" : M.show(c.what, 40);
+    return { text: what + (c.at ? " · " + M.show(day(c.at), 20) : ""), cls: c.what === "answered" ? "ok" : c.what === "error" || word ? "warn" : "muted",
+             title: (c.key ? "Checked with your key" : "Checked without any credentials") + (c.what === "refused" ? ": the endpoint refused it" : "") + (c.note ? ": " + M.show(c.note, 300) : "") };
+  }
+
   function usableText(u) {
     if (!u || typeof u !== "object") return "";
     return M.show(u.status, 20) + (u.at ? " (" + M.show(String(u.at).slice(0, 10), 20) + ")" : "");
@@ -70,7 +89,7 @@
   const ANON = "Anonymous", FREE = "Free";
   const ANON_WHAT = "Anonymous: works with no credentials at all: no API key, and no OAuth, Bearer token or other authorization header";   // = specialcat.js ANON_HELP (a test pins them equal)
   const FREE_WHAT = "Free: no cost";
-  const NO_OFFERS = "No offers stored yet. Run Update.";   // 0.35.0 (browser check): no empty table, no listing note
+  const NO_OFFERS = "No offers stored yet. Press Update listings.";   // 0.35.0 (browser check): no empty table, no listing note
   function day(v) { return str(v).slice(0, 10); }
   // 0.35.0 (browser check): a core reason continues a tooltip as its own sentence ("Free: no cost. The gateway ...")
   function sentence(v) { const t = str(v).trim(); return t ? t.charAt(0).toUpperCase() + t.slice(1) : ""; }
@@ -154,12 +173,12 @@
   // Owner 2026-12-08: Free and Anonymous are two sub-tabs with the same columns; "On the map" sits in Actions, as in the
   // Watchlist. A unified row: {model, id, name, saved, where, source, provider, context, last_checked, status, usable,
   // free, freeTitle, anon ({text, title, anon} | null), offer (the listed offer, for Probe this / Check) | null, gone}
-  const COLUMNS = ["Model", "Where", "Source", "Provider", "Context", "Last checked", "Status", "Usable", "Labels", "Inputs", "Actions"];
+  const COLUMNS = ["Model", "Context", "Inputs", "Last check", "Actions"];   // was 11; provider and source are under the name
   const SUBTABS = [{ id: "free", label: "Free models" }, { id: "anonymous", label: "Anonymous models" }];   // 0.38.0 (O8): the tab is "Free"
-  const NO_KEY_CHECK = "Check (no key)";
-  const CHECK_TITLE = "Sends one request with your key (1 output token) to the offer's provider; plan first.";
-  const CHECK_ANON_TITLE = "Known anonymous: Check runs the anonymous check (one request, no credentials sent); plan first.";
-  const CHECK_NOKEY_TITLE = "No API key is set: Check runs the anonymous check instead (one request, no credentials sent); plan first.";
+  const NO_KEY_CHECK = "Check";                        // the row says that no key is sent
+  const CHECK_TITLE = "Sends one request with your key (1 output token) to the offer's provider.";
+  const CHECK_ANON_TITLE = "Known anonymous: Check runs the anonymous check (one request, no credentials sent).";
+  const CHECK_NOKEY_TITLE = "No API key is set: Check runs the anonymous check instead (one request, no credentials sent).";
   const NEEDS_KEY = "needs a key";
   const NEEDS_KEY_TITLE = "This offer needs an API key: set MODELLENS_API_KEY and start mll gui again. Nothing is sent without one.";
 
@@ -181,7 +200,7 @@
     return { model: str(o.model), id: null, name: "", saved: (Array.isArray(o.saved) ? o.saved : []).filter((x) => x && okId(x.id)),
              where: str(o.target) || str(o.endpoint), source: str(o.source), provider: str(o.provider),
              context: typeof o.context === "number" ? String(o.context) : "", last_checked: day(o.last_checked),
-             status: statusText(o), usable: usableText(o.usable), free: true, freeTitle: FREE_WHAT + ".",
+             status: statusText(o), usable: usableText(o.usable), free: o.status !== "gone", freeTitle: FREE_WHAT + ".",
              anon: nokeyBadge(o), offer: o, gone: o.status === "gone" };
   }
   // 0.43.0: a saved model's row names its provider and day as an offer's row does
@@ -205,12 +224,18 @@
                                  anon: { text: ANON, title: r.title, anon: true }, id: r.id || null, name: str(r.name) || base.name });
   }
 
-  function labelsCell(h, r) {
+  // the label the tab does not already say: Anonymous on Free, Free on Anonymous (without a tab: both)
+  function labels(h, r, tab) {
     const out = [];
-    if (r.free) out.push(badge(h, FREE, r.freeTitle || FREE_WHAT + "."));       // 0.35.0: Free before Anonymous
-    if (r.anon && r.anon.anon) out.push(out.length ? " " : null, badge(h, ANON, r.anon.title));
-    else if (r.anon) out.push(out.length ? " " : null, h("span", { class: "muted", text: r.anon.text, title: r.anon.title, "aria-label": r.anon.title }));
-    return h("td", {}, out);
+    if (r.free && tab !== "free") out.push(" ", badge(h, FREE, r.freeTitle || FREE_WHAT + "."));       // 0.35.0: Free before Anonymous
+    if (r.anon && r.anon.anon && tab !== "anonymous") out.push(" ", badge(h, ANON, r.anon.title));
+    return out;
+  }
+  // provider, source and where, each once ("Nvidia · openrouter"); a gone offer says since when
+  function fromLine(r) {
+    const seen = [];
+    for (const v of [r.provider, r.where, r.source]) if (v && !seen.includes(v)) seen.push(v);
+    return seen.map((v) => M.show(v, 200)).join(" · ") + (r.gone ? " · no longer free since " + M.show(day(r.offer && r.offer.gone_at) || "?", 20) : r.offer && r.offer.stale ? " · stale tier" : "");
   }
   // a saved model's link: its name, or "public listing (host)" from its catalogue row (title = the full URL)
   function savedLink(h, id, name, hint, rowOf, max) {
@@ -218,12 +243,12 @@
     const d = M.displayName(Object.assign({}, m || {}, { name, model_hint: hint || (m && m.model_hint) }), id);
     return h("a", Object.assign({ href: "#/model/" + id }, M.nameProps(d, "", max)));
   }
-  function modelCell(h, r, rowOf) {
-    const head = r.id ? savedLink(h, r.id, r.name, r.model, rowOf, 200)
-      : h("div", { class: "cell", text: M.show(r.model || "-", 300) });
-    const saved = r.saved && r.saved.length ? h("div", { class: "small" }, "saved: ", r.saved.flatMap((x, k) =>
-      [k ? ", " : null, savedLink(h, x.id, str(x.name), "", rowOf, 120)])) : null;
-    return h("td", { class: "long" }, head, saved);
+  function modelCell(h, r, rowOf, tab) {
+    const name = r.id ? savedLink(h, r.id, r.name, r.model, rowOf, 200) : h("span", { text: M.show(r.model || "-", 300) });
+    const saved = (r.saved || []).flatMap((x) => [" · ", str(x.name) === r.model
+      ? h("a", { href: "#/model/" + x.id, text: "saved model", title: M.show(x.name, 200) }) : savedLink(h, x.id, str(x.name), "", rowOf, 120)]);
+    const listed = r.offer && r.offer.last_checked ? "listed as of " + M.show(day(r.offer.last_checked), 20) : r.free ? r.freeTitle : undefined;
+    return h("td", { class: "long" }, h("div", {}, name, labels(h, r, tab)), h("div", { class: "muted small", title: listed }, fromLine(r), saved));
   }
 
   // 0.43.0 (core B): what a row's model takes as input, per kind: measured on a saved profile,
@@ -247,26 +272,41 @@
     return h("td", { class: "in-cell" }, items.length ? M.inputIcons(h, sv, items)
       : h("span", { class: "muted", text: "-", title: INPUTS_UNKNOWN, "aria-label": INPUTS_UNKNOWN }));
   }
-  function actionsCell(h, r, i, keySet) {
-    const o = r.offer, kids = [];
-    if (o && probeValues(o)) kids.push(h("button", { type: "button", "data-tab": "probe", "data-id": String(i), text: "Probe this" }));
-    const c = o ? checkControl(o, keySet) : null;
-    if (c) kids.push(kids.length ? " " : null, c.none ? h("span", { class: "muted small needs-key", text: c.text, title: c.title })
-      : h("button", { type: "button", "data-tab": "check", "data-id": String(i), text: c.text, title: c.title }));
-    if (r.id) kids.push(kids.length ? " " : null, M.onMapLink(h, r.id));
-    return h("td", {}, kids);
+  function checkCell(h, r) {
+    if (!r.offer) return h("td", { class: "muted", text: r.last_checked ? "saved " + M.show(r.last_checked, 20) : "-", title: r.last_checked ? r.checkedTitle : undefined });
+    if (r.gone) return h("td", { class: "muted", text: "-" });
+    const c = checkText(r.offer);
+    return h("td", { class: c.cls, text: c.text, title: c.title });
   }
-  // rows: unified rows; rowOf(id) = the catalogue row (input icons); sv = the SVG builder; opts.keySet
+  // `mll free show` for an offer whose id needs no shell quoting; else nothing to copy
+  function showCommand(o) {
+    const plain = (v) => /^[A-Za-z0-9][A-Za-z0-9._:\/@-]*$/.test(v);
+    return plain(str(o.model)) && plain(str(o.source)) ? "mll free show " + o.model + " --source " + o.source : null;
+  }
+  // a saved endpoint's probe values (its stored URL, model and style), read when the menu asks
+  function savedProbe(id, rowOf) {
+    const m = typeof rowOf === "function" ? rowOf(id) : null;
+    if (!m || m.kind !== "endpoint" || !M.ctxMenu) return null;
+    return () => M.ctxMenu.valuesFor(m, ["probe"], M.ctxMenu.ACTIONS.find((a) => a[1][0] === "probe")[2]);
+  }
+  // a row's actions for stepbutton.js `rows`: Check (or why not), the rest in the "⋯" menu
+  function rowSpec(h, r, keySet, rowOf) {
+    const o = r.offer;
+    if (!o) return { key: "id " + r.id, name: M.show(r.model || r.id, 80), main: null, link: M.onMapLink(h, r.id), probe: savedProbe(r.id, rowOf), items: [] };
+    const c = checkControl(o, keySet), cmd = showCommand(o);
+    const one = r.saved && r.saved.length === 1 ? r.saved[0].id : null;
+    return { key: ["offer", o.source, o.model, o.provider].map(str).join(" "), name: M.show(o.model, 80) + (o.provider ? " (" + M.show(o.provider, 40) + ")" : ""),
+             main: c ? Object.assign({ path: ["free", "check"], values: checkValues(o) }, c) : null, link: null, probe: probeValues(o),
+             items: r.gone ? [] : [one ? { label: "On the map", run: () => { location.hash = "#/models/map/" + one; } } : null,
+               cmd ? { label: "Copy `mll free show` command", run: () => M.ctxMenu.copy(cmd) } : null].filter(Boolean) };
+  }
+  // rows: unified rows; rowOf(id) = the catalogue row (input icons); sv = the SVG builder; opts: keySet, tab
   function renderRows(h, rows, rowOf, sv, opts) {
-    const keySet = opts && opts.keySet;
-    const dash = (v) => (v ? v : "-");          // a missing value reads "-"
+    const keySet = opts && opts.keySet, tab = opts && opts.tab;
     return M.evTable(h, h("tr", {}, COLUMNS.map((t) => h("th", { text: t, title: t === "Inputs" ? M.INPUT_LEGEND : undefined }))),
       rows.map((r, i) => h("tr", { class: r.gone ? "gone" : "" },
-        modelCell(h, r, rowOf), M.longCell(h, dash(M.show(r.where || "", 300))),
-        h("td", { text: dash(M.show(r.source, 40)) }), M.longCell(h, dash(M.show(r.provider || "", 200))),
-        h("td", { text: dash(r.context) }), h("td", { text: dash(M.show(r.last_checked, 20)), title: r.last_checked ? r.checkedTitle : undefined }),
-        h("td", { text: dash(r.status) }), h("td", { text: dash(r.usable) }),
-        labelsCell(h, r), inputsCell(h, r, rowOf, sv), actionsCell(h, r, i, keySet))));
+        modelCell(h, r, rowOf, tab), h("td", { text: r.context || "-" }), inputsCell(h, r, rowOf, sv), checkCell(h, r),
+        M.stepButton.rowCell(h, rowSpec(h, r, keySet, rowOf), i))));
   }
   function badge(h, text, title) { return h("span", { class: "badge", text, title }); }
   // the Free tab: saved free models first, then the offers (filtered); the Anonymous tab: anonRows (offer rows filtered)
@@ -274,6 +314,22 @@
   function shownSaved(r, filter) {
     const f = filter || {};
     return (!f.provider || r.provider === f.provider) && !f.source;
+  }
+  // what the list counts, in words ("20 of 26 offers" did not say that 6 are no longer free); the offers
+  // of the picked provider and source, whether or not the "no longer free" ones are shown
+  function countLine(saved, offers, filter) {
+    const all = freeRows(offers, Object.assign({}, filter || {}, { showGone: true }));
+    const gone = all.filter((o) => o.status === "gone").length, cur = all.length - gone;
+    return (saved ? saved + " saved " + (saved === 1 ? "model" : "models") + " · " : "") + cur + " current " + (cur === 1 ? "offer" : "offers")
+      + (gone ? " · " + gone + " no longer free" + (filter && filter.showGone ? "" : " (hidden)") : "");
+  }
+  // the same line with its "no longer free" part as a button that shows or hides those offers
+  function countNode(h, saved, offers, filter, onToggle) {
+    const line = countLine(saved, offers, filter), at = line.search(/\d+ no longer free/);
+    if (at < 0 || typeof onToggle !== "function") return h("p", { class: "muted", text: line });
+    const on = Boolean(filter && filter.showGone);
+    return h("p", { class: "muted" }, line.slice(0, at), h("button", { type: "button", class: "linkish gone-toggle", text: line.slice(at), "aria-pressed": String(on),
+      title: on ? "Hide the offers that are no longer free" : "Show the offers that are no longer free", onclick: onToggle }));
   }
   function freeTabRows(doc, offers, filter, rowOf) {
     return savedFree(doc).map((r) => fromSaved(r, rowOf)).filter((r) => shownSaved(r, filter)).concat(freeRows(offers, filter).map(fromOffer));
@@ -291,9 +347,9 @@
   function nextSubtab(cur, key) { return M.nextTab(SUBTABS.map((t) => t.id), cur, key); }
 
   // ---------------------------------------------------------------- the view (browser only)
-  const st = { offers: null, doc: null, as_of: null, filter: { provider: "", source: "", showGone: false,
+  const st = { offers: null, doc: null, as_of: null, filter: { provider: "", source: "", showGone: true,
                                                                sort: "model" }, ctx: null, box: null,
-              sub: "free", keySet: undefined };        // 0.37.0: the sub-tab and whether a key is set (/api/start)
+              sub: "free", keySet: undefined, last: undefined, ra: null };        // 0.37.0: the sub-tab and whether a key is set (/api/start)
 
   async function fetchAll(name) {
     const items = [];
@@ -319,24 +375,25 @@
     const out = M.$("free-out");
     if (out && !out.querySelector(".lens-load")) out.append(M.loading(null, "free models", { screen: true, label: "free list: running…" }));
   }
-  async function load(peek) {
-    try { return await loadOnce(peek); } finally { unwait(); }
+  async function load(peek, quiet) {
+    try { return await loadOnce(peek, quiet); } finally { unwait(); }
   }
-  async function loadOnce(peek) {
+  // quiet: after a row's own check the list is read again without covering it
+  async function loadOnce(peek, quiet) {
     const msg = M.$("free-msg");
     if (!peek) {
       // 0.41.0: a lens beside the status line for the whole read (also over rows shown from the last
       // read); every exit below replaces the line's content, and unwait() removes it on a throw
-      if (msg) M.loading(msg, "free models", { inline: true, label: "free list: reading the stored offers…" });
+      if (msg && !quiet) M.loading(msg, "free models", { inline: true, label: "free list: reading the stored offers…" });
       // the lens stays while the slot is busy (the line's text alone looked like nothing was happening)
       const s = await M.slotStart(M, "free-list", true, (b) => {
         if (msg) M.loading(msg, "free models", { inline: true, label: "waiting: " + M.show(b, 200) + " is running…" });
       });
-      if (s.status === 429) { msg.textContent = "waiting: " + M.show(s.data.busy, 200) + " is running (Refresh again)"; return; }
+      if (s.status === 429) { msg.textContent = "waiting: " + M.show(s.data.busy, 200) + " is running; open this tab again to read the list"; return; }
       if (s.status !== 200) { msg.textContent = M.show(s.data.error); return; }
       // "no waiting animation while reading": the window's lens from the start of the run. It was drawn only
       // when a long-poll came back still running, i.e. after 25 s: a `free list` that ends sooner never showed it
-      if (s.data && s.data.state === "running") showRunning();
+      if (s.data && s.data.state === "running" && !quiet) showRunning();
     }
     let d;
     for (;;) {
@@ -345,12 +402,13 @@
       if (g.status !== 200) { msg.textContent = M.show(g.data.error); return; }
       d = g.data;
       if (d.state !== "running") break;
-      showRunning();
+      if (!quiet) showRunning();
     }
-    if (d.state === "none") { msg.textContent = "No stored free offers read yet: Refresh reads them (no request is sent)."; return "none"; }
+    if (d.state === "none") { msg.textContent = "No stored free offers read yet."; return "none"; }
     if (d.state === "error") { msg.textContent = "free list failed: " + M.show(d.error); return; }
     const sum = d.summary || {};
     st.offers = Array.isArray(sum.offers) ? sum.offers : (sum.offers && sum.offers.list ? await fetchAll() : []);
+    st.last = Object.prototype.hasOwnProperty.call(sum, "last_update") ? sum.last_update : undefined;
     showStale(Object.prototype.hasOwnProperty.call(sum, "last_update") ? sum.last_update : undefined);
     st.doc = Object.assign({}, sum);
     for (const k of ["saved", "anonymous"]) {           // 0.35.0: a long list comes in pages, as the offers do
@@ -358,7 +416,8 @@
     }
     st.doc.offers = st.offers;
     st.as_of = d.as_of;
-    msg.textContent = "as of " + M.show(d.as_of, 40) + " · " + M.show(d.cmdline, 200);
+    msg.textContent = typeof st.last === "string" && st.last ? "Listings updated " + M.show(st.last.slice(0, 16).replace("T", " "), 20) + " UTC" : "";
+    msg.title = "list read " + M.show(d.as_of, 40) + " by " + M.show(d.cmdline, 200);
     paint();
   }
 
@@ -385,34 +444,26 @@
     // authorization), each one table of the same columns (G2); the saved models first; showing a row sends nothing
     const freeRowsNow = freeTabRows(st.doc, st.offers, st.filter, rowOf);
     const anonNow = anonTabRows(st.doc, models, st.filter, rowOf);
-    paintTabs(freeRowsNow.length, anonNow.length);
+    paintTabs(freeRowsNow.filter((r) => !r.gone).length, anonNow.length);
     const anon = st.sub === "anonymous";
     const rows = anon ? anonNow : freeRowsNow;
     if (anon) out.append(M.el("p", { class: "muted small", text: anonNow.length ? ANON_WHAT + ". Often rate limited; not the same as Free." :
                                                              "No anonymous model is known yet." }));
     else if (!st.offers.length && !rows.length) out.append(M.el("p", { class: "muted", text: NO_OFFERS }));
     else {
-      const saved = rows.filter((r) => !r.offer).length, shown = rows.length - saved;
-      out.append(M.el("p", { class: "muted", text: (saved ? saved + " saved " + (saved === 1 ? "model" : "models") + " · " : "") +
-                                                  shown + " of " + st.offers.length + " offers" }));
+      out.append(countNode(M.el, rows.filter((r) => !r.offer).length, st.offers, st.filter, () => {
+        M.$("free-gone").checked = st.filter.showGone = !st.filter.showGone;
+        paint();
+        const b = out.querySelector(".gone-toggle");
+        if (b) b.focus({ preventScroll: true });
+      }));
     }
     if (st.keySet === false && !anon) out.append(M.el("p", { class: "muted small", text: "No API key is set: Check runs the anonymous check (no credentials sent); an offer that needs a key says so." }));
     if (rows.length) {
-      const t = renderRows(M.el, rows, rowOf, M.svgEl, { keySet: st.keySet });
-      t.addEventListener("click", (ev) => {
-        const b = ev.target.closest("button");
-        if (!b) return;
-        const r = rows[Number(b.getAttribute("data-id"))];
-        const o = r && r.offer;
-        if (!o) return;
-        const probe = b.getAttribute("data-tab") === "probe";
-        const v = probe ? probeValues(o) : checkValues(o);
-        if (v) rowAction(probe ? ["probe"] : ["free", "check"], v, (probe ? "Probe " : "Check ") + M.show(o.model, 80) +
-                         (o.provider ? " (" + M.show(o.provider, 40) + ")" : "") + ":");
-      });
+      const t = renderRows(M.el, rows, rowOf, M.svgEl, { keySet: st.keySet, tab: st.sub });
       out.append(t);
+      st.ra.attach(t, rows.map((r) => rowSpec(M.el, r, st.keySet, rowOf)));
     }
-    out.append(M.el("div", { class: "free-act" }));
     for (const a of (!anon && st.offers.length && st.doc && st.doc.attribution) || []) out.append(M.el("p", { class: "muted small", text: M.show(a, 400) }));
     if (!anon && st.offers.length && st.doc && st.doc.note) out.append(M.el("p", { class: "warn small", text: M.show(st.doc.note, 400) }));
   }
@@ -433,34 +484,20 @@
     M.scrollUnder(M.$("free-nav"), M.$("free-out"));
   }
 
-  // 0.26.1: a row's Probe this / Check puts the one Plan/Run button under the table, labelled with the offer;
-  // nothing is sent until Run (or Run now with Plan first off)
-  function rowAction(path, values, prefix) {
-    const strip = st.box && st.box.querySelector(".free-act");
-    if (!strip) return;
-    M.clear(strip);
-    // 0.39.0: a probe's strip has the intensity control (first the Options default)
-    const ctl = path[0] === "probe" && M.intensity ? M.intensity.node(M.el, { id: "free-int", value: M.intensity.current() }) : null;
-    if (ctl) strip.append(M.el("div", { class: "field" }, M.el("label", { for: "free-int", text: "--intensity N" }), ctl));
-    const vals = ctl ? () => M.intensity.withLevel(values, M.intensity.read(ctl.querySelector("select"))) : () => values;
-    const c = M.stepButton.plan(strip, { path, values: vals, ownIntensity: Boolean(ctl), watch: ctl ? [ctl] : [], prefix, name: prefix.replace(/:$/, "") });
-    c.btn.focus();
-  }
-
   // data over a day old (or never updated) → an inline notice asking whether to update; never automatic
   function showStale(last) {
     const box = M.$("free-stale");
     if (!box || last === undefined) return;          // an older core: no `last_update`, no notice
     M.clear(box);
-    const n = M.staleNotice(M, "free", last, () => { if (st.box && st.box.isConnected) load(false); });
+    const n = M.staleNotice(M, "free", last, () => { if (st.box && st.box.isConnected) load(false); }, { noButton: true });
     if (n) box.append(n);
   }
 
   // 0.42.0: short lines, not one paragraph
   const FREE_INTRO = [["What is listed", "models the provider listings mark as free, as stored by `mll free update`."],
                       ["Take care", "free tiers change and may log or train on prompts: see each offer's data policy in `mll free show`."],
-                      ["Opening this tab and Refresh", "read the stored rows; no request."],
-                      ["Update, Probe this and Check", "plan first, then run when you press Run."]];
+                      ["Opening this tab", "reads the stored rows; no request."],
+                      ["Update listings, Check and Probe", "show what they send where you pressed, then run when you press Run (Plan first off: at once)."]];
   M.FREE_INTRO = FREE_INTRO;
 
   function mount(container, ctx, sub) {
@@ -473,23 +510,25 @@
     sort.value = st.filter.sort;
     const gone = el("input", { type: "checkbox", id: "free-gone", checked: st.filter.showGone });
     // 0.26.1 (review m3): Update keeps its source choice (the strict free_sources list; empty = every source)
-    const src = el("select", { "aria-label": "update source" }, el("option", { value: "", text: "all sources" }));
+    const src = el("select", { "aria-label": "update from" }, el("option", { value: "", text: "all sources" }));
     M.api("GET", "/api/reads/lists").then((r) => {
       const vals = r && r.status === 200 && r.data && Array.isArray(r.data.free_sources) ? r.data.free_sources : [];
       for (const v of vals) src.append(el("option", { value: v, text: M.show(v, 40) }));
     });
-    const upd = el("div", { class: "actions free-update" }, el("label", {}, "Update ", src));
+    const upd = el("span", { class: "free-update" }), updDetail = el("div", { class: "step-detail panel", hidden: true });
+    st.ra = st.ra || M.stepButton.rows({ id: "free", showsCheck: true,
+      onDone: (key) => { if (st.box && st.box.isConnected) load(false, true).then(() => st.ra.focus(key)); } });
     st.strip = M.subTabs(el, { id: "free", label: "Free models and anonymous models", current: st.sub, onPick: chooseSub,
                                tabs: SUBTABS.map((t) => ({ id: t.id, label: t.label, controls: "free-out" })) });
     container.append(M.titleTip(el, "h3", "Free", FREE_INTRO),   // 0.24.0: inside Discover's panel; 0.37.0: two sub-tabs; 0.43.0: the "?"
       // 0.42.0: the same sticky bar as Endpoints: the sub-tabs, then the filters
       el("div", { id: "free-nav", class: "sub-nav" }, st.strip.node,
         el("div", { class: "actions" },
-          el("button", { type: "button", class: "primary", text: "Refresh", onclick: () => load(false) }),
           el("label", {}, "Provider ", el("select", { id: "free-provider" })),
           el("label", {}, "Source ", el("select", { id: "free-source" })),
-          el("label", {}, gone, " show gone"), el("label", {}, "Sort ", sort))),
-      upd, el("p", { id: "free-msg", class: "muted" }), el("div", { id: "free-stale" }),
+          el("label", {}, gone, " show no longer free"), el("label", {}, "Sort ", sort),
+          el("span", { class: "bar-end" }, el("label", {}, "From ", src), upd)), updDetail),
+      el("p", { id: "free-msg", class: "muted small" }), el("div", { id: "free-stale" }),
       el("div", { id: "free-out", role: "tabpanel", "aria-labelledby": "free-tab-" + st.sub }));     // review n3
     // C2: whether a key is set decides the Check wording (the shared /api/start reply; unknown = the keyed wording)
     const start = M.header && M.header.startShared ? M.header.startShared(M) : M.api("GET", "/api/start");
@@ -497,8 +536,8 @@
       const k = r && r.status === 200 && r.data && typeof r.data.key_set === "boolean" ? r.data.key_set : undefined;
       if (k !== st.keySet) { st.keySet = k; if (st.box && st.box.isConnected) paint(); }
     }).catch(() => {});
-    M.stepButton.plan(upd, { path: ["free", "update"], values: () => (src.value ? { source: src.value } : {}), name: "Update",
-                             watch: [src], onDone: () => { if (st.box && st.box.isConnected) load(false); } });
+    M.stepButton.plan(upd, { path: ["free", "update"], values: () => (src.value ? { source: src.value } : {}), name: "Update listings",
+                             firstLabel: "Update listings", inline: { detail: updDetail, cancel: true }, watch: [src], onDone: () => { if (st.box && st.box.isConnected) load(false); } });
     const changed = () => {
       st.filter = { provider: M.$("free-provider").value, source: M.$("free-source").value, showGone: gone.checked,
                     sort: sort.value };
@@ -518,7 +557,7 @@
   };
 
   const out = { freeRows, freeFilters, probeValues, checkValues, renderFree, SORTS, COLUMNS, SUBTABS, checkControl, needsKey,
-                fromOffer, fromSaved, fromAnon, rowInputs, INPUTS_UNKNOWN, renderRows, freeTabRows, anonTabRows, subtabHash, nextSubtab,
+                fromOffer, fromSaved, fromAnon, lastCheck, checkText, fromLine, rowSpec, showCommand, savedProbe, rowInputs, INPUTS_UNKNOWN, renderRows, freeTabRows, anonTabRows, subtabHash, nextSubtab, countLine, countNode,
                 NO_KEY_CHECK, NEEDS_KEY, NEEDS_KEY_TITLE, CHECK_NOKEY_TITLE, CHECK_ANON_TITLE,
                 ANON_WHAT, NO_OFFERS, sentence, whereOf, nokeyBadge, anonKind, savedFree, anonRows, renderSaved, renderAnon };
   Object.assign(M, out);
