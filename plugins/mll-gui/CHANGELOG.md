@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.51.0] - 2026-12-22
+- Lists sort by their column headers; the probe intensity is a slider. Requires modellens 0.66.0.
+
 ## [0.50.0] - 2026-12-22
 - Indicators listed in Overview, one click from the map and the list. Requires modellens 0.66.0.
 

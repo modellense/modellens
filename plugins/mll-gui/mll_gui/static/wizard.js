@@ -175,7 +175,7 @@
     }
     if (id === "depth") {
       // 0.39.0: the shared control (intensity.js), the same look as every other probe form
-      return [el("div", { class: "field" }, el("label", { for: "wz-int", text: "--intensity N" }),
+      return [el("div", { class: "field" }, el("label", { for: "wz-int-range", text: "--intensity N" }),
                  M.intensity.node(el, { id: "wz-int", value: s.intensity === "" ? 0 : s.intensity, onchange: (n) => set("intensity", M.intensity.formValue(n)) })),
               row(el, "wz-guard", "--guardrail-level", select(el, "wz-guard", Object.entries(GUARDRAIL), s.guardrail_level, (e) => set("guardrail_level", e.target.value))),
               el("div", { class: "field" }, el("label", {}, el("input", { type: "checkbox", id: "wz-notok", checked: s.no_tokenizer,

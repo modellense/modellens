@@ -566,31 +566,43 @@
     if (sum && typeof sum === "object" && !Array.isArray(sum)) {
       panel.append(kvTable(sum));
       for (const [k, v] of Object.entries(sum)) if (v && typeof v === "object" && v.list !== undefined) panel.append(await listView(id, kind, k, v.total, q));
-      for (const [k, v] of Object.entries(sum)) if (Array.isArray(v) && k === "tensors") panel.append(M.renderTensorRows(el, v));
+      for (const [k, v] of Object.entries(sum)) if (Array.isArray(v) && k === "tensors") panel.append(M.sortable(M.renderTensorRows(el, v), v, M.TENSOR_SORT));
     } else panel.append(el("pre", { text: show(sum, 20000) }));
   }
 
   async function listView(id, kind, name, total, q) {
     const wrap = el("div", { class: "listview" });
-    const sort = el("select", { "aria-label": "sort " + name }, el("option", { value: "", text: "stored order" }),
+    const tensors = name === "tensors", heads = { by: null };       // the tensors sort by their headers, on the server (all pages)
+    const sort = tensors ? null : el("select", { "aria-label": "sort " + name }, el("option", { value: "", text: "stored order" }),
       ["name", "-numel", "layer", "-fro_norm", "-abs_max", "-spectral_norm"].map((s) => el("option", { value: s, text: s })));
-    let offset = 0;
-    const body = el("div"), info = el("span", { class: "muted" });
+    let offset = 0, gen = 0;
+    const body = el("div"), info = el("span", { class: "muted" }), bad = el("p", { class: "bad", hidden: true });
     const prev = el("button", { type: "button", text: "◀" }), next = el("button", { type: "button", text: "▶" });
-    async function load() {
-      const r = await api("GET", "/api/model/" + id + "/analysis/" + kind + "?list=" + encodeURIComponent(name) + "&offset=" + offset + "&limit=200" + (sort.value ? "&sort=" + encodeURIComponent(sort.value) : "") + q);
+    // draws the page at `off`; a failed read keeps the page, its sort and its headers, and only the newest press is drawn
+    async function load(off, order) {
+      const g = ++gen, by = tensors ? M.tensorSortKey(order) : sort.value;
+      const r = await api("GET", "/api/model/" + id + "/analysis/" + kind + "?list=" + encodeURIComponent(name) + "&offset=" + off + "&limit=200" + (by ? "&sort=" + encodeURIComponent(by) : "") + q);
+      if (g !== gen) return false;
+      const p = r.status === 200 ? r.data.page : null;
+      bad.hidden = Boolean(p);
+      if (!p) { bad.textContent = show(r.data.error || "this result is no longer kept: re-run"); return false; }
+      offset = off; heads.by = order;
       clear(body);
-      if (r.status !== 200 || !r.data.page) { body.append(el("p", { class: "bad", text: show(r.data.error) })); return; }
-      const p = r.data.page;
       info.textContent = name + ": " + (p.offset + 1) + "–" + (p.offset + p.items.length) + " of " + p.total;
-      body.append(name === "tensors" ? M.renderTensorRows(el, p.items) : el("pre", { text: show(p.items.map((x) => JSON.stringify(x)).join("\n"), 40000) }));
+      body.append(tensors ? M.sortable(M.renderTensorRows(el, p.items), p.items, M.TENSOR_SORT, { state: heads, paged: true, before: sortPages }) : el("pre", { text: show(p.items.map((x) => JSON.stringify(x)).join("\n"), 40000) }));
       prev.disabled = p.offset === 0; next.disabled = p.offset + p.items.length >= p.total;
+      return true;
     }
-    prev.addEventListener("click", () => { offset = Math.max(0, offset - 200); load(); });
-    next.addEventListener("click", () => { offset += 200; load(); });
-    sort.addEventListener("change", () => { offset = 0; load(); });
-    wrap.append(el("div", { class: "actions" }, el("strong", { text: name + " (" + total + ")" }), sort, prev, next, info), body);
-    await load();
+    async function sortPages(order) {
+      const key = (order || heads.by).key;
+      if (await load(0, order)) M.focusSort(body, key);
+      return false;
+    }
+    prev.addEventListener("click", () => load(Math.max(0, offset - 200), heads.by));
+    next.addEventListener("click", () => load(offset + 200, heads.by));
+    if (sort) sort.addEventListener("change", () => load(0, null));
+    wrap.append(el("div", { class: "actions" }, el("strong", { text: name + " (" + total + ")" }), sort, prev, next, info), bad, body);
+    await load(0, null);
     return wrap;
   }
 

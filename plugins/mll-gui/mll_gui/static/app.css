@@ -182,6 +182,13 @@ td.long { max-width: 36em; min-width: 12em; }
 td.long > .cell { max-height: 12em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .field label .opt { color: var(--muted); font-style: italic; }
 th { font-weight: 600; font-size: var(--fs-sm); color: var(--muted); }
+/* click-to-sort headers (sorttable.js): the header's own look; the arrow keeps its place, so sorting
+   never changes a column's width */
+button.th-sort { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-align: inherit; white-space: nowrap; cursor: pointer; }
+button.th-sort:hover, th[aria-sort] > button.th-sort { color: var(--fg); }
+button.th-sort:hover > span:first-child { text-decoration: underline; }
+.th-arrow { display: inline-block; width: 1.1em; margin-left: 3px; text-align: center; opacity: .45; }
+th[aria-sort] .th-arrow { opacity: 1; color: var(--accent); }
 tr.clickable { cursor: pointer; }
 tr.differs td { background: var(--warnbg); }
 .conf { display: inline-flex; gap: 6px; align-items: center; }
@@ -1024,8 +1031,9 @@ td.anon { color: var(--badge-ok); font-weight: 600; }
 .loc-facts { font-family: var(--font-mono); font-size: 0.9em; }
 
 /* 0.39.0: the probe intensity control, the Options dialog and the plan's intensity line */
-.int-ctl { display: flex; flex-direction: row; align-items: center; gap: 2px; }   /* 0.41.0: the select and its "?" */
-.int-ctl .int-select { max-width: 26em; }
+.int-ctl { display: flex; flex-flow: row wrap; align-items: center; gap: 2px; }   /* 0.41.0: the control and its "?" */
+.int-ctl .slider { flex: 0 1 568px; }   /* the width the other sliders take in a form */
+.int-ctl .int-words { margin-left: var(--s1); }
 .int-ctl .int-hint { margin: 0; }
 .int-line { margin: 0 0 var(--s2); }
 /* 0.39.1: the button item takes the links' font (family and line height) and keeps the menu rule's size and colour */

@@ -14,6 +14,10 @@
       (items || []).map((t) => h("tr", {}, COLS.map((c) => h("td", { text: cell(t[c]) })))));
   }
 
+  // the headers (sorttable.js) for a page of the server's list: its sort keys are these columns' names; highest first for numbers
+  const TENSOR_SORT = COLS.map((c) => (c === "name" || c === "dtype" ? (t) => t[c] : { desc: c !== "layer", get: (t) => t[c] }));
+  function tensorSortKey(by) { return by ? (by.desc ? "-" : "") + COLS[by.key] : ""; }
+
   // 0.28.0 (review n1): for a file model with mll-modify loaded, Modify is a section of this tab (after the
   // actions and the analysis panels, which keep their own box), drawn by the existing Modify loader
   async function load(box, m, ctx) {
@@ -33,7 +37,7 @@
     }
   }
 
-  const out = { renderTensorRows, TENSOR_COLS: COLS };
+  const out = { renderTensorRows, TENSOR_COLS: COLS, TENSOR_SORT, tensorSortKey };
   Object.assign(M, out);
   M.tabLoaders = Object.assign(M.tabLoaders || {}, { weights: load });
   if (typeof module !== "undefined") module.exports = out;

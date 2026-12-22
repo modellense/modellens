@@ -381,11 +381,16 @@ def page(doc, name, offset, limit, sort) -> dict:
         if k not in SORT_KEYS:
             raise AnalysisError(400, f"sort must be one of {', '.join(SORT_KEYS)} (prefix - for descending)")
 
+        def val(x):
+            return x.get(k) if isinstance(x, dict) else None
+
         def sk(x):
-            v = x.get(k) if isinstance(x, dict) else None
-            return (v is None, str(type(v).__name__), v if v is not None else 0)
+            v = val(x)
+            return ("number" if isinstance(v, (int, float)) else type(v).__name__, v)
+        have = [x for x in items if val(x) is not None]
         try:
-            items = sorted(items, key=sk, reverse=desc)
+            have = sorted(have, key=sk, reverse=desc)
         except TypeError:
-            items = sorted(items, key=lambda x: str(sk(x)), reverse=desc)
+            have = sorted(have, key=lambda x: str(sk(x)), reverse=desc)
+        items = have + [x for x in items if val(x) is None]      # no value: last both ways, as the page's own tables
     return {"list": name, "total": len(items), "offset": o, "limit": n, "sort": sort, "items": items[o:o + n]}

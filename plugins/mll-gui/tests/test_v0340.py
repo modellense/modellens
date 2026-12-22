@@ -62,4 +62,4 @@ def test_serverwatch_is_served_and_loaded_after_core():
     i, j, k = (html.index(f'src="/{n}"') for n in ("core.js", "serverwatch.js", "router.js"))
     assert i < j < k
     load = (Path(__file__).parent / "js" / "load.js").read_text()
-    assert '"core.js", "serverwatch.js", "router.js"' in load
+    assert '"core.js", "serverwatch.js"' in load

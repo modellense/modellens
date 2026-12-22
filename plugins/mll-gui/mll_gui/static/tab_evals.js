@@ -5,11 +5,16 @@
 (function (root) {
   const M = root.MLL = root.MLL || {};
 
+  const sort = { by: null };
+  function metricsText(e) {
+    return Object.entries(e.metrics || {}).map(([k, v]) => M.show(k, 60) + " " + (typeof v === "number" ? M.pct(v) : M.show(v, 60))).join(" · ").slice(0, 1000);
+  }
+
   function renderEvals(h, evals) {
     return h("table", {}, h("tr", {}, ["Evaluation", "Suite", "Metrics", "When"].map((t) => h("th", { text: t }))),
       (evals || []).map((e) => h("tr", { class: "clickable", "data-id": M.isModelId(e.eval_id) ? e.eval_id : "" },
         h("td", {}, h("code", { text: M.show(e.eval_id, 40) })), h("td", { text: M.show(e.suite, 200) }),
-        h("td", { text: Object.entries(e.metrics || {}).map(([k, v]) => M.show(k, 60) + " " + (typeof v === "number" ? M.pct(v) : M.show(v, 60))).join(" · ").slice(0, 1000) }),
+        h("td", { text: metricsText(e) }),
         h("td", { text: M.show(e.created_at, 40) }))));
   }
 
@@ -17,7 +22,8 @@
     const r = await M.api("GET", "/api/model/" + m.model_id + "/evals");
     if (r.status !== 200) { box.append(M.el("p", { class: "bad", text: r.data.error })); return; }
     if (!r.data.evals.length) { box.append(M.el("p", { class: "muted", text: "no evaluations stored (Evaluate in the map's side panel or right-click menu)" })); return; }
-    const t = renderEvals(M.el, r.data.evals);
+    const t = M.sortable(renderEvals(M.el, r.data.evals), r.data.evals,
+      [(e) => e.eval_id, (e) => e.suite, (e) => metricsText(e), { desc: true, get: (e) => e.created_at }], { state: sort });
     const holder = M.el("div");
     t.addEventListener("click", async (ev) => {
       const tr = ev.target.closest("tr");

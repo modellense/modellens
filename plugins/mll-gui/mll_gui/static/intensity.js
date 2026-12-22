@@ -11,8 +11,8 @@
   const M = root.MLL = root.MLL || {};
   const KEY = "mll-gui.probe.intensity";
   const COUNTS = " The plan shows the exact counts before anything is sent.";
-  // THE ONE SOURCE of the level texts (0.39.1, core 0.60.0's check ladder): LEVELS (hover and hint) and SHORT (option
-  // labels), banded by `band`. Every other script asks levelText/optionLabel; tests/test_v0390_intensity.py pins the
+  // THE ONE SOURCE of the level texts (0.39.1, core 0.60.0's check ladder): LEVELS (the "?") and SHORT (beside the
+  // slider), banded by `band`. Every other script asks levelText/shortText; tests/test_v0390_intensity.py pins the
   // probe ids and the API-route stage these texts name. Level 0, the default, runs every check; 1-9 behave as 0 until
   // later releases give them more (the ladder). Service and keyless-signature probes are OpenAI and Anthropic style
   // only; the other API families get none.
@@ -29,7 +29,7 @@
       "requests and host details." + FAMILIES + COUNTS,
     "1-9: same as 0 for now. Reserved for later checks: " + RESERVED + "." + COUNTS,
   ];
-  const SHORT = ["every check (default)", "same as 0 for now (reserved)"];
+  const SHORT = ["every check", "same as 0 for now (reserved)"];
   const band = (v) => (v >= 1 ? 1 : 0);
 
   function level(n) {
@@ -37,7 +37,7 @@
     return /^[0-9]$/.test(s) ? Number(s) : null;
   }
   function levelText(n) { const v = level(n); return v === null ? LEVELS[0] : LEVELS[band(v)]; }
-  function optionLabel(n) { const v = level(n) || 0; return v + " · " + SHORT[band(v)]; }
+  function shortText(n) { return SHORT[band(level(n) || 0)]; }
   function menuLabel(n) { return "Default probe intensity: " + (level(n) || 0) + "…"; }
 
   // ---------------------------------------------------------------- the Options default
@@ -70,24 +70,51 @@
   function stopsRunNow(before, after) { return false; }
 
   // ---------------------------------------------------------------- the control
-  // o: {id, value, onchange, label}; the wrapper holds the select and the hint line (the chosen level in words)
+  // The slider --parallel and --host-interval use (widgets.js), then a "?" with the level's text and the level in words. Unlike theirs its value is always a level: the range holds it, a 0-9 typed in the box moves the range, anything
+  // else typed there is put back, so what the page shows is what a plan sends.
+  // o: {id, value, def, onchange, label}; def = where ↺ goes (the Options default unless given)
   function node(h, o) {
-    const v = level(o.value) || 0;
+    const v = level(o.value) || 0, def = o.def === undefined ? current() : (level(o.def) || 0);
+    const spec = { min: 0, max: 9, step: 1, boxMin: 0, boxMax: 9, boxStep: "1", def, start: v,
+                   resetTitle: "back to the default (" + def + ")" };
     // 0.41.0: the level's text behind a "?" (hover or focus), no longer a paragraph in the page
     // the tip as M.helpTip builds it (one look); its text node is kept to follow the chosen level
     const tip = M.helpTip(h, levelText(v), { popClass: "int-hint", label: "What this level sends" });
     const hint = tip.kids ? tip.kids[tip.kids.length - 1] : tip.lastChild;     // the pop (a test's builder or the DOM)
-    const sel = h("select", { id: o.id, class: "int-select", title: levelText(v), "aria-label": o.label || "probe intensity",
-                              onchange: (ev) => {
-                                const t = ev.currentTarget, n = level(t.value) || 0;
-                                t.title = levelText(n);
-                                if (hint) hint.textContent = levelText(n);
-                                if (o.onchange) o.onchange(n, ev);
-                              } },
-      [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => h("option", { value: String(n), title: levelText(n), text: optionLabel(n), selected: n === v })));
-    return h("div", { class: "int-ctl" }, sel, tip);
+    const words = h("span", { class: "int-words muted small", text: shortText(v) });
+    let last = v;
+    // the slider's own handlers ran first (they sit on its inputs); the page's listeners further out run after this
+    const sync = (ev) => {
+      const s = ev.currentTarget.querySelector(".slider"), range = s.querySelector("input[type=range]"), box = s.querySelector("input[type=number]");
+      if (ev.target === box) {
+        const typed = level(box.value);
+        if (typed !== null) { range.value = String(typed); s.setAttribute("data-touched", "1"); }
+        else if (box.value !== "") box.value = range.value;
+      } else if (ev.target === range) box.value = "";
+      M.widgets.paintSlider(s, spec);
+      const n = read(s);
+      if (n === last) return;
+      last = n;
+      if (hint) hint.textContent = levelText(n);
+      words.textContent = shortText(n);
+      if (o.onchange) o.onchange(n, ev);
+    };
+    return h("div", { class: "int-ctl", oninput: sync, onchange: sync },
+      M.widgets.sliderNode(h, o.id, spec, o.label || "probe intensity"), tip, words);
   }
-  function read(sel) { return sel ? (level(sel.value) || 0) : 0; }
+  // the level of a control: its wrapper or the slider in it
+  function read(n) {
+    const r = n && n.querySelector ? n.querySelector("input[type=range]") : null;
+    return r ? (level(r.value) || 0) : 0;
+  }
+  // a prefilled level (Commands): not a user change, so nothing bubbles to the page
+  function set(n, value) {
+    const r = n && n.querySelector ? n.querySelector("input[type=range]") : null;
+    if (!r || level(value) === null) return;
+    r.value = String(value);
+    n.setAttribute("data-touched", "1");
+    n.parentNode.dispatchEvent(new Event("change", { bubbles: false }));
+  }
   // a probe's values with the control's level (0 = the key left out); the caller's object is never changed
   function withLevel(values, n) {
     if (!values) return values;
@@ -101,7 +128,7 @@
   // the plan entry's line (flows puts `intensity` on a probe plan's reply)
   function planLine(d) {
     if (!d || level(d.intensity) === null) return null;
-    return "Intensity " + d.intensity + ": " + levelText(d.intensity).replace(/^[0-9-]+(?: \(the default, as mll probe\))?: /, "") +
+    return "Intensity " + d.intensity + ": " + levelText(d.intensity).replace(/^[0-9-]+(?: \(the default\))?: /, "") +
       " Actions without a form use the default in Options → Default probe intensity.";
   }
 
@@ -118,10 +145,10 @@
   function openDialog(doc) {
     const d = doc || document, dl = d.getElementById("intensity-dialog"), box = d.getElementById("intensity-dialog-body");
     if (!dl || !box || dl.open) return;
-    M.clear(box).append(node(M.el, { id: "intensity-default", value: current(), label: "default probe intensity",
+    M.clear(box).append(node(M.el, { id: "intensity-default", value: current(), def: 0, label: "default probe intensity",
       onchange: (n) => { save(out.storage(), n); paintMenu(d); } }));
     dl.showModal();
-    const s = d.getElementById("intensity-default");
+    const s = d.getElementById("intensity-default-range");
     if (s) s.focus();
   }
   function init(doc) {
@@ -134,8 +161,8 @@
     if (dl) dl.addEventListener("close", () => { paintMenu(d); const b = d.getElementById("umenu-btn"); if (b) b.focus(); });
   }
 
-  const out = { KEY, LEVELS, level, levelText, optionLabel, menuLabel, storage, stored, save, current, formValue, withDefault, stopsRunNow,
-                node, read, withLevel, planLine, dialogOpen, openDialog, paintMenu, init };
+  const out = { KEY, LEVELS, level, levelText, shortText, menuLabel, storage, stored, save, current, formValue, withDefault, stopsRunNow,
+                node, read, set, withLevel, planLine, dialogOpen, openDialog, paintMenu, init };
   M.intensity = out;
   if (typeof document !== "undefined" && document.addEventListener) {
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => init(document));

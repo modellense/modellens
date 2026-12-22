@@ -10,12 +10,11 @@
 "use strict";
 (function (root) {
   const M = root.MLL = root.MLL || {};
-  const SORTS = { model: "model", checked: "last check (newest first)" };
   const NOT_CHECKED = "not checked";
 
   function str(v) { return typeof v === "string" ? v : ""; }
 
-  // the offers shown: filter by provider and source, `gone` rows only when asked, sorted by model or last checked
+  // the offers shown: filter by provider and source, `gone` rows only when asked, by model (the headers sort)
   function freeRows(offers, f) {
     const opt = f || {};
     const rows = (Array.isArray(offers) ? offers : []).filter((o) => o && typeof o === "object"
@@ -24,9 +23,6 @@
       && (!opt.source || str(o.source) === opt.source));
     const byModel = (a, b) => str(a.model).localeCompare(str(b.model)) || str(a.source).localeCompare(str(b.source))
       || str(a.provider).localeCompare(str(b.provider));
-    if (opt.sort === "checked") {
-      return rows.sort((a, b) => checkedAt(b).localeCompare(checkedAt(a)) || str(b.last_checked).localeCompare(str(a.last_checked)) || byModel(a, b));
-    }
     return rows.sort(byModel);
   }
 
@@ -308,6 +304,15 @@
         modelCell(h, r, rowOf, tab), h("td", { text: r.context || "-" }), inputsCell(h, r, rowOf, sv), checkCell(h, r),
         M.stepButton.rowCell(h, rowSpec(h, r, keySet, rowOf), i))));
   }
+  // what each header sorts by, in COLUMNS' order (sorttable.js): the name shown, the context size, how many input kinds, the
+  // day in the Last check cell
+  function sortCols(rowOf) {
+    const shown = (r) => { const m = r.id && typeof rowOf === "function" ? rowOf(r.id) : null;
+      return r.id ? M.nameText(M.displayName(Object.assign({}, m || {}, { name: r.name, model_hint: r.model || (m && m.model_hint) }), r.id), 300) : r.model; };
+    return [shown, { desc: true, get: (r) => (r.context === "" ? null : Number(r.context)) },
+            { desc: true, get: (r) => rowInputs(r, rowOf).filter((i) => i.state === "yes").length || null },
+            { desc: true, get: (r) => (r.gone ? null : r.offer ? checkedAt(r.offer) : r.last_checked) }, null];
+  }
   function badge(h, text, title) { return h("span", { class: "badge", text, title }); }
   // the Free tab: saved free models first, then the offers (filtered); the Anonymous tab: anonRows (offer rows filtered)
   // the Provider and Source filters name offers' values: a saved row stays when its provider is the one picked (0.43.0)
@@ -347,8 +352,7 @@
   function nextSubtab(cur, key) { return M.nextTab(SUBTABS.map((t) => t.id), cur, key); }
 
   // ---------------------------------------------------------------- the view (browser only)
-  const st = { offers: null, doc: null, as_of: null, filter: { provider: "", source: "", showGone: true,
-                                                               sort: "model" }, ctx: null, box: null,
+  const st = { offers: null, doc: null, as_of: null, filter: { provider: "", source: "", showGone: true }, sort: { by: null }, ctx: null, box: null,
               sub: "free", keySet: undefined, last: undefined, ra: null };        // 0.37.0: the sub-tab and whether a key is set (/api/start)
 
   async function fetchAll(name) {
@@ -461,7 +465,7 @@
     if (st.keySet === false && !anon) out.append(M.el("p", { class: "muted small", text: "No API key is set: Check runs the anonymous check (no credentials sent); an offer that needs a key says so." }));
     if (rows.length) {
       const t = renderRows(M.el, rows, rowOf, M.svgEl, { keySet: st.keySet, tab: st.sub });
-      out.append(t);
+      out.append(M.sortable(t, rows, sortCols(rowOf), { state: st.sort }));
       st.ra.attach(t, rows.map((r) => rowSpec(M.el, r, st.keySet, rowOf)));
     }
     for (const a of (!anon && st.offers.length && st.doc && st.doc.attribution) || []) out.append(M.el("p", { class: "muted small", text: M.show(a, 400) }));
@@ -505,9 +509,6 @@
     st.box = container;
     st.sub = sub === "anonymous" ? "anonymous" : "free";
     const el = M.el;
-    const sort = el("select", { id: "free-sort", "aria-label": "sort" });
-    for (const [k, label] of Object.entries(SORTS)) sort.append(el("option", { value: k, text: label }));
-    sort.value = st.filter.sort;
     const gone = el("input", { type: "checkbox", id: "free-gone", checked: st.filter.showGone });
     // 0.26.1 (review m3): Update keeps its source choice (the strict free_sources list; empty = every source)
     const src = el("select", { "aria-label": "update from" }, el("option", { value: "", text: "all sources" }));
@@ -526,7 +527,7 @@
         el("div", { class: "actions" },
           el("label", {}, "Provider ", el("select", { id: "free-provider" })),
           el("label", {}, "Source ", el("select", { id: "free-source" })),
-          el("label", {}, gone, " show no longer free"), el("label", {}, "Sort ", sort),
+          el("label", {}, gone, " show no longer free"),
           el("span", { class: "bar-end" }, el("label", {}, "From ", src), upd)), updDetail),
       el("p", { id: "free-msg", class: "muted small" }), el("div", { id: "free-stale" }),
       el("div", { id: "free-out", role: "tabpanel", "aria-labelledby": "free-tab-" + st.sub }));     // review n3
@@ -539,11 +540,10 @@
     M.stepButton.plan(upd, { path: ["free", "update"], values: () => (src.value ? { source: src.value } : {}), name: "Update listings",
                              firstLabel: "Update listings", inline: { detail: updDetail, cancel: true }, watch: [src], onDone: () => { if (st.box && st.box.isConnected) load(false); } });
     const changed = () => {
-      st.filter = { provider: M.$("free-provider").value, source: M.$("free-source").value, showGone: gone.checked,
-                    sort: sort.value };
+      st.filter = { provider: M.$("free-provider").value, source: M.$("free-source").value, showGone: gone.checked };
       paint();
     };
-    for (const id of ["free-provider", "free-source", "free-gone", "free-sort"]) M.$(id).addEventListener("change", changed);
+    for (const id of ["free-provider", "free-source", "free-gone"]) M.$(id).addEventListener("change", changed);
     if (st.offers) paint();
     else M.loading(M.$("free-out"), "free models", { screen: true });     // 0.28.0; 0.28.1: screen
     // the stored rows on every visit: the last read at once, then a fresh local read (`free list`, nothing
@@ -556,7 +556,7 @@
     if (st.box && st.box.isConnected && Array.isArray(path) && path.join(" ") === "free update") load(false);
   };
 
-  const out = { freeRows, freeFilters, probeValues, checkValues, renderFree, SORTS, COLUMNS, SUBTABS, checkControl, needsKey,
+  const out = { freeRows, freeFilters, probeValues, checkValues, renderFree, sortCols, COLUMNS, SUBTABS, checkControl, needsKey,
                 fromOffer, fromSaved, fromAnon, lastCheck, checkText, fromLine, rowSpec, showCommand, savedProbe, rowInputs, INPUTS_UNKNOWN, renderRows, freeTabRows, anonTabRows, subtabHash, nextSubtab, countLine, countNode,
                 NO_KEY_CHECK, NEEDS_KEY, NEEDS_KEY_TITLE, CHECK_NOKEY_TITLE, CHECK_ANON_TITLE,
                 ANON_WHAT, NO_OFFERS, sentence, whereOf, nokeyBadge, anonKind, savedFree, anonRows, renderSaved, renderAnon };

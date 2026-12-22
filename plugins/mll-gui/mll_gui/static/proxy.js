@@ -63,6 +63,12 @@
     const t = (x) => { const v = Date.parse(x && x.started_at); return Number.isFinite(v) ? v : -Infinity; };
     return list.slice().sort((a, b) => (t(b) - t(a)) || (String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0));
   }
+  // what the headers sort by (sorttable.js), in the tables' order; an open session has no end, so it goes last
+  const SESSION_SORT = [null, (s) => s.id, (s) => s.style, { desc: true, get: (s) => s.requests }, { desc: true, get: (s) => s.started_at },
+                        { desc: true, get: (s) => s.ended_at }, (s) => s.upstream];
+  const tokensOf = (r) => [r.input_tokens, r.output_tokens].reduce((n, x) => (Number.isFinite(x) ? (n || 0) + x : n), null);
+  const LIVE_SORT = [{ desc: true, get: (r) => r.ts }, (r) => liveCells(r)[1].trim(), (r) => r.path, (r) => liveCells(r)[3],
+                     { desc: true, get: tokensOf }, { desc: true, get: (r) => r.ms }, (r) => liveCells(r)[6]];
   function listedOnly(ids, checked) { return new Set(ids.filter((id) => checked.has(id))); }
 
   function removeBody(selected, all, force) {
@@ -104,7 +110,7 @@
   function countRows(d) { return Object.entries(d || {}).map(([k, v]) => [k, String(v)]); }
 
   // ---------------------------------------------------------------- the page
-  const ps = { status: null, sessions: [], sel: null, tab: "report", live: [], last: 0, paused: false, gen: 0,
+  const ps = { status: null, sortS: { by: null }, sortL: { by: null }, sessions: [], sel: null, tab: "report", live: [], last: 0, paused: false, gen: 0,
                checked: new Set(), force: false, preview: null, dry: null, watching: null };
 
   function setMsg(id, text, cls) { const n = M.$(id); if (n) { n.textContent = text || ""; n.className = "status" + (cls ? " " + cls : ""); } }
@@ -244,15 +250,17 @@
       boxes.set(id, b);
       return b;
     }
-    const rows = sortSessions(ps.sessions).map((s) => el("tr", { class: s.id === ps.sel ? "sel" : "" },
+    const listed = sortSessions(ps.sessions);
+    const rows = listed.map((s) => el("tr", { class: s.id === ps.sel ? "sel" : "" },
       el("td", {}, rowBox(s.id)),
       el("td", {}, el("button", { type: "button", class: "small-btn", text: s.id, onclick: () => select(s.id, ps.tab) })),
       el("td", { text: M.show(s.style, 20) }), el("td", { text: num(s.requests) }), el("td", { text: M.show(s.started_at, 40) }),
       el("td", { text: s.running_here ? "running here" : (s.ended_at ? M.show(s.ended_at, 40) : "(open)") }),
       M.longCell(el, M.show(s.upstream, 200))));
     const table = ps.sessions.length
-      ? [M.evTable(el, el("tr", {}, SESSION_COLUMNS.map((t, i) => (i ? el("th", { text: t })
+      ? [M.sortable(M.evTable(el, el("tr", {}, SESSION_COLUMNS.map((t, i) => (i ? el("th", { text: t })
                                                                      : el("th", { title: TICK_HINT }, el("label", { class: "tick-all" }, head, " " + t))))), rows),
+                    listed, SESSION_SORT, { state: ps.sortS }),
          el("p", { class: "muted small", text: TICK_HINT })]
       : [el("p", { class: "muted", text: "No proxy sessions recorded." })];
     syncHead();
@@ -357,8 +365,9 @@
       el("button", { type: "button", text: "Refresh", onclick: () => { ps.gen++; liveLoop(ps.gen); } }),
       el("span", { class: "muted small", text: ps.live.length + " row(s) kept (newest " + LIVE_CAP + ")" })),
       note ? el("p", { class: "muted small", text: note }) : null,
-      ps.live.length ? M.evTable(el, el("tr", {}, ["Time", "Status", "Path", "Model", "Tokens in / out", "ms", "Tools"].map((t) => el("th", { text: t }))),
-                                 ps.live.map((r) => el("tr", {}, liveCells(r).map((c) => el("td", { text: M.show(c, 300) })))))
+      ps.live.length ? M.sortable(M.evTable(el, el("tr", {}, ["Time", "Status", "Path", "Model", "Tokens in / out", "ms", "Tools"].map((t) => el("th", { text: t }))),
+                                 ps.live.map((r) => el("tr", {}, liveCells(r).map((c) => el("td", { text: M.show(c, 300) }))))),
+                                  ps.live, LIVE_SORT, { state: ps.sortL })
         : el("p", { class: "muted", text: "No requests yet." }));
   }
 

@@ -115,7 +115,8 @@
   function removeBody(name, typed) { return { name: String(name || ""), typed: String(typed || "") }; }
 
   // ---------------------------------------------------------------- the page
-  const ps = { list: null, ed: null, problems: [], busy: false, container: null, editing: null };
+  const LIST_SORT = [(r) => r.name, { desc: true, get: (r) => r.probes }, (r) => r.description, (r) => r.sha256, null];
+  const ps = { list: null, sort: { by: null }, ed: null, problems: [], busy: false, container: null, editing: null };
 
   function setStatus(t, cls) { const s = M.$("pr-status"); if (s) { s.textContent = t; s.className = "status" + (cls ? " " + cls : ""); } }
 
@@ -199,7 +200,7 @@
     if (r.status !== 200) { box.append(M.el("p", { class: "bad", text: M.show((r.data && r.data.error) || "the prompt sets could not be read") })); return; }
     ps.list = r.data.prompt_sets || [];
     for (const w of r.data.warnings || []) box.append(M.el("p", { class: "warn small", text: M.show(w, 400) }));
-    box.append(ps.list.length ? listTable(M.el, ps.list) : M.el("p", { class: "muted", text: "No prompt sets yet: press New set." }));
+    box.append(ps.list.length ? M.sortable(listTable(M.el, ps.list), ps.list, LIST_SORT, { state: ps.sort }) : M.el("p", { class: "muted", text: "No prompt sets yet: press New set." }));
   }
 
   async function openSet(name) {

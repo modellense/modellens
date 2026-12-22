@@ -231,6 +231,13 @@ def test_paging_a_10000_tensor_report(slot):
         assert result(slot, q=bad)[0] == 400, bad
 
 
+def test_a_sorted_page_puts_missing_values_last_both_ways():
+    from mll_gui.analysis import page
+    doc = {"tensors": [{"name": "a", "spectral_norm": None}, {"name": "b", "spectral_norm": 2.5}, {"name": "c", "spectral_norm": 7}, {"name": "d"}]}
+    names = lambda sort: [x["name"] for x in page(doc, "tensors", None, None, sort)["items"]]      # noqa: E731
+    assert names("spectral_norm") == ["b", "c", "a", "d"] and names("-spectral_norm") == ["c", "b", "a", "d"]
+
+
 def test_stop_all_on_exit(slot):
     _blocking(slot)
     start(slot)

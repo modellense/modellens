@@ -28,13 +28,17 @@ test("#/free is a view; nothing else under it", () => {
   assert.deepStrictEqual(M.parseHash("#/free/x"), { view: "error", error: "not a valid link" });
 });
 
-test("filter by provider and source, gone only when asked, sort by model or last checked", () => {
+test("filter by provider and source, gone only when asked, by model", () => {
   assert.deepStrictEqual(M.freeRows(ROWS, {}).map((o) => o.model),
                          ["a/model", "all", "c/x:free", NV, "openrouter/free"]);
   assert.ok(M.freeRows(ROWS, { showGone: true }).some((o) => o.status === "gone"));
   assert.deepStrictEqual(M.freeRows(ROWS, { provider: "Nvidia" }).map((o) => o.model), [NV]);
   assert.deepStrictEqual(M.freeRows(ROWS, { source: "hf-router" }).map((o) => o.model), ["a/model"]);
-  assert.deepStrictEqual(M.freeRows(ROWS, { sort: "checked" }).map((o) => o.model).slice(0, 2), [NV, "all"]);
+  // the headers sort (sorttable.js); Last check = the newest check of the offer, offers never checked last
+  const checked = ROWS.map((o) => (o.model === NV ? Object.assign({}, o, { usable: { status: "answered", at: "2026-11-27T11:00:00+00:00" } }) : o));
+  const rows = M.freeRows(checked, { showGone: true }).map(M.fromOffer), col = M.sortCols(null)[3];
+  assert.strictEqual(rows[M.sortOrder(rows, col.get, col.desc)[0]].model, NV);
+  assert.strictEqual(M.sortCols(null).length, M.COLUMNS.length);
   assert.deepStrictEqual(M.freeFilters(ROWS).sources, ["hf-router", "openrouter", "tiers"]);
   assert.deepStrictEqual(M.freeRows(null, {}), []);
 });

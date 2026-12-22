@@ -36,7 +36,7 @@
     const rows = compareFields(A, B);
     box.append(M.el("h2", { text: "Compare" }), head(A, "A"), head(B, "B"),
       M.el("p", { class: "muted", text: rows.filter((r) => r.differs).length + " of " + rows.length + " fields differ (≠)" }),
-      renderCompare(M.el, rows));
+      M.sortable(renderCompare(M.el, rows), rows, [{ desc: true, title: "Sort by difference", get: (r) => (r.differs ? 1 : 0) }, (r) => r.field, (r) => M.show(r.a), (r) => M.show(r.b)]));
     const childOf = (x, y) => x.lineage && x.lineage.parent_model_id === y.model_id;
     const pair = childOf(A, B) ? [A, B] : childOf(B, A) ? [B, A] : null;
     if (pair && ctx.modify.ok) {

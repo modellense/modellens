@@ -37,6 +37,7 @@
       title: "Store this value as your correction of " + M.show(f.field, 80) + " (mll refine --set; no request)", text: "Use this value" }) : null;
   }
 
+  const fieldSort = { by: null };          // the field table's header sort, kept over the redraw after a correction
   function renderOverview(h, m, ids, opts) {
     const fields = m.fields || [];
     const top = [], weak = [];
@@ -290,6 +291,8 @@
 
   async function load(box, m, ctx) {
     const node = renderOverview(M.el, m, ctx.ids(), { edit: true });
+    M.sortable(node.querySelector(".tscroll"), m.fields || [], [(f) => f.field, (f) => (typeof f.value === "number" ? f.value : M.show(f.value)),
+      { desc: true, get: (f) => f.confidence }, (f) => (f.sources || []).join(", ")], { state: fieldSort, extra: "fx-ev-row" });
     wire(node, m, ctx);
     wireEvidence(node, m);
     // 0.28.0: the endpoint line (or the file's path line) above everything else

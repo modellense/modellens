@@ -130,6 +130,12 @@
       }));
   }
 
+  // what each header sorts by (sorttable.js), in the table's order
+  function triageSort(rowOf) {
+    return [(r) => r.rank, (r) => r.tier, (r) => M.nameText(shownName(r, rowOf), 300), (r) => r.why[0],
+            { desc: true, get: (r) => r.confidence }, { desc: true, get: (r) => str(r.date).slice(0, 10) }];
+  }
+
   function renderTriageRules(h, rules) {
     const rs = list(rules).filter((r) => r && typeof r === "object");
     return h("div", { class: "wl-rules" },
@@ -141,7 +147,7 @@
   }
 
   // ---------------------------------------------------------------- the Drift & triage tab (browser only)
-  const st = { doc: null, note: "", filter: "", gen: 0, ctx: null };
+  const st = { doc: null, note: "", filter: "", sort: { by: null }, gen: 0, ctx: null };
 
   function paint(out) {
     if (!out || !st.doc) return;
@@ -151,7 +157,7 @@
       (st.filter.trim() ? " · " + rows.length + " shown by the filter" : "") }));
     const empty = triageEmpty(st.doc);
     if (empty) out.append(M.el("p", { class: "muted", text: empty }));
-    else out.append(renderTriage(M.el, rows, rowOf));
+    else out.append(M.sortable(renderTriage(M.el, rows, rowOf), rows, triageSort(rowOf), { state: st.sort }));
     out.append(M.el("details", { class: "wl-details" }, M.el("summary", { text: "Rules" }), renderTriageRules(M.el, st.doc.rules)));
   }
 
@@ -255,7 +261,7 @@
   }
 
   const out = { monitorNextTab, monitorDefault, sweepValues, triageRows, triageSummary, triageBusyNote, triageEmpty, triageFetchAll, triageDocument,
-                pollTriage, renderTriage, renderTriageRules, SWEEP_NOTE };
+                pollTriage, renderTriage, triageSort, renderTriageRules, SWEEP_NOTE };
   Object.assign(M, out);
   M.monitor = { mount, TABS };
   if (typeof module !== "undefined") module.exports = { ...out, TABS };

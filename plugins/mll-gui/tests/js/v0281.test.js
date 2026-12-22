@@ -140,7 +140,7 @@ test("review m1: a long poll draws the lens once (no blink each round); the anal
 test("browser pass: the Evidence tab draws nothing before its first page (its lens would be hidden by the tab rule)", () => {
   const ev = read("tab_evidence.js");
   const load = ev.slice(ev.indexOf("async function load(box, m)"));
-  assert.ok(load.indexOf("box.append(holder, more)") > load.indexOf("await page();"));
+  assert.ok(load.indexOf("box.append(holder, bad, more)") > load.indexOf("await page(200);"));
 });
 
 test("browser pass: the Map panel keeps its small lens while a tab's loader reads, removed in a finally", () => {

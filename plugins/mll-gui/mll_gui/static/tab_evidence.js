@@ -14,21 +14,49 @@
         h("td", {}, M.confidence(h, r.confidence)), M.longCell(h, M.show(r.note), "muted"))));
   }
 
+  const sort = { by: null };
+  const COLS = [(r) => r.field, (r) => (typeof r.value === "number" ? r.value : M.show(r.value)), (r) => r.source, (r) => r.method,
+                { desc: true, get: (r) => r.confidence }, (r) => M.show(r.note)];
+
   async function load(box, m) {
-    let offset = 0;
-    const more = M.el("button", { type: "button", text: "More" });
-    const holder = M.el("div");
-    async function page() {
-      const r = await M.api("GET", "/api/model/" + m.model_id + "/evidence?offset=" + offset + "&limit=200");
-      if (r.status !== 200) { holder.append(M.el("p", { class: "bad", text: r.data.error })); more.hidden = true; return; }
-      holder.append(renderEvidenceRows(M.el, r.data.rows));
-      offset += r.data.rows.length;
-      more.hidden = offset >= r.data.total;
-      more.textContent = "More (" + (r.data.total - offset) + " left)";
+    const rows = [];
+    let total = 0, busy = false;
+    const more = M.el("button", { type: "button", text: "More", onclick: () => read(() => page(200)).then(draw) });
+    const holder = M.el("div"), bad = M.el("p", { class: "bad", hidden: true });
+    async function page(limit) {                 // false: this read failed, or the list ended
+      const r = await M.api("GET", "/api/model/" + m.model_id + "/evidence?offset=" + rows.length + "&limit=" + limit);
+      bad.hidden = r.status === 200;
+      if (r.status !== 200) { bad.textContent = M.show(r.data && r.data.error); return false; }
+      rows.push(...r.data.rows);
+      total = r.data.total;
+      return r.data.rows.length > 0;
     }
-    more.addEventListener("click", page);
-    await page();
-    box.append(holder, more);     // 0.28.1 (browser pass): after the first page, so the tab's lens shows while it reads
+    async function read(what) {                  // one read at a time: two would fetch the same page twice
+      if (busy) return false;
+      busy = true;
+      try { return await what(); } finally { busy = false; }
+    }
+    async function rest() { while (rows.length < total) if (!(await page(500))) return false; return true; }
+    // a sort is over every item, so a header press reads the pages that are not here yet
+    async function before(next) {
+      if (rows.length >= total) return true;
+      if (busy) return false;
+      const key = (next || sort.by).key, all = await read(rest);
+      if (!holder.isConnected) return false;     // left meanwhile: another model's Evidence keeps its own sort
+      if (all) sort.by = next;
+      draw();
+      M.focusSort(holder, key);
+      return false;
+    }
+    function draw() {
+      M.clear(holder).append(M.sortable(renderEvidenceRows(M.el, rows), rows, COLS, { state: sort, before }));
+      more.hidden = rows.length >= total;
+      more.textContent = "More (" + (total - rows.length) + " left)";
+    }
+    const some = await page(200);
+    if (some && sort.by) await rest();     // the sort chosen on another model's Evidence holds here too
+    if (bad.hidden || rows.length) draw(); else more.hidden = true;
+    box.append(holder, bad, more);     // 0.28.1 (browser pass): after the first page, so the tab's lens shows while it reads
   }
 
   const out = { renderEvidenceRows };

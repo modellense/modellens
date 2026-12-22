@@ -274,7 +274,7 @@
     return ns.intensity;
   }
   function intensityField(id, onchange) {
-    return M.el("div", { class: "field" }, M.el("label", { for: id, text: "--intensity N" }),
+    return M.el("div", { class: "field" }, M.el("label", { for: id + "-range", text: "--intensity N" }),
       M.intensity.node(M.el, { id, value: pageIntensity(), onchange: (n) => { ns.intensity = n; if (onchange) onchange(n); } }));
   }
   const W = () => M.widgets;
@@ -534,7 +534,8 @@
   // (a keyed part is always planned first). 0.40.0 (core 0.60.0, check ladder): no Use my key or Chat check switch: every
   // part runs the anonymous checks; a tick binds MODELLENS_API_KEY to that host for good (`mll keys bind`, the stored
   // consent), an untick unbinds it; vendor variables need no tick (their own hosts only)
-  const pa = { keyed: true, chat: false, hosts: new Set(), doc: null, done: new Set(), seq: 0, find: "" };
+  const pa = { keyed: true, chat: false, hosts: new Set(), doc: null, done: new Set(), seq: 0, find: "",
+               sortP: { by: null }, sortH: { by: null }, sortD: { by: null } };      // the three tables' header sorts
   function probeAllForm() {
     const el = M.el;
     const out = el("div", { class: "probe-all-out" });
@@ -575,7 +576,8 @@
       const head = el("tr", {}, el("th", { text: "Key" }), el("th", { text: "Host" }), el("th", { class: "num", text: "Profiles" }));
       hostsBox.append(el("div", { class: "pa-host-box" },
         el("div", { class: "pa-host-head" }, tickAllSw, el("span", { class: "muted small", text: pa.hosts.size + " of " + kh.length + " ticked" })),
-        el("table", { class: "pa-host-table" }, el("thead", {}, head), el("tbody", {}, rows))));
+        M.sortable(el("table", { class: "pa-host-table" }, el("thead", {}, head), el("tbody", {}, rows)), kh,
+          [{ desc: true, get: (h) => (pa.hosts.has(h.origin) ? 1 : 0) }, (h) => h.origin, { desc: true, get: (h) => h.profiles }], { state: pa.sortH })));
     }
     function paintParts() {
       M.clear(out);
@@ -591,10 +593,11 @@
         out.append(el("details", { class: "pa-dups" },
           el("summary", { text: n + (n === 1 ? " duplicate skipped" : " duplicates skipped") }),
           el("p", { class: "muted small" }, "Why they are skipped and how to remove them", M.helpTip(el, DUP_HELP)),
-          M.evTable(el, el("tr", {}, ["Skipped", "Location", "Model", "Same target as", "Location"].map((t) => el("th", { text: t }))),
+          M.sortable(M.evTable(el, el("tr", {}, ["Skipped", "Location", "Model", "Same target as", "Location"].map((t) => el("th", { text: t }))),
             dl.map((x) => el("tr", {}, el("td", {}, el("code", { text: M.show(x.id, 12) })), M.longCell(el, M.show(x.location, 300)),
                                      el("td", { text: x.model ? M.show(x.model, 120) : "-" }),
                                      el("td", {}, el("code", { text: M.show(x.kept, 12) })), M.longCell(el, M.show(x.kept_location, 300))))),
+            dl, [(x) => x.id, (x) => x.location, (x) => x.model, (x) => x.kept, (x) => x.kept_location], { state: pa.sortD }),
           M.showDuplicates ? el("p", {}, el("button", { type: "button", class: "small-btn", text: "Show them in the Models list",
                                                         title: "the Duplicates filter: Deduplicate all runs the removal dry run first", onclick: () => M.showDuplicates() })) : null));
       }
@@ -626,7 +629,8 @@
                           if (M.saveOffer) M.saveOffer(paOffer, ""); } });     // 0.41.0 (review M4)
         return tr;
       });
-      const table = M.evTable(el, head, rows);
+      const table = M.sortable(M.evTable(el, head, rows), d.parts, [(p) => p.n, (p) => (p.kind === "keyed" ? "key " + (p.key_var || "") : "anonymous checks"),
+        (p) => p.style, (p) => partHosts(p), { desc: true, get: (p) => p.count }, { desc: true, get: (p) => p.with_model }, null], { state: pa.sortP });
       const applyFind = () => {
         pa.find = find.value;
         const hits = findHosts(d.parts, find.value);

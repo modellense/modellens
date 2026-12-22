@@ -76,7 +76,10 @@
   }
 
   // ---------------------------------------------------------------- the view (browser only)
-  const st = { doc: null, q: "" };
+  const st = { doc: null, q: "", sort: { by: null } };       // one sort for every folder's table
+  const ENTROPY_RANK = { high: 2, "not high": 1, unknown: 0 };
+  const SORT_COLS = [(r) => r.name, (r) => r.format, { desc: true, get: (r) => ENTROPY_RANK[r.entropy] }, { desc: true, get: (r) => r.size },
+                     (r) => r.sha256, null];
   function copy(t) { if (root.navigator && root.navigator.clipboard) root.navigator.clipboard.writeText(String(t)); }
 
   function renderOpaque(out, doc, q, home) {
@@ -87,6 +90,7 @@
     if (!all.length) { out.append(el("p", { class: "muted", text: EMPTY })); return; }
     const rows = opaqueFilter(all, q);
     out.append(el("p", { id: "op-count", class: "muted", text: opaqueCounts(rows) + (rows.length < all.length ? " (of " + all.length + ")" : "") }));
+    const tables = [];
     for (const g of opaqueGroups(rows)) {
       const body = el("tbody");
       for (const r of g.rows) {
@@ -100,12 +104,15 @@
                                        onclick: () => copy(r.sha256), text: "⧉" }) : null),
           el("td", {}, M.onMapLink(el, r.id))));
       }
-      out.append(el("section", { class: "op-group" },
-        el("h4", { title: g.folder, text: M.show(M.homePath(g.folder, home), 300) + " (" + g.rows.length + ")" }),
-        el("table", { class: "op-table" },
+      const table = el("table", { class: "op-table" },
           el("thead", {}, el("tr", {}, ["Name", "Format", "Entropy (first 64 KiB)", "Size", "SHA-256", "Actions"].map((t) => el("th", { text: t })))),
-          body)));
+          body);
+      tables.push([table, g.rows]);
+      out.append(el("section", { class: "op-group" },
+        el("h4", { title: g.folder, text: M.show(M.homePath(g.folder, home), 300) + " (" + g.rows.length + ")" }), table));
     }
+    const group = [];                          // a press sorts inside every folder
+    for (const [t, rs] of tables) M.sortable(t, rs, SORT_COLS, { state: st.sort, group });
   }
 
   async function load(box) {

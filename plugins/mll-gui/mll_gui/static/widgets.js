@@ -108,18 +108,20 @@
     if (typeof node.dispatchEvent === "function" && typeof Event === "function") node.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
-  // id = the wrapper's id (Advanced reads "f-<name>" from it); label names the option for the range/box
+  // id = the wrapper's id (Advanced reads "f-<name>" from it); label names the option for the range/box;
+  // spec.start = a value already chosen (shown and touched), ↺ still returns to spec.def
   function sliderNode(h, id, spec, label) {
-    const start = spec.def !== null && spec.def >= spec.min && spec.def <= spec.max ? spec.def : spec.min;
-    const wrap = h("div", { class: "slider", id, "data-slider": "1", "data-touched": "0", role: "group", "aria-label": label },
+    const chosen = typeof spec.start === "number" && spec.start !== spec.def;
+    const start = chosen ? spec.start : spec.def !== null && spec.def >= spec.min && spec.def <= spec.max ? spec.def : spec.min;
+    const wrap = h("div", { class: "slider", id, "data-slider": "1", "data-touched": chosen ? "1" : "0", role: "group", "aria-label": label },
       h("input", { type: "range", id: id + "-range", min: String(spec.min), max: String(spec.max), step: String(spec.step), value: String(start),
                    "aria-label": label + " (slider)",
                    oninput: (ev) => { const w = ev.currentTarget.parentNode; w.setAttribute("data-touched", "1"); paintSlider(w, spec); } }),
-      h("output", { class: "sl-out", for: id + "-range", text: sliderText(spec, { touched: false }) }),
+      h("output", { class: "sl-out", for: id + "-range", text: sliderText(spec, { touched: chosen, range: start }) }),
       h("input", { type: "number", id: id + "-box", class: "sl-box", min: String(spec.boxMin), max: spec.boxMax === null ? undefined : String(spec.boxMax),
                    step: spec.boxStep, placeholder: "exact", "aria-label": label + " (exact value; wins over the slider)",
                    oninput: (ev) => paintSlider(ev.currentTarget.parentNode, spec) }),
-      h("button", { type: "button", class: "tiny-btn sl-reset", text: "↺", title: "back to the default (the option is not sent)",
+      h("button", { type: "button", class: "tiny-btn sl-reset", text: "↺", title: spec.resetTitle || "back to the default (the option is not sent)",
                     "aria-label": "reset " + label + " to the default", onclick: (ev) => resetSlider(ev.currentTarget.parentNode, spec) }));
     return wrap;
   }
@@ -215,7 +217,7 @@
   }
 
   const out = { HOST_INTERVAL, switchNode, switchKeeps, isOn, setOn, toggleSwitch, sliderSpec, sliderValue, sliderText, sliderNode, readSlider,
-                setSlider, resetSlider, fsUrl, fsRows, fsFooter, sizeText, browsePane, pathField, FS_HINT };
+                setSlider, resetSlider, paintSlider, fsUrl, fsRows, fsFooter, sizeText, browsePane, pathField, FS_HINT };
   M.widgets = out;
   if (typeof module !== "undefined") module.exports = out;
 })(typeof window !== "undefined" ? window : globalThis);

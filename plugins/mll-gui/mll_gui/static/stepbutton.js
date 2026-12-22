@@ -287,9 +287,9 @@
         if (drawn !== f.view) {
           drawn = f.view;
           M.clear(planBox);
-          if (drawn) planBox.append(el("p", { text: M.show(planSentence(drawn), 600) }),
+          if (drawn) planBox.append(...[el("p", { text: M.show(planSentence(drawn), 600) }),
             el("details", {}, el("summary", { text: "Full plan" }), M.advanced.planEntryNodes(el, drawn)),
-            o.inline.cancel ? el("button", { type: "button", class: "small-btn", text: "Cancel", title: "Nothing is sent", onclick: () => { flow.stale(); btn.focus({ preventScroll: true }); } }) : null);
+            o.inline.cancel ? [el("button", { type: "button", class: "small-btn", text: "Cancel", title: "Nothing is sent", onclick: () => { flow.stale(); btn.focus({ preventScroll: true }); } })] : []].flat());
         }
         planBox.hidden = !drawn;
         msg.hidden = !f.msg;
@@ -436,8 +436,8 @@
       a.x = el("span", { class: "ra-end" }, el("button", { type: "button", class: "ra-more", "aria-label": "Close: " + spec.name, title: "Close; nothing more is sent", text: "✕", onclick: () => { if (!busy(a)) close(spec.key, true); } }));
       a.tr = el("tr", { class: "ra-detail" }, el("td", { colspan: String(tr.children.length) }, el("div", { class: "ra-panel" },
         probe ? el("p", { class: "ra-head", text: "Probe " + spec.name }) : null,
-        ctl ? el("div", { class: "field" }, el("label", { for: o.id + "-int", text: "--intensity N" }), ctl) : null, detail)));
-      const vals = ctl ? () => M.intensity.withLevel(values, M.intensity.read(ctl.querySelector("select"))) : () => values;
+        ctl ? el("div", { class: "field" }, el("label", { for: o.id + "-int-range", text: "--intensity N" }), ctl) : null, detail)));
+      const vals = ctl ? () => M.intensity.withLevel(values, M.intensity.read(ctl)) : () => values;
       a.c = plan(a.host, { path: probe ? ["probe"] : spec.main.path, values: vals, ownIntensity: Boolean(ctl), watch: ctl ? [ctl] : [],
                            name: (probe ? "Probe " : spec.main.text + " ") + spec.name, inline: { detail }, onDone: (d) => finished(spec.key, kind, d) });
       const esc = (ev) => { if (ev.key === "Escape" && !busy(a)) { ev.preventDefault(); ev.stopPropagation(); close(spec.key, true); } };

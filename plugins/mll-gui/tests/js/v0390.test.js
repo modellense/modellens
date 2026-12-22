@@ -21,7 +21,7 @@ const flat = (n, out = []) => { if (n && typeof n === "object") { out.push(n); f
 test("AT1 the levels: every level 0-9 has a text; level 2 names the API routes and the WebSocket handshake", () => {
   for (let n = 0; n <= 9; n++) {
     assert.ok(I.levelText(n).length > 20, "level " + n);
-    assert.match(I.optionLabel(n), new RegExp("^" + n + "\\b"));
+    assert.ok(I.shortText(n));
   }
   // 0.39.1 (core 0.60.0's ladder): 0 runs every check, 1-9 are the same as 0 for now (reserved)
   assert.match(I.levelText(0), /default/i);
@@ -66,16 +66,15 @@ test("AT1 formValue and withDefault: 0 is never sent; a set value or another com
   assert.strictEqual(I.withDefault(["probe"], null, s2), null);
 });
 
-test("AT1 the control: one select 0-9, each option's title is its level text, the hint says the chosen one", () => {
-  const n = I.node(h, { id: "x-int", value: 2 });
-  const all = flat(n);
-  const sel = all.find((x) => x.tag === "select");
-  assert.strictEqual(sel.props.id, "x-int");
-  const opts = all.filter((x) => x.tag === "option");
-  assert.deepStrictEqual(opts.map((o) => o.props.value), ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]);
-  opts.forEach((o, i) => assert.strictEqual(o.props.title, I.levelText(i)));
-  assert.strictEqual(opts.find((o) => o.props.selected).props.value, "2");
-  assert.strictEqual(sel.props.title, I.levelText(2));
+test("AT1 the control: the shared slider 0-9 with the level in words, its text behind the ?", () => {
+  const all = flat(I.node(h, { id: "x-int", value: 2, def: 0 }));
+  assert.ok(!all.some((x) => x.tag === "select"));
+  const sl = all.find((x) => x.props && x.props["data-slider"] === "1");
+  assert.strictEqual(sl.props.id, "x-int");
+  const range = all.find((x) => x.tag === "input" && x.props.type === "range");
+  assert.deepStrictEqual([range.props.id, range.props.min, range.props.max, range.props.step, range.props.value], ["x-int-range", "0", "9", "1", "2"]);
+  assert.strictEqual(all.find((x) => x.tag === "output").props.text, "2");
+  assert.strictEqual(all.find((x) => x.props && /int-words/.test(x.props.class || "")).props.text, I.shortText(2));
   assert.ok(all.some((x) => x.props && x.props.class && /int-hint/.test(x.props.class) && /same as 0 for now/.test(JSON.stringify(x))));   // 0.39.1: level 2 = 0 for now
 });
 
@@ -117,7 +116,7 @@ test("AT4 the plan entry names the intensity only when the reply carries one", (
   assert.ok(!without.some((x) => x.props && x.props.class && /int-line/.test(x.props.class)));
 });
 
-test("AT5 Commands: probe's --intensity is the shared control with the Options default; drift's stays a slider", () => {
+test("AT5 Commands: probe's --intensity is the shared control with the Options default; drift's is the plain slider", () => {
   const A = M.advanced;
   assert.strictEqual(typeof A.isProbeIntensity, "function");
   assert.ok(A.isProbeIntensity(["probe"], { name: "intensity" }));
@@ -149,8 +148,8 @@ test("0.39.1 ladder: two bands; level 0 names the cost and the families; option 
   assert.match(I.levelText(0), /--no-key/);
   assert.match(I.levelText(0), /empty chat/);
   assert.match(I.levelText(0), /ollama/);
-  assert.match(I.optionLabel(0), /^0 · every check/);
-  assert.match(I.optionLabel(8), /^8 · same as 0/);
+  assert.match(I.shortText(0), /^every check$/);
+  assert.match(I.shortText(8), /^same as 0/);
 });
 
 test("0.39.1 ladder: the Options default no longer decides Run now (the level sends nothing more)", () => {

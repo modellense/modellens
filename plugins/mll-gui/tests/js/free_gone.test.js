@@ -24,5 +24,5 @@ test("a gone offer is never labelled Free; a current one is", () => {
 
 test("the view starts with them shown", () => {
   const src = fs.readFileSync(path.join(__dirname, "../../mll_gui/static/free.js"), "utf8");
-  assert.match(src, /source: "", showGone: true,/);
+  assert.match(src, /source: "", showGone: true \}/);
 });

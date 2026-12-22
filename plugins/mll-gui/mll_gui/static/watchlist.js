@@ -85,14 +85,22 @@
     return { key: "id " + (id || str(r.endpoint)), name: M.show(str(r.name) || id || "", 80), main: null, link: M.onMapLink(h, id),
              probe: id ? M.savedProbe(id, rowOf) : null, items: [] };
   }
+  function shownAs(r, rowOf) {
+    const id = !isListing(r) && M.isModelId(r.id) ? r.id : null, cm = id && typeof rowOf === "function" ? rowOf(id) : null;
+    return M.displayName(Object.assign({}, cm || {}, { name: str(r.name) }), str(r.id) || "-");
+  }
+  // what each header sorts by (sorttable.js), in the table's order
+  function watchSort(rowOf) {
+    return [(r) => M.nameText(shownAs(r, rowOf), 300), (r) => str(r.kind), (r) => list(r.categories).join(", "),
+            { desc: true, get: (r) => r.confidence }, { desc: true, get: (r) => str(r.date).slice(0, 10) }, (r) => whyLines(r)[0], null];
+  }
   function renderWatchlist(h, rows, rowOf, keySet) {
     const head = ["Model", "Kind", "Categories", "Confidence", "Date", "Why", "Actions"];
     return M.evTable(h, h("tr", {}, head.map((t) => h("th", { text: t }))),
       list(rows).filter((r) => r && typeof r === "object").map((r, i) => {
         const listing = isListing(r);
         const id = !listing && M.isModelId(r.id) ? r.id : null;
-        const cm = id && typeof rowOf === "function" ? rowOf(id) : null;
-        const dn = M.displayName(Object.assign({}, cm || {}, { name: str(r.name) }), str(r.id) || "-");
+        const dn = shownAs(r, rowOf);
         const name = M.nameText(dn, 300);
         const nameAttrs = dn.label ? { class: "name-label", title: M.show(dn.title, 400) } : {};
         return h("tr", {},
@@ -182,7 +190,7 @@
   }
 
   // ---------------------------------------------------------------- the view (browser only)
-  const st = { ra: null, keySet: undefined, doc: null, as_of: null, note: "", filter: { category: "", kind: "" }, ctx: null, box: null };
+  const st = { ra: null, sort: { by: null }, keySet: undefined, doc: null, as_of: null, note: "", filter: { category: "", kind: "" }, ctx: null, box: null };
 
   async function fetchAll(name) {
     const items = [];
@@ -272,7 +280,7 @@
     out.append(summaryNode(M.el, st.doc, rows.length, showList
       ? (ids) => showList({ except: ids, label: "with no watchlist match" }) : null));
     const rowOf = st.ctx && st.ctx.row, t = renderWatchlist(M.el, rows, rowOf, st.keySet);
-    out.append(t);
+    out.append(M.sortable(t, rows, watchSort(rowOf), { state: st.sort }));
     st.ra.attach(t, rows.map((r) => watchSpec(M.el, r, st.keySet, rowOf)));
     for (const w of list(st.doc.warnings)) out.append(M.el("p", { class: "warn small", text: M.show(w, 400) }));
     out.append(M.el("details", { class: "wl-details" }, M.el("summary", { text: "Rules" }), renderRules(M.el, st.doc.rules)));
@@ -310,7 +318,7 @@
     return load(false);
   }
 
-  const out = { watchSpec, isEndpointRow, endpointLine, watchlistRows, watchlistCategories, whyLines, renderWatchlist, renderRules, listingProbe, summaryLine, summaryNode, profileIds };
+  const out = { watchSort, watchSpec, isEndpointRow, endpointLine, watchlistRows, watchlistCategories, whyLines, renderWatchlist, renderRules, listingProbe, summaryLine, summaryNode, profileIds };
   Object.assign(M, out);
   M.watchlist = { mount, load };
   if (typeof module !== "undefined") module.exports = out;

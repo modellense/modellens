@@ -283,9 +283,9 @@
 
   function renderEndpoints(h, view, f, stats) {
     const o = f || {};
-    const head = h("tr", {}, COLS.map((c) => h("th", {}, h("button", { type: "button", class: "linkish", "data-sort": c.key,
-      "aria-sort": o.sort === c.key ? (o.desc ? "descending" : "ascending") : undefined,
-      text: c.label + (o.sort === c.key ? (o.desc ? " ▼" : " ▲") : "") }))), h("th", { text: "" }));
+    const cur = o.sort ? { key: o.sort, desc: Boolean(o.desc) } : null;
+    const head = h("tr", {}, COLS.map((c) => h("th", { "aria-sort": M.sortDir(cur, c.key) || undefined },
+      M.sortButton(h, c.label, M.sortDir(cur, c.key), { "data-sort": c.key }))), h("th", { text: "" }));
     const body = view.rows.map((r, i) => h("tr", { class: r.local ? "local" : null },
       h("td", {}, h("code", { text: M.show(r.name, 60) }), savedButton(h, r, i)), M.longCell(h, M.show(r.location, 400)),
       h("td", { text: M.show(r.style, 20) }), listedCell(h, r),
@@ -431,7 +431,7 @@
   }
 
   // ---------------------------------------------------------------- the view (browser only)
-  const st = { rows: null, error: null, filter: { q: "", sort: "name", desc: false }, ctx: null, box: null, view: null, pane: null,
+  const st = { sortSaved: { by: null }, rows: null, error: null, filter: { q: "", sort: "name", desc: false }, ctx: null, box: null, view: null, pane: null,
               stats: null, statsMsg: "", statsTable: null,
               sub: "list", strip: null, reading: 0, saving: { running: false, msg: "" },
               next: null, now: null, names: {} };
@@ -1076,7 +1076,16 @@
       const b = ev.target.closest && ev.target.closest("button");
       if (!b) return;
       const s = b.getAttribute("data-sort");
-      if (s) { st.filter.desc = st.filter.sort === s ? !st.filter.desc : false; st.filter.sort = s; paint(); return; }
+      if (s) {                                     // as every other list (sorttable.js); here over all rows, before the cut
+        const n = M.nextSort({ key: st.filter.sort, desc: Boolean(st.filter.desc) }, s, s === "looked") || { key: "name", desc: false };
+        st.filter.sort = n.key;
+        st.filter.desc = n.desc;
+        const sel = M.$("ep-sort");
+        if (sel) sel.value = n.key;
+        paint();
+        M.focusSort(M.$("ep-out"), s);
+        return;
+      }
       const r = view.rows[Number(b.getAttribute("data-i"))];
       if (!r) return;
       if (b.getAttribute("data-act") === "saved") { openSaved(r.location_key, r.name); return; }   // 0.35.0
@@ -1104,6 +1113,7 @@
     st.drawn = rows;
     const se = renderSavedEndpoints(M.el, rows);
     if (se) {
+      M.sortable(se, rows, [(r) => r.location, { desc: true, get: (r) => r.saved }, (r) => (!canSave(r) ? "" : Object.hasOwn(st.names, r.location_key) ? st.names[r.location_key] : r.suggest.name)], { state: st.sortSaved });
       se.querySelectorAll("input.ep-save-name").forEach((n) => {
         const r = rows[Number(n.getAttribute("data-i"))];
         if (Object.hasOwn(st.names, r.location_key)) n.value = st.names[r.location_key];
