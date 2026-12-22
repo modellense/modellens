@@ -46,7 +46,7 @@ def test_a1_store_on_the_checkout_default_fails_the_test(tmp_path):
         from modellens.store import Store
         def test_default_db():
             try:
-                Store("modellens.db")          # cwd = the checkout root: the owner's catalogue
+                Store("modellens.db")          # cwd = the checkout root: a real catalogue
             except Exception:
                 pass                           # swallowed: the guard still fails the test
         def test_fine(tmp_path):

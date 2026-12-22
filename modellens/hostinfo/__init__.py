@@ -340,7 +340,7 @@ def spans(hosts: list[str], known: dict, *, refresh: bool, now: str, base: str |
 
 def tiers(hosts: list[str], known: dict, *, refresh: bool, now: str, base: str | None = None
           ) -> dict[str, tuple[int, int, int]]:
-    """Each stage's maximum split in the order a `--max-requests` cut hands requests out (fix after the owner's real run,
+    """Each stage's maximum split in the order a `--max-requests` cut hands requests out (fix after a real run,
     F2): (1) what every host needs first: the bootstrap files, its DNS lookup, its first address, its first domain name;
     (2) the rest of the base requests: the other addresses, the longer domain names; (3) redirect hops. The three sum to
     `spans`'s maximum."""

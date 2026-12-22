@@ -40,7 +40,7 @@ REDIRECTS = (301, 302, 303, 307, 308)
 KINDS = {"ipv4": "ipv4.json", "ipv6": "ipv6.json", "dns": "dns.json"}
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 CC_RE = re.compile(r"[A-Z]{2}")
-# Fix after the owner's real run (F1): the country names a registry writes in an org's vCard `adr` (ARIN: the last
+# Fix after a real run (F1): the country names a registry writes in an org's vCard `adr` (ARIN: the last
 # component, or the last line of `label`), mapped to ISO 3166 alpha-2; matched after casefold and whitespace folding; any
 # other name = no country (never guessed). ARIN's service region first, then a few common others.
 COUNTRY_NAMES = {

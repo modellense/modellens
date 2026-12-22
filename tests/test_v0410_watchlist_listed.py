@@ -164,7 +164,7 @@ def test_v0630_chat_url_and_base_are_one_endpoint_lists_united(home):
 
 
 def test_v0630_owner_store_newest_short_list_does_not_hide_the_row(home):
-    # the owner's store (2026-12-18): the newest OpenRouter profile held a 1-id list; the cyber id was in older lists
+    # seen in a real store: the newest OpenRouter profile held a 1-id list; the cyber id was in older lists
     lists = [["openai/gpt-5.6-cyber", "x/a", "x/b"], ["openai/gpt-5.6-cyber", "x/a"], ["seed/mini"]]
     ats = ["2026-12-10T00:00:00+00:00", "2026-12-14T00:00:00+00:00", "2026-12-15T00:00:00+00:00"]
     profs = [_profile(ids, model=f"m{i}", at=at) for i, (ids, at) in enumerate(zip(lists, ats))]

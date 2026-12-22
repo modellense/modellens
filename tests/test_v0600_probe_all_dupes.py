@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
 """v0.60.0 (owner report 2026-12-10): Probe all never writes two lines the `--targets` reader treats as one
-target. The owner's catalogue held `…/api/gateway/chat/completions` and `…/api/gateway/` without a model: one target
+target. A real catalogue held `…/api/gateway/chat/completions` and `…/api/gateway/` without a model: one target
 once the CLI cuts the chat path (`endpoint.chat_url_base`), so the part was refused ("Lines 213 and 248 name the same
 target"). Pure reads; nothing is sent."""
 from __future__ import annotations

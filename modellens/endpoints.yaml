@@ -7,7 +7,7 @@
 # v0.27.0: `kind` (storefront, the default, or router) is what a provider link from this entry says (`mll provider`).
 # v0.41.0: the last 113 entries come from the owner's list of 2026-11-29 and are not verified (facts: base URL only;
 # `docs` is optional and they have none). After them: berget, added at (after v0.41.1;
-# from the owner's .mll_urls.txt; not verified). v0.43.0: pollinations and llm7 (anonymous chat, a key
+# from a further list of base URLs; not verified). v0.43.0: pollinations and llm7 (anonymous chat, a key
 # raises limits; not verified). A remote `auth: none` entry named by NAME never gets the key (probe its URL to send one).
 # v0.60.1 (2026-12-14): the last 79 entries come from the default base URLs shipped by LiteLLM 1.113.4 (LL),
 # @lobehub/chat 1.143.3 (LH), @mariozechner/pi-ai 0.73.1 (PI), @cherrystudio/ai-core 2.6.4 (CS) and token.js 0.7.1, plus

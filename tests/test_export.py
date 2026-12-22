@@ -624,7 +624,7 @@ def _case_insensitive(folder: Path) -> bool:
 @pytest.mark.parametrize("suffix", ["", "-wal", "-shm", "-journal", "-WAL"])
 @pytest.mark.parametrize("overwrite", [False, True])
 def test_r1_case_variant_of_the_catalogue_is_refused(catalogue, tmp_path, suffix, overwrite):
-    """R1: on case-insensitive APFS (this Mac's default volume) `CAT.DB --overwrite` named the open catalogue; a
+    """R1: on case-insensitive APFS (the macOS default) `CAT.DB --overwrite` named the open catalogue; a
     realpath string compare missed it. Skipped only on a case-sensitive volume."""
     lens, _ = catalogue
     if not _case_insensitive(tmp_path):

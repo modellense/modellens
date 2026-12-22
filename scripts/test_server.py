@@ -4,7 +4,7 @@
 """Local chat API with known-truth deployments, for field trials (dev-only, v0.11.0; from the PoC's serve.py).
 
     uv run python scripts/test_server.py --backend stub [--mode drift]
-    MODELLENS_FIELD_POC_HF=/tmp/playground/hf <python with torch+transformers> scripts/test_server.py --backend hf
+    MODELLENS_FIELD_POC_HF=<HF_HOME folder> <python with torch+transformers> scripts/test_server.py --backend hf
 
 Binds 127.0.0.1 only (there is no host option) on a free port and prints `PORT <n>` on stdout. Stop it with
 SIGTERM/SIGINT. Limits: --max-requests (then 429), 8 messages of at most 4096 characters, max_tokens <= 64, n=1
@@ -1845,7 +1845,8 @@ def deployments_for(repos: list[str]) -> dict[str, dict[str, Any]]:
 
 
 def make_hf_app(max_requests: int = 2000, repos: list[str] | None = None, seed: int = 0, device: str = "auto"):
-    hf_home = os.environ.get("MODELLENS_FIELD_POC_HF", "/tmp/playground/hf")
+    hf_home = (os.environ.get("MODELLENS_FIELD_POC_HF") or os.environ.get("HF_HOME")
+               or os.path.join(os.path.expanduser("~"), ".cache", "huggingface"))
     os.environ["HF_HOME"] = hf_home
     os.environ["HF_HUB_OFFLINE"] = "1"          # before transformers is imported
     os.environ["TRANSFORMERS_OFFLINE"] = "1"

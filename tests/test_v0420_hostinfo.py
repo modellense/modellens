@@ -630,7 +630,7 @@ def test_m5_test_variables_warned_once_and_named_by_doctor(env, monkeypatch):
     assert hostinfo.OVERRIDE_ENV not in q.stderr
 
 
-# ================================================================ fix after the owner's real run (F1-F3, 2026-11-29)
+# ================================================================ fix after a real run (F1-F3, 2026-11-29)
 STREET, CITY, POSTCODE = "77 Synthetic Avenue", "Testville", "Z9Z 9Z9"     # SYNTHETIC; never stored or printed
 
 
@@ -727,7 +727,7 @@ def test_f1_old_store_without_the_column_is_upgraded(env):
 
 
 def test_f2_cut_hands_hops_out_last():
-    """The owner's run: two 3-label hosts, cap 12 = bootstrap 3, dns 2, then one address and one domain per host before
+    """A real run: two 3-label hosts, cap 12 = bootstrap 3, dns 2, then one address and one domain per host before
     the other addresses, hops last."""
     hosts = ["api.openai.example", "api.mistral.example"]
     sp = hostinfo.spans(hosts, {}, refresh=False, now=hostinfo.now_iso(), base=hostinfo.BOOTSTRAP_URL)

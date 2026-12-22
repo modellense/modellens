@@ -4,8 +4,8 @@
 
     uv run python scripts/make_world_asset.py [--check] [--out FILE]
 
-Reads `ne_110m_admin_0_countries.geojson` from `$MODELLENS_NATURALEARTH_DIR` (default `~/.cache/mll-naturalearth/`, the
-owner-approved download of 2026-12-05; never fetched by this script) and refuses it unless its SHA-256 equals
+Reads `ne_110m_admin_0_countries.geojson` from `$MODELLENS_NATURALEARTH_DIR` (default `~/.cache/mll-naturalearth/`, a
+copy downloaded beforehand; never fetched by this script) and refuses it unless its SHA-256 equals
 SOURCE_SHA256. Per feature: the code `ISO_A2_EH` (blank or `-99` left out, by name), the name `NAME`, every ring
 projected with Equal Earth, scaled to the viewBox `0 0 1000 487`, simplified (Douglas-Peucker, 0.6 units), rounded to
 0.1, the closing point dropped (`Z` closes the ring), rings with fewer than three points dropped. Antarctica (`AQ`) is

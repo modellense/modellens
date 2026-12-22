@@ -147,7 +147,7 @@ def test_overlap_guard_warns_and_reports_missing(lens, tmp_path):
 # ------------------------------------------------------------------ local HF runner
 
 @pytest.mark.skipif(__import__("importlib.util").util.find_spec("torch") is not None,
-                    reason="checks the behaviour when torch is NOT installed (v0.7.0 field trial on macOS)")
+                    reason="checks the behaviour when torch is NOT installed")
 def test_local_runner_unavailable_without_torch(tmp_path, monkeypatch):
     monkeypatch.delenv("MODELLENS_PYTHON", raising=False)
     ev = LocalHFEvaluator(str(tmp_path))

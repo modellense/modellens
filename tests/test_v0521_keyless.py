@@ -75,7 +75,7 @@ E = Evidence
 
 
 def e7d8_evidence(model=MODEL):
-    """The owner's profile: keyless recon plus keyed-stage items from a later keyed drift."""
+    """A profile seen in use: keyless recon plus keyed-stage items from a later keyed drift."""
     return [E(field="deployment.available_models", value=[model], confidence=0.9, source="keyless:GET /models"),
             E(field="deployment.recon", value="keyless", confidence=0.9, source="keyless:recon"),
             E(field="deployment.auth", value="public listing", confidence=0.8, source="keyless:auth"),

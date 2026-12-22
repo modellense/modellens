@@ -583,7 +583,7 @@ def endpoint_rows(profiles: Iterable[ModelProfile], rules: dict, category: str |
     `name` = `endpoint` = the base (`endpoint.base_of` of the newest listing profile's location, cleaned), `profiles` = the
     stored endpoint profiles at that base. Per category, the date and source are those of the newest profile that lists a
     matching id. The ids any of them probed or names are left out (their own rows say it). United, not the newest list
-    alone: one profile's list can be short (the owner's store, 2026-12-18: the newest OpenRouter profile held 1 id)."""
+    alone: one profile's list can be short (seen in a real store: the newest OpenRouter profile held 1 id)."""
     from .detectors.endpoint import base_key, base_of
     ks = tuple(keys)
     runs = compile_rules(rules) if runs is None else runs
