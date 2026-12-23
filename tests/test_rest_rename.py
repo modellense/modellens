@@ -33,7 +33,14 @@ def test_routes_answer_as_in_v0220(tmp_path):
     # v0.40.0 (review m2): the second, identical correction changes nothing, so it saves no history row
     deleted = "DELETE /models/{id} [exact]"
     assert now[deleted]["body"] == {**then[deleted]["body"], "history": then[deleted]["body"]["history"] - 1}
-    assert [k for k in then if k not in changed | {deleted} and now[k] != then[k]] == []
+    # mll-modify 0.2.0: the modifiers list gains `abliterate` (it applies to this llama folder); the rest is 0.22.0's
+    listed = {"GET /models/{id}/modifiers [exact]", "GET /models/{id}/modifiers [encoded]"}
+    for k in listed:
+        mods = now[k]["body"]["modifiers"]
+        assert [m["name"] for m in mods if m["name"] == "abliterate"] == ["abliterate"]
+        assert {**now[k], "body": {**now[k]["body"], "modifiers": [m for m in mods if m["name"] != "abliterate"]}} \
+            == then[k]
+    assert [k for k in then if k not in changed | {deleted} | listed and now[k] != then[k]] == []
     for k in changed:
         new, old = now[k]["body"], then[k]["body"]
         assert now[k].get("status", 200) == then[k].get("status", 200)

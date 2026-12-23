@@ -779,6 +779,10 @@ class Workbench:
         with self.lock:
             missing = bool(parent) and self.store.get(parent) is None
             children = self.store.removal_children(pid)
+            for c in children:      # 0.56.0: each child's modifier (the Original | Abliterated switch)
+                cp = self.store.get(c["id"])
+                c["modifier"] = cp.get("lineage.modifier") if cp is not None else None
+                c["created_at"] = cp.created_at if cp is not None else None
         t = p.target
         return {"model_id": p.id, "kind": t.kind, "location": clean_location(t.location), "model_hint": t.model_hint,
                 "api_style": t.api_style, "name": p.get("identity.name"), "family": p.get("identity.family"),
@@ -787,7 +791,8 @@ class Workbench:
                                             if f["field"].startswith("deployment.")},
                 "lineage": {"parent_model_id": parent, "parent_field": pfield, "parent_missing": missing,
                             "status": p.get("lineage.status"), "modifier": p.get("lineage.modifier"),
-                            "children": [{"model_id": c["id"], "field": c["field"]} for c in children]},
+                            "children": [{"model_id": c["id"], "field": c["field"], "modifier": c.get("modifier"),
+                                          "created_at": c.get("created_at")} for c in children]},
                 "evidence_count": len(p.evidence),
                 **({"display_label": lab} if (lab := display_label(p)) else {}),
                 **({"display_id": did} if (did := display_id(p)) else {}),

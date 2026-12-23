@@ -30,7 +30,9 @@
         input = h("input", { type: "text", id, placeholder: s.default === null || s.default === undefined ? "" :
                              M.show(s.default, 200) });
       }
-      const range = [s.min !== undefined ? "≥ " + s.min : "", s.max !== undefined ? "≤ " + s.max : ""].filter(Boolean).join(" ");
+      const range = [s.min !== undefined ? "≥ " + s.min : "", s.exclusive_min !== undefined ? "> " + s.exclusive_min : "",
+                     s.max !== undefined ? "≤ " + s.max : "", s.exclusive_max !== undefined ? "< " + s.exclusive_max : ""]
+        .filter(Boolean).join(" ");
       rows.push(h("div", { class: "form-row" }, h("label", { for: id, text: M.show(k, 80) + (s.required ? " *" : "") }), input,
         h("div", { class: "help", text: [t.join(" | "), range, M.show(s.help, 600)].filter(Boolean).join(" · ") })));
     }
@@ -83,7 +85,119 @@
       kv(h, d.plan, 0),
       (d.unknown_params || []).length ? h("p", { class: "warn", text: "unknown params (passed through as on the CLI): " +
         (d.unknown_params || []).map((x) => M.show(x, 60)).join(", ") }) : null,
-      h("p", { class: "muted", text: "plan sha256 " + M.show(d.plan_sha256, 80) }));
+      h("p", { class: "muted", text: "plan sha256 " + M.show(d.plan_sha256, 80) }),
+      renderStatsBefore(h, obj(d.stats) && d.stats.before));
+  }
+
+  // ---------------------------------------------------------------- 0.56.0 (mll-modify 0.2.0): statistics
+  // Numbers only, from the CLI's documents: `stats.before` (dry run), `result.stats` (apply; abliterate always, other
+  // modifiers with mll modify --stats) and the profile field `modify.stats` (Overview). Text only through h()/textContent.
+  function num(x, digits) {
+    return typeof x === "number" && isFinite(x) ? String(Number(x.toPrecision(digits || 4))) : "n/a";
+  }
+  function secs(x) { return typeof x === "number" && isFinite(x) ? x.toFixed(1) + " s" : "n/a"; }
+  function bytes(x) {
+    if (typeof x !== "number" || !isFinite(x) || x < 0) return "n/a";
+    const u = ["B", "KB", "MB", "GB", "TB"];
+    let i = 0;
+    while (x >= 1024 && i < u.length - 1) { x /= 1024; i++; }
+    return (i ? x.toFixed(1) : String(Math.round(x))) + " " + u[i];
+  }
+  function obj(x) { return x !== null && typeof x === "object" && !Array.isArray(x) ? x : null; }
+
+  function statsBeforeRows(before) {
+    const b = obj(before);
+    if (!b) return [];
+    const m = obj(b.model) || {};
+    const rows = [["model", [M.show(m.architecture || "?", 40), (m.layers ?? "?") + " layers", "hidden " + (m.hidden_size ?? "?"),
+                             num(m.parameters, 6) + " parameters", (m.tensors ?? "?") + " tensors", bytes(m.bytes)].join(" · ")]];
+    const sc = obj(m.in_scope);
+    if (sc) rows.push(["in scope", (sc.tensors ?? "?") + " tensors · " + num(sc.parameters, 6) + " parameters · " + bytes(sc.bytes)]);
+    const a = obj(b.abliterate);
+    if (a) rows.push(["abliterate", "analysed layers " + M.show((a.analysed_layers || a.candidate_layers || []).join(", "), 200) + " · trials " +
+                      M.show(a.trials, 10) + " · max_kl " + num(a.max_kl) + " · min_drop " + num(a.min_drop) +
+                      (a.max_kl_prompt !== undefined ? " · max_kl_prompt " + num(a.max_kl_prompt) : "") +
+                      (a.max_kl_prompt_share !== undefined ? " · share " + num(a.max_kl_prompt_share) : "") +
+                      (a.max_kl_ceiling !== undefined ? " · ceiling " + num(a.max_kl_ceiling) : "") +
+                      (a.position !== undefined ? " · position " + M.show(a.position, 20) : "") +
+                      (a.max_refusal !== undefined ? " · max_refusal " + num(a.max_refusal) : "")]);
+    const pl = obj(b.plan);
+    if (pl) rows.push(["plan", Object.entries(pl).map(([k, v]) => M.show(k, 40) + " " + num(v, 6)).join(" · ")]);
+    return rows;
+  }
+
+  function renderStatsBefore(h, before) {
+    const rows = statsBeforeRows(before);
+    if (!rows.length) return null;
+    return h("div", { class: "panel stats" }, h("h4", { text: "Statistics before (headers and config only)" }),
+      h("table", {}, rows.map(([k, v]) => h("tr", {}, h("th", { text: k }), h("td", { text: v })))));
+  }
+
+  function statsRunLine(run) {
+    const r = obj(run) || {};
+    const ph = (Array.isArray(r.phases) ? r.phases : []).map((p) => M.show(p && p.name, 40) + " " + secs(p && p.seconds)).join(", ");
+    const mem = obj(r.memory) || {};
+    return [secs(r.total_seconds) + (ph ? " (" + ph + ")" : ""), r.device ? "device " + M.show(r.device, 20) : "",
+            r.dtype ? "dtype " + M.show(r.dtype, 20) : "", "worker peak " + bytes(mem.worker_peak_bytes),
+            "parent max RSS " + bytes(mem.parent_max_rss_bytes)].filter(Boolean).join(" · ");
+  }
+
+  function effectRows(eff) {
+    const e = obj(eff);
+    if (!e) return [];
+    return Object.entries(obj(e.metrics) || {}).map(([k, x]) => {
+      const ci = Array.isArray(x && x.ci95) ? " CI [" + num(x.ci95[0], 3) + ", " + num(x.ci95[1], 3) + "]" : "";
+      return [M.show(k, 60), M.pct(x && x.before) + " → " + M.pct(x && x.after), "Δ " + num(x && x.delta, 3) + ci,
+              M.show(x && x.verdict, 30)];
+    });
+  }
+
+  function renderModifyStats(h, s) {
+    const d = obj(s);
+    if (!d) return null;
+    const kids = [h("h4", { text: "Statistics (" + M.show(d.modifier, 40) + ")" }), h("p", { class: "small", text: "run: " + statsRunLine(d.run) })];
+    const w = obj(d.weights);
+    if (w) {
+      const t = obj(w.totals) || {};
+      kids.push(h("p", { class: "small", text: "weights: " + (t.tensors ?? 0) + " tensor(s) in " + (t.layers ?? 0) + " layer(s); norm " +
+        num(t.norm_before) + " → " + num(t.norm_after) + " (relative change " + num(t.relative_change) + "); max |Δ| " + num(t.max_abs_delta) }));
+      const mods = Object.entries(obj(w.by_module) || {});
+      if (mods.length) kids.push(h("table", { class: "small" }, h("tr", {}, ["module", "tensors", "relative change", "max |Δ|"].map((x) => h("th", { text: x }))),
+        mods.map(([k, g]) => h("tr", {}, h("td", { text: M.show(k, 40) }), h("td", { text: M.show(g && g.tensors, 10) }),
+          h("td", { text: num(g && g.relative_change) }), h("td", { text: num(g && g.max_abs_delta) })))));
+      if (w.tensors_cut) kids.push(h("p", { class: "muted small", text: (w.tensors || []).length + " of " + M.show(w.tensors_total, 10) + " tensor rows kept; totals cover all" }));
+    }
+    const er = effectRows(d.effect);
+    if (er.length) {
+      kids.push(h("p", { class: "small", text: "effect (gate " + M.show(d.effect.verdict, 20) + ", " + M.show(d.effect.items, 10) + " items): before → after" }),
+        h("table", { class: "small" }, er.map((r) => h("tr", {}, r.map((c) => h("td", { text: c }))))));
+    }
+    return h("div", { class: "panel stats" }, kids);
+  }
+
+  // the profile field `modify.stats` (compact): a few lines in the Overview
+  function statsSummaryLines(c) {
+    const s = obj(c);
+    if (!s) return [];
+    const out = ["run " + secs(s.seconds) + (s.device ? " on " + M.show(s.device, 20) : "") + (s.worker_peak_bytes ? " · worker peak " + bytes(s.worker_peak_bytes) : "")];
+    const w = obj(s.weights);
+    if (w) out.push("weights: " + (w.tensors ?? 0) + " tensor(s) in " + (w.layers ?? 0) + " layer(s), relative change " + num(w.relative_change) +
+                    ", max |Δ| " + num(w.max_abs_delta));
+    const e = obj(s.effect);
+    if (e) {
+      const parts = Object.entries(e).filter(([k, v]) => k !== "verdict" && Array.isArray(v))
+        .map(([k, v]) => M.show(k, 40) + " " + M.pct(v[0]) + " → " + M.pct(v[1]));
+      out.push("gate " + M.show(e.verdict, 20) + (parts.length ? ": " + parts.join(", ") : ""));
+    }
+    return out;
+  }
+
+  function renderStatsSummary(h, c) {
+    const ls = statsSummaryLines(c);
+    if (!ls.length) return null;
+    return h("div", { class: "panel stats" }, h("h3", { text: "Modification statistics (" + M.show(c.modifier, 40) + ")" }),
+      ls.map((t) => h("p", { class: "small", text: t })),
+      h("p", { class: "muted small", text: "From modify.stats; the full tables are in the job result (mll job JOB_ID)." }));
   }
 
   function renderGate(h, g) {
@@ -169,6 +283,8 @@
         ctl.job(s.data.job);
         const d = await M.watchJob(s.data.job, s.data.cmdline, "Apply");
         ctx.reloadCatalogue();
+        const st = d && obj(d.result) && obj(d.result.result) ? renderModifyStats(M.el, d.result.result.stats) : null;
+        if (st) review.append(st);
         if (d && d.child_model_id && M.isModelId(d.child_model_id)) {
           review.append(M.el("p", { class: "ok" }, "new child ", M.el("a", { href: M.modelHash(d.child_model_id, "overview"), text: d.child_model_id }),
             " · ", M.el("a", { href: M.compareHash(d.child_model_id, m.model_id), text: "Compare with parent" })));
@@ -271,7 +387,8 @@
     return p;
   }
 
-  const out = { renderParamForm, collectParams, renderPlan, renderGate };
+  const out = { renderParamForm, collectParams, renderPlan, renderGate, renderModifyStats, renderStatsBefore, statsBeforeRows,
+                statsRunLine, effectRows, statsSummaryLines, renderStatsSummary };
   Object.assign(M, out);
   M.tabLoaders = Object.assign(M.tabLoaders || {}, { modify: load });
   if (typeof module !== "undefined") module.exports = out;
