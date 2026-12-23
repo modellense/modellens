@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Filip Palian
-"""v0.69.0 (plan): `endpoints stats` lists every shared value of a real-sized store (the limit of
+"""v0.69.0: `endpoints stats` lists every shared value of a real-sized store (the limit of
 50 per list hid two thirds of them), and the text output names what it leaves out."""
 from __future__ import annotations
 

@@ -2,13 +2,8 @@
 
 All notable changes to ModelLens (core) are listed here. Plugins keep their own changelogs under `plugins/`.
 
-<!-- DRAFT from upstream v0.69.0: review before release -->
 ## [0.69.0] - 2026-12-24
-Ships with mll-gui 0.58.0.
-### Changed
-- `mll endpoints stats --json` (and `plugin_api.endpoint_stats_status`, the GUI's Statistics) lists up to 500 entries per list,
-  shared values included; it stopped at 50. `truncated` still names a list that was cut.
-- The text output says how many shared values and role mailboxes it leaves out ("+N more (--json lists them)").
+- Endpoint statistics list more shared values, and fixes.
 
 ## [0.68.0] - 2026-12-24
 - One key rule for every command that uses a saved profile, and fixes.

@@ -2,13 +2,8 @@
 
 ## [Unreleased]
 
-<!-- DRAFT from upstream v0.69.0: review before release -->
 ## [0.58.0] - 2026-12-24
-Requires modellens 0.66.0, as before; with core 0.69.0 Statistics lists every shared value up to 500 (it was 50).
-### Changed
-- Notes about a cut list name the number the document holds instead of a fixed 50.
-### Fixed
-- A long name on the star map's ring ends in "…"; "(3 more characters)" ran out of the picture. The full name is in its tooltip.
+- Endpoint statistics fixes. Requires modellens 0.66.0.
 
 ## [0.57.0] - 2026-12-23
 - Shared infrastructure map fix. Requires modellens 0.66.0.
