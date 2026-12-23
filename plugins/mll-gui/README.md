@@ -51,6 +51,8 @@ interactive shell.
   matches the start of a word of a command, view or action; ↑/↓ and Enter (a command only opens its Advanced form,
   nothing is planned or sent), Esc closes; Tab does nothing there and other keys are inert while it is open. `[` (or
   the pane's button) collapses the catalogue, or on Advanced the command list, to a rail; kept per browser.
+- **Skins of New analysis (0.52.0):** the **Skin** switch beside the heading picks **Classic** (the form, the default) or **3D
+  probe** (Endpoint and Probe all; needs WebGL). Both use the same plan, warnings and run; Run is held for a second in the 3D view.
 - **New analysis (0.7.0, `#/new`):** endpoint probe (keyless check → plan → confirm, as Advanced), local `scan`
   (absolute path, not a symlink, not inside the ModelLens home), or a pasted/imported targets list (≤ 60 KiB) →
   `probe --targets` via plan → confirm; one host per key (`--same-key-all-hosts` is refused); URL user info refused;

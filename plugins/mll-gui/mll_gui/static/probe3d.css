@@ -1,0 +1,91 @@
+/* SPDX-License-Identifier: Apache-2.0 | Copyright 2026 Filip Palian */
+/* mll-gui 0.52.0: the 3D probe skin of New analysis (probe3d.js). Every rule is under .p3* and changes nothing else. The
+   controller's faces are drawn in the picture; the buttons over them are see-through and carry the text for screen
+   readers. `.lg` is the wide picture, `.sm` the tall one. */
+.p3-wrap { --p3-am: light-dark(#B4690E, #F2A541); }
+.p3-wrap [hidden], .p3 [hidden] { display: none !important; }
+.p3 { position: relative; overflow: hidden; background: light-dark(#c8cbcd, #090c0f); color: light-dark(#0F1720, #F4F3EE); }
+#p3-sky { display: block; width: 100%; height: clamp(480px, calc(100vh - 236px), 72vw); touch-action: pan-y; cursor: grab; }
+.p3.sm #p3-sky { height: auto; aspect-ratio: 700 / 1847; }
+#p3-labs, #p3-deck, #p3-sites { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 2; }
+.p3 button { border: 0; background: none; padding: 0; margin: 0; min-height: 0; min-width: 0; color: inherit; font: inherit; cursor: pointer; }
+/* by id: the app's own button:hover rule is stronger than any class here, and would paint over the picture */
+#p3-deck button:hover, #p3-edit:hover { background: none; }
+.p3 button:disabled { cursor: default; opacity: 1; }
+.p3 button:focus-visible { outline: 3px solid light-dark(#2457c5, #7aa2ff); outline-offset: 2px; }
+#p3-edit { position: absolute; z-index: 1; }
+#p3-edit:disabled { pointer-events: none; }
+/* the edge: drawn over the picture, along the shape it is cut to (edgeOf() in probe3d.js) */
+#p3-rim { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; fill: none; }
+#p3-rim .edge { stroke: light-dark(#5d6873, #6d7a87); stroke-width: 2.5; }
+#p3-rim .hair { stroke: light-dark(#0F1720, #F4F3EE); stroke-width: 1; opacity: .2; }
+#p3-rim .lit { stroke: var(--p3-am); stroke-width: 2.5; stroke-linejoin: miter; }
+
+/* before the first picture is drawn there is only the ground */
+.p3:not(.drawn) #p3-sky, .p3:not(.drawn) #p3-labs { visibility: hidden; }
+
+/* the names beside the links */
+.p3-lab { position: absolute; left: 0; top: 0; z-index: 1; display: block; padding: 3px 7px; border-radius: 2px; text-align: center; white-space: nowrap;
+  font: 400 var(--fs, 14px)/1.2 var(--font-mono); color: light-dark(#0F1720, #F4F3EE); background: light-dark(#d3d6d8d9, #0b0e12d9); transition: opacity .3s; }
+span.p3-lab { pointer-events: none; }
+.p3-lab.live { color: var(--p3-am); font-weight: 600; }
+.p3-lab.off { opacity: 0; visibility: hidden; }
+.p3-lab span { display: block; max-width: calc(var(--fs, 14px) * 11); overflow: hidden; text-overflow: ellipsis; }
+.p3-lab small { display: block; margin-top: 1px; font-size: .86em; color: light-dark(#3c434c, #b3bbc5); }
+
+/* Probe all: a host's own place in the picture. Its name is written under it where there is room, else it shows when pointed at */
+#p3-sites .p3-host { position: absolute; display: block; border-radius: 3px; background: none; overflow: visible; }
+#p3-sites button.p3-host::before { content: ""; position: absolute; inset: -2px; }
+#p3-sites .p3-host > span { position: absolute; left: 50%; top: calc(100% + 1px); transform: translateX(-50%); display: none; gap: 6px; align-items: baseline; padding: 1px 5px; border-radius: 2px; white-space: nowrap; pointer-events: none;
+  font: 400 calc(var(--fs, 14px) * .86)/1.25 var(--font-mono); color: light-dark(#0F1720, #F4F3EE); }
+#p3-sites .p3-host b { font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
+#p3-sites .p3-host small { display: none; color: light-dark(#3c434c, #b3bbc5); font-size: 1em; }
+#p3-sites .p3-host.named > span { display: flex; max-width: var(--mw, none); box-sizing: border-box; }
+#p3-sites .p3-host.cur > span b { color: var(--p3-am); font-weight: 600; }
+#p3-sites .p3-host:hover, #p3-sites .p3-host:focus-visible { z-index: 3; }
+#p3-sites .p3-host:hover > span, #p3-sites .p3-host:focus-visible > span { display: flex; max-width: none; background: light-dark(#fffffff2, #1b222bf5); }
+#p3-sites .p3-host:hover small, #p3-sites .p3-host:focus-visible small { display: inline; }
+#p3-sites .p3-host.r:hover > span, #p3-sites .p3-host.r:focus-visible > span { left: auto; right: 0; transform: none; }
+#p3-sites .p3-host.l:hover > span, #p3-sites .p3-host.l:focus-visible > span { left: 0; transform: none; }
+#p3-sites button.p3-host:hover, #p3-sites button.p3-host:focus-visible { background: none; box-shadow: 0 0 0 1.5px light-dark(#0F1720, #F4F3EE); }
+#p3-sites button.p3-host[aria-pressed="true"] { box-shadow: 0 0 0 1.5px var(--p3-am); }
+
+/* the controller */
+#p3-deck button { position: absolute; transform: translate(-50%, -50%); border-radius: 10px; overflow: hidden; color: transparent; font-size: 11px; line-height: 1.1; white-space: nowrap; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+#p3-deck #p3-chk, #p3-deck #p3-keys, #p3-deck #p3-miss, #p3-deck #p3-auth, #p3-deck #p3-ask { display: contents; }
+#p3-deck #p3-stick { border-radius: 30%; touch-action: none; cursor: move; }
+#p3-deck #p3-go { border-radius: 30%; touch-action: none; -webkit-touch-callout: none; }
+
+/* the two fields on the controller's screen */
+#p3-goal { position: absolute; z-index: 5; box-sizing: border-box; margin: 0; padding: 2px 12px; display: grid; grid-template-rows: repeat(2, minmax(0, 1fr)); align-items: stretch; color-scheme: dark; }
+#p3-goal label { display: flex; align-items: center; gap: 10px; margin: 0; min-height: 0; color: #e8a24a; font: 400 13px var(--font-mono); }
+#p3-goal label span { flex: none; width: 42px; }
+#p3-goal input { flex: 1; min-width: 0; width: auto; max-width: none; box-sizing: border-box; height: min(30px, 100%); min-height: 0; margin: 0; padding: 0 7px; border: 0; border-bottom: 1px solid #6b4a1d; border-radius: 0; background: #0a0b0c; color: #ffc777; caret-color: #ffb648; font: 16px var(--font-mono); }
+#p3-goal input:focus { outline: 0; background: #2a1c09; border-bottom: 2px solid #ffb648; }
+#p3-goal input::selection { background: #ffb648; color: #1a1002; }
+#p3-goal input::-webkit-calendar-picker-indicator { display: none !important; }
+
+/* under the picture */
+#p3-hint { margin: var(--s2) 0; max-width: 90ch; }
+.p3-say:empty { display: none; }
+.p3-plan h3 { margin: var(--s4) 0 0; }
+#p3-track { display: flex; overflow-x: auto; margin: 0; padding: 12px 0 10px 4px; list-style: none; }
+#p3-track li { flex: 1 0 118px; position: relative; padding: 22px 10px 0 0; line-height: 1.25; overflow-wrap: anywhere; }
+#p3-track li::before { content: ""; position: absolute; left: 0; top: 2px; z-index: 1; width: 12px; height: 12px; box-sizing: border-box; background: var(--bg); border: 2.5px solid var(--muted); }
+#p3-track li::after { content: ""; position: absolute; left: 12px; right: 0; top: 7.5px; border-top: 1px solid var(--line); }
+#p3-track li:last-child::after { display: none; }
+#p3-track small { display: block; font-family: var(--font-mono); color: var(--muted); }
+#p3-track .past::before { background: var(--fg); border-color: var(--fg); }
+#p3-track .cur { color: var(--p3-am); font-weight: 700; }
+#p3-track .cur::before { background: var(--p3-am); border-color: var(--p3-am); }
+
+/* Probe all: every host, in columns */
+#p3-track.p3-hosts { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 0 var(--s4); overflow: visible; padding-left: 0; }
+#p3-track.p3-hosts li { display: flex; gap: 8px; align-items: baseline; padding: 2px 0 2px 16px; min-width: 0; }
+#p3-track.p3-hosts li::before { top: .55em; width: 8px; height: 8px; border-width: 2px; }
+#p3-track.p3-hosts li::after { display: none; }
+#p3-track.p3-hosts span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#p3-track.p3-hosts small { flex: none; font-weight: 400; }
+#p3-track.p3-hosts li:hover { background: var(--sel, transparent); }
+
+@media (prefers-reduced-motion: reduce) { .p3-lab { transition: none; } }

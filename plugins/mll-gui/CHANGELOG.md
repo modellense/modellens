@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.52.0] - 2026-12-23
+- A 3D probe look for New analysis, beside the classic form. Requires modellens 0.66.0.
+
 ## [0.51.1] - 2026-12-23
 - A different tagline or short quotation under the logo each time. Requires modellens 0.66.0.
 

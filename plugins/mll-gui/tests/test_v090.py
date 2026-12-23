@@ -610,7 +610,8 @@ def test_at7_head_order_and_the_overlay_first_in_body():
     tags = re.findall(r'<script\b[^>]*>|<link rel="stylesheet"[^>]*>', head)
     assert tags[:4] == ['<script src="/theme.js">', '<script src="/splash.js">', '<link rel="stylesheet" href="/app.css">',
                         '<link rel="stylesheet" href="/splash.css">']
-    assert all(t.endswith(" defer>") for t in tags[4:]) and len(tags) == 4 + len(server.SCRIPTS)
+    assert tags[4] == '<link rel="stylesheet" href="/probe3d.css">'          # 0.52.0: the 3D skin's styles
+    assert all(t.endswith(" defer>") for t in tags[5:]) and len(tags) == 5 + len(server.SCRIPTS)
     first = re.search(r"<body>\s*(<[^>]+>)", html).group(1)
     assert first == '<div id="splash" role="dialog" aria-modal="true" aria-label="ModelLens is starting" tabindex="-1">'
     assert html.count('id="splash"') == 1

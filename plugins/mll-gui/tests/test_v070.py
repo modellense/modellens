@@ -325,7 +325,8 @@ def test_at4_no_timer_loops_in_any_script():
         js = p.read_text()
         assert "setInterval" not in js, p.name
         assert "setTimeout" not in js, p.name          # no recursive setTimeout either: no setTimeout at all
-        assert "requestAnimationFrame" not in js, p.name
+        if p.name != "probe3d.js":                    # 0.52.0: the one recorded exception (tests/test_v0520_skins.py)
+            assert "requestAnimationFrame" not in js, p.name
 
 
 # ---------------------------------------------------------------------------------------------- AT5 the parser

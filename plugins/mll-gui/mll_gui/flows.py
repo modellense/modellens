@@ -850,7 +850,8 @@ class Flows:
     # ---- 0.37.0 (review M1): Probe all. The parts come from the core (`plugin_api.probe_all`), read
     # under reads.lock from the gui command's store; the client names a part by number and digest, never its lines
     PROBE_ALL_KEYS = {"keyed", "hosts", "part", "digest", "chat_check", "acks", "skip_plan", "expect_plan",
-                      "intensity"}                    # 0.39.0: every part at this intensity
+                      "intensity",                    # 0.39.0: every part at this intensity
+                      "verbose"}                      # 0.52.0: one progress line per request (the 3D skin reads them)
 
     @staticmethod
     def probe_all_hosts(hosts) -> tuple:
@@ -926,6 +927,9 @@ class Flows:
         level = body.get("intensity", 0)
         if isinstance(level, bool) or not isinstance(level, int) or not 0 <= level <= 9:
             raise Refusal(400, "intensity must be a whole number 0-9")
+        verbose = body.get("verbose", False)
+        if not isinstance(verbose, bool):
+            raise Refusal(400, "verbose must be true or false")
         doc = self.probe_all_doc(keyed, hosts)
         if doc.get("digest") != digest:
             raise Refusal(409, "the catalogue changed since the parts were read: read them again")
@@ -951,6 +955,8 @@ class Flows:
                 values["auth_header"] = part["auth_header"]
         if level:                                         # 0 = the CLI default: never on the argv
             values["intensity"] = str(level)
+        if verbose:
+            values["verbose"] = True
         inner = {"path": ["probe"], "values": values, "targets_text": "\n".join(part["lines"]) + "\n",
                  "acks": body.get("acks") if isinstance(body.get("acks"), list) else []}
         for k in ("skip_plan", "expect_plan"):

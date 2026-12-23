@@ -1155,3 +1155,15 @@ li.pa-hit > span:first-child { font-weight: 700; color: var(--accent); }
 button.chip-ind { min-width: 0; background: transparent; color: var(--b); border-color: var(--b); font-weight: 600; cursor: pointer; }
 .map-insp button.chip-b:hover, button.chip-ind:hover { background: var(--hover); text-decoration: underline; }
 @media (prefers-reduced-motion: reduce) { .panel.indicators.hit { animation: none; } }
+
+/* 0.52.0: the skin switch of New analysis (skins.js) */
+.skin-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 var(--s3); margin-left: auto; }
+.skin-row p { margin: 0; }
+.skin-switch { align-items: center; margin: 0; }
+.skin-box { position: relative; }       /* warnings lie over the top of a skin's picture, so its controls stay where they are */
+@media (min-width: 901px) {
+  .skin-over { position: absolute; z-index: 6; top: 14px; left: 18px; right: 18px; }   /* inside the picture's edge */
+  .skin-over .panel { margin: var(--s2); padding: var(--s2) var(--s3); max-height: 40vh; overflow: auto; }
+  .skin-over h3, .skin-over p { margin: 0 0 var(--s1); }
+  .skin-over #new-result .panel { width: fit-content; }
+}

@@ -39,6 +39,9 @@
     if (f.guardrail_level !== undefined && f.guardrail_level !== null && f.guardrail_level !== "") v.guardrail_level = String(f.guardrail_level);
     if (f.no_tokenizer) v.no_tokenizer = true;
     if (f.prompts && !f.no_key) v[f.prompts_field || "prompts"] = f.prompts;
+    // 0.52.0: what a skin can choose beyond the plain form
+    if (f.media_names) v.media_names = f.media_names;
+    if (f.verbose) v.verbose = true;
     return v;
   }
 
@@ -267,6 +270,9 @@
                // 0.26.0: the one button's state
                busy: null, job: null, keylessJob: null, refused: false, planDoc: null, planDigest: null, armed: false,
                intensity: null,
+               // 0.52.0: the chosen skin (null = not read yet), its view while it is on the page, the plan drawn in the page,
+               // how the last run ended, the endpoint carried from one skin to the other
+               skin: null, view: null, drawn: null, result: null, ranDoc: null, stopping: false, startDoc: null, run: null, seq: null, plans: null, step: null, carry: null, saved: null, log: null,
                gen: 0, frame: null };       // 0.43.0 (E, review M3): the form's generation; the mounted page's parts     // 0.39.0: one value for Endpoint, List and Probe all; first the Options default
   // the page's intensity: the Options default until the user picks one here
   function pageIntensity() {
@@ -283,6 +289,7 @@
 
   function form() {
     if (ns.mode === "endpoint" && ns.guided && M.wizard) return M.wizard.currentFields();
+    if (ns.view) return Object.assign({ no_key: false, chat_check: false, intensity: M.intensity ? M.intensity.formValue(pageIntensity()) : "" }, ns.view.fields());   // 0.52.0
     // 0.40.0 (core 0.60.0): no --no-key or Chat check switch: the core runs the anonymous checks itself and the key only
     // where one is bound (the plan's `checks:` line says which)
     return { base_url: $v("new-base"), model: $v("new-model"), no_key: false, chat_check: false,
@@ -298,12 +305,40 @@
     const cs = M.consoleState();
     const e = cs && cs.entries ? cs.entries.find((x) => x.id === ns.entry) : null;
     const ticked = HAS_DOM ? M.tickedCount(ns.warnings, acksTicked()) : 0;
-    return { kind: "plan", running: Boolean(ns.job), pending: ns.busy === "keyless" && typeof ns.keylessJob !== "string" ? "keyless-wait" : ns.busy, warnings: ns.token ? [] : ns.warnings, ticked,
+    return { kind: "plan", running: Boolean(ns.job || ns.seq), pending: ns.busy === "keyless" && typeof ns.keylessJob !== "string" ? "keyless-wait" : ns.busy, warnings: ns.token ? [] : ns.warnings, ticked,
              refused: ns.refused, token: ns.token, stale: Boolean(e && e.stale),
-             shown: M.advanced.confirmState(ns.token || (ns.planDigest ? "ticks" : null), cs, ns.entry).enabled, armed: ns.armed,   // 0.32.0
-             planFirst: M.runButton ? M.runButton.current() : true, canSkip: true, doc: ns.planDoc, digest: ns.planDigest };
+             shown: planShown(ns.token || (ns.planDigest ? "ticks" : null)), armed: ns.view ? true : ns.armed,   // 0.32.0
+             planFirst: M.runButton ? M.runButton.current() : true, canSkip: !viewAll(), canRunSeen: viewAll(), doc: ns.planDoc, digest: ns.planDigest };
+  }
+  // 0.52.0: a skin draws the plan in the page, under its picture: that plan, not an open console entry, is what Run approves
+  function planShown(token) {
+    if (ns.view) return Boolean(token) && Boolean(ns.drawn);
+    return M.advanced.confirmState(token, M.consoleState(), ns.entry).enabled;
+  }
+  // a skin's Probe all runs every part with one Run, so it is always planned first
+  function viewAll() { return Boolean(ns.view) && ns.mode === "all"; }
+  function updateView() {
+    const st = M.runButton.state(runInput());
+    if (!ns.busy) ns.startDoc = null;                 // what the pressed Run is about, until its reply
+    const on = ns.job || ns.seq, mine = on && ns.run && ns.run.mode === ns.mode;      // the run started on this sub-tab
+    const phase = on ? (mine ? "running" : "idle") : ns.busy ? (ns.startDoc ? "planned" : "idle") : ns.token || (ns.warnings.length && ns.planDigest) ? "planned" : ns.result || "idle";
+    const planned = phase === "planned" || phase === "running";
+    const left = ns.token ? 0 : ns.warnings.length - M.tickedCount(ns.warnings, acksTicked());
+    const began = ns.view.update({ phase, busy: on && !mine ? "other" : ns.startDoc ? "start" : ns.busy, action: st.disabled ? "none" : st.action, label: st.label, ticks: left > 0,
+                     stopping: ns.stopping === true, step: ns.step, doc: !planned ? null : mine ? ns.run.doc : ns.startDoc || ns.planDoc || ns.ranDoc });
+    if (began && ns.run) ns.run.fed = 0;              // the picture starts again: it gets every line from the first
+    feedView();
+  }
+  // the run's lines go to the sub-tab that started it; what came while another one was open is caught up on return
+  function feedView() {
+    const r = ns.run;
+    if (!r || !(ns.job || ns.seq) || !ns.view || r.mode !== ns.mode || r.fed >= r.lines.length) return;
+    const ls = r.lines.slice(r.fed);
+    r.fed = r.lines.length;
+    try { ns.view.lines(ls); } catch (e) { /* the picture never ends a run */ }
   }
   function updateConfirm() {
+    if (ns.view && M.runButton) return updateView();
     const b = M.$("new-confirm");
     if (!b || !M.runButton) return;
     const st = M.runButton.state(runInput());
@@ -316,12 +351,20 @@
     if (M.runButton && !M.runButton.pressOk(ev)) return;
     const st = M.runButton.state(runInput());
     if (st.disabled) return;
-    if (st.action === "stop") { const id = ns.job || ns.keylessJob; if (typeof id === "string") M.stopJob(id); return; }
+    if (st.action === "stop") {
+      const id = ns.job || ns.keylessJob;
+      if (ns.seq) { ns.seq.stop = true; ns.stopping = true; updateConfirm(); }       // 0.52.0: the parts still waiting are not started
+      if (typeof id === "string") { ns.stopping = Boolean(ns.job); M.stopJob(id); if (ns.view) updateConfirm(); }
+      return;
+    }
     if (st.action === "show") { if (M.openDrawer) M.openDrawer(); if (M.showEntry) M.showEntry(ns.entry); return; }
+    if (ns.view && (st.action === "run" || st.action === "skip")) ns.startDoc = ns.planDoc;       // 0.52.0
+    if (viewAll() && (st.action === "run" || st.action === "skip")) return runAll();      // the plan drawn here, its warnings ticked
+    ns.pressed = ns.mode;
     if (st.action === "run") return doConfirm();
     const skip = st.action === "skip";
     const expect = st.expect ? ns.planDigest : null;      // 0.32.0: the plan the ticks are for
-    if (st.action === "plan" || skip) return ns.mode === "list" ? planList(skip, expect) : planEndpoint(ns.warnings.length > 0, skip, expect);
+    if (st.action === "plan" || skip) return ns.mode === "list" ? planList(skip, expect) : ns.mode === "all" ? planAll() : planEndpoint(ns.warnings.length > 0, skip, expect);
   }
 
   function updateHint() {
@@ -332,6 +375,7 @@
   function changed() {
     if (ns.entry !== null && M.staleEntry) M.staleEntry(ns.entry);
     ns.gen++;                                        // a plan still on its way belongs to the old form
+    ns.result = null; ns.ranDoc = null; ns.plans = null; drawPlan(null);     // 0.52.0
     ns.token = null; ns.entry = null; ns.check = null;
     ns.refused = false; ns.planDoc = null; ns.planDigest = null; ns.armed = false;
     ns.offerGen = (ns.offerGen || 0) + 1;            // 0.41.0: a pending save offer is stale
@@ -361,8 +405,11 @@
 
   function refused(r, title) {
     ns.refused = true;
-    M.consoleEntry({ kind: "refusal", title, badge: "refused", node: M.advanced.errorNodes(M.el, r), cmdline: (r.data && r.data.cmdline) || "" });
-    setStatus("refused: see the console (Esc)");
+    ns.result = "refused";
+    M.consoleEntry({ kind: "refusal", title, badge: "refused", node: M.advanced.errorNodes(M.el, r), cmdline: (r.data && r.data.cmdline) || "" }, quiet());
+    if (ns.view) drawPlan(M.el("div", {}, M.el("h3", { text: M.show(title, 200) }), M.advanced.errorNodes(M.el, r)));
+    setStatus(ns.view ? "" : "refused: see the console (Esc)");
+    updateConfirm();
   }
 
   // 0.43.0 (review M3): a plan that comes back after the form changed (another sub-tab, another value) is shown as stale and
@@ -384,7 +431,8 @@
       paintAcks(again);
       if (ns.warnings.length && d.plan) {
         const e = M.consoleEntry({ kind: "plan", title: title + (ns.warnings.length === 1 ? " (a warning to tick)" : " (warnings to tick)"), badge: "plan",
-                                   node: M.advanced.planEntryNodes(M.el, d), cmdline: d.cmdline || "" });
+                                   node: M.advanced.planEntryNodes(M.el, d), cmdline: d.cmdline || "" }, quiet());
+        drawPlan(M.advanced.planEntryNodes(M.el, d));
         // 0.32.0: the plan the ticks are for; the button runs it once every warning is ticked
         ns.entry = e ? e.id : null; ns.planDoc = d.plan; ns.planDigest = typeof d.plan_digest === "string" ? d.plan_digest : null;
         setStatus(M.tickHint(ns.warnings.length, M.runButton ? M.runButton.current() : true));
@@ -396,7 +444,9 @@
     }
     const ran = d.ran === true;
     const e = M.consoleEntry({ kind: "plan", title: title + (ran ? " (run at once: Plan first is off)" : ""), badge: "plan",
-                               node: M.advanced.planEntryNodes(M.el, d), cmdline: d.plan_cmdline || d.cmdline || "" });
+                               node: M.advanced.planEntryNodes(M.el, d), cmdline: d.plan_cmdline || d.cmdline || "" }, quiet());
+    drawPlan(M.advanced.planEntryNodes(M.el, d));
+    if (ns.view) ns.ranDoc = d.plan || null;
     if (ran) { ns.warnings = []; paintAcks(again); return follow(d); }
     if (d.token) { ns.token = d.token; ns.entry = e.id; ns.planDoc = d.plan || null; } else ns.refused = true;
     paintAcks(again);
@@ -406,14 +456,26 @@
 
   async function follow(d) {
     ns.job = d.job;
+    ns.saved = null;
+    ns.run = { mode: ns.pressed || ns.mode, doc: ns.ranDoc, lines: [], fed: 0 };         // 0.52.0
     // 0.41.0: the offer matches the URL as it was run, and is drawn only while nothing changed since
     const typed = ns.mode === "endpoint" ? form().base_url : "", gen = ns.offerGen = (ns.offerGen || 0) + 1;
     const same = ns.runGen === ns.gen;               // 0.43.0 (review W4): the form is still the one that ran
     updateConfirm();
-    setStatus("running: see the console");
-    try { await M.advanced.watchJob(d.job, d.cmdline, "mll probe"); } finally { ns.job = null; updateConfirm(); }
+    setStatus(ns.view ? "" : "running: see the console");
+    const view = ns.view;                            // 0.52.0: the skin follows the job's own lines
+    let done = null;
+    try {
+      if (!view) await M.advanced.watchJob(d.job, d.cmdline, "mll probe");
+      else done = await M.watchJob(d.job, d.cmdline, "mll probe", { quiet: true, onLines: (ls) => { note(ls); if (ns.run) ns.run.lines.push(...ls); feedView(); }, onEntry: (e) => { ns.log = e.id; } });
+    } finally {
+      ns.job = null; ns.run = null; ns.stopping = false;
+      if (view && same && gen === ns.offerGen) ns.result = !done ? "failed" : done.stopped ? "stopped" : done.exit === 0 ? "done" : "failed";
+      updateConfirm();
+    }
+    if (ns.view && ns.result) showResult(done);
     if (M.advanced.loadLists) M.advanced.loadLists();
-    setStatus("finished: the log is in the console");
+    if (!ns.view) setStatus("finished: the log is in the console");
     // 0.41.0: offer to keep what was probed in endpoints.yaml (nothing written without Save)
     if (same && M.saveOffer && (ns.mode === "endpoint" || ns.mode === "list") && gen === ns.offerGen)
       M.saveOffer(M.$("new-offer"), typed, { current: () => gen === ns.offerGen });
@@ -421,23 +483,23 @@
 
   function keylessResult(started, res) {
     M.consoleEntry({ kind: "keyless", title: "Keyless check result: " + M.show(started.location, 200), badge: res.ok ? "ok" : "failed",
-                     node: M.advanced.keylessNodes(M.el, res), cmdline: started.cmdline || "" });
+                     node: M.advanced.keylessNodes(M.el, res), cmdline: started.cmdline || "" }, quiet());
   }
 
   async function planEndpoint(reuse, skip, expect) {
     const acks = acksTicked();
     ns.token = null; ns.entry = null; ns.planDoc = null; ns.planDigest = null; ns.armed = false; ns.refused = false; ns.warnings = [];
-    ns.busy = "plan";
+    ns.busy = "plan"; ns.result = null; drawPlan(null);
     setStatus("");
     updateConfirm();
     const f = form(), gen = ns.runGen = ns.gen;
     let res;
     try {
       if (needsCheck(f, ns.keySet) && !(reuse && ns.check)) {
-        setStatus("keyless check of " + M.show(targetHost(f.base_url), 200) + " (no credentials): see the console");
+        setStatus("keyless check of " + M.show(targetHost(f.base_url), 200) + " (no credentials)" + (ns.view ? "" : ": see the console"));
         ns.busy = "keyless"; updateConfirm();
       }
-      const watch = (id, cmdline, title) => { ns.keylessJob = id; updateConfirm(); return M.advanced.watchJob(id, cmdline, title); };
+      const watch = (id, cmdline, title) => { ns.keylessJob = id; updateConfirm(); return ns.view ? M.watchJob(id, cmdline, title, quiet()) : M.advanced.watchJob(id, cmdline, title); };
       res = await endpointFlow(f, ns.keySet, acks, { api: M.api, watchJob: watch, keylessResult }, reuse ? ns.check : null, skip, expect);
     } finally { ns.busy = null; ns.keylessJob = null; updateConfirm(); }
     if (lateReply(res.refused || res.plan, res.refused ? res.title : "Plan: mll probe", gen)) return;
@@ -461,8 +523,204 @@
     planReply(r, listTitle(r.data), planList);
   }
 
+  // ---- 0.52.0: a skin's Probe all is one plan and one run over every part. The server still takes one
+  // part (at most 256 lines) at a time: each is planned, confirmed and followed in turn
+  // one plan document over the parts' own: every target, and mll-cost's estimate only when it priced each part
+  function mergePlans(docs) {
+    const out = { targets: [].concat(...docs.map((d) => (d && d.targets) || [])) };
+    const cs = docs.map((d) => d && d.plugins && d.plugins.cost);
+    if (cs.length && cs.every((c) => c && c.priced === true && Array.isArray(c.usd) && c.usd.length === 2))
+      out.plugins = { cost: { priced: true, usd: [0, 1].map((i) => cs.reduce((a, c) => a + Number(c.usd[i]), 0)) } };
+    return out;
+  }
+  // a part planned again during the run (its token ran out, or what is due changed) may go on only inside what was approved:
+  // the same targets with the same credentials, and no stage or total with more requests than the plan the person ran
+  function within(now, approved) {
+    const a = (now && now.targets) || [], b = (approved && approved.targets) || [];
+    const most = (x) => (x === null || x === undefined ? Infinity : Number(x));
+    if (!a.length || a.length !== b.length || now.command !== approved.command) return false;
+    return a.every((t, i) => {
+      const o = b[i], was = new Map((o.stages || []).map((s) => [s.name, s]));
+      return ["provider", "model", "host_class"].every((k) => t[k] === o[k]) && JSON.stringify(t.credentials) === JSON.stringify(o.credentials) &&
+        most(t.requests_max) <= most(o.requests_max) &&
+        (t.stages || []).every((s) => was.has(s.name) && most(s.requests_max) <= most(was.get(s.name).requests_max) &&
+          JSON.stringify(s.credentials) === JSON.stringify(was.get(s.name).credentials) &&
+          most(s.max_output_tokens) <= most(was.get(s.name).max_output_tokens));
+    });
+  }
+  function partTitle(p, of) { return "batch " + p.n + " of " + of; }
+  function partBody(p, digest, acks) {
+    return Object.assign(probeAllBody({ keyed: true, doc: { digest }, intensity: pageIntensity() }, p.n, acks), { verbose: true });
+  }
+  // the plan under the picture: a row a part, each opened for its own plan (drawn when it is opened: a part has up to 256 targets)
+  function allPlansNode(plans) {
+    const el = M.el;
+    return el("div", { class: "p-all" }, el("h3", { text: "The plan: " + M.runButton.requestsText(mergePlans(plans.map((x) => x.doc))) }),
+      plans.map((x) => {
+        const hosts = partHostList(x.p).length, box = el("div", {});
+        const d = el("details", {}, el("summary", { text: "Batch " + x.p.n + ": " + x.p.count + (x.p.count === 1 ? " target" : " targets") + " on " + hosts +
+          (hosts === 1 ? " host, " : " hosts, ") + M.runButton.requestsText(x.doc) + (x.p.kind === "keyed" ? ", with your key" : ", no key") }), box);
+        d.addEventListener("toggle", () => { if (d.open && !box.firstChild) box.append(M.advanced.planEntryNodes(M.el, x.data)); });
+        return d;
+      }));
+  }
+
+  const PLANS_AT_ONCE = 4;
+  async function planAll() {
+    const a = ns.view && ns.view.parts();
+    if (!a) return;
+    const acks = acksTicked(), gen = ns.runGen = ns.gen, plans = [], warnings = new Map();
+    ns.token = null; ns.entry = null; ns.planDoc = null; ns.planDigest = null; ns.armed = false; ns.refused = false; ns.warnings = []; ns.plans = null;
+    ns.busy = "plan"; ns.result = null; drawPlan(null);
+    let bad = null;
+    try {
+      // a few at a time: planning only reads the catalogue, and a part of 256 targets takes seconds
+      let next = 0, done = 0;
+      const say = () => { ns.step = { n: done, of: a.list.length }; updateConfirm(); };
+      const worker = async () => {
+        while (!bad && gen === ns.gen && next < a.list.length) {
+          const at = next++, p = a.list[at];
+          const r = await M.api("POST", "/api/probe-all/plan", partBody(p, a.digest, acks)), d = r.data || {};
+          const ws = Array.isArray(d.warnings) ? d.warnings : [];
+          if (r.status !== 200 && !(ws.length && d.plan)) { bad = bad || [r, p]; return; }
+          for (const w of ws) warnings.set(M.ackId(w), w);
+          plans[at] = { p, doc: d.plan, data: d, token: r.status === 200 ? d.token : null };
+          done++;
+          if (gen === ns.gen) say();
+        }
+      };
+      say();
+      await Promise.all(Array.from({ length: Math.min(PLANS_AT_ONCE, a.list.length) }, worker));
+    } finally { ns.busy = null; ns.step = null; updateConfirm(); }
+    if (gen !== ns.gen) return;                        // a choice changed meanwhile: these plans run out unused
+    if (bad) {
+      refused(bad[0], "Plan refused: Probe all, " + partTitle(bad[1], a.list.length));
+      if (bad[0].status === 409 && ns.view) ns.view.shown("all", null);     // the catalogue changed: the parts are read again
+      return;
+    }
+    const node = allPlansNode(plans);
+    ns.warnings = [...warnings.values()];
+    const e = M.consoleEntry({ kind: "plan", title: "Plan: Probe all, " + plans.length + (plans.length === 1 ? " batch" : " batches"), badge: "plan",
+                               node: allPlansNode(plans), cmdline: "" }, quiet());
+    drawPlan(node);
+    ns.entry = e ? e.id : null;
+    ns.planDoc = ns.ranDoc = mergePlans(plans.map((x) => x.doc));
+    ns.plans = plans; plans.digest = a.digest;
+    if (plans.every((x) => x.token)) ns.token = "all"; else ns.planDigest = "ticks";      // ticks: run plans those parts again with them
+    paintAcks(null);
+    if (!ns.token) setStatus(M.tickHint(ns.warnings.length, true));
+    updateConfirm();
+  }
+
+  const BUSY = /^a job is running/;
+  // confirms one part; one whose token ran out (15 minutes, the newest 16), whose warnings were ticked after its plan or whose
+  // plan moved is planned again, once. null = Stop was pressed meanwhile: nothing was started
+  async function startPart(x, digest, acks, seq) {
+    const go = async (token) => Object.assign({}, await M.api("POST", "/api/confirm", { token }), { sent: true });     // sent: a lost reply may still have started it
+    const r = x.token ? await go(x.token) : { status: 409, data: {} };
+    if (r.status !== 409 || BUSY.test(String(r.data && r.data.error))) return r;
+    if (seq.stop) return null;
+    const again = await M.api("POST", "/api/probe-all/plan", partBody(x.p, digest, acks));
+    if (seq.stop) return null;
+    if (again.status !== 200 || !again.data.token) return again;
+    if (!within(again.data.plan, x.doc)) return { status: 409, data: { error: "its plan is no longer the one you approved: plan again", plan: again.data.plan } };
+    return go(again.data.token);
+  }
+
+  // every part in turn. A refused part is named and passed over; a run slot taken by something else, or a job this page can
+  // no longer follow, ends the run: the parts after it would only be refused one by one
+  async function runAll() {
+    if (!planShown(ns.token || (ns.planDigest ? "ticks" : null)) || !ns.plans || ns.seq) return null;
+    const plans = ns.plans, digest = plans.digest, acks = acksTicked(), seq = ns.seq = { stop: false }, left = [];
+    ns.end = null;
+    const run = ns.run = { mode: "all", doc: ns.ranDoc, lines: [], fed: 0 };
+    ns.token = null; ns.entry = null; ns.armed = false; ns.plans = null; ns.planDigest = null; ns.warnings = []; ns.log = null;
+    const acksBox = M.$("new-acks");
+    if (acksBox) M.clear(acksBox);
+    if (M.$("new-result")) M.clear(M.$("new-result"));
+    setStatus("");
+    const say = (x) => { run.lines.push(x); feedView(); };
+    const end = { stopped: false, exitBad: false, ran: 0, of: plans.length, left, busy: null, lost: null, broke: true };
+    try {
+      updateConfirm();
+      for (const x of plans) {
+        if (seq.stop) break;
+        say({ batch: x.p.n });
+        const r = await startPart(x, digest, acks, seq);
+        if (r === null) { say({ batch: x.p.n, end: "cut" }); break; }
+        if (r.status !== 200) {
+          say({ batch: x.p.n, end: "cut" });
+          if (r.status === 0 && r.sent) { end.lost = { n: x.p.n, id: null }; break; }
+          if (r.status === 0 || BUSY.test(String(r.data && r.data.error))) { end.busy = { n: x.p.n, why: r.status === 0 ? "the server did not answer" : "something else is running" }; break; }
+          left.push({ p: x.p, why: M.show((r.data && r.data.error) || "refused", 300) });
+          M.consoleEntry({ kind: "refusal", title: "Run refused: Probe all, " + partTitle(x.p, plans.length), badge: "refused", node: M.advanced.errorNodes(M.el, r), cmdline: "" }, quiet());
+          continue;
+        }
+        const id = ns.job = r.data.job;
+        updateConfirm();
+        let done = null;
+        try {
+          done = await M.watchJob(id, r.data.cmdline, "mll probe: " + partTitle(x.p, plans.length),
+                                  { quiet: true, again: true, onLines: (ls) => { run.lines.push(...ls); feedView(); }, onEntry: (e) => { ns.log = e.id; if (seq.stop) M.stopJob(id); } });
+        } finally { ns.job = null; }
+        end.ran++;
+        say({ batch: x.p.n, end: done && done.exit === 0 && !done.stopped ? "whole" : "cut" });
+        if (!done) { end.lost = { n: x.p.n, id }; break; }
+        if (!done.stopped && done.exit !== 0) end.exitBad = true;
+        if (done.stopped) seq.stop = true;
+      }
+      end.broke = false;
+    } finally {
+      end.stopped = seq.stop && !end.lost;
+      ns.job = null; ns.seq = null; ns.run = null; ns.stopping = false;
+      if (viewAll() && !ns.token && !ns.busy) ns.result = end.stopped ? "stopped" : end.lost || end.busy || end.broke ? "early" : endText(end).ok ? "done" : "failed";
+      ns.end = end; end.log = ns.log;
+      updateConfirm();
+      if (viewAll()) showAll(end);
+    }
+    if (M.advanced.loadLists) M.advanced.loadLists();
+    return end;
+  }
+  // stops the job of a part this page lost: its own, or (its start was never answered) the probe in the run slot. null = it
+  // could not be done; else what to say
+  async function stopLost(lost) {
+    let id = lost.id;
+    if (!id) {
+      const s = await M.api("GET", "/api/status"), run = s.data && s.data.run;
+      if (s.status !== 200) return null;
+      if (!run || run.state !== "running" || !Array.isArray(run.path) || run.path[0] !== "probe") return "Nothing is running";
+      id = run.id;
+    }
+    const r = await M.api("POST", "/api/jobs/" + encodeURIComponent(id) + "/stop", {});
+    return r.status === 200 ? "Stop sent" : null;
+  }
+  // what the end of a run over all parts says: {ok, text}
+  function endText(e) {
+    const rest = (n) => (n > e.of ? "" : n === e.of ? " Batch " + n + " was not run." : " Batches " + n + " to " + e.of + " were not run.");
+    if (e.lost) return { ok: false, text: (e.lost.id ? "This page lost track of batch " + e.lost.n + ": it may still be running." : "The server did not answer when batch " + e.lost.n + " was started: it may be running.") + rest(e.lost.n + 1) };
+    if (e.stopped) return { ok: false, text: "Stopped in batch " + Math.max(1, Math.min(e.of, e.ran + e.left.length)) + " of " + e.of + "." };
+    if (e.busy) return { ok: false, text: "Ended early: " + e.busy.why + "." + rest(e.busy.n) };
+    if (e.broke) return { ok: false, text: "The run ended because of an error in this page. The console shows what ran." };
+    if (e.left.length) return { ok: false, text: "Finished, but " + (e.left.length === 1 ? "a batch was" : e.left.length + " batches were") + " not run." };
+    return e.exitBad ? { ok: false, text: "Finished; some targets ended with an error (each batch's log says which)." } : { ok: true, text: "Finished." };
+  }
+  // the end of a run over all parts stays on the page until a choice changes or another run starts, also over a visit to another
+  // tab; the end of one whose job may still be running (`lost`) stays, with its Stop, until that is settled or another run starts
+  function showAll(end) {
+    const box = M.$("new-result"), el = M.el, log = end.log === undefined ? null : end.log, x = endText(end);
+    if (!box) return;
+    M.clear(box).append(el("div", { class: "panel" }, el("div", { class: "actions" }, el("span", { class: x.ok ? "ok" : "bad", text: x.text }),
+      !end.lost ? null : el("button", { type: "button", class: "small-btn", text: "Stop batch " + end.lost.n, onclick: async (ev) => {
+        const b = ev.currentTarget, said = await stopLost(end.lost);
+        b.textContent = said || "Stop failed: press again";
+        b.disabled = end.lost.over = said !== null;
+      } }),
+      log === null ? null : el("button", { type: "button", class: "small-btn", text: "Show the log", onclick: () => { if (M.openDrawer) M.openDrawer(); if (M.showEntry) M.showEntry(log); } })),
+      end.left.map((y) => el("p", { class: "small", text: "Batch " + y.p.n + ": " + y.why }))));
+  }
+
   async function doConfirm() {
-    if (!M.advanced.confirmState(ns.token, M.consoleState(), ns.entry).enabled) return;
+    if (!planShown(ns.token)) return;
     const tok = ns.token, gen = ns.runGen = ns.gen;
     ns.token = null; ns.entry = null; ns.armed = false;
     ns.busy = "plan";
@@ -667,6 +925,90 @@
     return box;
   }
 
+  // ---------------------------------------------------------------- 0.52.0: skins (skins.js)
+  // A skin draws Endpoint and/or Probe all over this file's own plan → run flow. What it gets (`page`):
+  //   press()            the one button (plan, run or stop, whatever `action` says)
+  //   changed()          a choice changed: the plan is dropped
+  //   endpoints() → [{name, location}], promptSets() → [name], requestsText(planDoc)
+  //   loadAll() → GET /api/probe-all's document (null on failure), bind(origin, on) → "" or why it failed (`mll keys bind`)
+  //   lost()             the skin cannot draw any more: this page goes back to Classic
+  // and what it returns (`view`): node, fields() (the probe's values), parts() ({digest, list: every part} | null), carry()
+  // ({url, model} for the Classic form), shown(mode, carry), update({phase, busy, action, label, ticks, stopping, doc,
+  // step: {n, of} of the plans made}) → true when a
+  // run began to be drawn, lines(job lines; in Probe all also {batch: n} where a part starts and
+  // {batch: n, end: "whole" | "cut"} where it ends). `phase` is idle | planned | running | done | stopped | failed | refused.
+  function quiet() { return ns.view ? { quiet: true } : undefined; }
+  function drawPlan(node) {
+    ns.drawn = null;
+    const box = M.$("new-plan");
+    if (!box) return;
+    M.clear(box);
+    const res = M.$("new-result");
+    if (res) M.clear(res);
+    if (!node && !(ns.end && ns.end.lost && !ns.end.lost.over)) ns.end = null;
+    if (ns.end && viewAll()) showAll(ns.end);
+    if (node && ns.view) { box.append(node); ns.drawn = node; }
+  }
+  // the profile a one-target probe saved, read from its own output
+  function note(ls) {
+    for (const ln of ls || []) { const m = /^\[([0-9a-f]{12})\] endpoint:/.exec(String(ln && ln.t || "")); if (m) ns.saved = m[1]; }
+  }
+  function showResult(d) {
+    const box = M.$("new-result");
+    if (!box || !ns.view) return;
+    const el = M.el, id = ns.saved, log = ns.log, text = !d ? "The run was lost." : d.stopped ? "Stopped." : d.exit === 0 ? "Finished." : "Ended with an error: " + M.show(d.meaning, 300) + ".";
+    M.clear(box).append(el("div", { class: "panel actions" }, el("span", { class: d && d.exit === 0 && !d.stopped ? "ok" : "bad", text }),
+      id && ns.mode === "endpoint" ? el("a", { href: "#/model/" + id + "/overview", text: "Open the saved profile" }) : null,
+      el("button", { type: "button", class: "small-btn", text: "Show the log", onclick: () => { if (M.openDrawer) M.openDrawer(); if (M.showEntry && log !== null) M.showEntry(log); } })));
+  }
+  function skinPage(id) {
+    return {
+      press: () => press(), changed: () => changed(),
+      requestsText: (doc) => M.runButton.requestsText(doc),
+      async endpoints() { const r = await M.api("GET", "/api/reads/endpoints"); return r.status === 200 && Array.isArray(r.data.endpoints) ? r.data.endpoints : []; },
+      async promptSets() { const r = await M.api("GET", "/api/reads/lists"); return r.status === 200 && Array.isArray(r.data.prompt_sets) ? r.data.prompt_sets : []; },
+      async loadAll() {
+        const r = await M.api("GET", probeAllQuery(true, []));
+        if (r.status !== 200) setStatus(M.show(r.data && r.data.error, 300));
+        return r.status === 200 ? r.data : null;
+      },
+      async bind(origin, on) {
+        const r = await M.api("POST", on ? "/api/keys/bind" : "/api/keys/unbind", { host: origin });
+        return r.status === 200 ? "" : M.show(r.data && r.data.error, 300);
+      },
+      lost() { M.skins.markBroken(id); if (ns.container && ns.container.isConnected) render(ns.container); },
+    };
+  }
+  function currentSkin() {
+    if (!M.skins) return null;
+    if (ns.skin === null) ns.skin = M.skins.readSkin(M.skins.storage());
+    return ns.skin;
+  }
+  // the skin that draws this sub-tab now; the guided probe is always the Classic form
+  function skinFor(mode) {
+    const id = currentSkin();
+    return id && !(mode === "endpoint" && ns.guided) ? M.skins.forMode(id, mode) : null;
+  }
+  function chooseSkin(id) {
+    if (!M.skins || id === currentSkin()) return;
+    if (ns.job || ns.seq || ns.busy) { setStatus("a plan or a run is on: change the skin when it is over"); return; }
+    const f = ns.mode === "endpoint" && !ns.guided ? form() : null;        // the endpoint typed so far comes along
+    changed();
+    ns.skin = M.skins.byId(id).id;
+    M.skins.saveSkin(M.skins.storage(), ns.skin);
+    ns.carry = f ? { url: f.base_url, model: f.model } : null;
+    render(ns.container);
+    const b = ns.container.querySelector(".skin-switch [aria-checked='true']");
+    if (b) b.focus();
+  }
+  function paintSkinSwitch() {
+    const box = ns.frame && ns.frame.skins;
+    if (!box) return;
+    const why = M.skins.note(currentSkin(), ns.mode) || (ns.guided && ns.mode === "endpoint" && currentSkin() !== M.skins.CLASSIC ? "The guided probe is always the Classic form." : "");
+    M.clear(box).append(M.skins.switchNode(M.el, { current: currentSkin(), onPick: chooseSkin }));
+    if (why) box.append(M.el("p", { class: "muted small", text: why }));
+  }
+
   // probe's list-mode bounds from command_tree() (/api/tree's `list_mode`); the CLI's own if the tree lacks them
   const LIST_FALLBACK = { parallel: { name: "parallel", kind: "int", min: 1, max: 32, default: null },
                           host_interval: { name: "host_interval", kind: "float", min: 0, max: 3600, default: null } };
@@ -777,17 +1119,42 @@
                                     tabs: MODES.map((m) => ({ id: m.id, label: m.label, controls: "new-panel" })) });
       const nav = el("div", { id: "new-nav", class: "sub-nav" }, strip.node);
       const panel = el("div", { id: "new-panel", role: "tabpanel" });
-      ns.frame = { container, strip, nav, panel, routed: onNewRoute() };
-      M.clear(container).append(M.titleTip(el, "h2", "New analysis", INTRO), nav, panel);
+      const skins = M.skins ? el("div", { class: "skin-row" }) : null;          // 0.52.0
+      ns.frame = { container, strip, nav, panel, skins, routed: onNewRoute() };
+      const title = M.titleTip(el, "h2", "New analysis", INTRO);
+      if (skins) title.append(skins);
+      M.clear(container).append(title, nav, panel);
     }
     const fr = ns.frame;
     fr.strip.update({ current: ns.mode });
     fr.panel.setAttribute("aria-labelledby", "new-tab-" + ns.mode);
+    paintSkinSwitch();
+    const skin = skinFor(ns.mode);
+    ns.view = null; ns.drawn = null;
+    if (skin) {
+      const host = el("div", { id: "new-skin", "data-skin": skin.id });
+      M.clear(fr.panel).append(el("div", { class: "skin-box" }, el("div", { class: "skin-over" }, el("div", { id: "new-acks" }), el("div", { id: "new-result" })), host), el("p", { id: "new-status", class: "status", "aria-live": "polite" }),
+        el("div", { id: "new-offer" }), el("div", { id: "new-plan" }));
+      let view = null;
+      try { view = skin.mount(host, skinPage(skin.id)); } catch (e) { if (root.console) root.console.error(e); }
+      if (view) {
+        ns.view = view;
+        view.shown(ns.mode, ns.carry);
+        ns.carry = null;
+        updateConfirm();
+        if (ns.end && viewAll()) showAll(ns.end);
+        return;
+      }
+      M.skins.markBroken(skin.id);
+      paintSkinSwitch();
+    }
     const body = el("div", { id: "new-form" }, modeBody(ns.mode));
     body.addEventListener("input", changed);
     body.addEventListener("change", changed);
     M.clear(fr.panel).append(body, el("div", { id: "new-acks" }), el("p", { id: "new-status", class: "status", "aria-live": "polite" }),
       el("div", { id: "new-offer" }));
+    if (ns.carry && ns.mode === "endpoint" && !ns.guided) { M.$("new-base").value = ns.carry.url || ""; M.$("new-model").value = ns.carry.model || ""; }   // 0.52.0
+    ns.carry = null;
     updateHint();
     updateConfirm();
   }
@@ -812,7 +1179,7 @@
 
   if (M.onConsoleChange) M.onConsoleChange(() => { if (HAS_DOM) updateConfirm(); });
 
-  M.newAnalysis = { INTRO, keepOpen, newHash, chooseMode, partHosts, partHostList, findHosts, tickAll, allTicked, KEYED_KEY, keyedStored, saveKeyed, probeAllQuery, probeAllBody, probeAllSummary, TARGETS_MAX, MODES, IMPORT_MAX, importPaths, importCount, importLabels, importSummaryNode, importStepOptions, endpointValues, endpointPlanBody, keylessBody, localBody, listPlanBody, listProblem, listTitle,
+  M.newAnalysis = { mergePlans, within, planAll, runAll, endText, stopLost, changed, runInput, state: ns, chooseSkin, skinFor, INTRO, keepOpen, newHash, chooseMode, partHosts, partHostList, findHosts, tickAll, allTicked, KEYED_KEY, keyedStored, saveKeyed, probeAllQuery, probeAllBody, probeAllSummary, TARGETS_MAX, MODES, IMPORT_MAX, importPaths, importCount, importLabels, importSummaryNode, importStepOptions, endpointValues, endpointPlanBody, keylessBody, localBody, listPlanBody, listProblem, listTitle,
                     targetsBytes, mount, needsCheck, planHint, targetHost, endpointFlow, listSpecs, NOKEY_HINT, openGuided,
                     guidedState: () => ({ guided: ns.guided, pending: ns.pending, mode: ns.mode }) };
   if (typeof module !== "undefined") module.exports = M.newAnalysis;

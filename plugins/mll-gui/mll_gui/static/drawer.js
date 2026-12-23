@@ -236,10 +236,13 @@
     const entry = consoleEntry({ kind: "job", title: title || "Job", cmdline: cmdline || "", badge: "running",
                                  status: "running", jobId: id }, opts);
     cs.running = id;
+    if (opts && typeof opts.onEntry === "function") opts.onEntry(entry);
     paint();
-    let since = 0;
+    let since = 0, lost = false;
     for (;;) {
       const r = await M.api("GET", "/api/jobs/" + encodeURIComponent(id) + "?since=" + since + "&wait=25");
+      if (r.status === 0 && opts && opts.again === true && !lost) { lost = true; continue; }     // 0.52.0: one lost read (a machine that slept) is asked again
+      lost = false;
       if (r.status !== 200) {
         entry.badge = "failed"; entry.status = (r.data && r.data.error) || "lost"; entry.statusCls = "bad";
         if (cs.running === id) cs.running = null;
@@ -249,6 +252,7 @@
       const d = r.data;
       if (d.dropped && since === 0) entry.lost = true;
       appendLines(cs, entry, d.lines);
+      if (opts && typeof opts.onLines === "function") { try { opts.onLines(d.lines || []); } catch (e) { /* a listener never stops the log */ } }   // 0.52.0
       if (HAS_DOM && cs.shown === entry.id && M.$("console-out")) {
         const out = M.$("console-out");
         for (const n of renderJobLines(M.el, d.lines)) out.append(n);
