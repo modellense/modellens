@@ -14,6 +14,7 @@ from typing import Any
 from uuid import uuid4
 
 from . import secrets
+from .refine import settle_indicators
 from .schemas import ModelProfile
 
 SCHEMA = """
@@ -146,8 +147,8 @@ def _profile(data) -> ModelProfile:
     token forms, literals) masked, so data stored before a plugin registered them never reaches output unmasked."""
     extras = secrets.registered()
     if not any(extras):
-        return ModelProfile.model_validate_json(data)
-    return ModelProfile.model_validate(secrets.scrub_tree(json.loads(data), extras))
+        return settle_indicators(ModelProfile.model_validate_json(data))         # v0.68.0
+    return settle_indicators(ModelProfile.model_validate(secrets.scrub_tree(json.loads(data), extras)))
 
 
 def _scrubbed_in_place(p: ModelProfile) -> None:

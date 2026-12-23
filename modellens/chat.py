@@ -696,7 +696,7 @@ def prepare(lens, pid: str, *, system: str | None = None, max_tokens: int = MAX_
     from . import keys
     picked = None if no_key else keys.pick_stored(p, explicit=True, auth_key=need_key)
     if need_key and picked is None:
-        raise ChatUsage(keys.why_not(p.target.location) + "; nothing was sent")
+        raise ChatUsage(keys.why_not_stored(p) + "; nothing was sent")
     key = picked.key if picked else None
     headroom = ep.THINKING_HEADROOM if style in families.THINKING_STYLES else 0      # v0.48.0 (R1g)
     stages = [hooks.stage(STAGE, 1, max_requests, [placeholder(max_input)], max_tokens + headroom,

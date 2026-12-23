@@ -18,6 +18,7 @@ from typing import Any, Callable
 from .. import deps
 from ..keys import env_key as _env_key
 from ..detectors import endpoint as ep
+from ..secrets import scrub
 
 DEFAULT_TRANSPORT: Callable | None = None  # tests may replace; None means real HTTP
 
@@ -63,7 +64,9 @@ class EndpointEvaluator:
         for p in prompts:
             r = self.client.chat(p, system=system, max_tokens=max_tokens, temperature=temperature)
             if (r.status >= 400 and not r.blocked) or 300 <= r.status < 400:   # v0.16.0: an unfollowed redirect too
-                raise EvaluatorError(f"endpoint returned HTTP {r.status}: {str(r.raw)[:300]}")
+                # v0.68.0: an endpoint may echo the key; scrub the whole reply, escape, then cut
+                raise EvaluatorError(f"endpoint returned HTTP {r.status}: "
+                                     f"{ep.escape_control(scrub(str(r.raw), [self.client.api_key]))[:300]}")
             out.append(Generation(r.text, "content_filter" if r.blocked else r.finish_reason))
         return out
 

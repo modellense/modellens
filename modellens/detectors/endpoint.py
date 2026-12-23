@@ -517,6 +517,7 @@ def stored_auth_header(profile: Any) -> str | None:
     return v if v in AUTH_HEADERS or v == NO_AUTH else None
 
 
+IMPORTED_PROFILE_REASON = "an imported profile mll never measured"           # v0.68.0
 KEYLESS_PROFILE_REASON = "this profile was first probed without a key"      # v0.52.1
 
 
@@ -791,6 +792,11 @@ def chat_url_base(url: str, api_style: str | None) -> str | None:
     return url[:len(url) - len(u.path)] + cut
 
 
+def _imported_only(profile: Any) -> bool:
+    from ..drift import imported_only
+    return imported_only(profile)
+
+
 NOT_BOUND_REASON = "no key bound to this host: `mll keys`"
 
 
@@ -816,7 +822,11 @@ def credential_origin(base_url: str, style: str, api_key: str | None, *, auth_he
         return {"sent": False, "reason": NO_AUTH_REASON}
     if not api_key:
         from .. import keys as _keys       # v0.60.0: a key is set but not for this host (the ladder chose none)
-        return {"sent": False, "reason": NOT_BOUND_REASON if _keys.LADDER.get() and _keys.values() else "no key set"}
+        # v0.68.0: a stored profile's key comes from the same rule in every command, ladder or not
+        if profile is not None and _imported_only(profile):
+            return {"sent": False, "reason": IMPORTED_PROFILE_REASON}
+        withheld = (_keys.LADDER.get() or profile is not None) and _keys.values()
+        return {"sent": False, "reason": NOT_BOUND_REASON if withheld else "no key set"}
     header = effective_auth_header(style, auth_header, profile) or default_auth_header(style)
     if header == NO_AUTH:   # v0.43.0 (review M5): the client is built without the key (client_for)
         return {"sent": False, "reason": NO_AUTH_REASON}

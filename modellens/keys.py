@@ -290,22 +290,54 @@ def local_host(url: Any) -> bool:
         return False
 
 
+def never_keyed(profile: Any) -> bool:
+    """A profile no command sends a key to: not an endpoint, keyless-only, stored `auth: none` or imported-only."""
+    from .detectors import endpoint as ep
+    from . import drift as dm
+    return profile is None or profile.target.kind != "endpoint" or ep.keyless_profile(profile) \
+        or dm.auth_none(profile) or dm.imported_only(profile)
+
+
+def keyed_origins(profiles) -> set:
+    """The origins of the profiles that may get a key (a sweep's, a plugin command's)."""
+    return {o for p in profiles if not never_keyed(p) and (o := origin(p.target.location)) is not None}
+
+
+# v0.68.0: inside `scope(profiles)` rule 4 (an unshaped MODELLENS_API_KEY to the one named target)
+# holds only when those profiles share one origin
+ONE_TARGET: contextvars.ContextVar[bool] = contextvars.ContextVar("mll_keys_one_target", default=True)
+
+
+@contextlib.contextmanager
+def scope(profiles):
+    """One command over several stored profiles (a plugin's): the sweep's rule."""
+    tok = ONE_TARGET.set(ONE_TARGET.get() and len(keyed_origins(profiles)) <= 1)
+    try:
+        yield
+    finally:
+        ONE_TARGET.reset(tok)
+
+
 def pick_stored(profile: Any, explicit: bool = True, run_bound: tuple | frozenset = (), *,
                 auth_key: bool = False) -> Picked | None:
     """`pick` for a stored endpoint profile: never for keyless-only, `auth: none` or imported-only profiles; rule 4 only
     when `stored_ok`. Owner 2026-12-11 (open item 1): a stored profile on a loopback or private host gets an unshaped
     MODELLENS_API_KEY only when its origin is bound (`mll keys bind`) or `--auth key` asks for it (`auth_key`): mll
     cannot tell a local server that wants no key from one that wants it."""
-    from .detectors import endpoint as ep
-    from . import drift as dm
-    t = profile.target
-    if t.kind != "endpoint" or ep.keyless_profile(profile) or dm.auth_none(profile) or dm.imported_only(profile):
+    if never_keyed(profile):
         return None
-    rule4 = explicit and stored_ok(profile) and (auth_key or not local_host(t.location))
+    t = profile.target
+    rule4 = explicit and ONE_TARGET.get() and stored_ok(profile) and (auth_key or not local_host(t.location))
     return pick(t.location, explicit=rule4, run_bound=run_bound)
 
 
-def local_hint(profile: Any, auth: str | None = "auto") -> str | None:
+def bindable(o: tuple | None) -> bool:
+    """Whether `bind` takes this origin: https, or plain http to this machine."""
+    from . import hooks
+    return o is not None and (o[0] == "https" or hooks.host_class(origin_text(o) + "/") == "loopback")
+
+
+def local_hint(profile: Any, auth: str | None = "auto", *, auth_option: bool = True) -> str | None:
     """Re-check m3: a stored profile on a loopback/private host that mll measured with a key gets no unshaped
     MODELLENS_API_KEY unless bound; one note says so (a local server started with an API key answers 401 without it)."""
     env = os.environ.get(ENV)
@@ -320,8 +352,26 @@ def local_hint(profile: Any, auth: str | None = "auto") -> str | None:
     except Exception:  # noqa: BLE001
         return None
     shown = origin_text(o) if o else "this host"
-    return (f"note: {shown} is a local host: MODELLENS_API_KEY is not sent there unless bound (`mll keys bind "
-            f"{shown}`) or asked for with --auth key")
+    ways = ([f"bound (`mll keys bind {shown}`)"] if bindable(o) else []) + (
+        ["asked for with --auth key"] if auth_option else [])
+    if not ways:
+        return f"note: {shown} is a local host over plain http: MODELLENS_API_KEY is not sent there"
+    return f"note: {shown} is a local host: MODELLENS_API_KEY is not sent there unless " + " or ".join(ways)
+
+
+def withheld_note(profile: Any, auth: str | None = "auto", *, auth_option: bool = True) -> str | None:
+    """v0.68.0: one line when a set MODELLENS_API_KEY is not sent to this stored profile although it
+    could take a key (a local host, another vendor's key shape, never measured with a key, one of several origins); None
+    otherwise. Never a value."""
+    if (auth or "auto") != "auto" or not os.environ.get(ENV):
+        return None
+    try:
+        if never_keyed(profile) or pick_stored(profile) is not None:
+            return None
+        return local_hint(profile, auth, auth_option=auth_option) or \
+            f"note: MODELLENS_API_KEY is not sent: {why_not(profile.target.location)}"
+    except Exception:  # noqa: BLE001 — a note never stops a command
+        return None
 
 
 def why_not(url: Any) -> str:
@@ -329,11 +379,21 @@ def why_not(url: Any) -> str:
     o = origin(url)
     shown = origin_text(o) if o else "this target"
     env = os.environ.get(ENV)
+    if not bindable(o):
+        return f"no key is bound to {shown} (over plain http a key can be bound to this machine only)"
     if env and shape_vendor(env) is not None:
         return (f"no key is bound to {shown}: MODELLENS_API_KEY looks like a {shape_vendor(env)} key and goes only to "
                 f"{shape_vendor(env)}'s own hosts (`mll keys bind {shown}` to send it there)")
     return (f"no key is bound to {shown}: set its vendor's variable (`mll keys`), or MODELLENS_API_KEY and "
             f"`mll keys bind {shown}`")
+
+
+def why_not_stored(profile: Any) -> str:
+    """`why_not` for a stored profile: binding a host does not help one no command sends a key to."""
+    if never_keyed(profile):
+        return ("this profile never gets a key (it was first probed without one, needs none, or comes from an import): "
+                "probe its URL with a key first")
+    return why_not(profile.target.location)
 
 
 def status() -> dict:

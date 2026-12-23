@@ -128,7 +128,9 @@ PLUGIN_API_V2_ADDED = ["SUPPORTED_APIS", "RequestPlan", "PlannedStage", "Request
                        "host_groups",        # v0.66.0
                        # v0.67.0: a plugin's declared settings, PLUGIN_API stays 2
                        "Setting", "SettingError", "plugin_settings", "plugin_settings_doc", "set_plugin_setting",
-                       "reset_plugin_setting"]
+                       "reset_plugin_setting",
+                       # v0.68.0: the one key rule for plugin commands, PLUGIN_API stays 2
+                       "stored_key", "key_scope", "withheld_key_note"]
 
 
 def test_plugin_api_surface_is_stable():

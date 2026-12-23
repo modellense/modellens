@@ -1780,6 +1780,22 @@ class ModelLens:
             return [e for e in evidence if e.source != "keyless:recon"]
         return list(evidence)
 
+    # ---- the key of a stored profile (v0.68.0)
+    @staticmethod
+    def _stored_key(p: ModelProfile, auth: str = "auto", api_key: str | None = None) -> str | None:
+        """The key evaluate and route suggest send to a stored profile: the caller's own, else
+        `keys.pick_stored`'s (chat's and drift's rule). `auth` "key" without one is refused before any plan."""
+        if auth not in keys.AUTH_MODES:
+            raise ValueError("auth is auto, anonymous or key")
+        if auth == "anonymous":
+            return None
+        if api_key:
+            return api_key
+        picked = keys.pick_stored(p, auth_key=auth == "key")
+        if picked is None and auth == "key":
+            raise ep.NoKeyError(keys.why_not_stored(p) + "; nothing was sent")
+        return picked.key if picked else None
+
     # ---- endpoint clients
     def _client(self, url: str, model: str | None, style: str | None, api_key: str | None, transport,
                 temperature_ok: bool | None = None, *, progress=None, auth_header: str | None = None, profile=None,
@@ -1977,7 +1993,7 @@ class ModelLens:
 
     # ---- route suggest (v0.27.0)
     def route_suggest(self, pid: str, *, refresh: bool = False, transport=None, api_key: str | None = None,
-                      progress=None) -> dict:
+                      progress=None, auth: str = "auto") -> dict:
         """Per provider serving the model (stored data; `refresh` first sends the data-policy GETs, at most 3, free,
         keyed as the profile's commands are, never following a redirect): ZDR, safety retention, headquarters,
         datacenters, quantization, whether it served last time, and the exact `--route-pref` command to use."""
@@ -1999,9 +2015,10 @@ class ModelLens:
                                  "it first)")
             sp.model_path(p.target.model_hint)           # A10: a hostile model id is refused before any request
             probes = sp.data_policy_probes(sp.load(), 9, style)
-            key = api_key or keys.env_key()
+            key = self._stored_key(p, auth, api_key)      # v0.68.0
             plan = hooks.make_plan("route suggest", p.target.location, style, p.target.model_hint, key,
-                                   [hooks.stage("data policy", 0, len(probes))], profile=p)
+                                   [hooks.stage("data policy", 0, len(probes))], profile=p,
+                                   no_key=auth == "anonymous")
             with hooks.command("route suggest", plan):
                 client = ep.client_for(p.target.location, p.target.model_hint, style, key,
                                        transport or ep.requests_transport, profile=p, progress=progress)
@@ -2155,9 +2172,11 @@ class ModelLens:
     def evaluator_for(self, p: ModelProfile, transport=None):
         return self._evaluator_for(p, transport)
 
-    def _evaluator_for(self, p: ModelProfile, transport=None, route_pref=None, retry_budget: int = 0):
+    def _evaluator_for(self, p: ModelProfile, transport=None, route_pref=None, retry_budget: int = 0, *,
+                       key: str | None | bool = True):
         """v0.27.0: `evaluator_for` (plugin_api signature unchanged) plus an explicit route preference. v0.43.0:
-        `retry_budget` (retries after a 429's Retry-After) only from `evaluate` (review M4)."""
+        `retry_budget` (retries after a 429's Retry-After) only from `evaluate` (review M4). v0.68.0: `key` =
+        the key already chosen for `p` (None = none); True (a plugin's evaluators) chooses it here."""
         from .evals.evaluators import EndpointEvaluator, LocalHFEvaluator
         if self.evaluator_factory is not None:
             ev = self.evaluator_factory(p)
@@ -2170,13 +2189,17 @@ class ModelLens:
                 known = False
             from . import routing
             eff = routing.effective(route_pref, p)          # v0.27.0: the explicit choice, else the stored one
-            return EndpointEvaluator(p.target.location, p.target.model_hint, p.target.api_style, transport=transport,
-                                     temperature_ok=known,
-                                     # v0.52.1: evaluate and mll-modify compare get no key either
-                                     # v0.60.0: nor an imported-only profile (mll never measured it)
-                                     auth_header=ep.NO_AUTH if (ep.keyless_profile(p) or drift_mod.imported_only(p))
-                                     else ep.stored_auth_header(p),
-                                     route_pref=eff if eff else "none", retry_budget=retry_budget)
+            if key is True:
+                key = self._stored_key(p)
+            with keys.ladder():                             # v0.68.0: no env fallback adds a key back
+                return EndpointEvaluator(
+                    p.target.location, p.target.model_hint, p.target.api_style, api_key=key, transport=transport,
+                    temperature_ok=known,
+                    # v0.52.1: evaluate gets no key either
+                    # v0.60.0: nor an imported-only profile (mll never measured it)
+                    auth_header=ep.NO_AUTH if (ep.keyless_profile(p) or drift_mod.imported_only(p))
+                    else ep.stored_auth_header(p),
+                    route_pref=eff if eff else "none", retry_budget=retry_budget)
         loc = Path(p.target.location)
         if not (loc.is_dir() and (loc / "config.json").exists()):
             raise ValueError("local evaluation needs a Hugging Face model folder (config.json + weights)")
@@ -2194,8 +2217,8 @@ class ModelLens:
 
     def evaluate(self, pid: str, suite: str, max_tokens: int = 512, temperature: float = 0.0,
                  system: str | None = None, limit: int | None = None, guardrails: bool = False,
-                 transport=None, evaluator=None, route_pref: list[str] | None = None) -> dict:
-        """`route_pref` (v0.27.0): for this run only (else the profile's stored choice); not stored."""
+                 transport=None, evaluator=None, route_pref: list[str] | None = None, *, auth: str = "auto") -> dict:
+        """v0.68.0: `auth` as in `mll chat`: the key is `keys.pick_stored`'s, never the raw variable. `route_pref` (v0.27.0): for this run only (else the profile's stored choice); not stored."""
         from . import routing
         from .evals import runner, suites
         req = routing.parse(route_pref)
@@ -2208,7 +2231,8 @@ class ModelLens:
             resolved = routing.resolve(req, p, p.target.api_style or "openai")
         s = suites.load(suite)
         # v0.43.0 (review M4): only `evaluate` gives its endpoint evaluator the Retry-After budget
-        ev = evaluator or self._evaluator_for(p, transport, route_pref=resolved, retry_budget=ep.RETRY_BUDGET)
+        key = self._stored_key(p, auth) if p.target.kind == "endpoint" else None
+        ev = evaluator or self._evaluator_for(p, transport, route_pref=resolved, retry_budget=ep.RETRY_BUDGET, key=key)
         plan = None
         if getattr(ev, "kind", None) == "endpoint":
             items = s.items[:limit] if limit else s.items
@@ -2220,7 +2244,7 @@ class ModelLens:
             if (rs := ep.retry_stage(stages, p.target.api_style or "openai")) is not None:     # v0.43.0 (M4)
                 stages.append(rs)
             plan = hooks.make_plan("evaluate", p.target.location, p.target.api_style or "openai", p.target.model_hint,
-                                   None if drift_mod.imported_only(p) else keys.env_key(), stages,
+                                   key, stages, no_key=auth == "anonymous",
                                    listed_price=self._listed_price(p.target.location, p.target.model_hint),
                                    profile=p, route_pref=_plan_pref(resolved))
         with hooks.command("evaluate", plan):

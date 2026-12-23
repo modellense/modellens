@@ -337,7 +337,7 @@ def _first_source(r) -> str:
 def indicators(profile: ModelProfile) -> list[dict]:
     """v0.29.0: one item per finding, {kind, confidence, source, date, text}, in INDICATOR_KINDS order, from
     the merged fields and the stored trait evidence. `date` is filled by the caller."""
-    from . import routing
+    from . import listings, routing
     f = profile.fields
     out: list[tuple[str, float, str, str]] = []
     host = _host(profile.target.location) if profile.target.kind == "endpoint" else ""
@@ -361,7 +361,7 @@ def indicators(profile: ModelProfile) -> list[dict]:
     lf = f.get("deployment.listing_findings")
     items = [str(x) for x in (lf.value if lf is not None and isinstance(lf.value, list) else [])]
     for x in items:
-        if not x.startswith(routing.FINDING):
+        if listings.is_contradiction(x):                  # v0.68.0: notes of the listing reader are none
             out.append(("listing_contradiction", lf.confidence, _first_source(lf), x))
     if (pi := _price_indicator(f)) is not None:          # v0.31.0
         out.append(pi)
@@ -376,6 +376,30 @@ def indicators(profile: ModelProfile) -> list[dict]:
     order = {k: i for i, k in enumerate(INDICATOR_KINDS)}
     out.sort(key=lambda t: order[t[0]])          # stable: the order within a kind is the evidence's
     return [{"kind": k, "confidence": round(c, 3), "source": s_, "date": "", "text": t_} for k, c, s_, t_ in out]
+
+
+def settle_indicators(profile: ModelProfile) -> ModelProfile:
+    """v0.68.0: a stored profile as it is read, without the `listing_contradiction` items older versions made
+    from the listing reader's notes. In memory only (the next save rebuilds the list anyway); never raises."""
+    from . import listings
+
+    def false(x) -> bool:
+        return isinstance(x, dict) and x.get("kind") == "listing_contradiction" and \
+            not listings.is_contradiction(x.get("text"))
+    r = profile.fields.get(INDICATORS)
+    held = [e for e in profile.evidence if e.source == INDICATORS_SOURCE and isinstance(e.value, list)]
+    for item in [*held, *([r] if r is not None and isinstance(r.value, list) else [])]:
+        if not any(false(x) for x in item.value):
+            continue
+        item.value = [x for x in item.value if not false(x)]
+        confs = [x["confidence"] for x in item.value if isinstance(x, dict)
+                 and isinstance(x.get("confidence"), (int, float)) and 0 <= x["confidence"] <= 1]
+        item.confidence = max(confs, default=item.confidence)
+    if any(e.value == [] for e in held):
+        profile.evidence = [e for e in profile.evidence if not (e.source == INDICATORS_SOURCE and e.value == [])]
+    if r is not None and r.value == []:
+        profile.fields.pop(INDICATORS, None)
+    return profile
 
 
 def _reply_indicator(r) -> tuple | None:

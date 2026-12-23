@@ -607,7 +607,8 @@ def test_a11_plugin_api_gains_exactly_exporter_and_export_context():
                                                    "endpoint_saved_counts", "location_key",     # + v0.54.0
                                                    "host_groups",     # + v0.66.0
                                                    "Setting", "SettingError", "plugin_settings", "plugin_settings_doc",
-                                                   "set_plugin_setting", "reset_plugin_setting"}     # + v0.67.0
+                                                   "set_plugin_setting", "reset_plugin_setting",     # + v0.67.0
+                                                   "stored_key", "key_scope", "withheld_key_note"}   # + v0.68.0
     assert V0231_ALL <= set(plugin_api.__all__)
     assert plugin_api.PLUGIN_API == 2 and plugin_api.SUPPORTED_APIS == (1, 2)
     assert plugin_api.Exporter is hooks.Exporter and plugin_api.ExportContext is hooks.ExportContext

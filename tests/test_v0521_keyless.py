@@ -209,7 +209,11 @@ def test_at4_evaluate_sends_no_key(env):
     assert api.log and api.keyed() == []
     assert lens.evaluator_for(p).client.api_key is None           # mll-modify compare's evaluators too
     keyed = save(lens, keyed_evidence(), location="http://127.0.0.1:10/v1")
+    assert lens.evaluator_for(keyed).client.api_key is None       # core 0.68.0: a loopback host needs a binding
+    from modellens import keys
+    keys.bind("http://127.0.0.1:10")
     assert lens.evaluator_for(keyed).client.api_key == KEY        # control
+    assert lens.evaluator_for(p).client.api_key is None           # first probed without a key: never, bound or not
 
 
 def test_at4_evaluate_plan_says_none(env, monkeypatch):

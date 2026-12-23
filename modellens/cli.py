@@ -879,6 +879,23 @@ CHAT_CHECK_NOTE = ("note: --chat-check is deprecated and does nothing: the anony
                    "per host and model (--skip chat-check leaves it out)")
 
 
+STORED_AUTH_HELP = ("which key may be sent: auto (default) sends the one bound to the host (`mll keys`), never "
+                    "MODELLENS_API_KEY to an unbound local host; anonymous sends none; key needs one (exit 2 without) and "
+                    "allows MODELLENS_API_KEY on a local host")
+
+
+def stored_auth_option(f):
+    """v0.68.0: chat's `--auth` on evaluate and route suggest."""
+    return click.option("--auth", "auth", type=click.Choice(["auto", "anonymous", "key"]), default="auto",
+                        show_default=True, help=STORED_AUTH_HELP)(f)
+
+
+def withheld_note(lens, pid, auth) -> None:
+    from . import keys as km
+    if (note := km.withheld_note(lens.store.get(pid), auth)):
+        click.echo(note, err=True)
+
+
 def route_pref_option(f):
     """v0.27.0: `--route-pref` (repeatable) on probe, drift and evaluate (refine until 0.40.0)."""
     return click.option("--route-pref", "route_pref", multiple=True, metavar="PRESET|KEY=VALUE|none",
@@ -889,11 +906,12 @@ def route_pref_errors(call):
     """A RoutePrefError (a value or preset mll cannot send; nothing was sent) is a usage error, exit 2. v0.48.0: so is
     a FamilyRefused (an option a new API family does not take)."""
     from .detectors.endpoint import escape_control
+    from .detectors.endpoint import NoKeyError
     from .families import FamilyRefused
     from .routing import RoutePrefError
     try:
         return call()
-    except (RoutePrefError, FamilyRefused) as exc:
+    except (RoutePrefError, FamilyRefused, NoKeyError) as exc:      # v0.68.0: `--auth key` without a key
         raise click.UsageError(escape_control(str(exc))) from None
 
 
@@ -1686,10 +1704,7 @@ def sweep_ladder(lens, pids, auth, same_key, as_json=False) -> dict:
     from . import drift as dm
     from . import hooks
     from . import keys as km
-    from .detectors import endpoint as ep
-    origins = {o for p in pids if (pr := lens.store.get(p)) is not None and pr.target.kind == "endpoint"
-               and not dm.auth_none(pr) and not ep.keyless_profile(pr) and not dm.imported_only(pr)   # never keyed
-               and (o := km.origin(pr.target.location)) is not None}
+    origins = km.keyed_origins([lens.store.get(p) for p in pids])          # v0.68.0: one rule
     ladder = {"auth": auth, "explicit": len(origins) == 1, "sweep": True,
               "run_bound": tuple(sorted(km.origin_text(o) for o in origins)) if same_key else ()}   # texts: `pick`'s form
     if auth == "anonymous" or not pids:
@@ -1700,8 +1715,7 @@ def sweep_ladder(lens, pids, auth, same_key, as_json=False) -> dict:
         unkeyed = []
         for p in pids:
             pr = lens.store.get(p)
-            if pr is None or pr.target.kind != "endpoint" or dm.auth_none(pr) or ep.keyless_profile(pr) \
-                    or dm.imported_only(pr):        # never keyed; they run anonymous, never refuse
+            if km.never_keyed(pr):                  # never keyed; they run anonymous, never refuse
                 continue
             try:
                 key, picked = dm.ladder_key(pr, ladder, None)
@@ -3065,7 +3079,7 @@ def route_group():
     "Reads: the profile and its stored data-policy listings in the catalogue; $MODELLENS_API_KEY with "
     "--refresh\n"
     "Writes: nothing; with --refresh the fetched data-policy listings on the profile\n"
-    "Network: only with --refresh: at most 3 GETs to the profile's endpoint (your key is sent); "
+    "Network: only with --refresh: at most 3 GETs to the profile's endpoint (with the key bound to it); "
     "otherwise none\n"
     "Example: mll route suggest 3f2a9c1b"
     "\n\n") + (MODEL_ID_HELP))
@@ -3073,9 +3087,10 @@ def route_group():
 @click.option("--json", "as_json", is_flag=True, help="print the suggestions as JSON")
 @click.option("--refresh", is_flag=True, help="first send the data-policy GETs (at most 3, free, keyed) and store "
                                               "what they list")
+@stored_auth_option
 @progress_options
 @click.pass_obj
-def route_suggest(lens, pid, as_json, refresh, verbose, quiet):
+def route_suggest(lens, pid, as_json, refresh, auth, verbose, quiet):
     """List the providers that serve a model, their data policies and the --route-pref to use.
 
     Per provider: ZDR, safety retention, headquarters, datacenters, quantization, whether it
@@ -3084,8 +3099,11 @@ def route_suggest(lens, pid, as_json, refresh, verbose, quiet):
     from .detectors.endpoint import escape_control as esc
     pid = resolve_model_id(lens, pid)
     prog = progress_for(verbose, quiet)
+    if refresh:
+        withheld_note(lens, pid, auth)
     with _reporting(prog, "route suggest"):
-        doc = _provider_errors(lambda: lens.route_suggest(pid, refresh=refresh, progress=prog))
+        doc = _provider_errors(lambda: route_pref_errors(lambda: lens.route_suggest(pid, refresh=refresh, progress=prog,
+                                                                                   auth=auth)))
     if as_json:
         click.echo(json.dumps(doc, indent=2))
         return
@@ -4834,7 +4852,7 @@ def diff(lens, a, b, parent, as_json):
     "Reads: the profile; the suite (built-in or a JSONL file); $MODELLENS_API_KEY for an endpoint\n"
     "Writes: the evaluation run in the catalogue\n"
     "Network: none for a local model folder; otherwise the profile's endpoint, one request per item "
-    "(your key is sent)\n"
+    "(with the key bound to it)\n"
     "Example: mll evaluate 3f2a9c1b --suite arith-smoke --limit 20"
     "\n\n") + (MODEL_ID_HELP))
 @click.argument("target", metavar="MODEL_ID")
@@ -4845,12 +4863,14 @@ def diff(lens, a, b, parent, as_json):
 @click.option("--limit", type=int, default=None, help="only the first N items")
 @click.option("--guardrails", is_flag=True, help="also run the guardrail probes")
 @route_pref_option
+@stored_auth_option
 @click.pass_obj
-def evaluate(lens, target, suite, max_tokens, temperature, system, limit, guardrails, route_pref):
+def evaluate(lens, target, suite, max_tokens, temperature, system, limit, guardrails, route_pref, auth):
     """Score a model on an evaluation suite: accuracy, truncation and repetition."""
     pid = resolve_model_id(lens, target)
+    withheld_note(lens, pid, auth)
     run = route_pref_errors(lambda: lens.evaluate(pid, suite, max_tokens, temperature, system, limit, guardrails,
-                                                  route_pref=list(route_pref) or None))
+                                                  route_pref=list(route_pref) or None, auth=auth))
     m = run["metrics"]
     click.secho(f"{run['suite']} ({m['n']} items): accuracy {m['accuracy']:.1%}, truncated {m['truncation_rate']:.1%}, "
                 f"repetitive {m['repetition_rate']:.1%}", bold=True)

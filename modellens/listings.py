@@ -395,6 +395,18 @@ def contradictions(ev: list[Evidence], today: date | None = None) -> list[str]:
     return out
 
 
+# v0.68.0: the finding texts that say something against a measurement, or the listing against itself; every
+# other text (what the reader dropped, cut or could not read) is a note. By the texts `contradictions`, `find_entry` and
+# `evidence` write; "listed twice" starts with the API's own id, so it is known by its ending
+CONTRADICTION_STARTS = ("listed tokenizer ", "listed cutoff ", "listing aliases the id to ", "listing says expired on ")
+CONTRADICTION_END = " listed twice with different metadata; none taken"
+
+
+def is_contradiction(text: Any) -> bool:
+    return isinstance(text, str) and (text.startswith(CONTRADICTION_STARTS) or (
+        text.endswith(CONTRADICTION_END) and not text.startswith("dropped ")))
+
+
 def expired(value: Any, today: date | None = None) -> bool:
     d = _date(value)
     if d is None:

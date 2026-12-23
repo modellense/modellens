@@ -2,6 +2,9 @@
 
 All notable changes to ModelLens (core) are listed here. Plugins keep their own changelogs under `plugins/`.
 
+## [0.68.0] - 2026-12-24
+- One key rule for every command that uses a saved profile, and fixes.
+
 ## [0.67.0] - 2026-12-23
 - Plugins can have settings.
 

@@ -69,6 +69,7 @@ __all__ = ["PLUGIN_API", "deps", "forensics", "paths", "procs", "quantformat", "
            "prompt_set_names",   # v0.44.0
            "endpoint_kind",      # v0.44.2
            "passive_record", "usage_fields", "key_alias",   # v0.45.0
+           "stored_key", "key_scope", "withheld_key_note",      # v0.68.0
            "profile_verdicts",   # v0.50.0
            "profile_inputs", "special_categories", "endpoint_saved_counts", "location_key",     # v0.54.0
            "host_groups",        # v0.66.0
@@ -638,6 +639,32 @@ def _core_command_names() -> frozenset:
         _CORE_NAMES = frozenset({"library", *(k for k, v in cli.main.commands.items()
                                               if not getattr(v, "mll_plugin", None))})
     return _CORE_NAMES
+
+
+def stored_key(profile) -> str | None:
+    """v0.68.0 (api 2 addition): the key a plugin may send to this stored endpoint profile, by the core's one rule
+    (`keys.pick_stored`, as drift, chat and evaluate): bound to its origin, its vendor's variable, or MODELLENS_API_KEY for
+    the one named target mll measured with a key, never an unbound local host. None = send none. Use it for the plan and
+    the client; never read the variable instead. Inside `key_scope` with several origins only bound keys are given."""
+    from . import keys
+    if profile is None:
+        return None
+    picked = keys.pick_stored(profile)
+    return picked.key if picked else None
+
+
+def key_scope(profiles):
+    """v0.68.0 (api 2 addition): a context manager for one command over several stored profiles; `stored_key` and
+    `evaluator_for` inside it follow the sweep's rule (MODELLENS_API_KEY to an unbound host only when all share one).
+    Choose the keys on the calling thread: a thread started inside does not inherit the scope."""
+    from . import keys
+    return keys.scope(list(profiles))
+
+
+def withheld_key_note(profile) -> str | None:
+    """v0.68.0 (api 2 addition): the one line to print when `stored_key` withholds a set MODELLENS_API_KEY; else None."""
+    from . import keys
+    return keys.withheld_note(profile, auth_option=False)
 
 
 def passive_record(command: str, *, provider: str, model: str | None, key: str | None, host_class: str | None,

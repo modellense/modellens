@@ -540,7 +540,7 @@ def ladder_key(profile: ModelProfile, ladder: dict | None, api_key: str | None) 
         never = ep.keyless_profile(profile) or auth_none(profile) or imported_only(profile)
         if ladder.get("sweep") and never:          # a sweep runs these anonymous, never an error row
             return None, None
-        raise ValueError(keys.why_not(str(profile.target.location)) + "; nothing was sent")
+        raise ValueError(keys.why_not_stored(profile) + "; nothing was sent")
     return (picked.key if picked else None), picked
 
 
