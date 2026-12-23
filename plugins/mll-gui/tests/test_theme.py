@@ -264,14 +264,14 @@ def test_theme_js_is_allow_listed_and_nothing_else_new():
     assert server.HEAD_SCRIPTS == ("theme.js", "splash.js")          # 0.9.0 (AT0): splash.js, the second head script
     assert server.FILES["/theme.js"] == ("theme.js", "text/javascript; charset=utf-8")
     expected = {"/", "/index.html", "/app.css", "/mll-favicon.svg", "/theme.js", *[f"/{n}" for n in server.SCRIPTS],
-                "/splash.js", "/splash.css", "/probe3d.css", *[f"/{n}" for n in server.FONTS]}     # 0.9.0: the splash files and the fonts; 0.52.0: the 3D skin's styles
+                "/splash.js", "/splash.css", "/probe3d.css", "/skinhost.css", *[f"/{n}" for n in server.FONTS]}     # 0.9.0: the splash files and the fonts; 0.52.0: the 3D skin's styles; 0.55.0: the app skins' frame
     assert set(server.FILES) == expected
     assert "theme.js" not in server.SCRIPTS and "splash.js" not in server.SCRIPTS
     assert server.SCRIPTS == ("core.js", "serverwatch.js", "sorttable.js", "router.js", "keys.js", "header.js", "runbutton.js", "catalogue.js", "drawer.js", "widgets.js", "intensity.js", "dupes.js", "tab_overview.js",
                               "tab_evidence.js", "tab_history.js", "tab_weights.js", "tab_evals.js", "tab_modify.js",
                               "tab_chat.js", "compare.js", "advanced.js", "stepbutton.js", "free.js", "discover.js", "specialcat.js", "hostgroups.js",
                               "watchlist.js", "opaque.js", "monogram.js", "history.js", "shell.js", "skins.js", "probe3d.js", "newanalysis.js", "settings.js", "wizard.js", "prompts.js", "proxy.js",
-                              "monitor.js", "palette.js", "contextmenu.js", "map.js", "world.js", "endpoints.js", "workspace.js")
+                              "monitor.js", "palette.js", "contextmenu.js", "map.js", "world.js", "endpoints.js", "skinhost.js", "workspace.js")
     # 0.4.0; 0.6.0: palette.js; 0.7.0: monogram/history/shell/newanalysis; 0.8.0: tab_chat.js; 0.10.0: special.js,
     # watchlist.js; 0.12.0: specialcat.js (A3), contextmenu.js (A2), map.js (A1); tab_actions.js gone (A5); 0.15.0: endpoints.js; 0.20.0: proxy.js
     # 0.17.0: widgets.js (switches, sliders, folder browser) and dupes.js (catalogue duplicates); 0.19.0: wizard.js, prompts.js

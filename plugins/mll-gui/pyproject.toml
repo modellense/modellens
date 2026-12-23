@@ -22,7 +22,7 @@ version = { attr = "mll_gui.__version__" }
 include = ["mll_gui*"]
 
 [tool.setuptools.package-data]
-mll_gui = ["static/*", "licences/*"]
+mll_gui = ["static/*", "licences/*", "skinsdk/*", "skins/*/*"]
 
 [tool.uv.sources]
 modellens = { workspace = true }

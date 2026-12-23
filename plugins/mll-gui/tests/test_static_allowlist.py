@@ -12,10 +12,12 @@ from mll_gui import server
 def test_every_served_file_has_the_headers(gui, path):
     st, hs, body = gui.get(path)
     assert st == 200 and body
-    assert hs["content-security-policy"] == server.CSP == \
-        "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+    assert server.CSP == "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+    # 0.55.0: the page alone may frame, and only this server's /skin/ paths
+    frame = f"; frame-src http://{gui.host}/skin/" if path in ("/", "/index.html") else ""
+    assert hs["content-security-policy"] == server.CSP + frame
     for k, v in server.HEADERS.items():
-        assert hs[k.lower()] == v
+        assert hs[k.lower()] == v or k == "Content-Security-Policy"
     if path.endswith(".js"):
         assert hs["content-type"].startswith("text/javascript")
 

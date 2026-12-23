@@ -28,12 +28,13 @@ from . import O3_WARNING, __version__, color_ok, introspect, o3_console
 from .flows import Flows, Refusal
 from .fsbrowse import FsBrowser, FsRefused
 from .jobs import Runner, clean_text
-from . import modaccess
+from . import modaccess, skinpacks
 from .analysis import NO_MODEL, Analysis, AnalysisError
 from .chatflows import ChatFlows
 from .modflows import ModFlows
 from .importflows import ImportFlows
 from .promptflows import PromptFlows
+from .skintable import SkinTable, TableRefused
 from .proxyflows import DELAYS as PROXY_DELAYS, MAX_WAIT as PROXY_MAX_WAIT, ProxyFlows
 from .reads import ID_RE, NotInCatalogue, Reads, Workbench, clean_location, endpoint_key, norm_url, saved_endpoint_rows
 
@@ -45,8 +46,8 @@ STATIC = Path(__file__).resolve().parent / "static"
 SCRIPTS = ("core.js", "serverwatch.js", "sorttable.js", "router.js", "keys.js", "header.js", "runbutton.js", "catalogue.js", "drawer.js", "widgets.js", "intensity.js", "dupes.js", "tab_overview.js", "tab_evidence.js",
            "tab_history.js", "tab_weights.js", "tab_evals.js", "tab_modify.js", "tab_chat.js",
            "compare.js", "advanced.js", "stepbutton.js", "free.js", "discover.js", "specialcat.js", "hostgroups.js", "watchlist.js", "opaque.js", "monogram.js", "history.js", "shell.js",
-           "skins.js", "probe3d.js", "newanalysis.js", "settings.js", "wizard.js", "prompts.js", "proxy.js", "monitor.js", "palette.js", "contextmenu.js", "map.js", "world.js", "endpoints.js", "workspace.js")
-# 0.53.0: settings.js (the Settings panel); 0.52.0: skins.js (how New analysis looks: the registry and the switch), probe3d.js (the 3D probe skin), both before newanalysis.js; sorttable.js (the click-to-sort table headers); 0.48.0: hostgroups.js (the host group filter and labels); 0.38.0: opaque.js (Discover → Unreadable models); 0.34.0: serverwatch.js (the "GUI stopped" screen, right after core.js); 0.30.0: world.js (the generated Natural Earth outlines, before endpoints.js which draws them); 0.29.0: monitor.js (the Monitor view: Proxy, Drift & triage); 0.24.0: discover.js (was special.js: the Discover view); 0.23.0: header.js (the Options menu, the local-only badge); 0.20.0: proxy.js (the Proxy view); 0.19.0: wizard.js (the guided probe), prompts.js (the Prompt sets view); 0.17.0: widgets.js (switches, sliders, folder browser), dupes.js (catalogue duplicates); 0.15.0: endpoints.js (host details); 0.4.0: free.js; 0.6.0: palette.js; 0.7.0: monogram..newanalysis; 0.8.0: tab_chat; 0.10.0: special.js, watchlist.js
+           "skins.js", "probe3d.js", "newanalysis.js", "settings.js", "wizard.js", "prompts.js", "proxy.js", "monitor.js", "palette.js", "contextmenu.js", "map.js", "world.js", "endpoints.js", "skinhost.js", "workspace.js")
+# 0.55.0: skinhost.js (the app skins: their frame, its bridge and the dock); 0.53.0: settings.js (the Settings panel); 0.52.0: skins.js (how New analysis looks: the registry and the switch), probe3d.js (the 3D probe skin), both before newanalysis.js; sorttable.js (the click-to-sort table headers); 0.48.0: hostgroups.js (the host group filter and labels); 0.38.0: opaque.js (Discover → Unreadable models); 0.34.0: serverwatch.js (the "GUI stopped" screen, right after core.js); 0.30.0: world.js (the generated Natural Earth outlines, before endpoints.js which draws them); 0.29.0: monitor.js (the Monitor view: Proxy, Drift & triage); 0.24.0: discover.js (was special.js: the Discover view); 0.23.0: header.js (the Options menu, the local-only badge); 0.20.0: proxy.js (the Proxy view); 0.19.0: wizard.js (the guided probe), prompts.js (the Prompt sets view); 0.17.0: widgets.js (switches, sliders, folder browser), dupes.js (catalogue duplicates); 0.15.0: endpoints.js (host details); 0.4.0: free.js; 0.6.0: palette.js; 0.7.0: monogram..newanalysis; 0.8.0: tab_chat; 0.10.0: special.js, watchlist.js
 # 0.2.3: loaded in <head> without defer, before the stylesheet (sets the theme before the body is parsed); 0.9.0: splash.js
 # decides there whether this tab shows the start-up splash
 HEAD_SCRIPTS = ("theme.js", "splash.js")
@@ -59,6 +60,7 @@ SPLASH_FILES = ("/splash.js", "/splash.css")
 FILES = {"/": ("index.html", "text/html; charset=utf-8"), "/index.html": ("index.html", "text/html; charset=utf-8"),
          "/app.css": ("app.css", "text/css; charset=utf-8"),
          "/probe3d.css": ("probe3d.css", "text/css; charset=utf-8"),     # 0.52.0: the 3D probe skin, every rule under .p3*
+         "/skinhost.css": ("skinhost.css", "text/css; charset=utf-8"),   # 0.55.0: the frame around an app skin
          "/splash.css": ("splash.css", "text/css; charset=utf-8"),       # 0.9.0: after app.css; shows #splash under html.splash
          "/mll-favicon.svg": ("mll-favicon.svg", "image/svg+xml"),     # 0.2.2: the brand favicon
          **{f"/{name}": (name, "text/javascript; charset=utf-8") for name in (*HEAD_SCRIPTS, *SCRIPTS)},
@@ -262,6 +264,8 @@ class App:
         self.host_cache: dict = {}
         self.wb = Workbench(self.reads, lambda: self.runner.keys)
         self.modflows = ModFlows(self.runner, self.wb, lens, self.tree, self.lock)
+        self.skins = skinpacks.SkinPacks(plugin_api.mll_home)      # 0.55.0
+        self.skin_table = SkinTable(self.reads, lambda: self.runner.keys)
         self.analysis = Analysis(self.wb, prefix=self.runner.prefix, env=self.runner.env, cwd=self.runner.cwd,
                                  keys=lambda: self.runner.keys,
                                  modify_loaded=lambda: modaccess.ext_of(self.lens) is not None)
@@ -527,10 +531,11 @@ class Handler(BaseHTTPRequestHandler):
         return
 
     # ---- responses
-    def _send(self, status: int, body: bytes, ctype: str, extra: dict | None = None) -> None:
+    def _send(self, status: int, body: bytes, ctype: str, extra: dict | None = None, omit: tuple = ()) -> None:
         self.send_response(status)
         for k, v in {**HEADERS, **(extra or {})}.items():
-            self.send_header(k, v)
+            if k not in omit:                    # 0.55.0: X-Frame-Options, on the skin document alone
+                self.send_header(k, v)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -622,7 +627,15 @@ class Handler(BaseHTTPRequestHandler):
             name, ctype = FILES[path]
             if self.app.no_splash and path in SPLASH_FILES:
                 return self._send(200, b"", ctype)
-            return self._send(200, (STATIC / name).read_bytes(), ctype)
+            # 0.55.0: mll's page may frame a skin and nothing else, so a skin cannot navigate itself elsewhere
+            extra = {"Content-Security-Policy": f"{CSP}; frame-src http://{host}/skin/"} if name == "index.html" else None
+            return self._send(200, (STATIC / name).read_bytes(), ctype, extra)
+        if path.startswith("/skin/"):                      # 0.55.0: checked skins, for the sandboxed frame only
+            hit = skinpacks.answer(self.app.skins, path, f"http://{host}")
+            if hit is None:
+                return self._error(404, "not found: no such skin file")
+            body, ctype, extra, omit = hit
+            return self._send(200, body, ctype, extra, omit)
         if path.startswith("/api/") and not self._same_site(host):
             return self._error(403, "forbidden: cross-site request")
         if path.startswith(AUDIO_PREFIX):                  # 0.14.0
@@ -655,6 +668,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, {"ok": True, "version": __version__, "instance": self.app.instance})
             if path == "/api/status":
                 return self._json(200, self.app.status())
+            if path == "/api/skins":                       # 0.55.0: the app skins found, checked now
+                if u.query:
+                    raise Refusal(400, "no parameters")
+                return self._json(200, self.app.skins.list())
+            if path == "/api/skin-table":                  # 0.55.0
+                q = parse_qs(u.query, keep_blank_values=True)
+                if set(q) != {"fields"} or len(q["fields"]) != 1:
+                    raise Refusal(400, "one fields parameter")
+                try:
+                    return self._json(200, self.app.skin_table.get(q["fields"][0]))
+                except TableRefused as exc:
+                    raise Refusal(400, str(exc)) from None
             if path == "/api/fs":                          # 0.17.0: one folder's direct entries
                 return self._fs(parse_qs(u.query, keep_blank_values=True))   # 0.18.1 (C4): an empty path is refused
             if path.startswith("/api/proxy/"):              # 0.20.0: the Proxy view's reads

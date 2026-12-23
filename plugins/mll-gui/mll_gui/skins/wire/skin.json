@@ -1,0 +1,12 @@
+{
+  "api": 1,
+  "id": "wire",
+  "scope": "app",
+  "name": "Wire",
+  "description": "What your agents send through mll's proxy, live, one lane each: waiting, streaming, failing or stuck in a loop.",
+  "author": "mll",
+  "version": "1.0.0",
+  "best_for": ["watching agents work", "finding loops and slow calls"],
+  "reads": ["stats", "proxy.status", "proxy.sessions", "proxy.requests"],
+  "theme": {"ground": "#0b0c0d", "panel": "#15181a", "ink": "#eef1f3", "muted": "#a2abb2", "accent": "#7cc7ff", "line": "#2c3236"}
+}

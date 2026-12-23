@@ -1,0 +1,11 @@
+/* SPDX-License-Identifier: Apache-2.0 | Copyright 2026 Filip Palian */
+/* Wire: near-black so a bar is the brightest thing on it; blue is fine, amber repeats, red failed */
+body { background: #0b0c0d; color: #eef1f3; } :focus-visible { outline: 2px solid #7cc7ff; outline-offset: 2px; } #skin:empty { display: none; } [hidden] { display: none !important; }
+main { padding: 18px 24px; } #wire { display: flex; flex-direction: column; gap: 14px; min-height: calc(100vh - 36px); } p { margin: 0; } h1 { font-size: 24px; margin: 0; } h2 { font-size: 19px; margin: 0 0 8px; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .bar h1 { margin-right: auto; } .soft { color: #a2abb2; } code { color: #7cc7ff; user-select: all; overflow-wrap: anywhere; }
+select, .b { min-height: 40px; background: #15181a; color: #eef1f3; border: 1px solid #4a5359; border-radius: 4px; padding: 6px 12px; } .b:hover { border-color: #eef1f3; } .b.key { background: #7cc7ff; color: #06121a; border-color: #7cc7ff; font-weight: 700; }
+#meters { display: flex; flex-wrap: wrap; gap: 8px 38px; } #meters div { display: grid; } #meters b { font: 500 26px/1.1 "JetBrains Mono", monospace; } #meters span { color: #a2abb2; font-size: 14px; } .bad, #meters .bad b { color: #ff7a66; } .warn, #meters .warn b { color: #ffbf5e; }
+#scope { flex: 1 1 300px; width: 100%; min-height: 300px; border-top: 1px solid #2c3236; border-bottom: 1px solid #2c3236; cursor: pointer; } #detail { min-height: 128px; }
+dl { display: flex; flex-wrap: wrap; gap: 10px 36px; margin: 0; } dt { color: #a2abb2; font-size: 14px; } dd { margin: 0; overflow-wrap: anywhere; }
+#start { max-width: 40rem; margin: 11vh auto 30px; display: grid; gap: 16px; } #start h1 { font-size: 40px; line-height: 1.1; } .go { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; } .go label { display: grid; gap: 4px; color: #a2abb2; } .link { border: 0; background: none; color: #7cc7ff; padding: 0; text-decoration: underline; } #say:empty, #ssay:empty { display: none; }
+@media (max-width: 640px) { main { padding: 12px; } #meters { gap: 10px 22px; } #meters b { font-size: 20px; } .bar select { flex: 1 1 40%; min-width: 0; } .bar h1 { width: 100%; } }

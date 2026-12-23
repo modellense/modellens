@@ -1,0 +1,12 @@
+{
+  "api": 1,
+  "id": "loom",
+  "scope": "app",
+  "name": "Loom",
+  "description": "Every model is a thread across four measurements. The odd ones cross where they should not.",
+  "author": "mll",
+  "version": "1.0.0",
+  "best_for": ["comparing many models", "finding contradictions"],
+  "reads": ["models", "table"],
+  "theme": {"ground": "#062a30", "panel": "#0b363d", "ink": "#eef6f4", "muted": "#a9c9c9", "accent": "#ffc46b", "line": "#28545a"}
+}

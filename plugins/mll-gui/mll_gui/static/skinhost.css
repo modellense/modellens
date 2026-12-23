@@ -1,0 +1,39 @@
+/* SPDX-License-Identifier: Apache-2.0 | Copyright 2026 Filip Palian */
+/* mll-gui 0.55.0: the frame around an app skin. Every rule is about #skin-view, body.skin-view or .skin-*. */
+#skin-view { display: none; }
+body.skin-view #work, body.skin-view #catalogue { display: none; }
+body.skin-view #skin-view { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--bg); color: var(--fg); }
+body.skin-view #console.hidden { display: none; }
+.skin-stage { flex: 1; min-height: 0; position: relative; }
+.skin-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
+.skin-cover { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s3); background: var(--bg); }
+.skin-cover p { margin: 0; font-size: var(--fs-lg); }
+.skin-dock { flex: none; border-top: 1px solid var(--line); background: var(--panel); }
+.skin-bar { display: flex; align-items: center; gap: var(--s4); padding: var(--s2) var(--s4); height: 56px; }   /* a fixed height: nothing a skin does moves the button */
+.skin-carried { display: flex; align-items: center; gap: var(--s2); max-width: 38%; overflow-x: auto; scrollbar-width: thin; }
+.skin-carried > * { flex: none; }
+.skin-chip { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: var(--radius); font-size: var(--fs-sm); }
+.skin-chip a { padding: 3px 0 3px 8px; color: inherit; text-decoration: none; max-width: 15em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.skin-chip a:hover { text-decoration: underline; }
+.skin-chip button { border: 0; background: none; padding: 3px 7px; color: var(--muted); }
+.skin-act { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: var(--s3); }
+.skin-what { min-width: 0; display: flex; flex-direction: column; text-align: right; }
+.skin-what strong, .skin-what code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.skin-what code { font-size: var(--fs-sm); color: var(--muted); }
+.skin-press { flex: none; } .skin-press button { padding: 7px 18px; }
+.skin-detail { max-height: 42vh; overflow: auto; padding: var(--s3) var(--s4); border-bottom: 1px solid var(--line); }
+.skin-detail > p { margin: 0 0 var(--s2); max-width: 90ch; } .skin-detail p.mono { font-family: var(--font-mono); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.skin-pick { padding: 3px var(--s2); }
+#nav-skin[hidden], .skin-pick[hidden] { display: none; }
+body.skin-view .skin-note { position: relative; z-index: 1; }
+.skin-note { margin: 0; padding: var(--s2) var(--s4); background: var(--warnbg); border-bottom: 1px solid var(--line); }
+dialog.skin-ask { max-width: 34rem; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--bg); color: var(--fg); padding: var(--s5); }
+dialog.skin-ask::backdrop { background: rgba(8, 10, 14, .55); }
+dialog.skin-ask h2 { margin: 0 0 var(--s2); font-size: var(--fs-xl); }
+dialog.skin-ask ul { margin: 0; padding-left: 1.2em; }
+@media (max-width: 720px) {
+  .skin-bar { flex-wrap: wrap; gap: var(--s2); height: 100px; align-content: center; } .skin-carried { max-width: calc(100% - 70px); flex: 1; }
+  .skin-act { flex-basis: 100%; order: 3; justify-content: flex-start; } .skin-what { text-align: left; flex: 1; }
+}
+.skin-acks { padding: 0 var(--s4); max-height: 20vh; overflow: auto; text-align: right; }
+.skin-press .step-run { display: flex; flex-direction: row-reverse; align-items: center; gap: var(--s2); } .skin-press .step-msg { max-width: 24em; max-height: 2.6em; overflow: hidden; line-height: 1.3; }

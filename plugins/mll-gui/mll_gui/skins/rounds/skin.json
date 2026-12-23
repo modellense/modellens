@@ -1,0 +1,12 @@
+{
+  "api": 1,
+  "id": "rounds",
+  "scope": "app",
+  "name": "Rounds",
+  "description": "The models that need a look, worst first, one at a time: what changed or doesn't add up, and what to do about it.",
+  "author": "mll",
+  "version": "1.0.0",
+  "best_for": ["a daily check", "working through findings"],
+  "reads": ["models", "table", "triage", "model"],
+  "theme": {"ground": "#f6f7f7", "panel": "#e9ecec", "ink": "#14181b", "muted": "#4f585e", "accent": "#14181b", "line": "#c5cbce"}
+}

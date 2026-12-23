@@ -1,0 +1,9 @@
+/* SPDX-License-Identifier: Apache-2.0 | Copyright 2026 Filip Palian */
+body { background: #fbfaf7; color: #1b1a17; }
+#skin { max-width: 60rem; margin: 0 auto; padding: 24px; }
+#find { width: 100%; max-width: 24rem; padding: 9px 12px; border: 1px solid #8d8878; border-radius: 6px; background: #fff; }
+#list { list-style: none; margin: 16px 0 0; padding: 0; }
+#list li { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; padding: 9px 0; border-top: 1px solid #d5d1c4; }
+#list span { color: #5b574c; overflow-wrap: anywhere; }
+.name { border: 0; background: none; padding: 0; color: #0a5c4a; font-weight: 700; text-align: left; }
+.act { margin-left: auto; border: 1px solid #8d8878; background: none; border-radius: 6px; padding: 5px 12px; }

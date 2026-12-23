@@ -48,6 +48,7 @@
     const h = String(hash || "");
     // 0.25.0: #/ and #/models open the remembered Models view (the workspace replaces the hash once)
     if (h === "" || h === "#" || h === "#/" || h === "#/models") return { view: "home" };
+    if (h === "#/skin") return { view: "skin" };             // 0.55.0: the app skin (skinhost.js); without one the workspace opens Models
     if (h === "#/models/map") return { view: "map" };
     { const mm = /^#\/models\/map\/([0-9a-f]{12})$/.exec(h); if (mm) return { view: "map", id: mm[1] }; }
     if (h === "#/models/list") return { view: "list" };
@@ -117,7 +118,7 @@
 
   // 0.24.0 (review M2): Discover shows no catalogue pane; its keys (/ search, j/k) do nothing there.
   // 0.25.0: the pane only on Models views (hidden, not collapsed, on the others)
-  const NO_CATALOGUE = new Set(["discover", "prompts", "monitor", "commands", "status", "new"]);   // 0.29.0: monitor (was proxy)
+  const NO_CATALOGUE = new Set(["discover", "prompts", "monitor", "commands", "status", "new", "skin"]);   // 0.29.0: monitor (was proxy)
   function catalogueHidden(view) { return NO_CATALOGUE.has(view); }
   function catalogueKeyOff(action, view) { return catalogueHidden(view) && (action === "search" || action === "next" || action === "prev"); }
 

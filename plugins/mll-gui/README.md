@@ -55,6 +55,12 @@ interactive shell.
   the default probe intensity (kept in this browser). **3D probe**: that skin's own options. **Plugins**: one entry per plugin that
   declares settings (needs modellens 0.67.0; kept in `$MODELLENS_HOME/plugin-settings.json`). It also links to Commands, Prompt
   sets and Status. Esc closes it. With Plan first off, the header shows **Plan first off**.
+- **Skins of the whole app (0.55.0):** Settings → Look → Whole app. **Classic** stays the default; **Bench** shows one model as a
+  ring of what is measured, only claimed or unknown, **Loom** compares the whole catalogue, **Rounds** walks the triage list one
+  finding at a time, **Wire** shows the proxy's sessions live. Anyone can make a skin: a folder in `$MODELLENS_HOME/skins/`, with a
+  guide ([docs/skins.md](docs/skins.md)) and a starter to copy. A skin runs in a sealed frame, reads only what it declares and only
+  proposes: the plan and the Run button stay mll's own. mll asks before it first opens someone's skin, and again when its files
+  change. `/?skin=classic` always opens the classic view.
 - **Skins of New analysis (0.52.0):** Settings → Look picks **Classic** (the form, the default) or **3D
   probe** (Endpoint and Probe all; needs WebGL). Both use the same plan, warnings and run; Run is held for a second in the 3D view.
 - **New analysis (0.7.0, `#/new`):** endpoint probe (keyless check → plan → confirm, as Advanced), local `scan`

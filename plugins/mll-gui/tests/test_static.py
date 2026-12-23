@@ -89,6 +89,7 @@ def test_standard_library_only():
                "typing", "socketserver", "socket", "contextlib", "importlib", "click", "modellens", "errno", "io",
                "selectors", "mimetypes", "itertools", "functools", "copy", "hmac", "math", "errno", "atexit", "shutil",
                "tempfile", "hashlib", "stat",
+               "unicodedata",          # 0.55.0: a skin's texts hold no control or direction characters
                "base64", "binascii",   # 0.14.0: the attach route decodes base64
                "ipaddress"}            # 0.17.0: /api/endpoint-host?url= answers a private IP literal "local server"
     for p in PKG.rglob("*.py"):

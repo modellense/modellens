@@ -1,0 +1,12 @@
+{
+  "api": 1,
+  "id": "my-skin",
+  "scope": "app",
+  "name": "My skin",
+  "description": "A list of every model. Change this into what you need.",
+  "author": "your name",
+  "version": "0.1.0",
+  "best_for": ["starting your own"],
+  "reads": ["models", "table"],
+  "theme": {"ground": "#fbfaf7", "panel": "#efede6", "ink": "#1b1a17", "muted": "#5b574c", "accent": "#0a5c4a", "line": "#d5d1c4"}
+}

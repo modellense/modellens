@@ -1,0 +1,12 @@
+{
+  "api": 1,
+  "id": "bench",
+  "scope": "app",
+  "name": "Bench",
+  "description": "One model at a time: what is measured, what is only claimed, and which check would settle the rest.",
+  "author": "mll",
+  "version": "1.0.0",
+  "best_for": ["reading one model", "deciding what to check next"],
+  "reads": ["models", "table", "model", "evidence"],
+  "theme": {"ground": "#ffffff", "panel": "#f1f3f5", "ink": "#101418", "muted": "#535b65", "accent": "#1c49c9", "line": "#cdd2d8"}
+}

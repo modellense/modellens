@@ -152,9 +152,10 @@ def test_at1_served_byte_equal_with_the_headers(gui, path):
     name, ctype = server.FILES[path]
     assert st == 200 and body and body == (STATIC / name).read_bytes()
     assert hs["content-type"] == ctype
-    assert hs["content-security-policy"] == server.CSP == CSP
+    assert server.CSP == CSP                 # 0.55.0: the page itself may also frame this server's /skin/ paths
+    assert hs["content-security-policy"] == CSP + (f"; frame-src http://{gui.host}/skin/" if path == "/" else "")
     for k, v in server.HEADERS.items():
-        assert hs[k.lower()] == v
+        assert hs[k.lower()] == v or k == "Content-Security-Policy"
     if path.endswith(".woff2"):
         assert ctype == "font/woff2" and body[:4] == b"wOF2" and len(body) == SIZES[path[1:]]
     if path.endswith(".css"):
@@ -257,7 +258,7 @@ def test_at2_ofl_texts_shipped_as_package_data():
         assert "SIL OPEN FONT LICENSE Version 1.1" in text
         assert f"plugins/mll-gui/mll_gui/licences/{name}" in notices
     pyproject = (PKG.parent / "pyproject.toml").read_text()
-    assert re.search(r'mll_gui\s*=\s*\[\s*"static/\*"\s*,\s*"licences/\*"\s*\]', pyproject)
+    assert re.search(r'mll_gui\s*=\s*\[\s*"static/\*"\s*,\s*"licences/\*"\s*,\s*"skinsdk/\*"\s*,\s*"skins/\*/\*"\s*\]', pyproject)
     assert not any(p.suffix == ".txt" for p in STATIC.iterdir())          # licences are not served
 
 
@@ -611,7 +612,8 @@ def test_at7_head_order_and_the_overlay_first_in_body():
     assert tags[:4] == ['<script src="/theme.js">', '<script src="/splash.js">', '<link rel="stylesheet" href="/app.css">',
                         '<link rel="stylesheet" href="/splash.css">']
     assert tags[4] == '<link rel="stylesheet" href="/probe3d.css">'          # 0.52.0: the 3D skin's styles
-    assert all(t.endswith(" defer>") for t in tags[5:]) and len(tags) == 5 + len(server.SCRIPTS)
+    assert tags[5] == '<link rel="stylesheet" href="/skinhost.css">'         # 0.55.0: the app skins' frame and dock
+    assert all(t.endswith(" defer>") for t in tags[6:]) and len(tags) == 6 + len(server.SCRIPTS)
     first = re.search(r"<body>\s*(<[^>]+>)", html).group(1)
     assert first == '<div id="splash" role="dialog" aria-modal="true" aria-label="ModelLens is starting" tabindex="-1">'
     assert html.count('id="splash"') == 1

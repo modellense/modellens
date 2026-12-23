@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.55.0] - 2026-12-23
+- Four skins for the whole app (Bench, Loom, Rounds and Wire) beside the classic view, and a guide and starter to make your own; a skin runs in a sealed frame and only proposes, and mll asks before it first opens someone else's. Requires modellens 0.66.0.
+
 ## [0.53.0] - 2026-12-23
 - One Settings panel, the same on every view, with room for plugin settings. Requires modellens 0.66.0.
 

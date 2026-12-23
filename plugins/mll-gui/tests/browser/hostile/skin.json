@@ -1,0 +1,1 @@
+{"api": 1, "id": "hostile", "scope": "app", "name": "Hostile", "description": "Tries every way out of its frame (tests/browser/sandbox.js).", "author": "mll tests", "version": "1", "reads": ["models"]}

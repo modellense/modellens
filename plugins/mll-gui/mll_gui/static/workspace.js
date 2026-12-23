@@ -35,6 +35,7 @@
     for (const f of Array.from(new Set(st.models.map((m) => m.family).filter(Boolean))).sort()) {
       fam.append(el("option", { value: f, text: show(f, 60), selected: f === keep }));
     }
+    if (M.skinHost) M.skinHost.catalogueChanged();                 // 0.55.0
     st.catDoc = data;                          // 0.24.0: the Special filter's options and counts
     paintSpecial();
     paintHostGroup();
@@ -305,6 +306,7 @@
     if ($("settings-btn")) $("settings-btn").classList.toggle("active", which === "adv" || which === "status" || which === "prompts");   // 0.23.0: Commands, Status; 0.24.0 (owner): Prompt sets
     if ($("nav-discover")) $("nav-discover").classList.toggle("active", which === "discover");      // 0.24.0: Special + Endpoints
     $("nav-new").classList.toggle("active", which === "new");          // 0.7.0 (N1)
+    if ($("nav-skin")) $("nav-skin").classList.toggle("active", which === "skin");                  // 0.55.0
     if ($("nav-monitor")) $("nav-monitor").classList.toggle("active", which === "monitor");         // 0.29.0: Monitor (was the Proxy item, 0.20.0)
   }
 
@@ -446,6 +448,8 @@
     const r = M.parseHash(location.hash);
     if (r.view !== "model") openGuard();     // 0.4.2 (G6): a model still loading is dropped
     // 0.25.0: #/ and #/models open the remembered Models view, replaced once (the target never redirects)
+    // 0.55.0: with an app skin on, it is the start page; #/models still opens the Models view
+    if (r.view === "home" && !location.hash.startsWith("#/models") && M.skinHost && M.skinHost.home()) { location.replace(M.skinHost.home()); return; }
     if (r.view === "home") { location.replace(M.modelsHash(M.modelsView(storage()))); return; }
     if (r.view === "redirect") {                // 0.23.0, 0.24.0 (D5), 0.25.0: an old link, replaced once
       location.replace(r.to);                   // review m3: before the pane is touched, so nothing flashes
@@ -457,6 +461,8 @@
     document.body.classList.toggle("no-catalogue", hide);
     if (wasHidden && !hide) paintRows();
     paintSwitch(r.view);
+    if (r.view === "skin") { setNav("skin"); work(); M.skinHost.show(); return; }
+    if (M.skinHost) M.skinHost.hide();
     if (r.view === "map") {
       if (!st.models.length) return showEmpty();
       setNav("models");
@@ -689,6 +695,9 @@
     const ms = await api("GET", "/api/modify/status");
     if (ms.status === 200) st.modify = ms.data;
     await reloadCatalogue();
+    if (M.skinHost) {                          // 0.55.0: before the first view, so a chosen skin is what opens
+      await M.skinHost.init({ ids: ctx.ids, row: ctx.row, version: () => st.version, reload: reloadCatalogue });
+    }
     route();
   }
 

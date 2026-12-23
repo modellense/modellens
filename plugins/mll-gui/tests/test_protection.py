@@ -122,8 +122,8 @@ def test_other_methods_405(served, method):
     assert rec.started == []
 
 
-def _check_headers(hs):
-    assert hs["content-security-policy"] == CSP
+def _check_headers(hs, frame=""):
+    assert hs["content-security-policy"] == CSP + frame
     assert hs["x-content-type-options"] == "nosniff"
     assert hs["referrer-policy"] == "no-referrer"
     assert hs["x-frame-options"] == "DENY"
@@ -136,8 +136,8 @@ def test_headers_on_every_response(served):
     cases = [c.get("/"), c.get("/core.js"), c.get("/app.css"), c.get("/api/tree"), c.get("/nope"),
              c.get("/api/run"), c.raw("GET", "/", None, {"Host": "evil:1"}), c.post("/api/run", _list_body()),
              c.post("/api/run", _list_body(), {"Origin": "http://evil"}), c.post("/api/run", b"{")]
-    for st, hs, _ in cases:
-        _check_headers(hs)
+    for i, (st, hs, _) in enumerate(cases):           # 0.55.0: the page itself (case 0) may frame this server's /skin/ paths
+        _check_headers(hs, "" if i else f"; frame-src http://{c.host}/skin/")
     st, hs, _ = c.get("/core.js")
     assert hs["content-type"].startswith("text/javascript")
     st, hs, _ = c.get("/app.css")
