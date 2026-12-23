@@ -2,14 +2,8 @@
 
 ## [Unreleased]
 
-<!-- DRAFT from upstream mll-gui-v0.56.0: review before release -->
 ## [0.56.0] - 2026-12-23
-### Added
-  parent, links to the other profile's Overview (the newest abliterate child by creation time); nothing runs.
-- `/api/model/<id>` lineage children carry their `modifier` and `created_at`.
-- Modify: a dry run shows "Statistics before" (model, tensors in scope, abliterate's analysed layers and search settings, max_kl_prompt and max_refusal included); after Apply the
-  run's statistics (phase times, device, memory, weights by module type, the gate's effect). The Overview shows a
-  abliterate's per-prompt share, ceiling and position.
+- Maintenance release. Requires modellens 0.66.0.
 
 ## [0.55.0] - 2026-12-23
 - Four skins for the whole app (Bench, Loom, Rounds and Wire) beside the classic view, and a guide and starter to make your own; a skin runs in a sealed frame and only proposes, and mll asks before it first opens someone else's. Requires modellens 0.66.0.

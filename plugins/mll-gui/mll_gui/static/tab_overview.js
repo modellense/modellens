@@ -346,47 +346,10 @@
       const g = await M.api("GET", "/api/model/" + m.model_id + "/gates");
       if (g.status === 200 && g.data.available && g.data.gates.length) box.append(M.renderGate(M.el, g.data.gates[0]));
     }
-    const ms = modifyStats(m);                         // 0.56.0 (mll-modify 0.2.0): the profile's modify.stats
-    if (ms && M.renderStatsSummary) {
-      const n = M.renderStatsSummary(M.el, ms);
-      if (n) box.append(n);
-    }
-  }
-
-  function modifyStats(m) {
-    const f = (m && Array.isArray(m.fields) ? m.fields : []).find((x) => x && x.field === "modify.stats");
-    return f && f.value !== null && typeof f.value === "object" && !Array.isArray(f.value) ? f.value : null;
-  }
-
-  // ---------------------------------------------------------------- 0.56.0 (mll-modify 0.2.0): Original | Abliterated
-  // A profile made by the abliterate modifier, or the parent of one, gets a two-way switch in its header: links only,
-  // to the other profile (no new route, nothing run). The newest abliterate child by creation time (`created_at`, ISO
-  // text; ties by model ID) wins when there are several; list order (by updated_at) is never used.
-  function ablPair(m) {
-    const lin = (m && m.lineage) || {};
-    if (lin.modifier === "abliterate" && M.isModelId(lin.parent_model_id) && !lin.parent_missing) {
-      return { original: lin.parent_model_id, abliterated: m.model_id, current: "abliterated" };
-    }
-    const kids = (Array.isArray(lin.children) ? lin.children : [])
-      .filter((k) => k && k.modifier === "abliterate" && k.field === "lineage.parent" && M.isModelId(k.model_id));
-    if (!kids.length) return null;
-    const key = (k) => (typeof k.created_at === "string" ? k.created_at : "") + "\u0000" + k.model_id;
-    const newest = kids.reduce((a, b) => (key(b) > key(a) ? b : a));
-    return { original: m.model_id, abliterated: newest.model_id, current: "original" };
-  }
-  function renderAblSwitch(h, pair) {
-    if (!pair) return null;
-    const item = (key, label, title) => pair.current === key
-      ? h("span", { class: "abl-on", "aria-current": "page", title, text: label })
-      : h("a", { href: M.modelHash(pair[key], "overview"), title, text: label });
-    return h("span", { class: "abl-switch", role: "group", "aria-label": "Original or abliterated model" },
-      item("original", "Original", "The parent model, with its refusal behaviour"),
-      item("abliterated", "Abliterated", "The child made by mll modify … abliterate: refusal behaviour removed on purpose"));
   }
 
   const out = { indicatorsOf, indicatorCount, renderIndicators, showIndicators, renderOverview, conflictKind, setArg, refineError, runRefine, editValue,
-                EV_PAGE, EV_PAGES, fieldEvidence, evidenceNext, evidenceCut, renderFieldEvidence, ablPair, renderAblSwitch,
-                modifyStats };
+                EV_PAGE, EV_PAGES, fieldEvidence, evidenceNext, evidenceCut, renderFieldEvidence };
   Object.assign(M, out);
   M.tabLoaders = Object.assign(M.tabLoaders || {}, { overview: load });
   if (typeof module !== "undefined") module.exports = out;

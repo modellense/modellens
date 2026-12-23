@@ -79,8 +79,7 @@ def test_model_view(world):
     f = {x["field"]: x for x in d["fields"]}
     assert f["identity.family"]["value"] == "qwen2" and 0 < f["identity.family"]["confidence"] <= 1
     assert f["identity.family"]["conflicts"] and f["identity.family"]["conflicts"][0]["value"] == "llama"
-    assert d["lineage"]["children"] == [{"model_id": B, "field": "lineage.parent", "modifier": None,
-                                          "created_at": world["lens"].store.get(B).created_at}]   # 0.56.0: modifier
+    assert d["lineage"]["children"] == [{"model_id": B, "field": "lineage.parent"}]
     st, d = world["c"].jget(f"/api/model/{B}")
     assert d["lineage"]["parent_model_id"] == A and d["lineage"]["parent_missing"] is False
     st, d = world["c"].jget(f"/api/model/{E}")

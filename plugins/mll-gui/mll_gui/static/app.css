@@ -212,10 +212,6 @@ button.small-btn { padding: 2px var(--s2); font-size: var(--fs-sm); }
 .mhead { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); align-items: baseline; border-bottom: 1px solid var(--line); padding-bottom: var(--s3); }
 .mhead h2 { margin: 0; font-size: var(--fs-xl); }
 .chip { font-size: 11px; border: 1px solid var(--line); border-radius: 10px; padding: 0 7px; }
-/* 0.56.0: Original | Abliterated (mll-modify 0.2.0 abliterate lineage); links only */
-.abl-switch { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; font-size: 11px; }
-.abl-switch > a, .abl-switch > .abl-on { padding: 0 8px; }
-.abl-switch > .abl-on { border: 0; font-weight: 700; color: var(--fg); background: var(--line); }
 .tabs { display: flex; gap: var(--s1); margin: var(--s3) 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .tabs a { padding: var(--s2) var(--s3); text-decoration: none; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .tabs a:hover { color: var(--fg); background: var(--hover); }

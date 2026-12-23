@@ -412,14 +412,12 @@
     if (!tabs.some((t) => t.id === tab)) tab = "overview";
     st.tab = tab;
     const w = work(), nInd = M.indicatorsOf(m).length;
-    const abl = M.renderAblSwitch ? M.renderAblSwitch(el, M.ablPair(m)) : null;   // 0.56.0: Original | Abliterated
     const copy = el("button", { type: "button", text: "Copy ID", onclick: () => navigator.clipboard && navigator.clipboard.writeText(m.model_id) });
     // 0.26.1: Remove… beside Copy ID: the one button for removal (Dry run → Show dry run →
     // Remove 1 profile, always two steps; the dry run in the console); after it, back to the list
     const rm = el("span", { class: "mhead-remove" });
     w.append(el("div", { id: "changed-bar", class: "flag", hidden: true }),
       el("div", { class: "mhead" }, M.monoBadge(el, m), el("h2", M.nameProps(M.displayName(m, ""), "", 200, { full: true })), el("code", { text: m.model_id }), copy, rm,
-        abl,
         el("span", { class: "chip", text: show(m.kind, 20) }),
         m.opaque === true ? el("span", { class: "chip chip-opaque", title: "mll cannot read this file's format", text: "opaque" }) : null, m.family ? el("span", { class: "chip", text: "family: " + show(m.family, 60) }) : null,
         nInd ? el("button", { type: "button", class: "chip b-indicators chip-ind", title: "Show the indicators", text: "! " + M.indicatorCount(nInd), onclick: () => goIndicators(id) }) : null,
