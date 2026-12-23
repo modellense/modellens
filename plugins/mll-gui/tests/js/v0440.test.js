@@ -50,13 +50,13 @@ test("AT1: the ring groups endpoints into address-holder arcs (largest first, un
   assert.strictEqual(M.starLit(m, null).groups.size, 0);
 });
 
-test("AT2: many endpoints: the ring keeps whole values up to the cap; the rest is counted, and one value still draws", () => {
+test("AT2: many endpoints: the ring shares its places between the values; the rest is counted, and one value still draws", () => {
   const big = Array.from({ length: 5 }, (_, g) => ({ kind: "network", value: "H" + g, label: "holder H" + g, search: "H" + g, count: 20,
                                                     endpoints: Array.from({ length: 20 }, (_, i) => "g" + g + "e" + i) }));
   const m = M.starModel(big, {});
   assert.strictEqual(m.nodes.length, M.STAR_NAMES);
-  assert.strictEqual(m.groups.length, 3);
-  assert.strictEqual(m.moreGroups, 2);
+  assert.strictEqual(m.groups.length, 5);                                   // 0.57.0: 12 places each, not three values whole
+  assert.strictEqual(m.moreGroups, 0);
   assert.strictEqual(m.moreNames, 40);
   assert.deepStrictEqual(m.arcs.map((a) => a.provider), ["(unknown)"]);
   const one = M.starModel([{ kind: "address", value: "x", endpoints: ["p", "q"] }], {});

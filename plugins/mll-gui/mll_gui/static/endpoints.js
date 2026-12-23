@@ -706,23 +706,32 @@
   // several holders in the arc of the holder with most shown endpoints; "(unknown)" last); each other shared value (address,
   // network, nameservers) is a hub inside the ring with a curve to each of its endpoints; shared holders are the arcs
   // themselves, Table view lists them. A side list names every hub, largest first. Pure model.
-  const STAR_NAMES = 60, STAR_SIZE = 640, STAR_R = 196, STAR_UNKNOWN = "(unknown)";
+  // 0.57.0: one value takes at most STAR_PER places before the others had theirs, so a big shared network
+  // (a CDN's) never leaves the ring to itself; places left over go to the drawn values, largest first.
+  const STAR_NAMES = 60, STAR_PER = 12, STAR_SIZE = 640, STAR_R = 196, STAR_UNKNOWN = "(unknown)";
   const STAR_KINDS = { address: "shared address", network: "shared network", nameservers: "shared nameservers" };
   function starPoint(c, r, a) { return [c + r * Math.sin(a), c - r * Math.cos(a)]; }
   // items = the "shared" section's items (count order); doc = the stats document (providers from its endpoints' facts)
   // -> {groups: [{i, kind, value, label, count, search, names, hub: [x, y]}], nodes: [{i, name, provider, a, x, y,
-  //     groups: [group i]}], arcs: [{provider, a0, a1, count}], spokes: [{g, n, d}], moreGroups, moreNames, size, r}
+  //     groups: [group i]}], arcs: [{provider, a0, a1, count}], spokes: [{g, n, d}], rows: [every value, `i` null = no hub],
+  //     moreGroups, moreNames, size, r}
   function starModel(items, doc) {
     const all = (Array.isArray(items) ? items : []).filter((g) => g && Array.isArray(g.endpoints) && g.endpoints.length && str(g.kind) !== "holder");
-    const groups = [], names = [];
-    let moreGroups = 0;
-    for (const g of all) {
-      let fresh = [...new Set(g.endpoints.map(str))].filter((n) => n && !names.includes(n));
-      if (!groups.length && fresh.length > STAR_NAMES) fresh = fresh.slice(0, STAR_NAMES);   // M5: a first value past the cap is cut
-      if (names.length + fresh.length > STAR_NAMES) { moreGroups += 1; continue; }
-      names.push(...fresh);
-      groups.push(g);
-    }
+    const sets = all.map((g) => [...new Set(g.endpoints.map(str).filter(Boolean))]);
+    const links = new Map();                                                 // endpoint -> how many shared values it is in
+    for (const ns of sets) for (const n of ns) links.set(n, (links.get(n) || 0) + 1);
+    for (const ns of sets) ns.sort((a, b) => links.get(b) - links.get(a) || (a < b ? -1 : a > b ? 1 : 0));
+    const on = new Set(), drawn = [];
+    const place = (ns, most) => {
+      const fresh = ns.filter((n) => !on.has(n)), have = ns.length - fresh.length;
+      const take = fresh.slice(0, Math.max(0, Math.min(most - have, STAR_NAMES - on.size)));
+      if (have + take.length < 2) return false;                              // one end is no sharing: no hub
+      for (const n of take) on.add(n);
+      return true;
+    };
+    sets.forEach((ns, i) => { if (place(ns, STAR_PER)) drawn.push(i); });
+    for (const i of drawn) place(sets[i], STAR_NAMES);
+    const groups = drawn.map((i) => all[i]), names = [...on], moreGroups = all.length - drawn.length;
     const everyName = new Set(all.flatMap((g) => g.endpoints.map(str)));
     const holdersOf = (n) => arr(factsOf(doc, n) && factsOf(doc, n).holders).map(str).filter(Boolean);
     const size = new Map();
@@ -757,9 +766,11 @@
         spokes.push({ g: gi, n: nd.i, d: "M " + nd.x.toFixed(1) + " " + nd.y.toFixed(1) + " Q " + qx.toFixed(1) + " " + qy.toFixed(1) + " " + hub[0].toFixed(1) + " " + hub[1].toFixed(1) });
       }
       return { i: gi, kind: str(g.kind), value: str(g.value), label: str(g.label) || str(g.kind) + " " + str(g.value), count: num(g.count) || g.endpoints.length,
-               search: str(g.search), names: members.map((x) => x.name), hub };
+               search: str(g.search), names: members.map((x) => x.name), members: sets[drawn[gi]], hub };
     });
-    return { groups: out, nodes, arcs, spokes, moreGroups, moreNames: Math.max(0, everyName.size - names.length), size: STAR_SIZE, r: STAR_R };
+    const rows = all.map((g, i) => out[drawn.indexOf(i)] || { i: null, kind: str(g.kind), value: str(g.value), label: str(g.label) || str(g.kind) + " " + str(g.value),
+                                                              count: num(g.count) || g.endpoints.length, search: str(g.search), names: sets[i], members: sets[i] });
+    return { groups: out, nodes, arcs, spokes, rows, moreGroups, moreNames: Math.max(0, everyName.size - names.length), size: STAR_SIZE, r: STAR_R };
   }
   // what one hovered or focused mark lights: a value → its endpoints; an endpoint → every value it shares and their endpoints
   function starLit(model, mark) {
@@ -786,11 +797,13 @@
       if (x.classList) x.classList.toggle("lit", hit);
     }
   }
+  function drawnText(g) { return g.i === null ? " (not drawn)" : g.names.length < g.count ? " (" + g.names.length + " drawn)" : ""; }
   function renderStar(h, s, sec, onPick, doc) {
     const m = starModel(sec.items, doc), c = m.size / 2, many = m.nodes.length > 36;
     const kindCls = (k) => "k-" + (STAR_KINDS[k] ? k : "other");
+    const sharedIn = (name) => { const k = m.rows.filter((g) => g.members.includes(name)).length; return k + " shared value" + (k === 1 ? "" : "s"); };
     const arcs = m.arcs.map((x, i) => s("path", { class: "star-arc c" + (i % 8), d: arcPath(c, c, m.r + 6, m.r + 14, x.a0, x.a1) },
-      s("title", { text: "Address holder " + M.show(x.provider, 120) + ": " + endpointsText(x.count) })));
+      s("title", { text: "Address holder " + M.show(x.provider, 120) + ": " + endpointsText(x.count) + " drawn here" })));
     // a provider's name outside its arc when the arc is wide enough; else its colour, the title and the list say it
     const provLabels = m.arcs.filter((x) => x.a1 - x.a0 > 0.5).map((x) => {
       const am = (x.a0 + x.a1) / 2, [px, py] = starPoint(c, m.r - 16, am);
@@ -800,14 +813,14 @@
     // the marks are pointer targets (tabindex -1); the side list's buttons are the keyboard route, as the bars are
     const hubs = m.groups.map((g) => s("g", pickProps({ label: g.label, count: g.count, search: g.search }, onPick, { class: "star-hub " + kindCls(g.kind), "data-star-g": String(g.i), tabindex: "-1" }),
       s("circle", { cx: g.hub[0].toFixed(1), cy: g.hub[1].toFixed(1), r: String(Math.min(9, 4 + g.count)) }),
-      s("title", { text: M.show(g.label, 200) + " — " + g.count + " endpoints: " + M.show(g.names.join(", "), 300) })));
+      s("title", { text: M.show(g.label, 200) + " — " + endpointsText(g.count) + drawnText(g) + ": " + M.show(g.names.join(", "), 300) })));
     const ends = m.nodes.map((n) => {
       const left = n.a > Math.PI, deg = (n.a * 180 / Math.PI) - 90 + (left ? 180 : 0), [lx, ly] = starPoint(c, m.r + 20, n.a);
       return s("g", pickProps({ label: n.name + " (" + n.provider + ")", count: n.groups.length, search: n.name }, onPick, { class: "star-end", "data-star-n": String(n.i), tabindex: "-1" }),
         s("circle", { cx: n.x.toFixed(1), cy: n.y.toFixed(1), r: "4.5" }),
         s("text", { x: lx.toFixed(1), y: ly.toFixed(1), "text-anchor": left ? "end" : "start", "dominant-baseline": "middle",
                     transform: "rotate(" + deg.toFixed(1) + " " + lx.toFixed(1) + " " + ly.toFixed(1) + ")", text: M.show(n.name, many ? 16 : 24) }),
-        s("title", { text: M.show(n.name, 200) + " — address holder " + M.show(n.provider, 120) + "; in " + n.groups.length + " shared value" + (n.groups.length === 1 ? "" : "s") }));
+        s("title", { text: M.show(n.name, 200) + " — address holder " + M.show(n.provider, 120) + "; in " + sharedIn(n.name) }));
     });
     const svgNode = s("svg", { class: "ep-star", viewBox: "-100 -40 " + (m.size + 200) + " " + (m.size + 80), role: "group",
                                "aria-label": sec.title + ": " + m.nodes.length + " endpoints on a ring by address holder, " + m.groups.length + " shared values as hubs" },
@@ -815,22 +828,22 @@
     const kinds = [...new Set(m.groups.map((g) => g.kind))];
     const legend = h("ul", { class: "ep-star-legend", role: "list" }, kinds.map((k) => h("li", {},
       h("span", { class: "star-key " + kindCls(k), "aria-hidden": "true" }), h("span", { text: STAR_KINDS[k] || k }))));
-    const list = h("ol", { class: "ep-star-list", "aria-label": "Shared values, most endpoints first" }, m.groups.map((g) => h("li", { "data-star-g": String(g.i) },
+    const list = h("ol", { class: "ep-star-list", "aria-label": "Shared values, most endpoints first" }, m.rows.map((g) => h("li", { "data-star-g": g.i === null ? undefined : String(g.i) },
       g.search && onPick
         ? h("button", { type: "button", class: "linkish", "data-search": M.show(g.search, 200), title: "Filter by " + M.show(g.search, 200), onclick: () => onPick(g.search) },
             h("span", { class: "star-key " + kindCls(g.kind), "aria-hidden": "true" }), h("span", { text: M.show(g.label, 80) }))
         : h("span", { text: M.show(g.label, 80) }),
-      h("span", { class: "ep-bar-count", text: " " + g.count }),
+      h("span", { class: "ep-bar-count", text: " " + g.count + drawnText(g) }),
       h("div", { class: "muted small", text: M.show(g.names.join(", "), 300) }))));
     const over = (ev) => starPaint(ev.currentTarget, m, starMark(ev.target));
     const out = (ev) => { if (!ev.relatedTarget || !starMark(ev.relatedTarget)) starPaint(ev.currentTarget, m, null); };
-    const more = m.moreGroups || sec.more || m.moreNames
-      ? h("p", { class: "muted small", text: [m.moreGroups || sec.more ? "+" + (m.moreGroups || "") + " more shared values" : "",
-          m.moreNames ? m.moreNames + " more endpoints not drawn" : ""].filter(Boolean).join(", ") +
-          (sec.more ? " (the first 50 are in Table view; mll endpoints stats --json lists them all)" : " (Table view lists them all)") }) : null;
+    const notes = [m.moreNames ? endpointsText(m.moreNames) + " not drawn: the ring holds " + STAR_NAMES + "." : "",
+                   sec.more ? "Only the 50 largest shared values are listed, holders included." : ""].filter(Boolean);
+    const more = notes.length ? h("p", { class: "muted small", text: notes.join(" ") }) : null;
     return h("div", { class: "ep-star-wrap", onmouseover: over, onfocusin: over, onmouseout: out, onfocusout: out },
       h("div", { class: "ep-star-fig" }, svgNode, legend),
-      h("div", { class: "ep-star-side" }, h("p", { class: "muted small", text: m.groups.length + " shared value" + (m.groups.length === 1 ? "" : "s") + " across " + endpointsText(m.nodes.length) +
+      h("div", { class: "ep-star-side" }, h("p", { class: "muted small", text: m.rows.length + " shared value" + (m.rows.length === 1 ? "" : "s") +
+          (m.moreGroups ? " (" + m.groups.length + " drawn)" : "") + " across " + endpointsText(m.nodes.length + m.moreNames) + (m.moreNames ? " (" + m.nodes.length + " drawn)" : "") +
           "; the arcs are their address holders. Hover or focus one to light its endpoints, click to filter." }),
         list, more));
   }
@@ -1489,7 +1502,7 @@
   const out = { lookupValues, runLookup, hostFacts, hostBlock, hostLine, hostLineNodes, endpointRows, renderEndpoints, measuredText,
                 renderCards, hostSections, hostPane, ENDPOINTS_INTRO, EP_TABS, epHash, epSubLabels, baseKey, saveOfferFor, saveOffer, shortUrl, typedTarget, loadEndpointsView: loadView, saveEndpointsView: saveView,
                 flag, countryName, ccText, endpointHaystack: haystack, statsSections, renderStats,
-                statsModel, graphModel, starModel, starLit, STAR_NAMES, mapModel, renderMap, MAP_BINS, measuredRegion, fetchTarget, emptyRow, ENDPOINT_COUNTRY_GROUPS: COUNTRY_GROUPS,
+                statsModel, graphModel, starModel, starLit, STAR_NAMES, STAR_PER, mapModel, renderMap, MAP_BINS, measuredRegion, fetchTarget, emptyRow, ENDPOINT_COUNTRY_GROUPS: COUNTRY_GROUPS,
                 ENDPOINT_FETCH_TITLE: FETCH_TITLE, ENDPOINT_STATS_TABLE_KEY: TABLE_KEY,
                 ENDPOINTS_VIEW_KEY: VIEW_KEY, hlCode, mapHighlight, hlProps,
                 ENDPOINT_COLS: COLS, ENDPOINT_MAX_ROWS: MAX_ROWS, HOST_NOTE: NOTE,

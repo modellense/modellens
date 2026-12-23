@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+<!-- DRAFT from upstream mll-gui-v0.57.0: review before release -->
+## [0.57.0] - 2026-12-23
+Requires modellens 0.66.0, as before.
+### Fixed
+- Statistics' star map of shared infrastructure showed one value when a big network (a CDN's) had 60 or more endpoints. The
+  ring's 60 places are now shared between the values, and the list beside it names every shared value, with how many of
+  its endpoints are drawn.
+- The note under the list no longer says that the CLI lists every shared value: both stop at the 50 largest.
+
 ## [0.56.0] - 2026-12-23
 - Maintenance release. Requires modellens 0.66.0.
 
