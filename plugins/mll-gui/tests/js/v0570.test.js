@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Filip Palian
 // mll-gui 0.57.0: one big shared network (a CDN's) took all 60 places of the star map and hid every other
-// shared value. AT1-AT4 of plan-mll-gui-v0.57.0.
+// shared value.
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert");
@@ -59,7 +59,7 @@ test("AT4: the notes say what is missing and nothing else", () => {
   assert.ok(!t.includes("50 largest") && !t.includes("lists them all"));
   assert.ok(text(docOf(CDN, true)).includes("Only the 50 largest shared values are listed, holders included."));
   assert.ok(!/not drawn|\(\d+ drawn\)/.test(text(docOf([CDN[1]]))), "all drawn: no note");
-  // review m1, m2: an arc counts what is drawn; an endpoint's title counts the values without a hub too
+  // an arc counts what is drawn; an endpoint's title counts the values without a hub too
   const full = Array.from({ length: 20 }, (_, i) => val("v" + String(i).padStart(2, "0"), names("v" + i + "e", 3), "address")).concat([val("last", ["v0e00", "zz"], "address")]);
   const t2 = text(docOf(full));
   assert.ok(t2.includes("Address holder H: 60 endpoints drawn here"));
