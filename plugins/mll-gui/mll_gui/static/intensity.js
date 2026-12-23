@@ -3,7 +3,7 @@
 // mll-gui 0.39.0 (plan): the probe intensity, one control for
 // every place that starts a probe (New analysis → Endpoint, Guided, List, Probe all; Commands → probe; the Free and
 // Watchlist "Probe this" strips). Actions without a form (menus, the Map's keys and buttons, the endpoint ↻) take the
-// default set in Options → Default probe intensity (localStorage `mll-gui.probe.intensity`, "0"-"9", else 0 = the CLI
+// default set in Settings → Running (localStorage `mll-gui.probe.intensity`, "0"-"9", else 0 = the CLI
 // default). Level 0 is never sent, so a probe at the default has the argv it always had. The plan names the level
 // (flows' `intensity`, planLine); its request totals are the core's own counts. Elements only through `h`/textContent.
 "use strict";
@@ -38,9 +38,8 @@
   }
   function levelText(n) { const v = level(n); return v === null ? LEVELS[0] : LEVELS[band(v)]; }
   function shortText(n) { return SHORT[band(level(n) || 0)]; }
-  function menuLabel(n) { return "Default probe intensity: " + (level(n) || 0) + "…"; }
 
-  // ---------------------------------------------------------------- the Options default
+  // ---------------------------------------------------------------- the Settings default
   function storage() { try { return root.localStorage || null; } catch (e) { return null; } }
   function stored(s) {
     try { const v = s ? s.getItem(KEY) : null; return level(v) === null ? 0 : level(v); } catch (e) { return 0; }
@@ -54,7 +53,7 @@
   // a form's value: "" (omitted: the CLI default) for 0 or anything that is not a level, else "N"
   function formValue(n) { const v = level(n); return v ? String(v) : ""; }
 
-  // an action without a form: a probe that names no intensity gets the Options default (when not 0); a copy, never
+  // an action without a form: a probe that names no intensity gets the Settings default (when not 0); a copy, never
   // the caller's object; any other command, or a value already set (0 too), comes back as it was
   function withDefault(path, values, s) {
     if (!values || !Array.isArray(path) || path[0] !== "probe" || path.length !== 1) return values;
@@ -72,7 +71,7 @@
   // ---------------------------------------------------------------- the control
   // The slider --parallel and --host-interval use (widgets.js), then a "?" with the level's text and the level in words. Unlike theirs its value is always a level: the range holds it, a 0-9 typed in the box moves the range, anything
   // else typed there is put back, so what the page shows is what a plan sends.
-  // o: {id, value, def, onchange, label}; def = where ↺ goes (the Options default unless given)
+  // o: {id, value, def, onchange, label}; def = where ↺ goes (the Settings default unless given)
   function node(h, o) {
     const v = level(o.value) || 0, def = o.def === undefined ? current() : (level(o.def) || 0);
     const spec = { min: 0, max: 9, step: 1, boxMin: 0, boxMax: 9, boxStep: "1", def, start: v,
@@ -129,44 +128,17 @@
   function planLine(d) {
     if (!d || level(d.intensity) === null) return null;
     return "Intensity " + d.intensity + ": " + levelText(d.intensity).replace(/^[0-9-]+(?: \(the default\))?: /, "") +
-      " Actions without a form use the default in Options → Default probe intensity.";
+      " Actions without a form use the default in Settings → Running.";
   }
 
-  // ---------------------------------------------------------------- Options → Default probe intensity (browser only)
-  function dialogOpen(doc) {
-    const d = doc || (typeof document !== "undefined" ? document : null);
-    const dl = d && d.getElementById ? d.getElementById("intensity-dialog") : null;
-    return Boolean(dl && dl.open);
-  }
-  function paintMenu(doc) {
-    const it = doc && doc.getElementById ? doc.getElementById("umenu-intensity") : null;
-    if (it) { it.textContent = menuLabel(current()); it.title = levelText(current()); }
-  }
-  function openDialog(doc) {
-    const d = doc || document, dl = d.getElementById("intensity-dialog"), box = d.getElementById("intensity-dialog-body");
-    if (!dl || !box || dl.open) return;
+  // ---------------------------------------------------------------- Settings → Running (browser only)
+  function mountDefault(box, onchange) {
     M.clear(box).append(node(M.el, { id: "intensity-default", value: current(), def: 0, label: "default probe intensity",
-      onchange: (n) => { save(out.storage(), n); paintMenu(d); } }));
-    dl.showModal();
-    const s = d.getElementById("intensity-default-range");
-    if (s) s.focus();
-  }
-  function init(doc) {
-    const d = doc || (typeof document !== "undefined" ? document : null);
-    if (!d || !d.getElementById) return;
-    const it = d.getElementById("umenu-intensity"), dl = d.getElementById("intensity-dialog"), close = d.getElementById("intensity-close");
-    paintMenu(d);
-    if (it) it.addEventListener("click", () => openDialog(d));
-    if (close && dl) close.addEventListener("click", () => dl.close());
-    if (dl) dl.addEventListener("close", () => { paintMenu(d); const b = d.getElementById("umenu-btn"); if (b) b.focus(); });
+      onchange: (n) => { save(out.storage(), n); if (onchange) onchange(n); } }));
   }
 
-  const out = { KEY, LEVELS, level, levelText, shortText, menuLabel, storage, stored, save, current, formValue, withDefault, stopsRunNow,
-                node, read, set, withLevel, planLine, dialogOpen, openDialog, paintMenu, init };
+  const out = { KEY, LEVELS, level, levelText, shortText, storage, stored, save, current, formValue, withDefault, stopsRunNow,
+                node, read, set, withLevel, planLine, mountDefault };
   M.intensity = out;
-  if (typeof document !== "undefined" && document.addEventListener) {
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => init(document));
-    else init(document);
-  }
   if (typeof module !== "undefined") module.exports = out;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -51,7 +51,11 @@ interactive shell.
   matches the start of a word of a command, view or action; ↑/↓ and Enter (a command only opens its Advanced form,
   nothing is planned or sent), Esc closes; Tab does nothing there and other keys are inert while it is open. `[` (or
   the pane's button) collapses the catalogue, or on Advanced the command list, to a rail; kept per browser.
-- **Skins of New analysis (0.52.0):** the **Skin** switch beside the heading picks **Classic** (the form, the default) or **3D
+- **Settings (0.53.0):** the hex bolt at the top right of every view, or `,`. **Look**: theme and skin. **Running**: Plan first and
+  the default probe intensity (kept in this browser). **3D probe**: that skin's own options. **Plugins**: one entry per plugin that
+  declares settings (needs modellens 0.67.0; kept in `$MODELLENS_HOME/plugin-settings.json`). It also links to Commands, Prompt
+  sets and Status. Esc closes it. With Plan first off, the header shows **Plan first off**.
+- **Skins of New analysis (0.52.0):** Settings → Look picks **Classic** (the form, the default) or **3D
   probe** (Endpoint and Probe all; needs WebGL). Both use the same plan, warnings and run; Run is held for a second in the 3D view.
 - **New analysis (0.7.0, `#/new`):** endpoint probe (keyless check → plan → confirm, as Advanced), local `scan`
   (absolute path, not a symlink, not inside the ModelLens home), or a pasted/imported targets list (≤ 60 KiB) →
@@ -153,7 +157,7 @@ requests through it with its own key.
 
 ## Prompt sets and the guided probe (0.19.0, needs modellens 0.44.0)
 
-- **Prompt sets** (`#/prompts`, the **Prompts** nav item, palette "Prompt sets"): your own probe prompts for `mll probe
+- **Prompt sets** (`#/prompts`, in **Settings**, palette "Prompt sets"): your own probe prompts for `mll probe
   --prompts NAME`. The list (name, probes, description, sha256 prefix) comes from `mll prompts list --json`, a set's
   probes from `mll prompts show NAME --json`. The editor has one row per probe (id, prompt, `max_tokens`, note), Add a
   probe / Remove this probe, New set, and the set's running size against the core's 32 KiB limit (the canonical JSON in
@@ -290,7 +294,7 @@ a list is shown.
 - **Sort by column (0.51.0).** The lists sort by their column headers: one press sorts, a second reverses, a third restores the
   view's own order. Rows without a value stay last. The choice lasts until the page is reloaded; the Models list keeps its
   tree and its Sort select.
-- **Probe intensity (0.51.0).** `--intensity` is a slider, 0-9, in every form that starts a probe and in Options.
+- **Probe intensity (0.51.0).** `--intensity` is a slider, 0-9, in every form that starts a probe and in Settings → Running.
 - **Watchlist.** The "profiles with no match" count is a button: the Models list without the listed profiles.
 - **Input icons.** What a model takes as input (`plugin_api.profile_inputs`: text, image, audio, video, PDF, from
   models.dev, measured by `probe --media`, or a chat that answered) as small glyphs of our own in Models list rows, the
@@ -311,7 +315,7 @@ stopped. Waiting for it to start again…". The page underneath takes no clicks,
 
 ## Theme
 
-The header has one **Dark** switch (a button with `role="switch"`; click, Space or Enter toggles it; `t` too). With no
+**Settings → Look** has one **Dark theme** switch (a button with `role="switch"`; click, Space or Enter toggles it; `t` too). With no
 stored choice the page follows the system's light or dark setting live, and the switch shows the theme in effect.
 Toggling stores light or dark and applies it at once; from then on the system setting no longer changes it. To follow
 the system again, clear the site's storage (0.2.3's Auto was "no stored choice" and stays that).

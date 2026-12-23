@@ -270,11 +270,11 @@
                // 0.26.0: the one button's state
                busy: null, job: null, keylessJob: null, refused: false, planDoc: null, planDigest: null, armed: false,
                intensity: null,
-               // 0.52.0: the chosen skin (null = not read yet), its view while it is on the page, the plan drawn in the page,
+               // 0.52.0: the skin's view while it is on the page, the plan drawn in the page,
                // how the last run ended, the endpoint carried from one skin to the other
-               skin: null, view: null, drawn: null, result: null, ranDoc: null, stopping: false, startDoc: null, run: null, seq: null, plans: null, step: null, carry: null, saved: null, log: null,
-               gen: 0, frame: null };       // 0.43.0 (E, review M3): the form's generation; the mounted page's parts     // 0.39.0: one value for Endpoint, List and Probe all; first the Options default
-  // the page's intensity: the Options default until the user picks one here
+               view: null, drawn: null, result: null, ranDoc: null, stopping: false, startDoc: null, run: null, seq: null, plans: null, step: null, carry: null, saved: null, log: null,
+               gen: 0, frame: null };       // 0.43.0 (E, review M3): the form's generation; the mounted page's parts     // 0.39.0: one value for Endpoint, List and Probe all; first the Settings default
+  // the page's intensity: the Settings default until the user picks one here
   function pageIntensity() {
     if (ns.intensity === null) ns.intensity = M.intensity ? M.intensity.current() : 0;
     return ns.intensity;
@@ -979,35 +979,35 @@
       lost() { M.skins.markBroken(id); if (ns.container && ns.container.isConnected) render(ns.container); },
     };
   }
-  function currentSkin() {
-    if (!M.skins) return null;
-    if (ns.skin === null) ns.skin = M.skins.readSkin(M.skins.storage());
-    return ns.skin;
-  }
+  function currentSkin() { return M.skins ? M.skins.current() : null; }
   // the skin that draws this sub-tab now; the guided probe is always the Classic form
   function skinFor(mode) {
     const id = currentSkin();
     return id && !(mode === "endpoint" && ns.guided) ? M.skins.forMode(id, mode) : null;
   }
-  function chooseSkin(id) {
-    if (!M.skins || id === currentSkin()) return;
-    if (ns.job || ns.seq || ns.busy) { setStatus("a plan or a run is on: change the skin when it is over"); return; }
+  // 0.53.0: the skin is chosen in Settings → Look (skins.js), from any view
+  function onPage() { return Boolean(ns.frame && ns.frame.panel.isConnected); }
+  function skinBusy(id, scope) { return scope !== "app" && (ns.job || ns.seq || ns.busy) ? "New analysis is planning or running: change the skin when it is over." : ""; }
+  function skinChanged(id, scope) {
+    if (scope === "app" || !onPage()) return;                             // drawn with the new skin when New analysis opens again
     const f = ns.mode === "endpoint" && !ns.guided ? form() : null;        // the endpoint typed so far comes along
     changed();
-    ns.skin = M.skins.byId(id).id;
-    M.skins.saveSkin(M.skins.storage(), ns.skin);
     ns.carry = f ? { url: f.base_url, model: f.model } : null;
     render(ns.container);
-    const b = ns.container.querySelector(".skin-switch [aria-checked='true']");
-    if (b) b.focus();
   }
-  function paintSkinSwitch() {
+  // the stored choice was registered after the page was drawn: draw it now, unless a plan or a run is on
+  function skinArrived(s) {
+    if (s.id === currentSkin() && !skinBusy(s.id, s.scope)) skinChanged(s.id, s.scope);
+  }
+  // why this sub-tab is Classic although another skin is chosen
+  function paintSkinNote() {
     const box = ns.frame && ns.frame.skins;
     if (!box) return;
     const why = M.skins.note(currentSkin(), ns.mode) || (ns.guided && ns.mode === "endpoint" && currentSkin() !== M.skins.CLASSIC ? "The guided probe is always the Classic form." : "");
-    M.clear(box).append(M.skins.switchNode(M.el, { current: currentSkin(), onPick: chooseSkin }));
+    M.clear(box);
     if (why) box.append(M.el("p", { class: "muted small", text: why }));
   }
+  if (M.skins) { M.skins.onBeforeChoose(skinBusy); M.skins.onChoose(skinChanged); M.skins.onRegister(skinArrived); }
 
   // probe's list-mode bounds from command_tree() (/api/tree's `list_mode`); the CLI's own if the tree lacks them
   const LIST_FALLBACK = { parallel: { name: "parallel", kind: "int", min: 1, max: 32, default: null },
@@ -1128,7 +1128,7 @@
     const fr = ns.frame;
     fr.strip.update({ current: ns.mode });
     fr.panel.setAttribute("aria-labelledby", "new-tab-" + ns.mode);
-    paintSkinSwitch();
+    paintSkinNote();
     const skin = skinFor(ns.mode);
     ns.view = null; ns.drawn = null;
     if (skin) {
@@ -1146,7 +1146,7 @@
         return;
       }
       M.skins.markBroken(skin.id);
-      paintSkinSwitch();
+      paintSkinNote();
     }
     const body = el("div", { id: "new-form" }, modeBody(ns.mode));
     body.addEventListener("input", changed);
@@ -1179,7 +1179,7 @@
 
   if (M.onConsoleChange) M.onConsoleChange(() => { if (HAS_DOM) updateConfirm(); });
 
-  M.newAnalysis = { mergePlans, within, planAll, runAll, endText, stopLost, changed, runInput, state: ns, chooseSkin, skinFor, INTRO, keepOpen, newHash, chooseMode, partHosts, partHostList, findHosts, tickAll, allTicked, KEYED_KEY, keyedStored, saveKeyed, probeAllQuery, probeAllBody, probeAllSummary, TARGETS_MAX, MODES, IMPORT_MAX, importPaths, importCount, importLabels, importSummaryNode, importStepOptions, endpointValues, endpointPlanBody, keylessBody, localBody, listPlanBody, listProblem, listTitle,
+  M.newAnalysis = { mergePlans, within, planAll, runAll, endText, stopLost, changed, runInput, state: ns, skinFor, skinBusy, INTRO, keepOpen, newHash, chooseMode, partHosts, partHostList, findHosts, tickAll, allTicked, KEYED_KEY, keyedStored, saveKeyed, probeAllQuery, probeAllBody, probeAllSummary, TARGETS_MAX, MODES, IMPORT_MAX, importPaths, importCount, importLabels, importSummaryNode, importStepOptions, endpointValues, endpointPlanBody, keylessBody, localBody, listPlanBody, listProblem, listTitle,
                     targetsBytes, mount, needsCheck, planHint, targetHost, endpointFlow, listSpecs, NOKEY_HINT, openGuided,
                     guidedState: () => ({ guided: ns.guided, pending: ns.pending, mode: ns.mode }) };
   if (typeof module !== "undefined") module.exports = M.newAnalysis;

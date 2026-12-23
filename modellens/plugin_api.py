@@ -42,6 +42,8 @@ from .hooks import cap_option as cap_request_option  # noqa: E402
 # core validates what `load` returns, and `redistributable` is the source's own declaration
 from .refdata.sources import RefSource  # noqa: E402
 from .refdata.validate import RefRows  # noqa: E402
+# v0.67.0: a plugin's own settings (`settings -> list[Setting]` on an api-2 plugin), as data
+from .plugin_settings import Setting, SettingError  # noqa: E402
 
 __all__ = ["PLUGIN_API", "deps", "forensics", "paths", "procs", "quantformat", "refine", "tensorio", "train_data",
            "endpoint", "files", "evaluators", "runner", "scoring", "suites", "Cancelled", "Context", "run_streaming",
@@ -69,7 +71,9 @@ __all__ = ["PLUGIN_API", "deps", "forensics", "paths", "procs", "quantformat", "
            "passive_record", "usage_fields", "key_alias",   # v0.45.0
            "profile_verdicts",   # v0.50.0
            "profile_inputs", "special_categories", "endpoint_saved_counts", "location_key",     # v0.54.0
-           "host_groups"]        # v0.66.0
+           "host_groups",        # v0.66.0
+           "Setting", "SettingError", "plugin_settings", "plugin_settings_doc", "set_plugin_setting",
+           "reset_plugin_setting"]                                                                      # v0.67.0
 
 # v0.41.1: the chat media limits (read-only copies of `media`'s; one source)
 from .media import KINDS as MEDIA_KINDS  # noqa: E402
@@ -361,6 +365,34 @@ def host_groups(locations) -> dict:
     "warnings"}`. No row = `groups` []: never guessed. A sorting aid, not a measurement. Never raises for strings; sends nothing."""
     from . import hostgroups
     return hostgroups.lookup(locations)
+
+
+def plugin_settings(name: str) -> dict:
+    """v0.67.0 (api 2 addition, read-only): {key: value} of the settings plugin `name` declares, the user's
+    values over its defaults. Read it inside a command or `setup`: {} while the plugin is still being loaded. Never raises
+    for trouble with the file (the defaults); sends nothing, creates nothing."""
+    from . import plugin_settings as ps
+    return ps.values(name)
+
+
+def plugin_settings_doc() -> dict:
+    """v0.67.0 (api 2 addition, read-only): every loaded plugin's settings with their values, for a page
+    (`plugin_settings.document`)."""
+    from . import plugin_settings as ps
+    return ps.document()
+
+
+def set_plugin_setting(name: str, key: str, value):
+    """v0.67.0 (api 2 addition): keep the user's value for one setting; the value as kept. SettingError (a ValueError) with the
+    reason when it does not fit, looks like a secret, or the file cannot be used."""
+    from . import plugin_settings as ps
+    return ps.set_value(name, key, value)
+
+
+def reset_plugin_setting(name: str, key: str):
+    """v0.67.0 (api 2 addition): back to the default, which is returned."""
+    from . import plugin_settings as ps
+    return ps.reset(name, key)
 
 
 def host_stamp() -> tuple:

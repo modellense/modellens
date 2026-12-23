@@ -44,6 +44,7 @@
 <script src="/skins.js" defer></script>
 <script src="/probe3d.js" defer></script>
 <script src="/newanalysis.js" defer></script>
+<script src="/settings.js" defer></script>
 <script src="/wizard.js" defer></script>
 <script src="/prompts.js" defer></script>
 <script src="/proxy.js" defer></script>
@@ -92,23 +93,37 @@
     <a href="#/monitor" id="nav-monitor">Monitor</a>
   </nav>
   <div id="models-switch" class="modes models-switch" role="radiogroup" aria-label="Models view (v)" data-off="true"><button type="button" role="radio" id="ms-map" data-v="map" aria-checked="true" tabindex="0" title="The catalogue as a map (v)">Map</button><button type="button" role="radio" id="ms-list" data-v="list" aria-checked="false" tabindex="-1" title="The catalogue list and the model workspace (v)">List</button></div>
-  <button type="button" role="switch" id="theme-switch" class="switch" aria-checked="false" aria-label="Dark theme" title="Dark theme (t)"><span class="track" aria-hidden="true"><span class="knob"></span></span><span class="sw-text" aria-hidden="true">Dark</span></button>
-  <button type="button" role="switch" id="planfirst-switch" class="switch planfirst" aria-checked="true" data-off="false" aria-label="Plan first" title="Plan first: on. Plan shows what would be sent; Run sends it."><span class="track" aria-hidden="true"><span class="knob"></span></span><span class="sw-text" aria-hidden="true">Plan first</span></button>
   <div class="hright">
-    <a href="#/new" id="nav-new" class="btn-primary" title="New analysis (n)">+ New analysis</a>
-    <a href="#/status" id="key-set" class="badge-local" title="single-user machine only (O3): see Status"><span id="key-dot" class="dot hollow" aria-hidden="true"></span>local only<span id="key-sr" class="sr"> · key status unknown</span></a>
-    <div class="umenu-wrap">
-      <button type="button" id="umenu-btn" class="umenu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="umenu" title="mll and GUI options: Commands, Prompt sets, Status">Options</button>
-      <div id="umenu" class="umenu" role="menu" aria-label="Options" hidden>
-        <a href="#/commands" id="umenu-commands" role="menuitem" tabindex="-1">Commands</a>
-        <a href="#/prompts" id="umenu-prompts" role="menuitem" tabindex="-1">Prompt sets</a>
-        <a href="#/status" id="umenu-status" role="menuitem" tabindex="-1">Status</a>
-        <button type="button" id="umenu-intensity" role="menuitem" tabindex="-1">Default probe intensity: 0…</button>
-      </div>
-    </div>
+    <button type="button" id="noplan" class="noplan" title="Plan first is off: Run now plans and runs in one click. Opens Settings → Running." hidden>Plan first off</button>
+    <a href="#/new" id="nav-new" class="btn-primary" title="New analysis (n)" aria-label="New analysis">+<span class="wide">&nbsp;New analysis</span></a>
+    <a href="#/status" id="key-set" class="badge-local" title="single-user machine only (O3): see Status"><span id="key-dot" class="dot hollow" aria-hidden="true"></span><span class="wide">local only</span><span id="key-sr" class="sr"> · key status unknown</span></a>
+    <button type="button" id="settings-btn" class="settings-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="settings" aria-label="Settings" title="Settings ( , )"><svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><path class="hex" d="M16 2.2 27.9 9.1v13.8L16 29.8 4.1 22.9V9.1z"/><path class="ring" d="M11.5 22.3 A7.8 7.8 0 1 1 20.5 22.3"/><path class="core" d="M13.9 18.6 A4 4 0 1 1 18.1 18.6"/><circle class="dot" cx="16" cy="15.4" r="1.5"/></svg></button>
   </div>
   <span id="theme-status" class="sr" aria-live="polite"></span>
 </header>
+<section id="settings" class="settings" role="dialog" aria-labelledby="settings-title" tabindex="-1" hidden>
+  <div class="set-head"><h2 id="settings-title"><span class="amber">MLL</span> // settings</h2><button type="button" id="settings-close" class="small-btn" aria-label="Close settings" title="Close (Esc)">✕</button></div>
+  <div class="set-rail">
+    <div id="settings-tabs" role="tablist" aria-orientation="vertical" aria-label="Settings sections"></div>
+    <p id="settings-noplugins" class="muted small" hidden>No installed plugin has settings.</p>
+    <nav class="set-links" aria-label="More"><a href="#/commands">Commands</a><a href="#/prompts">Prompt sets</a><a href="#/status">Status</a></nav>
+  </div>
+  <div class="set-body">
+    <div id="set-look" role="tabpanel" aria-labelledby="set-tab-look">
+      <div class="set-row"><div><strong>Dark theme</strong><p class="muted small">Follows the system until you change it. Key: t</p></div>
+        <button type="button" role="switch" id="theme-switch" class="switch" aria-checked="false" aria-label="Dark theme" title="Dark theme (t)"><span class="track" aria-hidden="true"><span class="knob"></span></span></button></div>
+      <div class="set-row stack" hidden><div><strong>Whole app</strong><p id="set-appskin-help" class="muted small"></p></div><div id="set-appskin"></div></div>
+      <div class="set-row stack"><div><strong>New analysis</strong><p id="set-skin-help" class="muted small"></p></div><div id="set-skin"></div></div>
+    </div>
+    <div id="set-running" role="tabpanel" aria-labelledby="set-tab-running" hidden>
+      <div class="set-row"><div><strong>Plan first</strong><p class="muted small">On: Plan shows what would be sent, Run sends it. Off: one click plans and runs; it still stops at the plan on a warning, a cost or a large plan.</p></div>
+        <button type="button" role="switch" id="planfirst-switch" class="switch planfirst" aria-checked="true" data-off="false" aria-label="Plan first" title="Plan first: on. Plan shows what would be sent; Run sends it."><span class="track" aria-hidden="true"><span class="knob"></span></span></button></div>
+      <div class="set-row stack"><div><strong>Default probe intensity</strong><p class="muted small">For probes started without a form: the context menu, the Map's p key and action row, the endpoint Probe button. New analysis starts from it; Commands starts at the CLI default 0. Level 0 runs every check; 1-9 are the same as 0 for now.</p></div><div id="set-intensity"></div></div>
+    </div>
+    <div id="settings-more"></div>
+    <p id="settings-status" class="status" aria-live="polite"></p>
+  </div>
+</section>
 <div id="layout">
   <aside id="catalogue" aria-label="catalogue">
     <button type="button" id="cat-collapse" class="small-btn pane-btn" aria-expanded="true" aria-controls="cat-body" aria-label="Hide the catalogue ( [ )" title="Hide the catalogue ( [ )">«</button>
@@ -131,7 +146,7 @@
     <p class="muted small" id="cat-count"></p>
     <p class="warn small" id="cat-note"></p>
     <ul id="cat-list" role="tree" aria-label="models" tabindex="0"></ul>
-    <p class="muted small">Click selects · Shift/Ctrl-click adds a second model for compare · right-click (Shift-F10) for a menu · j/k move · ←/→ close/open a group · 1–6 tabs · c compare · v map/list · n new analysis · t theme · p palette (⌘K / Ctrl-K) · [ pane · Esc console</p>
+    <p class="muted small">Click selects · Shift/Ctrl-click adds a second model for compare · right-click (Shift-F10) for a menu · j/k move · ←/→ close/open a group · 1–6 tabs · c compare · v map/list · n new analysis · t theme · , settings · p palette (⌘K / Ctrl-K) · [ pane · Esc console</p>
     </div>
   </aside>
   <main id="work" aria-live="polite"><div class="lens-load screen" role="status"><span class="lens-text">Loading the catalogue…</span></div></main>
@@ -163,11 +178,5 @@
 <datalist id="dl-models"></datalist>
 <datalist id="dl-endpoints"></datalist>
 <datalist id="dl-packs"></datalist>
-<dialog id="intensity-dialog" class="int-dialog" aria-labelledby="intensity-dialog-title">
-  <h3 id="intensity-dialog-title">Default probe intensity</h3>
-  <p class="muted small">Used by the probes started without a form: the context menu, the Map's p key and action row, the endpoint Probe button. New analysis and the Probe this strips start from it; Commands starts at the CLI default 0. Level 0 runs every check; 1-9 are the same as 0 for now. Saved in this browser; nothing is sent.</p>
-  <div id="intensity-dialog-body"></div>
-  <p><button type="button" id="intensity-close">Close</button></p>
-</dialog>
 </body>
 </html>

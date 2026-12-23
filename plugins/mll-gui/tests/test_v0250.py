@@ -27,7 +27,7 @@ def test_at6_nav_models_replaces_map_and_workbench():
         assert gone not in html(), gone
 
 
-def test_at6_switch_after_the_nav_two_radios_slot_kept():
+def test_at6_switch_after_the_nav_two_radios():
     h = header()
     sw = re.search(r'<div id="models-switch"([^>]*)>(.*?)</div>', h, re.S)
     assert sw, "models-switch"
@@ -35,9 +35,11 @@ def test_at6_switch_after_the_nav_two_radios_slot_kept():
     assert 'role="radiogroup"' in attrs and 'aria-label="Models view (v)"' in attrs and 'data-off="true"' in attrs
     radios = re.findall(r'<button type="button" role="radio" id="(ms-[a-z]+)" data-v="([a-z]+)"', body)
     assert radios == [("ms-map", "map"), ("ms-list", "list")]
-    assert h.index("</nav>") < h.index('id="models-switch"') < h.index('id="theme-switch"')
+    assert h.index("</nav>") < h.index('id="models-switch"') < h.index('<div class="hright">')
     css = (STATIC / "app.css").read_text()
-    assert re.search(r'#models-switch\[data-off="true"\]\s*\{\s*visibility:\s*hidden;\s*\}', css)   # review m6: no layout shift
+    # 0.53.0: no slot is kept: only the right group follows, and it stands at the right edge whatever is before it
+    assert re.search(r'#models-switch\[data-off="true"\]\s*\{\s*display:\s*none;\s*\}', css)
+    assert re.search(r'header \.hright \{ margin-left: auto;', css)
 
 
 def test_at6_hint_line_names_v_and_seven_tabs():

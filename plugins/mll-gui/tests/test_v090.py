@@ -312,7 +312,7 @@ def mark_elements(text: str) -> list:
 def test_at3_inline_mark_equals_the_brand_asset():
     html = index()
     svg = re.search(r'<svg\b([^>]*)>(.*?)</svg>', html, re.S)
-    assert svg and html.count("<svg") == 1
+    assert svg and html.count("<svg") == 2                         # 0.53.0: the other is the header's hex bolt
     root = attrs(svg.group(1))
     asset = (BRAND / "mll-mark-dark.svg").read_text()
     assert root["viewBox"] == attrs(re.match(r"<svg\b([^>]*)>", asset).group(1))["viewBox"] == "0 0 240 240"

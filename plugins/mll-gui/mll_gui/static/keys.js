@@ -9,6 +9,7 @@
 // (mapProbe) and h or ? opens/closes the map's help (mapHelp), wherever focus is; a held p never repeats. Elsewhere p is
 // still the palette; mod+K is the palette everywhere. ACTION_KEYS is the one table of single keys (the map's help sheet
 // lists them, a test compares both ways).
+// 0.53.0: , opens or closes Settings (settings.js).
 // 0.2.3: t changes the theme (0.2.4: toggles the light/dark switch), also ignored while a plan → confirm button is pending.
 "use strict";
 (function (root) {
@@ -16,14 +17,15 @@
   const TYPING = new Set(["INPUT", "TEXTAREA", "SELECT"]);
   // single keys outside text fields → action (Escape is handled first: toggleConsole, or blur in a field)
   const ACTION_KEYS = { "/": "search", j: "next", k: "prev", c: "compare", p: "palette", n: "newAnalysis", "[": "pane",
-                        v: "modelsView", t: "theme", Escape: "toggleConsole",
+                        v: "modelsView", t: "theme", ",": "settings", Escape: "toggleConsole",
                         1: "tab", 2: "tab", 3: "tab", 4: "tab", 5: "tab", 6: "tab" };
   const MAP_KEYS = { p: "mapProbe", h: "mapHelp", "?": "mapHelp" };      // 0.34.2: on the Map view only
 
   function keyAction(ev) {
     if (!ev) return null;
     if (ev.serverDown) return null;           // 0.34.0: the "GUI stopped" screen makes every key inert
-    if (ev.dialogOpen) return null;           // 0.39.0: the modal Options dialog has the keys (Esc closes it natively)
+    // 0.53.0: focus in the Settings panel: it has the keys (Esc is its own); only t, the theme, and , reach the page
+    if (ev.dialogOpen && ev.key !== "t" && ev.key !== ",") return null;
     // 0.6.0 (review MJ3): the platform's modifier with k first (fromEvent sets `mod` only for exactly Cmd on macOS or
     // exactly Ctrl elsewhere, never with Alt); it also closes an open palette
     if (ev.mod && !ev.altKey && (ev.key === "k" || ev.key === "K")) return { action: "palette" };
@@ -73,7 +75,7 @@
     const platform = o.platform !== undefined ? o.platform : (typeof navigator !== "undefined" ? navigator.platform : "");
     const paletteOpen = o.paletteOpen !== undefined ? Boolean(o.paletteOpen) : Boolean(M.paletteIsOpen && M.paletteIsOpen());
     const serverDown = o.serverDown !== undefined ? Boolean(o.serverDown) : Boolean(M.server && M.server.isShown && M.server.isShown());
-    const dialogOpen = o.dialogOpen !== undefined ? Boolean(o.dialogOpen) : Boolean(M.intensity && M.intensity.dialogOpen());
+    const dialogOpen = o.dialogOpen !== undefined ? Boolean(o.dialogOpen) : Boolean(M.settings && M.settings.hasFocus());
     const t = e.target || {};
     const tag = t.tagName || "", editable = Boolean(t.isContentEditable);
     // only t looks at confirmOpen: no DOM query for other keys or while typing (fix round R3)

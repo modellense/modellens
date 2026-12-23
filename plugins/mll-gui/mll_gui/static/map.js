@@ -683,7 +683,7 @@
              [["Esc"], "closes this help, the hover card or the sticky facts first; otherwise shows / hides the console", ["Escape"]]]],
     ["Everywhere", [[["⌘", "K"], "command palette, on every page (Ctrl-K outside macOS)", ["mod+k"], "keys.js"],
                     [["p"], "command palette (on the Map view: probe the selected model)", ["p"], "keys.js"],
-                    [["n"], "New analysis", ["n"], "keys.js"], [["v"], "Models: Map ↔ List", ["v"], "keys.js"], [["t"], "light / dark theme", ["t"], "keys.js"],
+                    [["n"], "New analysis", ["n"], "keys.js"], [["v"], "Models: Map ↔ List", ["v"], "keys.js"], [["t"], "light / dark theme", ["t"], "keys.js"], [[","], "Settings", [","], "keys.js"],
                     [["["], "hide / show the side pane (the catalogue)", ["["], "keys.js"], [["j", "k"], "move in the catalogue list", ["j", "k"], "keys.js"],
                     [["/"], "the catalogue's search (the map's find while the map has focus)", ["/"], "keys.js"],
                     [["Esc"], "shows / hides the console (in a field: leaves the field)", ["Escape"], "keys.js"]], "everywhere"],
@@ -915,6 +915,7 @@
     if (!S.els || !S.mounted) { removeHelpKeys(); return; }
     if (ev.ctrlKey || ev.metaKey || ev.altKey || isTyping(ev.target)) return;
     if (ev.key !== "?" && ev.key !== "h" && ev.key !== "Escape") return;
+    if (M.settings && M.settings.hasFocus()) return;                  // 0.53.0: the Settings panel has the keys
     ev.preventDefault(); ev.stopPropagation();
     toggleHelp(false);
   }

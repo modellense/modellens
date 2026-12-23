@@ -157,12 +157,12 @@ def test_index_no_inline_script_or_style():
     assert re.search(r"\son[a-z]+\s*=", html, re.I) is None
 
 
-def test_theme_switch_after_the_nav_in_the_header():
-    """0.2.4: the three radios became one switch (test_v024 checks its attributes)."""
-    header = re.search(r'<header id="top">(.*?)</header>', index(), re.S).group(1)
-    nav_end = header.index("</nav>")
-    sw = re.search(r'<button\b[^>]*role="switch"[^>]*>', header)
-    assert sw and sw.start() > nav_end
+def test_theme_switch_in_the_settings_panel():
+    """0.2.4: the three radios became one switch (test_v024 checks its attributes). 0.53.0: in Settings → Look, no longer in the header."""
+    html = index()
+    header = re.search(r'<header id="top">(.*?)</header>', html, re.S).group(1)
+    look = re.search(r'<div id="set-look"(.*?)<div id="set-running"', html, re.S).group(1)
+    assert 'id="theme-switch"' in look and 'role="switch"' not in header
     assert "<fieldset" not in header and 'name="theme"' not in header
 
 
@@ -270,7 +270,7 @@ def test_theme_js_is_allow_listed_and_nothing_else_new():
     assert server.SCRIPTS == ("core.js", "serverwatch.js", "sorttable.js", "router.js", "keys.js", "header.js", "runbutton.js", "catalogue.js", "drawer.js", "widgets.js", "intensity.js", "dupes.js", "tab_overview.js",
                               "tab_evidence.js", "tab_history.js", "tab_weights.js", "tab_evals.js", "tab_modify.js",
                               "tab_chat.js", "compare.js", "advanced.js", "stepbutton.js", "free.js", "discover.js", "specialcat.js", "hostgroups.js",
-                              "watchlist.js", "opaque.js", "monogram.js", "history.js", "shell.js", "skins.js", "probe3d.js", "newanalysis.js", "wizard.js", "prompts.js", "proxy.js",
+                              "watchlist.js", "opaque.js", "monogram.js", "history.js", "shell.js", "skins.js", "probe3d.js", "newanalysis.js", "settings.js", "wizard.js", "prompts.js", "proxy.js",
                               "monitor.js", "palette.js", "contextmenu.js", "map.js", "world.js", "endpoints.js", "workspace.js")
     # 0.4.0; 0.6.0: palette.js; 0.7.0: monogram/history/shell/newanalysis; 0.8.0: tab_chat.js; 0.10.0: special.js,
     # watchlist.js; 0.12.0: specialcat.js (A3), contextmenu.js (A2), map.js (A1); tab_actions.js gone (A5); 0.15.0: endpoints.js; 0.20.0: proxy.js
@@ -278,6 +278,7 @@ def test_theme_js_is_allow_listed_and_nothing_else_new():
     # 0.23.0: header.js (the Options menu, the local-only badge); 0.24.0: discover.js (was special.js); 0.26.0: runbutton.js; 0.29.0: monitor.js
     # 0.26.1: stepbutton.js (the one button in the pages; after advanced.js, whose helpers it uses)
     # 0.30.0: world.js (the generated Natural Earth outlines; before endpoints.js, which draws them)
+    # 0.53.0: settings.js (the Settings panel; header.js keeps the badge)
     # 0.34.0: serverwatch.js (the "GUI stopped" screen; right after core.js, whose api() calls it)
 
 

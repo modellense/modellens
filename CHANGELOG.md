@@ -2,6 +2,9 @@
 
 All notable changes to ModelLens (core) are listed here. Plugins keep their own changelogs under `plugins/`.
 
+## [0.67.0] - 2026-12-23
+- Plugins can have settings.
+
 ## [0.66.0] - 2026-12-22
 - Host groups: sort endpoints by the kind of host behind them.
 

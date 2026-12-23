@@ -45,8 +45,8 @@ STATIC = Path(__file__).resolve().parent / "static"
 SCRIPTS = ("core.js", "serverwatch.js", "sorttable.js", "router.js", "keys.js", "header.js", "runbutton.js", "catalogue.js", "drawer.js", "widgets.js", "intensity.js", "dupes.js", "tab_overview.js", "tab_evidence.js",
            "tab_history.js", "tab_weights.js", "tab_evals.js", "tab_modify.js", "tab_chat.js",
            "compare.js", "advanced.js", "stepbutton.js", "free.js", "discover.js", "specialcat.js", "hostgroups.js", "watchlist.js", "opaque.js", "monogram.js", "history.js", "shell.js",
-           "skins.js", "probe3d.js", "newanalysis.js", "wizard.js", "prompts.js", "proxy.js", "monitor.js", "palette.js", "contextmenu.js", "map.js", "world.js", "endpoints.js", "workspace.js")
-# 0.52.0: skins.js (how New analysis looks: the registry and the switch), probe3d.js (the 3D probe skin), both before newanalysis.js; sorttable.js (the click-to-sort table headers); 0.48.0: hostgroups.js (the host group filter and labels); 0.38.0: opaque.js (Discover → Unreadable models); 0.34.0: serverwatch.js (the "GUI stopped" screen, right after core.js); 0.30.0: world.js (the generated Natural Earth outlines, before endpoints.js which draws them); 0.29.0: monitor.js (the Monitor view: Proxy, Drift & triage); 0.24.0: discover.js (was special.js: the Discover view); 0.23.0: header.js (the Options menu, the local-only badge); 0.20.0: proxy.js (the Proxy view); 0.19.0: wizard.js (the guided probe), prompts.js (the Prompt sets view); 0.17.0: widgets.js (switches, sliders, folder browser), dupes.js (catalogue duplicates); 0.15.0: endpoints.js (host details); 0.4.0: free.js; 0.6.0: palette.js; 0.7.0: monogram..newanalysis; 0.8.0: tab_chat; 0.10.0: special.js, watchlist.js
+           "skins.js", "probe3d.js", "newanalysis.js", "settings.js", "wizard.js", "prompts.js", "proxy.js", "monitor.js", "palette.js", "contextmenu.js", "map.js", "world.js", "endpoints.js", "workspace.js")
+# 0.53.0: settings.js (the Settings panel); 0.52.0: skins.js (how New analysis looks: the registry and the switch), probe3d.js (the 3D probe skin), both before newanalysis.js; sorttable.js (the click-to-sort table headers); 0.48.0: hostgroups.js (the host group filter and labels); 0.38.0: opaque.js (Discover → Unreadable models); 0.34.0: serverwatch.js (the "GUI stopped" screen, right after core.js); 0.30.0: world.js (the generated Natural Earth outlines, before endpoints.js which draws them); 0.29.0: monitor.js (the Monitor view: Proxy, Drift & triage); 0.24.0: discover.js (was special.js: the Discover view); 0.23.0: header.js (the Options menu, the local-only badge); 0.20.0: proxy.js (the Proxy view); 0.19.0: wizard.js (the guided probe), prompts.js (the Prompt sets view); 0.17.0: widgets.js (switches, sliders, folder browser), dupes.js (catalogue duplicates); 0.15.0: endpoints.js (host details); 0.4.0: free.js; 0.6.0: palette.js; 0.7.0: monogram..newanalysis; 0.8.0: tab_chat; 0.10.0: special.js, watchlist.js
 # 0.2.3: loaded in <head> without defer, before the stylesheet (sets the theme before the body is parsed); 0.9.0: splash.js
 # decides there whether this tab shows the start-up splash
 HEAD_SCRIPTS = ("theme.js", "splash.js")
@@ -87,7 +87,8 @@ POST_ROUTES = {"/api/run": "run", "/api/plan": "plan", "/api/confirm": "confirm"
                "/api/remove/dry-run": "remove_dry_run", "/api/remove/confirm": "remove_confirm",
               "/api/shell/parse": "shell_parse",      # 0.7.0: parsing only, never a subprocess
                "/api/probe-all/plan": "probe_all_plan",           # 0.37.0
-               "/api/keys/bind": "keys_bind", "/api/keys/unbind": "keys_unbind"}   # 0.40.0 (core 0.60.0): consent per host
+               "/api/keys/bind": "keys_bind", "/api/keys/unbind": "keys_unbind",
+               "/api/settings/set": "settings_set"}   # 0.53.0; 0.40.0 (core 0.60.0): consent per host
 # 0.8.0: the Chat tab; the session id travels only in these POST bodies and the confirm reply
 CHAT_ROUTES = {"/api/chat/plan": "plan", "/api/chat/confirm": "confirm", "/api/chat/send": "send",
                "/api/chat/stop": "stop", ATTACH_PATH: "attach", "/api/chat/detach": "detach"}    # 0.14.0: attach, detach
@@ -740,6 +741,10 @@ class Handler(BaseHTTPRequestHandler):
                     raise Refusal(400, "parameters: keyed=0|1, host=<origin> (repeated)")
                 # 0.40.0 (core 0.60.0): the key per host is the core's (`mll keys`); keyed=0 still runs all anonymous
                 return app.flows.probe_all_summary(one(q, "keyed") != "0", app.flows.probe_all_hosts(q.get("host")))
+            if path == "/api/settings":                      # 0.53.0 (core 0.67.0): the plugins' declared settings
+                if q:
+                    raise Refusal(400, "no parameters")
+                return app.flows.settings()
             if path == "/api/keys":                          # 0.40.0 (core 0.60.0): names and origins only, never a value
                 if q:
                     raise Refusal(400, "no parameters")

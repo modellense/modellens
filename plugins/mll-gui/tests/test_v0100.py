@@ -34,7 +34,7 @@ WL_DOC = {"watchlist_version": 1,
                                                      "text": "token 'abliterated' in identity.name 'x-abliterated'",
                                                      "source": "model_card:title", "confidence": 0.7, "date": "2026-11-21"}]}],
           "profiles": 1, "unlisted": 0, "warnings": []}
-KEYS_JS_SHA256 = "1721cf8fe9c7ef3af3358483dac7c6383a23f28f9b4a99cbf583f63ab7411171"   # keys.js with its licence header (Map-view p/h/?; Esc on a focused "?" help tip blurs it; every key inert while the server is down); the open Options dialog makes every key inert
+KEYS_JS_SHA256 = "c7d2c4f3b4d28315b850f107d8407594dd4d1283a8e371cf121d38cc9b349a10"   # keys.js with its licence header (Map-view p/h/?; the , key opens Settings, whose panel has the keys but t and ,; every key inert while the server is down)
 
 
 @pytest.fixture

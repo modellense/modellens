@@ -28,6 +28,10 @@ v0.28.0 (still plugin_api 2):
 v0.31.0 (still plugin_api 2):
   refdata_sources -> list[plugin_api.RefSource]   optional: reference data sources for `mll refdata` (validated at
                                               discovery; a name two plugins claim is withdrawn from both)
+v0.67.0 (still plugin_api 2):
+  settings -> list[plugin_api.Setting]      optional: the plugin's own settings, as data: shown in mll-gui's Settings panel
+                                              under the plugin's name and read with plugin_api.plugin_settings(name)
+                                              (validated at discovery)
 
 Discovery: entry points in group "modellens.plugins" from installed distributions, plus
 MODELLENS_PLUGINS="pkg.module[:attr],..." (dotted names only, never paths; attr defaults to `plugin`).
@@ -65,7 +69,8 @@ from .refine import CORE_SOURCE_PREFIXES  # noqa: E402  (v0.16.0, review N2: one
 PREFIX_RE = re.compile(r"^[a-z][a-z0-9-]{1,23}$")
 V2_HOOKS = ("before_requests", "after_request", "request_options", "source_prefixes", "exporters",
             "secret_token_forms", "secret_literals", "secret_literal_hashes",         # v0.28.0
-            "refdata_sources")                                                        # v0.31.0
+            "refdata_sources",                                                        # v0.31.0
+            "settings")                                                               # v0.67.0
 # v0.24.0: exporters. The core's own formats; a plugin exporting one of these is refused
 BUILTIN_FORMATS = ("text", "json")
 EXPORTER_NAME_RE = re.compile(r"^[a-z][a-z0-9-]{1,23}$")
@@ -97,6 +102,7 @@ class Info:
 _BY_OBJ: dict = {}
 _EXPORTERS_OF: dict[int, dict] = {}   # v0.24.0: validated exporters by plugin object id (rebuilt with the discover cache)
 _REFSOURCES_OF: dict[int, list] = {}  # v0.31.0: validated refdata sources by plugin object id (same cache)
+_SETTINGS_OF: dict[str, list] = {}    # v0.67.0: validated settings by plugin name (same cache)
 _INFOS: dict[str, Info] = {}          # by module spec
 _STATE: dict[str, Any] = {"key": None, "loaded": []}
 
@@ -152,6 +158,7 @@ def discover(use_entry_points: bool = True) -> list:
     _BY_OBJ.clear()
     _EXPORTERS_OF.clear()
     _REFSOURCES_OF.clear()
+    _SETTINGS_OF.clear()
     loaded, names = [], set()
     taken_prefixes: dict[str, str] = {}
     for spec, loader in _candidates(use_entry_points):
@@ -201,6 +208,13 @@ def discover(use_entry_points: bool = True) -> list:
             if bad:
                 _fail(info, "refused", bad)
                 continue
+        settings_ = []
+        if api >= 2 and hasattr(obj, "settings"):             # v0.67.0: called once, before the plugin is accepted
+            from .plugin_settings import validated as _validated_settings
+            settings_, bad = _validated_settings(obj)
+            if bad:
+                _fail(info, "refused", bad)
+                continue
         if any(o is obj for o in loaded):   # another spelling of an already loaded plugin object
             del _INFOS[spec]
             continue
@@ -215,6 +229,7 @@ def discover(use_entry_points: bool = True) -> list:
         _BY_OBJ[id(obj)] = info
         _EXPORTERS_OF[id(obj)] = exporters_
         _REFSOURCES_OF[id(obj)] = refsources
+        _SETTINGS_OF[info.name] = settings_
     _STATE.update(key=key, loaded=loaded)
     return list(loaded)
 
@@ -327,6 +342,13 @@ def exporters() -> dict[str, tuple[str, object]]:
 def refdata_sources_of(p) -> list:
     """v0.31.0: the validated refdata sources of a loaded plugin object (empty when it has none)."""
     return list(_REFSOURCES_OF.get(id(p)) or [])
+
+
+def settings_of(name: str) -> list:
+    """v0.67.0: the validated settings of a loaded plugin, by name (empty when it has none or is refused). Never starts
+    discovery: a plugin that asks while it is being imported gets nothing instead of a second discovery."""
+    info = info_for(name)
+    return list(_SETTINGS_OF.get(name) or []) if info is not None and info.status == "loaded" else []
 
 
 def withdrawn_exporters() -> dict[str, list[str]]:

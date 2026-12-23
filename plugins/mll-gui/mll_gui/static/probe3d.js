@@ -178,7 +178,9 @@ function build(el) {
 
 function create(page) {
 const el=M.el,clear=M.clear,{scene:scn,wrap}=build(el),now=()=>performance.now();
-const $=i=>wrap.querySelector('#p3-'+i),all=q=>[...wrap.querySelectorAll(q.replace(/#/g,'#p3-'))],still=matchMedia('(prefers-reduced-motion: reduce)');
+const $=i=>wrap.querySelector('#p3-'+i),all=q=>[...wrap.querySelectorAll(q.replace(/#/g,'#p3-'))],sysStill=matchMedia('(prefers-reduced-motion: reduce)'),opt=k=>M.skins?M.skins.option('probe3d',k):undefined,
+ /* 0.53.0: Settings → 3D probe → Motion; the system's reduced motion unless one is chosen */
+ still={get matches(){const m=opt('motion');return m==='still'||m!=='full'&&sysStill.matches}};
 const cv=$('sky'),gl=cv.getContext('webgl',{antialias:true,alpha:false});if(!gl)return null;
 /* what is chosen. In Probe all the core sets the checks, so ONE keeps the Endpoint tab's choices meanwhile */
 const S={url:'',model:'',auth:1,guard:1,tok:false,fp:false,img:false,ain:false,aout:false,prompts:'',phase:'idle',now:null,all:false,hold:false,ask:false,sent:0,base:0,batch:0,inStage:0,cut:0};
@@ -739,7 +741,7 @@ const rack=i=>{if(still.matches)return 1;const t=clock*(.55+.13*(i%5))+i*.77,n=M
 const DA={},HB=(a,b)=>{const x=Math.sin(a*127.1+b*311.7)*43758.5453;return x-Math.floor(x)};
 /* cells a lens may look at in the plan state: near side only, off the lettering */
 const LOOK=[0,1].map(z=>NODES[z].flat().filter(q=>q.p[0]<40));
-function render(){const r=cv.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1),w=Math.round(r.width*d),h=Math.round(r.height*d);if(!w||!h)return;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+function render(){const r=cv.getBoundingClientRect(),d=Math.min(opt('sharpness')==='standard'?1:2,devicePixelRatio||1),w=Math.round(r.width*d),h=Math.round(r.height*d);if(!w||!h)return;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
  const sm=narrow(),W=sm?700:1320,H=sm?1847:1000,sc=Math.min(r.width/W,r.height/H),cx=W/2,cy=H/2,cur=S.now===null||S.phase!=='running'?null:stages()[S.now][3],run=S.phase==='running',KX=2*sc/r.width,KY=2*sc/r.height;
  thr=0;const al=V.all*V.all*(3-2*V.all),ga=Math.max(0,Math.min(1,lg)),rd=Math.max(0,Math.min(1.25,cr)),pt=clock-planAt,hold=rd*(1-Math.exp(-pt/1.6)),
   /* twitch(j): a short jerk at its own moment for each limb. wig: the rear shifts its weight in short bursts while the head stays fixed on the model */
@@ -965,7 +967,7 @@ function open_(){if(!$('goal').hidden||S.all||lock())return;if(!Object.keys(KNOW
 function close_(back){if($('goal').hidden)return;$('goal').hidden=true;typing=false;$('chk').hidden=$('miss').hidden=$('auth').hidden=false;$('keys').hidden=true;if(back&&(S.url!==before.url||S.model!==before.model))set(before);if(back!==null)(opener===$('c-type')?opener:$('edit')).focus({preventScroll:true});kick()}
 $('edit').onclick=$('c-type').onclick=open_;$('goal').onsubmit=e=>{e.preventDefault();close_(false)};$('goal').onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close_(true)}};
 /* keys of the whole page, only while this view is on screen and nothing lies over it: 1-6 the tiles, y/n the question */
-const mine=()=>live()&&!(M.paletteIsOpen&&M.paletteIsOpen())&&!(M.server&&M.server.isShown&&M.server.isShown())&&!(M.intensity&&M.intensity.dialogOpen&&M.intensity.dialogOpen());
+const mine=()=>live()&&!(M.paletteIsOpen&&M.paletteIsOpen())&&!(M.server&&M.server.isShown&&M.server.isShown())&&!(M.settings&&M.settings.hasFocus());
 root.addEventListener('keydown',e=>{if(!mine())return;const plain=!e.ctrlKey&&!e.metaKey&&!e.altKey;
  if(typing&&$('goal').contains(e.target)){const c=e.code;realShift=e.shiftKey;caps=!!(e.getModifierState&&e.getModifierState('CapsLock'));if(e.key&&e.key.length===1&&plain){const lt=e.key.toLowerCase()!==e.key.toUpperCase();if(lt)LAY[c]=e.key.toLowerCase();else(e.shiftKey?SHF:LAY)[c]=e.key}press(c);if(c==='Tab'){e.preventDefault();strike('Tab')}return}
  if(!plain||e.repeat||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName||'')||e.target.isContentEditable)return;
@@ -1052,8 +1054,9 @@ function rim(){const w=scn.clientWidth,h=scn.clientHeight,k=w+'x'+h,g=$('rim');i
  g.append(M.svgEl('path',{class:'edge',d:d(a,'Z')}),M.svgEl('path',{class:'hair',d:d(b,'Z')}));
  /* the short sides are lit whole, the long ones only at their ends */
  for(let i=0;i<n;i++){const p=a[i],q=a[(i+1)%n],L=Math.hypot(q[0]-p[0],q[1]-p[1]);if(p[0]===q[0]||Math.abs(p[1]-q[1])<.6)continue;g.append(M.svgEl('path',{class:'lit',d:L<60?d([toward(p,a[(i+n-1)%n],16),p,q,toward(q,a[(i+2)%n],16)]):d([toward(p,a[(i+n-1)%n],22),p,toward(p,q,54)])+d([toward(q,p,54),q,toward(q,a[(i+2)%n],22)])}))}}
-new IntersectionObserver(e=>{seen3=e[0].isIntersecting;if(seen3)kick()}).observe(cv);still.addEventListener('change',kick);document.addEventListener('visibilitychange',()=>{last=0;kick()});
+new IntersectionObserver(e=>{seen3=e[0].isIntersecting;if(seen3)kick()}).observe(cv);sysStill.addEventListener('change',kick);document.addEventListener('visibilitychange',()=>{last=0;kick()});
 new MutationObserver(kick).observe(document.documentElement,{attributes:true});matchMedia('(prefers-color-scheme: dark)').addEventListener('change',kick);
+if(M.skins)M.skins.onOption(id=>{if(id==='probe3d')kick()});
 let resized=false;new ResizeObserver(()=>{resized=true;kick()}).observe(scn);
 cv.addEventListener('webglcontextlost',()=>page.lost());
 document.fonts.ready.then(()=>Promise.all(['700 40px "Space Grotesk"','400 40px "Space Grotesk"','400 20px "JetBrains Mono"','600 20px "JetBrains Mono"'].map(f=>document.fonts.load(f)))).then(()=>{texKey='';logoOk=false;paneSig='';kick()},()=>{});
@@ -1062,6 +1065,10 @@ return{node:wrap,update,lines,shown,fields:()=>choices(S),carry:()=>({url:S.url,
 }
 
 const SKIN = { id: "probe3d", label: "3D probe", title: "the same analysis as a probe you set up and send out (Endpoint and Probe all)", modes: ["endpoint", "all"],
+  // 0.53.0: shown in Settings → 3D probe. Holding Run and the yes/no of Probe all are safeguards, so they are no options
+  options: [
+    { id: "motion", label: "Motion", help: "System follows this computer's reduced-motion setting.", choices: [["system", "System"], ["full", "Full"], ["still", "Still"]], def: "system" },
+    { id: "sharpness", label: "Sharpness", help: "Standard draws fewer pixels: lighter on battery and older graphics.", choices: [["full", "Full"], ["standard", "Standard"]], def: "full" }],
   supported() {
     if (SKIN.webgl === undefined) {
       const c = document.createElement("canvas"), g = c.getContext("webgl");

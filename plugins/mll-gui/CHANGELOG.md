@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.53.0] - 2026-12-23
+- One Settings panel, the same on every view, with room for plugin settings. Requires modellens 0.66.0.
+
 ## [0.52.0] - 2026-12-23
 - A 3D probe look for New analysis, beside the classic form. Requires modellens 0.66.0.
 

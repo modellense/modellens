@@ -111,7 +111,7 @@ test("AT4 the plan entry names the intensity only when the reply carries one", (
   const line = withI.find((x) => x.props && x.props.class && /int-line/.test(x.props.class));
   assert.ok(line, "an intensity line");
   assert.match(JSON.stringify(line), /Intensity 2/);
-  assert.match(JSON.stringify(line), /Options/);
+  assert.match(JSON.stringify(line), /Settings → Running/);
   const without = flat(M.advanced.planEntryNodes(h, { plan: null }));
   assert.ok(!without.some((x) => x.props && x.props.class && /int-line/.test(x.props.class)));
 });
@@ -124,12 +124,10 @@ test("AT5 Commands: probe's --intensity is the shared control with the Options d
   assert.ok(!A.isProbeIntensity(["probe"], { name: "parallel" }));
 });
 
-test("AT6 Options: the menu item names the default; keys are inert while the dialog is open", () => {
-  assert.strictEqual(I.menuLabel(0), "Default probe intensity: 0…");
-  assert.strictEqual(I.menuLabel(2), "Default probe intensity: 2…");
+test("AT6 the default sits in Settings → Running (0.53.0: no dialog); keys are inert while focus is in the panel", () => {
   const html = read("index.html");
-  assert.match(html, /id="umenu-intensity"[^>]*role="menuitem"/);
-  assert.match(html, /<dialog id="intensity-dialog"/);
+  assert.ok(html.indexOf('id="set-running"') < html.indexOf('id="set-intensity"') && !html.includes("<dialog"));
+  assert.strictEqual(typeof I.mountDefault, "function");
   assert.strictEqual(M.keyAction({ key: "n", dialogOpen: true }), null);
   assert.strictEqual(M.keyAction({ key: "Escape", dialogOpen: true }), null);
   assert.ok(M.keyAction({ key: "n" }));

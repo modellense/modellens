@@ -30,7 +30,7 @@
   const MONITOR_VIEWS = [{ id: "view-monitor", label: "Monitor", hash: "#/monitor" },
                          { id: "view-monitor-proxy", label: "Monitor: Proxy", hash: "#/monitor/proxy", proxy: true },
                          { id: "view-monitor-drift", label: "Monitor: Drift & triage", hash: "#/monitor/drift" }];
-  const ACTIONS = [{ id: "theme", label: "Toggle theme" }, { id: "console", label: "Toggle console" },
+  const ACTIONS = [{ id: "settings", label: "Settings" }, { id: "theme", label: "Toggle theme" }, { id: "console", label: "Toggle console" },
                    { id: "pane-catalogue", label: "Toggle catalogue pane" },
                    { id: "pane-advanced", label: "Toggle Commands tree pane" },
                    { id: "expand-catalogue", label: "Expand all catalogue groups" },
@@ -272,6 +272,7 @@
       rerender: () => { if (w.route) w.route(); },
       actions: {
         theme: () => { if (M.toggleTheme && !M.confirmPending(document)) M.toggleTheme(); },
+        settings: () => { if (M.settings) M.settings.open(); },
         console: () => { if (M.toggleConsole) M.toggleConsole(); },
         "pane-catalogue": () => togglePaneNamed("catalogue"),
         "pane-advanced": () => togglePaneNamed("advanced"),

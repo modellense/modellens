@@ -35,7 +35,7 @@ test("AT1 the registry: more skins can join; a bad or repeated one is refused; t
   assert.strictEqual(S.forMode("later", "list").id, "later");
   assert.strictEqual(S.forMode("later", "endpoint"), null);
   assert.match(S.note("later", "endpoint"), /no Later view yet/);
-  const picks = [], node = S.switchNode(h, { current: "probe3d", onPick: (id) => picks.push(id) });
+  const picks = [], node = M.widgets.radioNode(h, { label: "Skin", items: S.all().map((s) => ({ value: s.id, label: s.label })), current: "probe3d", onPick: (id) => picks.push(id) });
   const radios = node.kids.filter((k) => k.props.role === "radio");
   assert.strictEqual(node.props.role, "radiogroup");
   assert.deepStrictEqual(radios.map((r) => r.props["aria-checked"]), ["false", "true", "false"]);

@@ -90,7 +90,7 @@
 
     // ---------------------------------------------------------------- plan
     async function plan(skip, expect) {
-      // 0.39.0 (review m1): a probe without its own body gets the Options default intensity (Free and Watchlist
+      // 0.39.0 (review m1): a probe without its own body gets the Settings default intensity (Free and Watchlist
       // "Probe this" draw the control in their strip and pass its value)
       const given = o.values();
       const values = !o.body && !o.ownIntensity && M.intensity ? M.intensity.withDefault(o.path, given) : given;

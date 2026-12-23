@@ -45,7 +45,7 @@ def test_a1_labels_on_the_real_forms(forms, tmp_path):
 
 
 # ---------------------------------------------------------------- A2 theme switch markup
-def test_a2_one_switch_in_the_header():
+def test_a2_one_theme_switch():
     html = (STATIC / "index.html").read_text()
     header = re.search(r'<header id="top">(.*?)</header>', html, re.S).group(1)
     assert "<fieldset" not in header and 'type="radio"' not in header
@@ -53,9 +53,10 @@ def test_a2_one_switch_in_the_header():
     # 0.23.0: the Options menu button joins; the switch stays in the header as before
     # 0.25.0: the Models view's Map | List radios (role="radio" buttons, not a theme switch) sit before it
     # 0.26.0: the Plan first switch right after it (same markup; not a theme control)
-    assert re.findall(r'<button\b[^>]*\bid="([^"]+)"', header) == ["brand-replay", "ms-map", "ms-list", "theme-switch",
-                                                                   "planfirst-switch", "umenu-btn", "umenu-intensity"]   # 0.39.0: Options → Default probe intensity
-    sw = re.findall(r'<button\b[^>]*role="switch"[^>]*>', header)
+    assert re.findall(r'<button\b[^>]*\bid="([^"]+)"', header) == ["brand-replay", "ms-map", "ms-list", "noplan", "settings-btn"]
+    # 0.53.0: the switches moved into the Settings panel, same markup
+    panel = re.search(r'<section id="settings"(.*?)</section>', html, re.S).group(1)
+    sw = re.findall(r'<button\b[^>]*role="switch"[^>]*>', panel)
     assert len(sw) == 2 and 'id="planfirst-switch"' in sw[1]
     b = sw[0]
     for attr in ('type="button"', 'role="switch"', 'id="theme-switch"', 'aria-checked="false"', 'aria-label="Dark theme"'):

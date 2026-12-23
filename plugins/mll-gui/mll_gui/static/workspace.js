@@ -302,7 +302,7 @@
 
   function setNav(which) {
     if ($("nav-models")) $("nav-models").classList.toggle("active", which === "models");           // 0.25.0: Map + Workbench
-    if ($("umenu-btn")) $("umenu-btn").classList.toggle("active", which === "adv" || which === "status" || which === "prompts");   // 0.23.0: Commands, Status; 0.24.0 (owner): Prompt sets
+    if ($("settings-btn")) $("settings-btn").classList.toggle("active", which === "adv" || which === "status" || which === "prompts");   // 0.23.0: Commands, Status; 0.24.0 (owner): Prompt sets
     if ($("nav-discover")) $("nav-discover").classList.toggle("active", which === "discover");      // 0.24.0: Special + Endpoints
     $("nav-new").classList.toggle("active", which === "new");          // 0.7.0 (N1)
     if ($("nav-monitor")) $("nav-monitor").classList.toggle("active", which === "monitor");         // 0.29.0: Monitor (was the Proxy item, 0.20.0)
@@ -613,7 +613,8 @@
     M.historyInit();                           // 0.7.0 (N2): the console's History tab
     M.shellInit();                             // 0.7.0 (N3): the shell line
     if (M.runButton) M.runButton.init();             // 0.26.0: the Plan first switch
-    if (M.header) M.header.init(document, window);   // 0.23.0: the Options menu and the local-only badge (/api/start once)
+    if (M.header) M.header.init(document, window);   // 0.23.0: the local-only badge (/api/start once)
+    if (M.settings) M.settings.init(document, window);   // 0.53.0: the Settings panel
     const replayBtn = $("brand-replay");       // 0.13.0 (S1/S3): the brand replays the splash (native click only)
     if (replayBtn) {
       replayBtn.setAttribute("title", M.brandTitle(""));
@@ -671,6 +672,7 @@
         if (to) { e.preventDefault(); chooseModelsView(to === M.modelsHash("map") ? "map" : "list"); }
       }
       else if (a.action === "newAnalysis") { e.preventDefault(); location.hash = "#/new"; }  // 0.23.0
+      else if (a.action === "settings" && M.settings) { e.preventDefault(); M.settings.toggle(); }   // 0.53.0
       else if (a.action === "blur" && e.target && typeof e.target.blur === "function") e.target.blur();
       else if (a.action === "theme" && M.toggleTheme) M.toggleTheme();
       else if (a.action === "compare" && st.sel && st.second) location.hash = M.compareHash(st.sel, st.second);

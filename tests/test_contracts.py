@@ -125,7 +125,10 @@ PLUGIN_API_V2_ADDED = ["SUPPORTED_APIS", "RequestPlan", "PlannedStage", "Request
                        "passive_record", "usage_fields", "key_alias",   # v0.45.0
                        "profile_verdicts",   # v0.50.0 (review m2)
                        "profile_inputs", "special_categories", "endpoint_saved_counts", "location_key",     # v0.54.0
-                       "host_groups"]        # v0.66.0
+                       "host_groups",        # v0.66.0
+                       # v0.67.0: a plugin's declared settings, PLUGIN_API stays 2
+                       "Setting", "SettingError", "plugin_settings", "plugin_settings_doc", "set_plugin_setting",
+                       "reset_plugin_setting"]
 
 
 def test_plugin_api_surface_is_stable():

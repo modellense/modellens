@@ -38,7 +38,7 @@
   function initial(pre) {
     const s = { step: 0, base_url: "", model: "", style: "", no_key: false, auth_header: "", intensity: "", guardrail_level: "",
                 no_tokenizer: false, prompts: "", from: null };
-    // 0.39.0: the Options default until a prefill names an intensity
+    // 0.39.0: the Settings default until a prefill names an intensity
     if (M.intensity) s.intensity = M.intensity.formValue(M.intensity.stored(M.intensity.storage()));
     const p = Object.assign({}, pre || {});
     if (p.intensity === undefined || p.intensity === null) delete p.intensity;

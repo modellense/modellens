@@ -127,13 +127,13 @@ async function showStatus(container) {
   if (kr && kr.status === 200) page.append(keysPanel(kr.data));
   // 0.17.0 (review m1): the folder browser is an O3 extension too
   page.append(el("p", { class: "muted", text: FS_O3 }));
-  page.append(el("p", { class: "muted" }, "Commands (in the Options menu) has a form for every command. Commands that send API requests are " +
+  page.append(el("p", { class: "muted" }, "Commands (in Settings, the hex bolt at the top right) has a form for every command. Commands that send API requests are " +
     "planned first: you see the stages, request counts, where credentials go and the cost estimate, and " +
     "nothing is sent until you press Run. ", el("a", { href: "#/commands", text: "Open Commands" })));
   // 0.26.0: what Plan first is in this browser, and the server's default
   const pf = M.runButton ? M.runButton.current() : true;
   page.append(el("p", { class: pf ? "muted" : "warn", id: "status-planfirst",
-    text: pf ? "Plan first: on. Plan shows what would be sent; Run sends it. The header switch turns it off for this browser."
+    text: pf ? "Plan first: on. Plan shows what would be sent; Run sends it. Settings → Running turns it off for this browser."
              : "Plan first: off in this browser. Run now plans and runs in one click (the plan is still logged in the console); " +
                "it still stops at the plan on any warning, a plan that sends a key or can cost money, a plan of 100 or more requests or without a maximum " +
                "(keyless listing reads for Update, or for one model, do not count), or more than one credential origin. Removal always stops at its dry run." }));

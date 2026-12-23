@@ -113,14 +113,14 @@ test("AT2: readPlanFirst: on/off stored, else the server default; unknown = on (
 // ---------------------------------------------------------------- AT5 static
 const read = (f) => fs.readFileSync(path.join(STATIC, f), "utf8");
 
-test("AT5: no two-button plan flow is left; the switch sits after Dark", () => {
+test("AT5: no two-button plan flow is left; the switch sits after Dark (0.53.0: in Settings, Look then Running)", () => {
   for (const f of fs.readdirSync(STATIC).filter((x) => x.endsWith(".js"))) {
     const s = read(f);
     assert.ok(!s.includes("Confirm and run") && !s.includes("Confirm and open"), f);
   }
   const html = read("index.html");
   const a = html.indexOf('id="theme-switch"'), b = html.indexOf('id="planfirst-switch"');
-  assert.ok(a > 0 && b > a && html.slice(a, b).split("<button").length === 2, "planfirst right after theme");
+  assert.ok(a > 0 && b > a, "planfirst after theme");
   assert.ok(/id="planfirst-switch"[^>]*role="switch"|role="switch"[^>]*id="planfirst-switch"/.test(html));
   assert.ok(html.indexOf("/header.js") < html.indexOf("/runbutton.js") && html.indexOf("/runbutton.js") < html.indexOf("/catalogue.js"));
 });

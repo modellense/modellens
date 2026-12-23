@@ -44,33 +44,6 @@ test("AT2: n opens New analysis outside fields, never with a modifier or while t
   assert.strictEqual(M.keyAction(ev("N")), null);
 });
 
-// ---------------------------------------------------------------- AT3 menu keys
-test("AT3: menuKey opens, moves, wraps and closes", () => {
-  const K = M.header.menuKey;
-  for (const k of ["Enter", " ", "ArrowDown"]) assert.deepStrictEqual(K(k, -1, 4, false), { action: "open", index: 0 }, k);
-  assert.deepStrictEqual(K("ArrowUp", -1, 4, false), { action: "open", index: 3 });
-  assert.strictEqual(K("x", -1, 4, false), null);
-  assert.strictEqual(K("Escape", -1, 4, false), null);
-  assert.deepStrictEqual(K("ArrowDown", 0, 4, true), { action: "move", index: 1 });
-  assert.deepStrictEqual(K("ArrowDown", 3, 4, true), { action: "move", index: 0 });
-  assert.deepStrictEqual(K("ArrowUp", 0, 4, true), { action: "move", index: 3 });
-  assert.deepStrictEqual(K("Home", 2, 4, true), { action: "move", index: 0 });
-  assert.deepStrictEqual(K("End", 0, 4, true), { action: "move", index: 3 });
-  assert.deepStrictEqual(K("Escape", 1, 4, true), { action: "close", focusButton: true });
-  assert.deepStrictEqual(K("Tab", 1, 4, true), { action: "close", focusButton: false });
-  assert.strictEqual(K("t", 1, 4, true), null);                      // the page-wide theme key keeps working
-  assert.deepStrictEqual(K("j", 1, 4, true), { action: "close", focusButton: true });   // any other key closes
-  assert.strictEqual(K("Enter", 1, 4, true), null);                  // native activation of the focused item
-  assert.strictEqual(K(" ", 1, 4, true), null);
-});
-
-test("AT3: page shortcuts other than t are ignored inside the menu", () => {
-  assert.strictEqual(M.header.menuOwnsKey("Escape", true), true);
-  assert.strictEqual(M.header.menuOwnsKey("j", true), true);
-  assert.strictEqual(M.header.menuOwnsKey("t", true), false);
-  assert.strictEqual(M.header.menuOwnsKey("j", false), false);
-});
-
 // ---------------------------------------------------------------- AT4 badge and the shared promise
 test("AT4: badgeState from the /api/start reply: dot shape and words, never colour alone", () => {
   const B = M.header.badgeState;

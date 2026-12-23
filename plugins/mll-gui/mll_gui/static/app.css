@@ -69,13 +69,13 @@ header nav.views a { display: flex; align-items: center; padding: 0 var(--s3); t
                      border-bottom: 2px solid transparent; font-weight: 500; }
 header nav.views a:hover { color: var(--fg); background: var(--hover); }
 header nav.views a.active { color: var(--fg); font-weight: 600; border-bottom-color: var(--accent); }
-/* 0.23.0: right-hand header group: + New analysis, the local-only badge, Options */
+/* 0.23.0: right-hand header group: + New analysis, the local-only badge, settings */
 header .hright { margin-left: auto; display: flex; align-items: center; gap: var(--s3); }
 a.btn-primary { display: inline-flex; align-items: center; padding: 5px var(--s3); border-radius: var(--radius);
                 background: var(--accent); color: var(--bg); border: 1px solid var(--accent); text-decoration: none; font-weight: 600; }
 a.btn-primary:hover { filter: brightness(1.08); }
 a.btn-primary.active { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
-a.btn-primary:focus-visible, a.badge-local:focus-visible, .umenu-btn:focus-visible, .umenu [role^="menuitem"]:focus-visible {
+a.btn-primary:focus-visible, a.badge-local:focus-visible, .settings-btn:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 2px; }
 a.badge-local { display: inline-flex; align-items: center; gap: 6px; padding: 2px var(--s2); border: 1px solid var(--line);
                 border-radius: 999px; font-size: var(--fs-sm); color: var(--muted); text-decoration: none; }
@@ -84,18 +84,64 @@ a.badge-local:hover { color: var(--fg); background: var(--hover); }
 a.badge-local .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--muted); box-sizing: content-box; }
 a.badge-local .dot.filled { background: var(--accent); border-color: var(--accent); }
 a.badge-local .dot.hollow { background: transparent; }
-.umenu-wrap { position: relative; }
-.umenu-btn { padding: 3px var(--s3); font-size: var(--fs-sm); }
-.umenu-btn.active { border-color: var(--accent); }
-.umenu { position: absolute; right: 0; top: calc(100% + 6px); min-width: 12em; display: flex; flex-direction: column;
-         padding: var(--s1) 0; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius);
-         box-shadow: 0 6px 18px rgba(0, 0, 0, .18); z-index: 5; }
-.umenu[hidden] { display: none; }
-.umenu [role^="menuitem"] { display: flex; align-items: center; gap: var(--s2); width: 100%; padding: 6px var(--s3);
-                            border: 0; border-radius: 0; background: none; color: var(--fg); text-align: left;
-                            text-decoration: none; font-size: var(--fs-sm); font-weight: 400; cursor: pointer; }
-.umenu [role^="menuitem"]:hover, .umenu [role^="menuitem"]:focus { background: var(--hover); }
-.umenu [aria-disabled="true"] { opacity: .5; cursor: default; }
+/* 0.53.0: the settings button, a hex bolt round the mark's whorl, and the chip while Plan first is off */
+button.settings-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0;
+                      border-color: transparent; background: none; color: var(--fg); }
+.settings-btn svg { display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: rotate .25s ease-out; }
+.settings-btn .ring { stroke-dasharray: .1 3.6; }
+.settings-btn .core { stroke: var(--brand-accent); }
+.settings-btn .dot { fill: var(--brand-accent); stroke: none; }
+.settings-btn:hover svg, .settings-btn[aria-expanded="true"] svg { rotate: 60deg; }
+.settings-btn[aria-expanded="true"] .hex, .settings-btn.active .hex { stroke: var(--brand-accent); }
+@media (prefers-reduced-motion: reduce) { .settings-btn svg { transition: none; } .settings-btn:hover svg, .settings-btn[aria-expanded="true"] svg { rotate: none; } }
+button.noplan { flex: none; padding: 2px var(--s2); border-radius: 999px; font-size: var(--fs-sm); white-space: nowrap; color: var(--badge-warn); border-color: var(--badge-warn); }
+/* the panel (settings.js): over every view, under the palette (10); the page stays usable and visible beside it */
+.settings { position: fixed; z-index: 9; top: 52px; right: 0; width: min(600px, 100vw); max-height: calc(100vh - 52px); overflow: auto;
+            display: grid; grid-template-columns: 168px minmax(0, 1fr); background: var(--bg); border: 1px solid var(--line); border-top: 2px solid var(--brand-accent);
+            border-radius: 0 0 0 var(--radius-lg); box-shadow: 0 10px 30px var(--shadow); }
+.settings[hidden], .settings [hidden] { display: none; }
+.settings:focus { outline: none; }
+.set-head { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; padding: var(--s2) var(--s3) var(--s2) var(--s4); border-bottom: 1px solid var(--line); }
+.set-head h2 { margin: 0; font-family: var(--font-mono); font-size: var(--fs); font-weight: 400; }
+.set-head .amber { color: var(--brand-accent); font-weight: 600; }
+.set-rail { padding: var(--s2) 0 var(--s3); border-right: 1px solid var(--line); background: var(--panel); }
+.set-rail .set-group { margin: var(--s3) 0 2px; padding: 0 var(--s4); font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+.set-rail p { margin: var(--s3) 0 0; padding: 0 var(--s4); }
+.set-rail button[role="tab"], .set-links a { display: block; width: 100%; padding: 6px var(--s4); border: 0; border-left: 3px solid transparent; border-radius: 0; background: none;
+  color: var(--fg); font-size: var(--fs-sm); font-weight: 400; text-align: left; text-decoration: none; overflow: hidden; text-overflow: ellipsis; }
+.set-rail button[role="tab"][aria-selected="true"] { border-left-color: var(--brand-accent); background: var(--sel); font-weight: 600; }
+.set-links { margin-top: var(--s3); padding-top: var(--s2); border-top: 1px solid var(--line); }
+.set-links a:hover { background: var(--hover); }
+.set-body { padding: 0 var(--s4) var(--s3); min-width: 0; }
+.set-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s4); padding: var(--s3) 0; border-bottom: 1px solid var(--line); }
+.set-row.stack { flex-direction: column; gap: var(--s2); }
+.set-row.stack > div { max-width: 100%; }
+.set-row p { margin: 2px 0 0; overflow-wrap: anywhere; }
+.set-row .modes { flex-wrap: wrap; margin: 0; }
+.set-row .int-ctl .slider { flex: 1 1 100%; flex-wrap: nowrap; }
+.set-row .slider input[type=range] { flex: 1 1 auto; min-width: 0; } .set-row .slider .sl-box { flex: none; width: 5.5em; }
+/* no taller than its line: a saved row that gains the button must not move the rows below under a press */
+.set-row .tiny-btn { margin: -8px 0 -8px var(--s2); }
+.set-body > [role=tabpanel] > .set-row:last-child, #settings-pane > .set-row:last-child { border-bottom: 0; }
+.set-row input[type=text] { width: min(100%, 22em); } .set-row input[type=number] { width: 9em; }
+.set-row select { max-width: 100%; }
+.set-warn { margin: var(--s3) 0 0; }
+/* the header in a narrow window: first the words go, then the views stand on a second row (the break is the ::before), so
+   the settings button is always inside the window and always at its right */
+@media (max-width: 960px) {
+  header#top .wordmark, header#top .hright .wide { display: none; }
+}
+@media (max-width: 760px) {
+  header#top { flex-wrap: wrap; gap: 0 var(--s2); padding: 0 var(--s2); }
+  header#top::before { content: ""; order: 1; flex: 0 0 100%; }
+  header#top .hright { gap: var(--s2); min-height: 52px; }
+  header#top nav.views { order: 2; height: 38px; }
+  header#top #models-switch { order: 3; margin: 0; }
+  .settings { width: 100vw; grid-template-columns: minmax(0, 1fr); border-radius: 0; }
+  .set-rail { display: flex; flex-wrap: wrap; align-items: center; padding: var(--s1) var(--s2); border-right: 0; border-bottom: 1px solid var(--line); }
+  #settings-tabs, .set-links { display: flex; flex-wrap: wrap; align-items: center; margin: 0; padding: 0; border: 0; }
+  .set-rail button[role="tab"], .set-links a { width: auto; padding: 6px var(--s2); }
+}
 .status-page { max-width: 60em; }
 /* 0.2.4: the light/dark switch (a native button with role="switch"; focus from :focus-visible) */
 button.switch { display: inline-flex; gap: 6px; align-items: center; border: 0; background: none; padding: 2px 4px;
@@ -123,7 +169,7 @@ input[type=text], input[type=number], input[type=search], textarea, select { pad
 input[type=text]:hover, input[type=number]:hover, textarea:hover, select:hover { border-color: var(--btn-line); }
 textarea { width: 100%; min-height: 3.5em; font-family: var(--font-mono); }
 button { padding: 5px var(--s3); cursor: pointer; background: var(--btn-bg); border-color: var(--btn-line); font-weight: 500; }
-button:not(.primary):not(.danger):not(.switch):not(.run-btn.warn):hover:not(:disabled) { background: var(--hover); }
+button:not(.primary):not(.danger):not(.switch):not(.run-btn.warn):not([role="radio"][aria-checked="true"]):hover:not(:disabled) { background: var(--hover); }
 button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); }
 button.danger { background: var(--bad); color: var(--bg); border-color: var(--bad); }
 button.primary:hover:not(:disabled), button.danger:hover:not(:disabled) { filter: brightness(1.08); }
@@ -359,9 +405,9 @@ table.versions { max-width: 32em; }
 #shell-acks:empty { display: none; }
 #shell-acks label { display: block; }
 .modes { display: flex; gap: var(--s1); margin: var(--s2) 0 var(--s3); }
-/* 0.25.0 (review m6): the Map | List switch in the header; off Models views it keeps its slot (nothing moves) */
+/* 0.25.0 (review m6): the Map | List switch in the header; shown on Models views only */
 #models-switch { margin: 0 var(--s3) 0 0; align-self: center; }
-#models-switch[data-off="true"] { visibility: hidden; }
+#models-switch[data-off="true"] { display: none; }   /* 0.53.0: nothing stands after it any more, so no slot is kept */
 #models-switch button[aria-checked="true"] { background: var(--sel); font-weight: 600; }
 /* 0.8.0: the Chat tab */
 /* owner (2026-11-29): the Chat tab laid out like a desktop chat app: conversation + options rail */
@@ -1030,15 +1076,12 @@ td.anon { color: var(--badge-ok); font-weight: 600; }
 .loc-opaque { display: flex; gap: 0.5em; align-items: baseline; flex-wrap: wrap; margin-top: 0.3em; }
 .loc-facts { font-family: var(--font-mono); font-size: 0.9em; }
 
-/* 0.39.0: the probe intensity control, the Options dialog and the plan's intensity line */
+/* 0.39.0: the probe intensity control, and the plan's intensity line */
 .int-ctl { display: flex; flex-flow: row wrap; align-items: center; gap: 2px; }   /* 0.41.0: the control and its "?" */
 .int-ctl .slider { flex: 0 1 568px; }   /* the width the other sliders take in a form */
 .int-ctl .int-words { margin-left: var(--s1); }
 .int-ctl .int-hint { margin: 0; }
 .int-line { margin: 0 0 var(--s2); }
-/* 0.39.1: the button item takes the links' font (family and line height) and keeps the menu rule's size and colour */
-.umenu button[role="menuitem"] { white-space: nowrap; font-family: inherit; line-height: inherit; }
-.int-dialog { max-width: 40em; border: 1px solid var(--line); border-radius: var(--radius); padding: var(--s3); background: var(--bg); color: inherit; }
 
 /* 0.41.0: an inline lens beside a status line (Free models while `free list` runs) */
 .lens-load.inline { display: inline-flex; flex-direction: row; vertical-align: middle; margin: 0 var(--s2) 0 0; padding: 0; gap: var(--s1); }
@@ -1156,10 +1199,9 @@ button.chip-ind { min-width: 0; background: transparent; color: var(--b); border
 .map-insp button.chip-b:hover, button.chip-ind:hover { background: var(--hover); text-decoration: underline; }
 @media (prefers-reduced-motion: reduce) { .panel.indicators.hit { animation: none; } }
 
-/* 0.52.0: the skin switch of New analysis (skins.js) */
+/* 0.52.0: the skins of New analysis (skins.js) */
 .skin-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 var(--s3); margin-left: auto; }
 .skin-row p { margin: 0; }
-.skin-switch { align-items: center; margin: 0; }
 .skin-box { position: relative; }       /* warnings lie over the top of a skin's picture, so its controls stay where they are */
 @media (min-width: 901px) {
   .skin-over { position: absolute; z-index: 6; top: 14px; left: 18px; right: 18px; }   /* inside the picture's edge */

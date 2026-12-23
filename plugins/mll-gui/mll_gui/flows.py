@@ -71,6 +71,7 @@ PROBE_ALL_HOSTS_MAX = 256
 PROBE_ALL_NEEDS = "Probe all needs modellens 0.57.0 or later"
 BOUND_ONLY = "--bound-keys-only"
 KEYS_NEED = "keys need modellens 0.60.0 or later"
+SETTINGS_NEED = "plugin settings need modellens 0.67.0 or later"
 
 
 class _StoreView:
@@ -886,6 +887,33 @@ class Flows:
         m = doc.get("modellens_api_key") or {}
         return {"modellens_api_key": {k: m.get(k) for k in ("var", "set", "shape_vendor", "bound", "shape_origins")},
                 "vars": [{k: r.get(k) for k in ("var", "set", "origins")} for r in doc.get("vars") or []]}
+
+    # ---- 0.53.0 (core 0.67.0): the settings plugins declare; checked and kept by the core
+    @staticmethod
+    def settings() -> dict:
+        fn = getattr(plugin_api, "plugin_settings_doc", None)
+        if fn is None:
+            return {"available": False, "reason": SETTINGS_NEED, "plugins": [], "problem": None}
+        return {"available": True, "reason": None, **fn()}
+
+    def settings_set(self, body: dict) -> dict:
+        """{plugin, key, value} keeps a value; {plugin, key, reset: true} goes back to the default."""
+        self._only(body, {"plugin", "key", "value", "reset"})
+        if getattr(plugin_api, "set_plugin_setting", None) is None:
+            raise Refusal(503, SETTINGS_NEED)
+        plugin, key = body.get("plugin"), body.get("key")
+        if not isinstance(plugin, str) or not isinstance(key, str):
+            raise Refusal(400, "plugin and key must be names")
+        if ("value" in body) == ("reset" in body) or body.get("reset", True) is not True:
+            raise Refusal(400, "give a value, or reset: true")
+        try:
+            value = plugin_api.reset_plugin_setting(plugin, key) if "reset" in body else \
+                plugin_api.set_plugin_setting(plugin, key, body["value"])
+        except ValueError as exc:
+            raise Refusal(400, str(exc)[:400]) from None
+        except OSError as exc:
+            raise Refusal(500, f"the settings file could not be written: {exc.strerror or type(exc).__name__}") from None
+        return {"plugin": plugin, "key": key, "value": value}
 
     def _bind(self, body: dict, unbind: bool) -> dict:
         self._only(body, {"host"})

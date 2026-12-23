@@ -44,6 +44,22 @@
     if (typeof onchange === "function") onchange(isOn(node));
   }
 
+  // ---------------------------------------------------------------- 0.53.0: one of a few, as a row of buttons
+  // o: {label, items: [{value, label, title}], current, onPick(value), disabled}; arrows move and choose, as the Map/List switch
+  function radioNode(h, o) {
+    const n = o.items.length, at = Math.max(0, o.items.findIndex((x) => x.value === o.current));
+    return h("div", { class: "modes seg", role: "radiogroup", "aria-label": o.label },
+      o.items.map((x, i) => h("button", { type: "button", role: "radio", class: "small-btn" + (i === at ? " active" : ""), "data-value": x.value,
+        "aria-checked": i === at ? "true" : "false", tabindex: i === at ? "0" : "-1", disabled: o.disabled ? true : undefined, text: x.label, title: x.title || x.label,
+        onclick: () => o.onPick(x.value),
+        onkeydown: (ev) => {
+          const d = ev.key === "ArrowRight" || ev.key === "ArrowDown" ? 1 : ev.key === "ArrowLeft" || ev.key === "ArrowUp" ? -1 : 0;
+          if (!d || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+          ev.preventDefault(); ev.stopPropagation();
+          o.onPick(o.items[(i + d + n) % n].value);
+        } })));
+  }
+
   // ---------------------------------------------------------------- sliders (DOM-free parts)
   // the slider of a form field, or null: --host-interval always; other int/float fields with both bounds
   function sliderSpec(f) {
@@ -216,7 +232,7 @@
     return h("div", { class: "path-field" }, h("div", { class: "row" }, input, btn), pane);
   }
 
-  const out = { HOST_INTERVAL, switchNode, switchKeeps, isOn, setOn, toggleSwitch, sliderSpec, sliderValue, sliderText, sliderNode, readSlider,
+  const out = { HOST_INTERVAL, switchNode, radioNode, switchKeeps, isOn, setOn, toggleSwitch, sliderSpec, sliderValue, sliderText, sliderNode, readSlider,
                 setSlider, resetSlider, paintSlider, fsUrl, fsRows, fsFooter, sizeText, browsePane, pathField, FS_HINT };
   M.widgets = out;
   if (typeof module !== "undefined") module.exports = out;

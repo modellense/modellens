@@ -360,7 +360,7 @@
     shell.busy = true;
     setStatus("");
     try {
-      // 0.39.0: a probe without a form gets the Options default intensity
+      // 0.39.0: a probe without a form gets the Settings default intensity
       const given = values;
       if (M.intensity) values = M.intensity.withDefault(path, values);
       const skip = route === "plan" && Boolean(M.runButton) && M.runButton.current() === false &&
