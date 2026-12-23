@@ -2941,10 +2941,15 @@ def endpoints_stats(as_json):
         click.echo("shared infrastructure (evidence, not a verdict):")
         for g in doc["shared"][:20]:
             click.echo(f"  {g['kind']} {esc(str(g['value']))}: {', '.join(esc(n) for n in g['endpoints'])}")
+        if len(doc["shared"]) > 20:                       # v0.69.0: the cut is named, as in the counts above
+            click.echo(f"  +{len(doc['shared']) - 20} more (--json lists them)")
     if doc["contacts"]:
         click.echo("role mailboxes:")
         for c in doc["contacts"][:20]:
-            click.echo(f"  {esc(c['email'])} ({esc(c['role'])}): {', '.join(esc(n) for n in c['endpoints'][:6])}")
+            click.echo(f"  {esc(c['email'])} ({esc(c['role'])}): {', '.join(esc(n) for n in c['endpoints'][:6])}"
+                       + (", …" if len(c["endpoints"]) > 6 else ""))
+        if len(doc["contacts"]) > 20:
+            click.echo(f"  +{len(doc['contacts']) - 20} more (--json lists them)")
 
 
 

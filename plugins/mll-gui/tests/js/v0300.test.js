@@ -93,7 +93,7 @@ test("AT4: mapModel reads raw by_country rows, counts distinct names, fixed bins
   assert.deepStrictEqual(M.MAP_BINS.map((b) => b.label), ["1 endpoint", "2–3 endpoints", "4–9 endpoints", "10–29 endpoints", "30 or more endpoints"]);
   // review m1: a list cut at 50 says so in the no-data swatch
   const cut = M.mapModel({ by_country: [{ value: "AA", endpoints: ["a"] }], truncated: { by_country: true } }, WORLD);
-  assert.strictEqual(cut.noData, "no endpoints, or beyond the 50 listed");
+  assert.strictEqual(cut.noData, "no endpoints, or beyond the 1 listed");   // 0.58.0: the number is the document's
   assert.strictEqual(cut.truncated, true);
   // empty items or no world: no map
   for (const d of [{}, { by_country: [] }, { by_country: [{ value: "AA", endpoints: [] }] }, null, "x"]) assert.strictEqual(M.mapModel(d, WORLD), null);
@@ -148,7 +148,7 @@ test("AT5: render: counted paths are buttons with name/cc/count, zero paths hidd
   assert.deepStrictEqual(texts(legend), ["1 endpoint", "2–3 endpoints", "no endpoints"]);
   assert.deepStrictEqual(find(legend, (n) => /ep-swatch/.test(n.props.class || "")).map((n) => n.props.class), ["ep-swatch q1", "ep-swatch q2", "ep-swatch q0"]);
   const cut = M.renderMap(h, h, M.mapModel(Object.assign({}, doc, { truncated: { by_country: true } }), WORLD), () => {}, WORLD);
-  assert.ok(texts(cut).includes("no endpoints, or beyond the 50 listed"));
+  assert.ok(texts(cut).includes("no endpoints, or beyond the 4 listed"));
   const words = texts(node).concat(texts(cut)).join(" ") + " " + fs.readFileSync(path.join(STATIC, "world.js"), "utf8");
   assert.ok(!/\b(hidden|rogue|malicious|fraud)\b/i.test(words));
 });

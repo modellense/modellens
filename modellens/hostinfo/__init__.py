@@ -1011,7 +1011,7 @@ def summary_line(host: str | None) -> str | None:
 
 # ---------------------------------------------------------------- v0.47.0 statistics (review M5)
 
-STATS_CAP = 50
+STATS_CAP = 500        # v0.69.0 (was 50): a safety bound per list; the known endpoints alone share more than 50 values
 
 
 def _count(pairs) -> tuple[list[dict], bool]:

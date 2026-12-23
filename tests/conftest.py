@@ -9,7 +9,8 @@ import pytest
 os.environ["MODELLENS_PLUGINS"] = "none"
 # v0.16.0 (review r3): the key-alias salt and any plugin data never go into the real ~/.modellens
 import tempfile  # noqa: E402
-os.environ["MODELLENS_HOME"] = tempfile.mkdtemp(prefix="mll-test-home-")
+from pathlib import Path  # noqa: E402
+os.environ["MODELLENS_HOME"] = _HOME = tempfile.mkdtemp(prefix="mll-test-home-")
 # v0.31.0: no shipped reference snapshot, so every earlier test and golden is unchanged; the refdata
 # tests opt in (monkeypatch MODELLENS_REFDATA_SNAPSHOT to the shipped file or a fixture)
 os.environ["MODELLENS_REFDATA_SNAPSHOT"] = ""
@@ -30,3 +31,5 @@ def _core_only(monkeypatch):
     plugins._STATE["key"] = None
     yield
     plugins._STATE["key"] = None
+    # v0.69.0: a key binding a test left in the shared home sent the key in later tests of the same worker
+    (Path(_HOME) / "keys.json").unlink(missing_ok=True)

@@ -798,6 +798,8 @@
     }
   }
   function drawnText(g) { return g.i === null ? " (not drawn)" : g.names.length < g.count ? " (" + g.names.length + " drawn)" : ""; }
+  // 0.58.0: a name on the ring is cut with "…" alone; show()'s "(3 more characters)" ran out of the picture (the title has it whole)
+  const ringText = (v, n) => { const t = [...M.show(v, 200)]; return t.length > n ? t.slice(0, n - 1).join("") + "…" : t.join(""); };
   function renderStar(h, s, sec, onPick, doc) {
     const m = starModel(sec.items, doc), c = m.size / 2, many = m.nodes.length > 36;
     const kindCls = (k) => "k-" + (STAR_KINDS[k] ? k : "other");
@@ -807,7 +809,7 @@
     // a provider's name outside its arc when the arc is wide enough; else its colour, the title and the list say it
     const provLabels = m.arcs.filter((x) => x.a1 - x.a0 > 0.5).map((x) => {
       const am = (x.a0 + x.a1) / 2, [px, py] = starPoint(c, m.r - 16, am);
-      return s("text", { class: "star-prov", x: px.toFixed(1), y: py.toFixed(1), "text-anchor": "middle", "dominant-baseline": "middle", text: M.show(x.provider, 24) });
+      return s("text", { class: "star-prov", x: px.toFixed(1), y: py.toFixed(1), "text-anchor": "middle", "dominant-baseline": "middle", text: ringText(x.provider, 24) });
     });
     const spokes = m.spokes.map((x) => s("path", { class: "star-spoke " + kindCls(m.groups[x.g].kind), d: x.d, "data-spoke-g": String(x.g) }));
     // the marks are pointer targets (tabindex -1); the side list's buttons are the keyboard route, as the bars are
@@ -819,7 +821,7 @@
       return s("g", pickProps({ label: n.name + " (" + n.provider + ")", count: n.groups.length, search: n.name }, onPick, { class: "star-end", "data-star-n": String(n.i), tabindex: "-1" }),
         s("circle", { cx: n.x.toFixed(1), cy: n.y.toFixed(1), r: "4.5" }),
         s("text", { x: lx.toFixed(1), y: ly.toFixed(1), "text-anchor": left ? "end" : "start", "dominant-baseline": "middle",
-                    transform: "rotate(" + deg.toFixed(1) + " " + lx.toFixed(1) + " " + ly.toFixed(1) + ")", text: M.show(n.name, many ? 16 : 24) }),
+                    transform: "rotate(" + deg.toFixed(1) + " " + lx.toFixed(1) + " " + ly.toFixed(1) + ")", text: ringText(n.name, many ? 16 : 24) }),
         s("title", { text: M.show(n.name, 200) + " — address holder " + M.show(n.provider, 120) + "; in " + sharedIn(n.name) }));
     });
     const svgNode = s("svg", { class: "ep-star", viewBox: "-100 -40 " + (m.size + 200) + " " + (m.size + 80), role: "group",
@@ -838,7 +840,7 @@
     const over = (ev) => starPaint(ev.currentTarget, m, starMark(ev.target));
     const out = (ev) => { if (!ev.relatedTarget || !starMark(ev.relatedTarget)) starPaint(ev.currentTarget, m, null); };
     const notes = [m.moreNames ? endpointsText(m.moreNames) + " not drawn: the ring holds " + STAR_NAMES + "." : "",
-                   sec.more ? "Only the 50 largest shared values are listed, holders included." : ""].filter(Boolean);
+                   sec.more ? "Only the " + sec.items.length + " largest shared values are listed, holders included." : ""].filter(Boolean);
     const more = notes.length ? h("p", { class: "muted small", text: notes.join(" ") }) : null;
     return h("div", { class: "ep-star-wrap", onmouseover: over, onfocusin: over, onmouseout: out, onfocusout: out },
       h("div", { class: "ep-star-fig" }, svgNode, legend),
@@ -912,8 +914,9 @@
       .sort((a, b) => b.count - a.count || (a.cc < b.cc ? -1 : a.cc > b.cc ? 1 : 0));
     const used = new Set(shapes.map((x) => x.cls));
     const truncated = !!(d.truncated && d.truncated.by_country);
-    return { shapes, missing, bins: MAP_BINS.filter((b) => used.has(b.cls)), truncated,
-             noData: truncated ? "no endpoints, or beyond the 50 listed" : "no endpoints" };
+    const listed = arr(d.by_country).length;                                 // 0.58.0: the core's limit is read, never assumed
+    return { shapes, missing, bins: MAP_BINS.filter((b) => used.has(b.cls)), truncated, listed,
+             noData: truncated ? "no endpoints, or beyond the " + listed + " listed" : "no endpoints" };
   }
 
   // the map (svg through `s`), its legend and the "Not on the map" line; a counted country is a button that filters by its code
@@ -934,7 +937,7 @@
     const missing = model.missing.length ? h("p", { class: "ep-map-missing muted small" }, "Not on the map: ",
       model.missing.flatMap((x, i) => [i ? ", " : null, h("button", { type: "button", class: "linkish", "data-search": M.show(x.cc, 20),
         title: M.show(countryName(x.cc) + " (" + NOTE + ")", 300), text: M.show(x.cc, 20) + " " + x.count, onclick: () => pick(x.cc) })])) : null;
-    const cut = model.truncated ? h("p", { class: "muted small", text: "More than 50 countries: the map colours the 50 listed." }) : null;
+    const cut = model.truncated ? h("p", { class: "muted small", text: "More than " + model.listed + " countries: the map colours the " + model.listed + " listed." }) : null;
     return h("div", { class: "ep-map-box" }, svgNode, legend, missing, cut);
   }
 

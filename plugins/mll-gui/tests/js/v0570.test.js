@@ -56,8 +56,8 @@ test("AT4: the notes say what is missing and nothing else", () => {
   const text = (d) => textOf(find(M.renderStats(h, d, () => {}, { svg: h, world: null }), (n) => n.props.class === "ep-star-wrap")[0]);
   const t = text(docOf(CDN));
   assert.ok(t.includes("73 (54 drawn)") && t.includes("19 endpoints not drawn: the ring holds 60."), t);
-  assert.ok(!t.includes("50 largest") && !t.includes("lists them all"));
-  assert.ok(text(docOf(CDN, true)).includes("Only the 50 largest shared values are listed, holders included."));
+  assert.ok(!t.includes("largest shared values are listed") && !t.includes("lists them all"));
+  assert.ok(text(docOf(CDN, true)).includes("Only the 4 largest shared values are listed, holders included."));
   assert.ok(!/not drawn|\(\d+ drawn\)/.test(text(docOf([CDN[1]]))), "all drawn: no note");
   // an arc counts what is drawn; an endpoint's title counts the values without a hub too
   const full = Array.from({ length: 20 }, (_, i) => val("v" + String(i).padStart(2, "0"), names("v" + i + "e", 3), "address")).concat([val("last", ["v0e00", "zz"], "address")]);
