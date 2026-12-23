@@ -13,6 +13,7 @@
 // button: a fresh clone of the pristine overlay (kept before the first mount, or the untouched #splash when this tab
 // skipped the splash), the same `mount` and its handlers, the boot lines from the last good /api/start reply (never a
 // second capture), sessionStorage never read or written, and focus back to the button at the end.
+// 0.51.1: the line under the wordmark changes each time the splash plays (LINES below).
 "use strict";
 (function (root) {
   const M = root.MLL = root.MLL || {};
@@ -30,6 +31,52 @@
   // cli.doctor's lines: `  yes|no  <name> [<version>]` under Dependencies:, `  <status>   <name> <version> …` under Plugins:
   const DEP = /^ {2}(yes|no) +([A-Za-z_][\w.-]*)(?: +(\S+))?\s*$/;
   const PLUG = /^ {2}(\S+) +(\S+) +(\d[\w.+-]*)(?: .*)?$/;
+
+  // ---- 0.51.1: the line under the wordmark, one per showing. [text] is mll's own; [text, author, source] is a quotation
+  // with its source. Add none without one,
+  // none over 12 words (three seconds to read it), and no other product's name.
+  const LINES = [
+    ["identify AI models from weights or live chat APIs"],
+    ["press play on model forensics"],
+    ["every model leaves fingerprints"],
+    ["trust the weights, not the label"],
+    ["put the model under the lens"],
+    ["Know them and know yourself: a hundred battles, no peril.", "Sun Tzu", "The Art of War, ch. 3; mll's translation"],
+    ["War is the way of deception.", "Sun Tzu", "The Art of War, ch. 1; mll's translation"],
+    ["Security is a process, not a product.", "Bruce Schneier", "The Process of Security, 2000"],
+    ["The important thing is not to stop questioning.", "Albert Einstein", "LIFE, 2 May 1955, p. 64"],
+    ["… the new sights of Nature made me rejoice like a child.", "Marie Curie", "Pierre Curie, 1923, p. 162"],
+    ["I propose to consider the question, ‘Can machines think?’", "Alan Turing",
+     "Computing Machinery and Intelligence, 1950"],
+    ["The first principle is that you must not fool yourself.", "Richard Feynman", "Cargo Cult Science, 1974"],
+    ["You can't trust code that you did not totally create yourself.", "Ken Thompson", "Reflections on Trusting Trust, 1984"],
+    ["Essentially, all models are wrong, but some are useful.", "George Box",
+     "Box & Draper, Empirical Model-Building and Response Surfaces, 1987, p. 424"],
+    ["You see, but you do not observe.", "Sherlock Holmes", "Arthur Conan Doyle, A Scandal in Bohemia, 1891"],
+  ];
+  // a shuffled round: every line once before any repeats, and a new round never opens with the line just shown
+  let round = [], lastLine = null;
+  function nextLine(rand) {
+    const r = rand || Math.random;
+    if (!round.length) {
+      round = LINES.slice();
+      for (let i = round.length - 1; i > 0; i--) {
+        const j = Math.floor(r() * (i + 1));
+        [round[i], round[j]] = [round[j], round[i]];
+      }
+      if (round[round.length - 1] === lastLine) round.unshift(round.pop());
+    }
+    lastLine = round.pop();
+    return lastLine;
+  }
+  function paintLine(doc, el, l) {
+    if (l.length === 1) { el.textContent = l[0]; return; }
+    const by = doc.createElement("span");
+    by.className = "by";
+    by.textContent = l[1];
+    el.textContent = "“" + l[0] + "”";
+    el.append(by);
+  }
 
   // ---- the show rule (S2): true = show. The key is written only when it was absent; any failure shows.
   function decide(storage) {
@@ -265,6 +312,8 @@
     // is usable at once (finish is hoisted; it needs state, root, btn and html, all set above)
     if (!rendered(win, root)) { finish(); return null; }
     if (host) host.textContent = cleanLine(win.location && win.location.host);
+    const tagline = $("splash-tagline");
+    if (tagline) paintLine(doc, tagline, nextLine());
     for (const id of ["splash-rain-l", "splash-rain-r"]) { const col = $(id); if (col) col.textContent = rainText(); }
 
     function finish() {
@@ -358,7 +407,7 @@
 
   const out = { KEY, GLYPHS, LATE_MS, MAX_TEXT, MAX_LINE, decide, reducedMotion, isSkipKey, cleanLine, parseDoctor, bootLines,
                 lineText, randomGlyph, rainText, boot, mount, startInflight, startPending, resetInflight, replay, isPlaying,
-                logSizes };
+                logSizes, LINES, nextLine, paintLine };
   M.splash = out;
   M.startInflight = startInflight;
   M.startPending = startPending;

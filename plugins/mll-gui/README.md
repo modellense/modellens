@@ -203,6 +203,8 @@ workbench's shortcuts are inert; Ctrl/Cmd combinations and the F-keys still reac
   a new tab shows it again. Blocked or failing storage shows it. Nothing goes to the server, no cookie, nothing on disk.
 - **Turn it off:** `mll gui --no-splash` serves the splash's script and stylesheet empty, so the page opens on the
   workbench directly; everything else is unchanged.
+- **The line under the name (0.51.1)** changes each time: a tagline or a short quotation with its author. A click on the logo
+  shows the next one; none repeats until all were shown.
 - **Reduced motion:** under the system's "reduce motion" setting the final frame is shown at once (the whole mark, the
   resolved wordmark, filled dots, "ready", the button focused) and the dismissal is the same.
 - **Boot log:** its lines are facts from the page's own `/api/start` reply (the GUI's version, numpy and torch, the loaded

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.51.1] - 2026-12-23
+- A different tagline or short quotation under the logo each time. Requires modellens 0.66.0.
+
 ## [0.51.0] - 2026-12-22
 - Lists sort by their column headers; the probe intensity is a slider. Requires modellens 0.66.0.
 

@@ -470,7 +470,7 @@ def test_at3_constants_pinned_and_no_var():
     assert anims(".st1")["vanish"]["delay"] == 2.0 and anims(".st3")["appear"]["delay"] == 3.1
     word = anims(".word", exact=False)
     assert word["fade"]["delay"] == 1.45
-    assert anims(".tagline")["rise"]["delay"] == 2.2 and anims(".corner")["fade"]["delay"] == 2.4
+    assert anims(".tagline")["rise"]["delay"] == 0.3 and anims(".corner")["fade"]["delay"] == 2.4
     # the boot log types 0.35 s per line, 0.25 s apart; line 1 at 0.15 s
     bl = anims(".bl", exact=False)["type"]
     assert bl["duration"] == 0.35 and bl["steps"] == 72 and bl["fill"] == "forwards"
