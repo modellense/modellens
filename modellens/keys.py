@@ -20,8 +20,11 @@ from __future__ import annotations
 import contextlib
 import functools
 import contextvars
+import ipaddress
 import json
 import os
+import re
+import socket
 from dataclasses import dataclass
 from typing import Any
 
@@ -282,10 +285,35 @@ def stored_ok(profile: Any) -> bool:
         return False
 
 
+LAN_SUFFIXES = (".local", ".lan", ".internal", ".home.arpa", ".home", ".localdomain")
+SHARED_NET = ipaddress.ip_network("100.64.0.0/10")      # carrier-grade NAT; Tailscale and similar private networks
+
+
+def lan_name(host: str) -> bool:
+    """v0.69.1: a host that is on a private network by its name or address, in any spelling the system
+    resolver reads as an address (`10.7`, `0x7f.0.0.1`, a trailing dot, an IPv4 address inside IPv6); no DNS lookup."""
+    host = host.lower().rstrip(".")
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        if not re.fullmatch(r"[0-9a-fx.]{1,64}", host) or "." not in host:
+            return bool(host) and ("." not in host or host.endswith(LAN_SUFFIXES))
+        try:
+            ip = ipaddress.ip_address(socket.inet_aton(host))
+        except OSError:                 # letters and dots that are a name, e.g. `cafe.de`
+            return False
+    ip = getattr(ip, "ipv4_mapped", None) or ip
+    return ip.is_private or ip.is_loopback or ip.is_link_local or (ip.version == 4 and ip in SHARED_NET)
+
+
 def local_host(url: Any) -> bool:
+    """A loopback or private address; over plain http also a LAN name or a shared-range address (`lan_name`)."""
     from . import hooks
     try:
-        return hooks.host_class(str(url)) in ("loopback", "private")
+        if hooks.host_class(str(url)) in ("loopback", "private"):
+            return True
+        o = origin(url)
+        return o is not None and o[0] == "http" and lan_name(o[1])
     except Exception:  # noqa: BLE001
         return False
 
@@ -308,13 +336,37 @@ def keyed_origins(profiles) -> set:
 ONE_TARGET: contextvars.ContextVar[bool] = contextvars.ContextVar("mll_keys_one_target", default=True)
 
 
+SEVERAL_HOSTS = ("these profiles are on several hosts and MODELLENS_API_KEY goes to one host per run unless it is bound "
+                 "(`mll keys`): run each host on its own")
+
+
+# v0.69.1: the `--auth` of a plugin command, for `pick_stored` inside its `scope`
+SCOPE_AUTH: contextvars.ContextVar[str] = contextvars.ContextVar("mll_keys_scope_auth", default="auto")
+
+
 @contextlib.contextmanager
-def scope(profiles):
-    """One command over several stored profiles (a plugin's): the sweep's rule."""
+def scope(profiles, auth: str = "auto"):
+    """One command over several stored profiles (a plugin's): the sweep's rule. `auth` (v0.69.1) as
+    `mll chat --auth`: "anonymous" gives no key; "key" also gives a loopback or private profile's, for this scope only,
+    and raises ValueError when a profile that may take a key gets none."""
+    if auth not in AUTH_MODES:
+        raise ValueError(f"auth is one of {', '.join(AUTH_MODES)}")
+    profiles = [p for p in profiles if p is not None]
+    if SCOPE_AUTH.get() == "anonymous":      # an inner scope never gives a key an outer one refused
+        auth = "anonymous"
     tok = ONE_TARGET.set(ONE_TARGET.get() and len(keyed_origins(profiles)) <= 1)
+    tok2 = SCOPE_AUTH.set(auth)
     try:
+        if auth == "key":
+            eps = [p for p in profiles if p.target.kind == "endpoint"]
+            may = [p for p in eps if not never_keyed(p)] or eps[:1]
+            if (none := next((p for p in may if pick_stored(p) is None), None)) is not None:
+                several = not ONE_TARGET.get() and stored_ok(none) and shape_vendor(os.environ.get(ENV)) is None
+                raise ValueError((SEVERAL_HOSTS if several and os.environ.get(ENV) else why_not_stored(none))
+                                 + "; nothing was sent")
         yield
     finally:
+        SCOPE_AUTH.reset(tok2)
         ONE_TARGET.reset(tok)
 
 
@@ -324,8 +376,9 @@ def pick_stored(profile: Any, explicit: bool = True, run_bound: tuple | frozense
     when `stored_ok`. Owner 2026-12-11 (open item 1): a stored profile on a loopback or private host gets an unshaped
     MODELLENS_API_KEY only when its origin is bound (`mll keys bind`) or `--auth key` asks for it (`auth_key`): mll
     cannot tell a local server that wants no key from one that wants it."""
-    if never_keyed(profile):
+    if never_keyed(profile) or SCOPE_AUTH.get() == "anonymous":
         return None
+    auth_key = auth_key or SCOPE_AUTH.get() == "key"
     t = profile.target
     rule4 = explicit and ONE_TARGET.get() and stored_ok(profile) and (auth_key or not local_host(t.location))
     return pick(t.location, explicit=rule4, run_bound=run_bound)
@@ -352,6 +405,9 @@ def local_hint(profile: Any, auth: str | None = "auto", *, auth_option: bool = T
     except Exception:  # noqa: BLE001
         return None
     shown = origin_text(o) if o else "this host"
+    if not ONE_TARGET.get() and not bindable(o):      # --auth key cannot help over several hosts
+        return (f"note: {shown} is a local host over plain http: MODELLENS_API_KEY is not sent there in a command over "
+                "several hosts")
     ways = ([f"bound (`mll keys bind {shown}`)"] if bindable(o) else []) + (
         ["asked for with --auth key"] if auth_option else [])
     if not ways:
@@ -359,11 +415,25 @@ def local_hint(profile: Any, auth: str | None = "auto", *, auth_option: bool = T
     return f"note: {shown} is a local host: MODELLENS_API_KEY is not sent there unless " + " or ".join(ways)
 
 
+def plain_http_note(profile: Any) -> str | None:
+    """v0.69.1: said when a key goes unencrypted to another machine."""
+    try:
+        o = origin(profile.target.location) if profile.target.kind == "endpoint" else None
+        if o is None or bindable(o) or o[0] != "http" or pick_stored(profile) is None:
+            return None
+    except Exception:  # noqa: BLE001 — a note never stops a command
+        return None
+    return f"note: the key goes to {origin_text(o)} without encryption: anyone on that network can read it"
+
+
 def withheld_note(profile: Any, auth: str | None = "auto", *, auth_option: bool = True) -> str | None:
     """v0.68.0: one line when a set MODELLENS_API_KEY is not sent to this stored profile although it
     could take a key (a local host, another vendor's key shape, never measured with a key, one of several origins); None
-    otherwise. Never a value."""
-    if (auth or "auto") != "auto" or not os.environ.get(ENV):
+    otherwise. Never a value. Inside a scope with `auth` "key" (v0.69.1): one line when the key goes to another machine
+    over plain http."""
+    if SCOPE_AUTH.get() == "key":
+        return plain_http_note(profile)
+    if (auth or "auto") != "auto" or SCOPE_AUTH.get() != "auto" or not os.environ.get(ENV):
         return None
     try:
         if never_keyed(profile) or pick_stored(profile) is not None:
@@ -393,6 +463,10 @@ def why_not_stored(profile: Any) -> str:
     if never_keyed(profile):
         return ("this profile never gets a key (it was first probed without one, needs none, or comes from an import): "
                 "probe its URL with a key first")
+    env = os.environ.get(ENV)
+    if env and shape_vendor(env) is None and not stored_ok(profile):     # v0.69.1
+        return (f"mll has not measured this profile at {origin_text(origin(profile.target.location) or ('?', '?', 0))} "
+                "with a key yet: probe its URL first")
     return why_not(profile.target.location)
 
 

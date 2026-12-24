@@ -653,18 +653,22 @@ def stored_key(profile) -> str | None:
     return picked.key if picked else None
 
 
-def key_scope(profiles):
+def key_scope(profiles, auth: str = "auto"):
     """v0.68.0 (api 2 addition): a context manager for one command over several stored profiles; `stored_key` and
     `evaluator_for` inside it follow the sweep's rule (MODELLENS_API_KEY to an unbound host only when all share one).
-    Choose the keys on the calling thread: a thread started inside does not inherit the scope."""
+    Choose the keys on the calling thread: a thread started inside does not inherit the scope. `auth` (v0.69.1): the
+    command's `--auth`, as on `mll chat`: "anonymous" gives no key; "key" also gives a loopback or private profile's, for
+    this scope only, and raises ValueError before anything is sent when a profile that may take a key gets none."""
     from . import keys
-    return keys.scope(list(profiles))
+    return keys.scope(list(profiles), auth)
 
 
-def withheld_key_note(profile) -> str | None:
-    """v0.68.0 (api 2 addition): the one line to print when `stored_key` withholds a set MODELLENS_API_KEY; else None."""
+def withheld_key_note(profile, auth_option: bool = False) -> str | None:
+    """v0.68.0 (api 2 addition): the one line to print when `stored_key` withholds a set MODELLENS_API_KEY; else None.
+    `auth_option` (v0.69.1): the command has `--auth key`, so the note names it. Inside `key_scope(…, "key")`: the line
+    to print when the key goes to another machine over plain http."""
     from . import keys
-    return keys.withheld_note(profile, auth_option=False)
+    return keys.withheld_note(profile, auth_option=auth_option)
 
 
 def passive_record(command: str, *, provider: str, model: str | None, key: str | None, host_class: str | None,

@@ -457,10 +457,11 @@ def test_at5_no_key_and_key_origin(env, monkeypatch):
     stub = Stub()
     run(env, ["chat", pid, "-m", "a", "--no-log", "--no-key"], monkeypatch, stub)
     assert "authorization" not in {k.lower() for k in stub.log[0][2]}
-    run(env, ["chat", pid, "-m", "a", "--no-log"], monkeypatch, stub)
+    # v0.69.1: `testserver` over plain http is a LAN name, so its key is asked for
+    run(env, ["chat", pid, "-m", "a", "--no-log", "--auth", "key"], monkeypatch, stub)
     assert stub.log[1][2].get("authorization") == "Bearer sk-test-0123456789abcdefghij"
     assert all(u.startswith("http://testserver/v1/") for _, u, _, _ in stub.log)
-    r = run(env, ["chat", pid, "--plan-only"], monkeypatch, stub)
+    r = run(env, ["chat", pid, "--plan-only", "--auth", "key"], monkeypatch, stub)
     assert "credentials: authorization: bearer → http://testserver:80/v1" in r.stdout
     r = run(env, ["chat", pid, "--plan-only", "--no-key"], monkeypatch, stub)
     assert "credentials: none (--no-key)" in r.stdout

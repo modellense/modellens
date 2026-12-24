@@ -380,6 +380,11 @@ class AuthRejected(RuntimeError):
         self.status, self.evidence, self.details = status, list(evidence or []), {}
         self.profile_id: str | None = None
 
+    def add_reason(self, note: str | None) -> None:
+        """v0.69.1: end the message with why no key was sent (a refusal for lack of a key otherwise reads bare)."""
+        if note:
+            self.args = (f"{self.args[0]} ({note.removeprefix('note: ')})",)
+
     @property
     def stop_note(self) -> str:
         """The note added to what is stored (`service._store_rejected`)."""
@@ -825,6 +830,8 @@ def credential_origin(base_url: str, style: str, api_key: str | None, *, auth_he
         # v0.68.0: a stored profile's key comes from the same rule in every command, ladder or not
         if profile is not None and _imported_only(profile):
             return {"sent": False, "reason": IMPORTED_PROFILE_REASON}
+        if _keys.SCOPE_AUTH.get() == "anonymous":
+            return {"sent": False, "reason": "--auth anonymous"}
         withheld = (_keys.LADDER.get() or profile is not None) and _keys.values()
         return {"sent": False, "reason": NOT_BOUND_REASON if withheld else "no key set"}
     header = effective_auth_header(style, auth_header, profile) or default_auth_header(style)
@@ -1532,7 +1539,7 @@ class ChatClient:
 
     def note_temperature_rejected(self, data: Any) -> None:
         self.temperature_ok = False
-        self.temperature_message = escape_control(error_message(data))[:200]
+        self.temperature_message = escape_control(scrub(error_message(data), [self.api_key]))[:200]
 
     def _send(self, path: str, body: dict, retry: bool = True, note: str | None = None,
               max_bytes: int | None = None) -> tuple[int, dict, Any]:
@@ -2017,6 +2024,11 @@ def served_claim(gen_served: str | None, ev: list[Evidence]) -> str | None:
                                and e.source == REPLY_PROVIDER_SOURCE), None)
 
 
+def _said(client: ChatClient, raw: Any) -> str:
+    """v0.69.1: an error reply as shown in an exception: every key masked before the cut."""
+    return scrub(json.dumps(raw), [client.api_key])[:300]
+
+
 def probe_metadata(client: ChatClient, before_check: Callable[[], None] | None = None,
                    between: Callable[[], list[Evidence]] | None = None) -> list[Evidence]:
     """The models listing, then (v0.41.0) `between` (the keyed listing-path stage; its evidence joins
@@ -2035,17 +2047,17 @@ def probe_metadata(client: ChatClient, before_check: Callable[[], None] | None =
     if isinstance(r.raw, dict) and isinstance(r.raw.get("id"), str):
         client.sampling_reply_id = r.raw["id"]      # v0.27.0: used only by the generation lookup, after its check
     if model_not_found(client.api_style, r.status, r.raw, client.model):     # v0.17.0: retired or renamed id
-        raise ModelNotServed(client.model, r.status, escape_control(error_message(r.raw))[:200])
+        raise ModelNotServed(client.model, r.status, escape_control(scrub(error_message(r.raw), [client.api_key]))[:200])
     if 300 <= r.status < 400:          # v0.16.0 (field trial): a redirect mll did not follow is not an answer
         raise RuntimeError(f"endpoint answered HTTP {r.status} (a redirect); not followed: only 307/308 within the base "
                            "URL are followed, so the key never goes elsewhere. Use the final URL as the base URL.")
     if r.status in (401, 403):      # v0.21.0: the caller stores what was learned so far, then re-raises
-        raise AuthRejected(f"endpoint returned HTTP {r.status}: {json.dumps(r.raw)[:300]}", r.status, ev)
+        raise AuthRejected(f"endpoint returned HTTP {r.status}: {_said(client, r.raw)}", r.status, ev)
     if r.status in (404, 405) and client.path_sent:    # v0.41.0 (M2): after a listing-path stage, a partial store
         raise ChatNotFound(f"no chat API answered at this base: the first chat returned HTTP {r.status}: "
-                           f"{json.dumps(r.raw)[:300]}", r.status, ev)
+                           f"{_said(client, r.raw)}", r.status, ev)
     if r.status >= 400 and not r.blocked:
-        raise RuntimeError(f"endpoint returned HTTP {r.status}: {json.dumps(r.raw)[:300]}")
+        raise RuntimeError(f"endpoint returned HTTP {r.status}: {_said(client, r.raw)}")
     fam = families.get(client.api_style)
     if client.temperature_ok is False:
         ev.append(E("deployment.sampling_control", "temperature not accepted; provider default used", 0.9,

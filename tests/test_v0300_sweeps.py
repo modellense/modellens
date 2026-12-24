@@ -133,7 +133,8 @@ def test_A3_repeat_reports_one_of_five_and_keeps_the_baseline(tmp_path, monkeypa
     n_hist = len(lz.store.history_profiles(p.id))
     lz.close()
     monkeypatch.setenv("MODELLENS_API_KEY", "sk-test-a3")   # v0.34.0: a remote host with no key = listing only
-    r = _cli(tmp_path / "db.sqlite", ["drift", p.id, "--repeat", "5"], monkeypatch, stub)
+    # v0.69.1: `testserver` over plain http is a LAN name, so its key is asked for
+    r = _cli(tmp_path / "db.sqlite", ["drift", p.id, "--repeat", "5", "--auth", "key"], monkeypatch, stub)
     assert r.exit_code == 3, r.output
     assert "served id: changed in 1 of 5 compared (5 run)" in r.output
     lz = ModelLens(tmp_path / "db.sqlite", tmp_path / "out")

@@ -88,10 +88,12 @@ class ProbePrep:
     keyless_reason: str | None = None  # v0.52.0 (U): "keyless check: no MODEL on line N" (a URL-only line)
     chat_check: bool = False           # v0.54.0: `--no-key --chat-check`: the anonymous check, last
     ladder: dict | None = None         # v0.60.0: {anonymous, chat_check, keyed: {var, origin} | None, why}
+    key_rule: str | None = None        # v0.69.1: the `keys.Picked.rule` of a key picked without `auth`
+    key_note: str | None = None        # v0.69.1: why a set MODELLENS_API_KEY is not sent (never a value)
 
     @property
     def key(self) -> str | None:
-        return self.api_key or keys.env_key()     # v0.60.0 (K1): None in a ladder run
+        return self.api_key            # v0.69.1: the caller's or the picked one, never the raw variable
 
 
 @dataclass
@@ -1199,6 +1201,16 @@ class ModelLens:
                                                                say)
             if no_key and typed_header is None:
                 auth_header = None          # an endpoint name's default header goes with a key only
+        key_rule = key_note = None
+        if auth is None and not api_key and not no_key and not withhold:
+            # v0.69.1: REST and library callers get the rule of a URL typed after `mll probe`, never the raw variable
+            picked = keys.pick(base_url, explicit=explicit, run_bound=run_bound)
+            if picked is not None:
+                api_key, key_rule = picked.key, picked.rule
+            elif os.environ.get(keys.ENV) and ep.effective_auth_header(ep.style_for(base_url, api_style), auth_header,
+                                                                       None) != ep.NO_AUTH:
+                key_note = f"note: {keys.ENV} is not sent: {keys.why_not(base_url)}"
+                say(key_note)
         if fam is not None and intensity >= 1 and not no_key:
             say(f"note: {fam.name} style: no {families.SKIPPED} (OpenAI and Anthropic style only)")
         if names:
@@ -1214,7 +1226,8 @@ class ModelLens:
             for w in warns:
                 say(f"warning: {ep.escape_control(w)}")
         common = dict(base_url=base_url, model=model, api_style=api_style, api_key=api_key,
-                      intensity=intensity, auth_header=auth_header, written=written, lpaths=tuple(lpaths))
+                      intensity=intensity, auth_header=auth_header, written=written, lpaths=tuple(lpaths),
+                      key_rule=key_rule, key_note=key_note)
         if no_key and ladder is not None and auth == "auto":
             # v0.60.0: the ladder chose the anonymous checks (no key bound to this host): the options that
             # need a key are refused for one target, dropped with a note on a --targets line (`lenient`)
@@ -1292,7 +1305,7 @@ class ModelLens:
         spec = sp.load()
         n_kl = len(sp.keyless_probes(spec, intensity, style))
         n_dp = len(sp.data_policy_probes(spec, intensity, style))
-        keyed = bool(api_key or keys.env_key()) and not withhold
+        keyed = bool(api_key) and not withhold      # v0.69.1
         # v0.48.0 (R3): ollama/tgi/llamacpp send no key by default; v0.48.1: from the typed header only,
         # as the probe's client and its plan's credential line (a probe never reuses a stored header)
         if fam is not None and ep.effective_auth_header(style, auth_header, None) == ep.NO_AUTH:
@@ -1404,6 +1417,7 @@ class ModelLens:
         return hostinfo.probe_lookup(hosts, transport=transport, progress=progress)
 
     @staticmethod
+    @keys.ladder()                      # v0.69.1: plan and requests use the picked key or none
     def probe_plan(prep: "ProbePrep", part: tuple[int, int] = (1, 1)):
         """The probe's request plan (part i of n of one guarded command); main thread."""
         if prep.no_key:
@@ -1414,6 +1428,7 @@ class ModelLens:
                                listed_price=prep.listed_price, auth_header=prep.auth_header,
                                route_pref=prep.pref["provider"] if prep.pref else None, ladder=prep.ladder)
 
+    @keys.ladder()
     def measure_probe(self, prep: "ProbePrep", transport=None, *, progress=None,
                       plan_shown: bool = False) -> tuple[list[Evidence], dict]:
         """v0.35.0: the probe's requests only (`detect_endpoint` / `detect_keyless`); never the store and no plugin code
@@ -1480,6 +1495,7 @@ class ModelLens:
                                   auth=auth, skip=tuple(skip), bound_only=bound_only)
         return self.run_probe(prep, transport, progress=progress)
 
+    @keys.ladder()
     def run_probe(self, prep: "ProbePrep", transport=None, *, progress=None) -> tuple[ModelProfile, dict]:
         """One prepared target: one guarded command, its requests, then the store (0.34.0's single probe)."""
         plan = self.probe_plan(prep)
@@ -1497,11 +1513,14 @@ class ModelLens:
                 ev, details = self.measure_probe(prep, transport, progress=progress)
             except ep.AuthRejected as exc:       # v0.21.0: keep what was learned, re-raise
                 self._store_rejected(prep, exc)
+                exc.add_reason(prep.key_note)    # v0.69.1
                 raise
             except ep.ModelNotServed as exc:     # v0.17.0: a known profile records it (M6); otherwise an error
                 self._store_not_served(prep, exc)
             if (hd := self._host_details([prep], transport, progress)):     # v0.42.0: last, keyless
                 details["host_details"] = hd
+        if prep.key_note:
+            details["key_note"] = prep.key_note          # v0.69.1
         return self.store_probe(prep, ev, details)
 
     def store_probe(self, prep: "ProbePrep", ev: list[Evidence], details: dict) -> tuple[ModelProfile, dict]:
@@ -1564,6 +1583,7 @@ class ModelLens:
             details["contribution"] = str(sp.write_bundle(prep.contribute, doc))
         return profile, details
 
+    @keys.ladder()
     def probe_many(self, preps: list["ProbePrep"], *, transport=None, progress=None, parallel: int = 8,
                    host_interval: float = 0.0, state: dict | None = None, on_row=None, rng=None,
                    host_note=None) -> list["ProbeRow"]:
@@ -1579,6 +1599,10 @@ class ModelLens:
             raise ValueError(f"--parallel is 1-{drift_mod.PARALLEL_MAX}")
         state = state if state is not None else {}
         n = len(preps)
+        named = {keys.origin(p.base_url) for p in preps if p.key_rule == "explicit"}
+        if len(named) > 1:                  # v0.69.1: "the one named target" holds for one origin only
+            raise ValueError(f"{keys.ENV} is not sent to several hosts at once: bind each (`mll keys bind HOST`), or pass "
+                             "api_key; nothing was sent")
         plans = [self.probe_plan(p, (i + 1, n)) for i, p in enumerate(preps)]
         prog = Progress.null() if (progress is None or hooks.plan_only()) else progress
         aborts = drift_mod.ABORTS
@@ -2302,8 +2326,10 @@ class ModelLens:
     def compare(self, child_id: str, parent_id: str | None = None, suite: str = "arith-smoke",
                 policy: dict | None = None, max_tokens: int = 512, temperature: float = 0.0,
                 system: str | None = None, limit: int | None = None, transports: dict | None = None,
-                evaluators: dict | None = None, item_ids: list[str] | None = None) -> dict:
-        return self._modify_ext().compare(child_id, parent_id, suite, policy, max_tokens, temperature, system, limit, transports, evaluators, item_ids)
+                evaluators: dict | None = None, item_ids: list[str] | None = None, *, auth: str = "auto") -> dict:
+        extra = {} if auth == "auto" else {"auth": auth}      # v0.69.1: `--auth`
+        return self._modify_ext().compare(child_id, parent_id, suite, policy, max_tokens, temperature, system, limit,
+                                          transports, evaluators, item_ids, **extra)
 
     def edit_search(self, pid: str, candidates, suite: str = "arith-smoke", budget: int = 10,
                     margin: float | None = None, dev_share: float = 0.5, max_tokens: int = 512,

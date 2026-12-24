@@ -9,6 +9,7 @@ history: a value's date is the first row of the newest unbroken run of that valu
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import time
@@ -489,6 +490,7 @@ class Prepared:
     chat_now: float | None = None
     chat_result: dict | None = None
     chat_applied: bool = False
+    key_note: str | None = None        # v0.69.1: library calls: why a set MODELLENS_API_KEY is not sent
     keyed: Any = None                   # v0.60.0 (K1): the `keys.Picked` of a ladder run (None: no key or not a ladder)
 
 
@@ -523,12 +525,13 @@ def _reason(error) -> str:
 
 
 def ladder_key(profile: ModelProfile, ladder: dict | None, api_key: str | None) -> tuple:
-    """v0.60.0: (key, Picked) of one drift run. Outside the ladder: the caller's key, else the env key
-    (as before). In the ladder: none with `--auth anonymous`, else the key bound to the profile's origin
+    """v0.60.0: (key, Picked) of one drift run. Outside the ladder (a library caller): the caller's key,
+    else `keys.pick_stored`'s (v0.69.1: never the raw variable). In the ladder: none with `--auth anonymous`, else the key bound to the profile's origin
     (`keys.pick_stored`: never for keyless-only, `auth: none` or imported-only profiles); `--auth key` without one is
     a ValueError before any plan."""
     if ladder is None:
-        return api_key or keys.env_key(), None
+        picked = None if api_key else keys.pick_stored(profile)
+        return api_key or (picked.key if picked else None), picked
     auth = ladder.get("auth") or "auto"
     if auth == "anonymous":
         return None, None
@@ -581,7 +584,8 @@ def prepare(lens, pid: str, *, intensity: int | None = None, api_key: str | None
     return Prepared(pid, profile, style, resolved, eff, pref_changed, gen, plan_pref, key, n_int, spec, rows,
                     auth_header, stages,
                     {**lp, "as_of": str(profile.updated_at)[:10]} if isinstance(lp, dict) else None, nokey,
-                    keyed=picked)
+                    keyed=picked, key_note=keys.withheld_note(profile, auth_option=False)
+                    if ladder is None and not api_key else None)
 
 
 def auth_none(profile: ModelProfile) -> bool:
@@ -978,10 +982,16 @@ def run(lens, pid: str, *, intensity: int | None = None, transport=None,
     prog = Progress.null() if (progress is None or hooks.plan_only()) else progress   # v0.23.0 (n1)
     _print_plan(prog, prep)
     with hooks.command("drift", plan):
-        m = measure(lens, prep, transport=transport, progress=progress, prog=prog, measured_at=measured_at)
+        try:
+            m = measure(lens, prep, transport=transport, progress=progress, prog=prog, measured_at=measured_at)
+        except ep.AuthRejected as exc:
+            exc.add_reason(prep.key_note)      # v0.69.1
+            raise
         if prep.chat and m.not_served is None:
             send_chat(prep, transport or ep.requests_transport)
     res = store(lens, prep, m)
+    if prep.key_note:
+        res.notes.append(prep.key_note)
     _store_chat_safe(lens, prep)
     return res
 
@@ -1284,14 +1294,22 @@ def run_many(lens, pids: list[str], *, intensity: int | None = None, transport=N
     names = names or {}
     early: list[SweepRow] = []
     preps: list[Prepared] = []
-    for pid in pids:
-        try:
-            preps.append(prepare(lens, pid, intensity=intensity, api_key=api_key,
-                                 auth_header=auth_header, route_pref=route_pref, ladder=ladder))
-        except Exception as exc:  # noqa: BLE001 — no request scope is open here; the row says why
-            if strict:
-                raise
-            early.append(SweepRow(pid, names.get(pid, ""), "error", EXIT_ERROR, error=f"{type(exc).__name__}: {exc}"))
+    # v0.69.1: library calls: an unshaped MODELLENS_API_KEY only when the profiles share one origin (the sweep's
+    # rule; the CLI's `ladder` already carries it). A missing ID stays its own error row below
+    library = ladder is None and not api_key
+    with keys.scope([p for p in map(lens.store.get, pids) if p is not None]) if library else contextlib.nullcontext():
+        for pid in pids:
+            try:
+                preps.append(prepare(lens, pid, intensity=intensity, api_key=api_key,
+                                     auth_header=auth_header, route_pref=route_pref, ladder=ladder))
+            except Exception as exc:  # noqa: BLE001 — no request scope is open here; the row says why
+                if strict:
+                    raise
+                early.append(SweepRow(pid, names.get(pid, ""), "error", EXIT_ERROR,
+                                      error=f"{type(exc).__name__}: {exc}"))
+    if on_note:
+        for note in dict.fromkeys(p.key_note for p in preps if p.key_note):
+            on_note(note)
     # v0.44.3 (H5): the rows of profiles that failed preparation are held until planning ends. A plan-only run prints
     # each as one `note:` (`on_note`, stderr; none under --json), never a loose row; a real sweep emits them as rows.
     if hooks.plan_only() and early and not preps:     # 0.43.6 (E3, backlog 158): nothing to plan is not a plan

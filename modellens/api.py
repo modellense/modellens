@@ -7,7 +7,7 @@ Env:
   MODELLENS_OUTPUT      where modified copies are written
   MODELLENS_SCAN_ROOTS  colon-separated folders the API may scan (default: cwd)
   MODELLENS_TOKEN       if set, requests need  Authorization: Bearer <token>
-  MODELLENS_API_KEY     default key for probing endpoints (never stored)
+  MODELLENS_API_KEY     key for probing endpoints, only where `mll keys` allows it (never stored)
 """
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ import hmac
 import os
 import sqlite3
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, StrictInt, ValidationError, field_validator
 from starlette.applications import Starlette
@@ -28,7 +29,7 @@ from starlette.responses import JSONResponse as _JSONResponse
 from starlette.routing import Route
 
 from . import __version__, deps
-from .secrets import registered, scrub_registered
+from .secrets import registered, scrub, scrub_registered
 
 
 class JSONResponse(_JSONResponse):
@@ -41,7 +42,7 @@ class JSONResponse(_JSONResponse):
         if not any(extras):
             return body
         return scrub_registered(body.decode("utf-8"), extras).encode("utf-8")
-from .hooks import Refused
+from .hooks import Refused, host_class
 from .detectors.endpoint import HOST_PORT_PARTS, AuthHeaderError, GuardrailLevelError, url_credential_problem
 from .detectors import endpoint as ep_mod
 from .service_probes import SignatureFileError
@@ -140,7 +141,26 @@ def _profile_out(p, full: bool = False):
     return d
 
 
-def create_app(lens: ModelLens | None = None) -> Starlette:
+def browser_refusal(origin: str | None, host: str | None, loopback: bool) -> str | None:
+    """v0.69.1: why a request without a token is refused, or None. A web page open in the user's browser can post to
+    this server and have it send the user's key to a URL the page names; a browser always sends `Origin` with such a
+    request, so any `Origin` but this server's own is refused. On a loopback address the `Host` must be loopback too
+    (a page whose DNS name was pointed at 127.0.0.1 is its own origin). Programs send no `Origin`: unchanged."""
+    host = (host or "").strip().lower()
+    if origin is not None:
+        try:
+            own = urlsplit(origin.strip()).netloc.lower()
+        except ValueError:
+            own = ""
+        if not own or own != host:
+            return "a request from another web page is refused (Origin); set MODELLENS_TOKEN to allow other clients"
+    if loopback and host_class(f"http://{host}/") != "loopback":
+        return "this server answers to 127.0.0.1 and localhost only (Host); set MODELLENS_TOKEN to use another name"
+    return None
+
+
+def create_app(lens: ModelLens | None = None, *, loopback: bool = False) -> Starlette:
+    """`loopback` (v0.69.1): the server listens on a loopback address (`mll serve`'s default)."""
     lens = lens or ModelLens()
     roots = [Path(r).resolve() for r in os.environ.get("MODELLENS_SCAN_ROOTS", os.getcwd()).split(":") if r]
     from .paths import root_guard
@@ -199,6 +219,9 @@ def create_app(lens: ModelLens | None = None) -> Starlette:
 
     async def probe(req):
         r = await body(req, ProbeReq)
+
+        def said(exc) -> str:           # v0.69.1: an endpoint's error text may repeat a key
+            return ep_mod.escape_control(scrub(str(exc), [r.api_key]))
         try:
             out = await run_in_threadpool(_call(
                 r.plan_only, lens.probe, r.base_url, r.model, r.api_style, r.api_key, r.guardrails, None,
@@ -206,11 +229,11 @@ def create_app(lens: ModelLens | None = None) -> Starlette:
         except (SignatureFileError, ep_mod.ProbesFileError) as exc:   # v0.44.3: a malformed shipped file; nothing sent
             raise _Http(503, ep_mod.shipped_file_text(exc))
         except (GuardrailLevelError, AuthHeaderError) as exc:   # v0.20.0: a level outside 0-2; nothing was sent
-            raise _Http(400, str(exc))
+            raise _Http(400, said(exc))
         except NotServed as exc:          # v0.17.0 (review F3): recorded on the profile; the id is gone
-            raise _Http(410, str(exc))
+            raise _Http(410, said(exc))
         except RuntimeError as exc:
-            raise _Http(502, str(exc))
+            raise _Http(502, said(exc))
         if r.plan_only:
             return JSONResponse(out)
         p, details = out
@@ -408,6 +431,8 @@ def create_app(lens: ModelLens | None = None) -> Starlette:
         if token and request.url.path != "/health" and \
                 not hmac.compare_digest(request.headers.get("authorization", ""), f"Bearer {token}"):
             return JSONResponse({"error": "unauthorized"}, status_code=401)
+        if not token and (why := browser_refusal(request.headers.get("origin"), request.headers.get("host"), loopback)):
+            return JSONResponse({"error": why}, status_code=403)
         return await call_next(request)
 
     class _Api:  # what plugin routes may use

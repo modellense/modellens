@@ -482,7 +482,7 @@ def test_at5_measured_supported_beats_the_listing(env, monkeypatch):
     pid = probed(env)
     add_evidence(env, pid, [caps(["input:text"]), ms(image_in={"status": "supported", "date": "2026-11-27"})])
     stub = Stub()
-    r = run(env, ["chat", pid, "-m", "x", "--attach", str(png(env)), "--no-log"], monkeypatch, stub)
+    r = run(env, ["chat", pid, "-m", "x", "--attach", str(png(env)), "--no-log", "--auth", "anonymous"], monkeypatch, stub)
     assert r.exit_code == 0 and len(stub.log) == 1 and "note:" not in r.stderr
 
 

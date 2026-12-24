@@ -283,7 +283,7 @@ def test_7_chat_one_turn(lens, style, tmp_path, monkeypatch):
     p, _, _ = probe(lens, style)
     st = Stub(f"family-{style}")
     monkeypatch.setattr(ep, "requests_transport", st)
-    r = invoke(tmp_path, "chat", p.id, "-m", "hi", "--no-log", env={"MODELLENS_API_KEY": KEY})
+    r = invoke(tmp_path, "chat", p.id, "-m", "hi", "--no-log", "--auth", "key" if style in ("responses", "gemini") else "auto", env={"MODELLENS_API_KEY": KEY})
     assert r.exit_code == 0, r.output
     assert r.stdout.strip() == "Blue" and len(st.log) == 1
 
@@ -293,7 +293,8 @@ def test_7_evaluate(lens, style, monkeypatch):
     p, _, _ = probe(lens, style)
     monkeypatch.setenv("MODELLENS_API_KEY", KEY)
     st = Stub(f"family-{style}")
-    out = lens.evaluate(p.id, "arith-smoke", max_tokens=64, transport=st)
+    # v0.69.1: `testserver` over plain http is a LAN name, so its key is asked for
+    out = lens.evaluate(p.id, "arith-smoke", max_tokens=64, transport=st, auth="key" if style == "responses" else "auto")
     assert out and len(st.posts()) >= 1
     assert all(path == BASES[style] + families.get(style).chat_path(MODELS[style]) for _, path, _, _ in st.posts())
 
@@ -327,7 +328,7 @@ def test_7_mixed_drift_all(tmp_path, monkeypatch):
         lz.close()
     st = Stub(routes=routes)
     monkeypatch.setattr(ep, "requests_transport", st)
-    r = invoke(tmp_path, "drift", "--all", env={"MODELLENS_API_KEY": KEY})
+    r = invoke(tmp_path, "drift", "--all", "--auth", "key", env={"MODELLENS_API_KEY": KEY})
     assert r.exit_code == 0, r.output
     paths = {path for _, path, _, _ in st.log}
     assert any(x.startswith("/v1beta/") for x in paths) and "/api/tags" in paths and "/v1/models" in paths

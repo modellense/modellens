@@ -1723,10 +1723,10 @@ def sweep_ladder(lens, pids, auth, same_key, as_json=False) -> dict:
                 raise click.UsageError(f"{p}: {exc}") from None
             if picked is not None:            # owner item 4 (2026-12-11): which variable goes where, never a value
                 used.setdefault(picked.var, set()).add(picked.origin)
-            if not key and hooks_host_remote(pr.target.location):
-                unkeyed.append(p)
-            elif not key and km.local_hint(pr, auth):
+            if not key and km.local_hint(pr, auth):      # first: a LAN name is remote, but `mll keys bind` refuses it
                 local_unbound.append(p)
+            elif not key and hooks_host_remote(pr.target.location):
+                unkeyed.append(p)
     ladder["key_vars"] = {v: sorted(o) for v, o in sorted(used.items())}
     if used and not as_json and not hooks.plan_only():     # plan only: the plan's own notes carry it (re-check nit)
         click.echo(key_vars_note(ladder["key_vars"]), err=True)
@@ -5271,7 +5271,7 @@ def shell_(lens, resource):
     "Reads: the catalogue\n"
     "Writes: what the API calls ask for (profiles, evaluation runs, removals)\n"
     "Network: listens on --host:--port; its probe, evaluate and drift calls send requests to "
-    "endpoints (the key from the request or $MODELLENS_API_KEY)\n"
+    "endpoints (the key from the request, else the one `mll keys` allows for that host)\n"
     "Example: mll serve --port 8000"))
 @click.option("--host", default="127.0.0.1")
 @click.option("--port", default=8000, type=int)
@@ -5281,7 +5281,9 @@ def serve(lens, host, port):
     import uvicorn
 
     from .api import create_app
-    uvicorn.run(create_app(lens), host=host, port=port)
+    from .hooks import host_class
+    shown = f"[{host}]" if ":" in host else host
+    uvicorn.run(create_app(lens, loopback=host_class(f"http://{shown}/") == "loopback"), host=host, port=port)
 
 
 # plugins add their commands when the CLI is imported (no ModelLens, no database needed for --help)

@@ -10,7 +10,7 @@ import json
 import pytest
 from click.testing import CliRunner
 
-from modellens import cli, drift, plugin_api
+from modellens import cli, drift, keys, plugin_api
 from modellens.detectors import endpoint as ep
 from modellens.service import ModelLens, parse_targets
 from test_v0340_parallel import Fleet
@@ -130,6 +130,7 @@ def test_U4_drift_all_skips_keyless_only_profiles(tmp_path, monkeypatch):
     profs = {p.target.location: p for p in stored(tmp_path)}
     assert drift.keyless_only(profs[H2]) and not drift.keyless_only(profs[H1])
     f.log.clear()
+    keys.unbind(H1)                     # another test of this process may have bound the shared stub address
     r = run(tmp_path, ["drift", "--all", "--plan-only"], monkeypatch, f, env={"MODELLENS_API_KEY": KEY})
     assert r.exit_code == 0, r.output
     # v0.60.0: every profile drifts; the keyless-only one never gets the key; owner item 1 (2026-12-11): the
