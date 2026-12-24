@@ -56,7 +56,7 @@ def stored(tmp_path, db="db.sqlite"):
 
 def evidence(p):
     return sorted((e.field, e.source, json.dumps(e.value, sort_keys=True, default=str) if e.field != "deployment.timing"
-                   else sorted(e.value)) for e in p.evidence)
+                   else sorted(e.value)) for e in p.evidence if e.field != "deployment.listing_read")   # v0.70.0: a time
 
 
 # ---------------------------------------------------------------- AT1: single target unchanged; one line = positional

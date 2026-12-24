@@ -1462,7 +1462,7 @@ class ModelLens:
         from .secrets import scrub_evidence     # v0.52.1
         ev = [e.model_copy(update={"note": f"{e.note}; {note}" if e.note else note}) for e in
               scrub_evidence(exc.evidence, [prep.key, prep.api_key, os.environ.get("MODELLENS_API_KEY")])]
-        exc.profile_id = self._store_partial(tgt, ev, exc.details.get("keyless")).id
+        exc.profile_id = self._store_partial(tgt, ev, exc.details.get("keyless"), exc.details, prep.key).id
 
     def _store_not_served(self, prep: "ProbePrep", exc: ep.ModelNotServed):
         """v0.17.0: a known profile records it (M6) and NotServed is raised; otherwise the error itself."""
@@ -1474,7 +1474,7 @@ class ModelLens:
 
     def _store_keyless(self, prep: "ProbePrep", ev: list[Evidence], details: dict) -> tuple[ModelProfile, dict]:
         target = Target(kind="endpoint", location=prep.base_url, model_hint=prep.model, api_style=prep.style)
-        return self._store_partial(target, ev, details.get("keyless")), details
+        return self._store_partial(target, ev, details.get("keyless"), details), details
 
     def probe(self, base_url: str, model: str | None = None, api_style: str | None = None,
               api_key: str | None = None, guardrails: bool = True, transport=None, *,
@@ -1537,6 +1537,9 @@ class ModelLens:
             ev.append(Evidence(field="deployment.sigprobe_intensity", value=intensity, confidence=0.9,
                                source="drift:probe"))
         existing = self.store.find_by_target("endpoint", base_url, details["model"], api_style=details["api_style"])
+        from . import listings                              # v0.70.0
+        ev = drift_mod.own_entry(existing, lambda: drift_mod._history(self, existing.id), ev, ev)
+        ev = ev + listings.read_time(ev, drift_mod._now())
         dev = drift_mod.on_probe(self, existing, ev, details["model"], key, intensity,
                                  spd.get("summary"))
         if dev:                                         # v0.17.0: a re-probe warns when cheap signals changed
@@ -1705,15 +1708,19 @@ class ModelLens:
 
     PARTIAL_STAGES = ("keyless:", "listing:", "endpoint:GET /models", "catalogue:")    # v0.41.0 (M4): listing paths
 
-    def _store_partial(self, target: Target, evidence: list[Evidence], kdet: dict | None = None) -> ModelProfile:
+    def _store_partial(self, target: Target, evidence: list[Evidence], kdet: dict | None = None,
+                       details: dict | None = None, key: str | None = None) -> ModelProfile:
         """Revision B1: a `--no-key` run or a keyed run stopped by 401/403 is partial. A new target is stored as it is.
         On an existing profile only the stages of PARTIAL_STAGES count: the keyless stage, the listing and its metadata;
         each one that ran replaces that stage's earlier evidence, everything else is kept (identity, sampling,
         service probes, guardrails; the matches on a rejected chat are not stored over a measured profile).
-        User corrections are never replaced; drift is not called.
-        v0.44.3: a keyless stage that ran (`kdet`, the run's `details["keyless"]`) without an answer keeps the earlier
-        `keyless:*` items (`keyless:auth` and the keyless signatures, as `_keyless_kept`); this run's own keyless items
-        are not stored over them (only its `keyless:recon` marker)."""
+        User corrections are never replaced. Drift compares the listing's own signals only (v0.70.0:
+        `drift.on_partial`; the changes go to `details["drift"]`).
+        v0.44.3: a keyless stage that ran (`kdet`, the run's `details["keyless"]`) without an answer
+        keeps the earlier `keyless:*` items (`keyless:auth` and the keyless signatures, as `_keyless_kept`); this run's
+        own keyless items are not stored over them (only its `keyless:recon` marker)."""
+        from . import listings
+        evidence = [*evidence, *listings.read_time(evidence, drift_mod._now())]     # v0.70.0 (W1)
         from . import chatcheck             # v0.54.0: the check's items follow chatcheck.merge only
         chat_new = [e for e in evidence if chatcheck.is_chat_source(e.source)]
         evidence = [e for e in evidence if not chatcheck.is_chat_source(e.source)]
@@ -1736,7 +1743,12 @@ class ModelLens:
                      or (e.source.startswith(lp.SOURCE_PREFIX) and not lp.replaced(e, srcs))
                      or not (e.source in srcs or e.source.startswith(tuple(ran))
                              or e.source.startswith(lp.SOURCE_PREFIX)))]
-        existing.evidence = self._recon_scoped(chatcheck.merge(kept + new, chat_new))
+        dev, changes = drift_mod.on_partial(self, existing, new, key)
+        if dev:
+            kept = [e for e in kept if e.field != "deployment.drift"]
+        if details is not None and changes:
+            details["drift"] = changes
+        existing.evidence = self._recon_scoped(chatcheck.merge(kept + new + dev, chat_new))
         return self.store.save(rebuild(existing))
 
     KEYLESS_LISTING = "keyless:GET /models"

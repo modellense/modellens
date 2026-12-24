@@ -65,6 +65,7 @@ SKIP_IN_TABLE = {("file", "size_bytes"), ("file", "sha256"), ("file", "entropy")
                  ("deployment", "listing_paths"),        # v0.41.0: its own block (`_print_listing_paths`)
                  # v0.17.0 (review M10): bookkeeping, and drift has its own section
                  ("deployment", "drift"), ("deployment", "drift_checked_at"), ("deployment", "sigprobe_intensity"),
+                 ("deployment", "listing_read"),                                         # v0.70.0
                  ("deployment", "drift_intermittent"),                                   # v0.30.0
                  # v0.29.0: the indicators have one place, their own block (`show`)
                  ("deployment", "vendor_traits"),
@@ -1183,6 +1184,7 @@ def _probe(lens, base_url, model, style, no_key, auth_header, no_guardrails, gua
                 st = f"HTTP {kc['status']}" if isinstance(kc.get("status"), int) else "no reply"
                 click.echo(f"  anonymous check: {escape_control(kc['outcome'])} ({st})")
         _print_listing_paths(p)
+        _print_drift(details.get("drift") or [], "since the last probe")     # v0.70.0: the listing's signals
         _print_host_details(p, details.get("host_details"))
         if isinstance(details.get("ladder"), dict) and not details["ladder"].get("full_without_key"):
             click.echo(f"  {ladder_line(details['ladder'])}")
@@ -1442,7 +1444,8 @@ def _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, l
 @click.option("--yes", "-y", is_flag=True, help="with --prune: do not ask (required when there is no terminal)")
 @click.option("--fail-on", "fail_on", type=click.Choice(["any", "major"]), default=None,
               help="which drift exits 3: any change (default), or only a major one (served id, listing, prompt tokens, "
-                   "route, an endpoint newly open without a key, another certificate subject organisation); "
+                   "route, another listed tokenizer or alias target, an endpoint newly open without a key, "
+                   "another certificate subject organisation); "
                    "minor-only drift then exits 0. The changes are stored either way")
 @click.option("--every", "every", default=None, metavar="INTERVAL",
               help="sweeps: keep running in this terminal and sweep again every INTERVAL (15m to 7d, e.g. 6h) until "

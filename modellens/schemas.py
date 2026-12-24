@@ -46,6 +46,7 @@ PROFILE_FIELDS = (
     "deployment.keyless_chat",                        # v0.54.0: the anonymous check (one unkeyed chat)
     "deployment.reported_cost",                       # v0.54.0: the replies' `usage.cost` (gateway; evidence only)
     "deployment.api_routes",                          # v0.59.0: which OpenAI-style API routes the host serves
+    "deployment.listing_read",                        # v0.70.0: when the stored `/models` id list was read
     "deployment.text_provenance",                     # v0.59.0: watermark signals in the probe's own chat replies
     "identity.card_tags",                             # v0.37.0: a model card's `tags` list (strings only; watchlist)
     "lineage.parent", "lineage.modifier", "lineage.job", "lineage.base_profile",

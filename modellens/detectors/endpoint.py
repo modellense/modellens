@@ -1439,6 +1439,8 @@ class ChatClient:
             out = [m.get("id") for m in body["data"] if isinstance(m, dict) and m.get("id")]
             if len(out) > MAX_MODELS:
                 self.models_capped = f"first {MAX_MODELS} of {len(out)} stored"
+            elif paged(body):                  # v0.70.0: page 1 alone never proves an id is not listed
+                self.models_capped = PAGED_NOTE
             return out[:MAX_MODELS]
         after: str | None = None
         self.models_status = None
@@ -1449,11 +1451,15 @@ class ChatClient:
             except SharedListingFailed:
                 if not out:
                     self.models_status = "failed"
+                else:
+                    self.models_capped = CUT_NOTE          # v0.70.0
                 break
             self._keep_listing(status, body, first=after is None)
             if status >= 400 or not isinstance(body, dict) or not isinstance(body.get("data"), list):
                 if not out:
                     self.models_status = "failed"
+                else:
+                    self.models_capped = CUT_NOTE          # v0.70.0
                 break
             page = [m.get("id") for m in body["data"] if isinstance(m, dict) and isinstance(m.get("id"), str)]
             new = [i for i in page if i not in out]
@@ -1464,6 +1470,8 @@ class ChatClient:
                 break
             last = body.get("last_id") if isinstance(body.get("last_id"), str) else (page[-1] if page else None)
             if body.get("has_more") is not True or not new or not last or last == after:
+                if body.get("has_more") is True and out:
+                    self.models_capped = PAGED_NOTE        # v0.70.0: more is listed, none came
                 break
             after = last
         return out[:MAX_MODELS]
@@ -1482,11 +1490,15 @@ class ChatClient:
             except SharedListingFailed:
                 if not out:
                     self.models_status = "failed"
+                else:
+                    self.models_capped = CUT_NOTE          # v0.70.0
                 break
             ids, nxt = fam.listing_page(body) if isinstance(status, int) and status < 400 else (None, None)
             if ids is None:
                 if not out:
                     self.models_status = "failed"
+                else:
+                    self.models_capped = CUT_NOTE          # v0.70.0
                 break
             clean = [c for i in ids if (c := escape_control(scrub(i, [self.api_key]))[:200])]
             out += [i for i in clean if i not in out]
@@ -1495,8 +1507,13 @@ class ChatClient:
                     self.models_capped = f"first {MAX_MODELS} stored; the API lists more"
                 break
             if not nxt or nxt == token:
+                if nxt and out:
+                    self.models_capped = PAGED_NOTE        # v0.70.0
                 break
             token = nxt
+        else:
+            if out:
+                self.models_capped = PAGED_NOTE            # the page limit ended the loop with a next page named
         if fam.single and out:
             self.served_id = out[0]
         return out[:MAX_MODELS]
@@ -1967,6 +1984,16 @@ def E(field: str, value: Any, conf: float, source: str, note: str | None = None)
 
 
 # ------------------------------------------------------------------ probes
+
+PAGED_NOTE = "incomplete; the API lists more"
+CUT_NOTE = "incomplete: a later page of the listing failed"
+
+
+def paged(body: Any) -> bool:
+    """v0.70.0: a listing reply that names a further page (`listing_paths`' rule)."""
+    from ..listing_paths import _paged
+    return _paged(body)
+
 
 def listing_only(client: ChatClient) -> list[Evidence]:
     """The models stage alone (v0.34.0: also a no-key drift on a remote host): the listing's ids, capped."""
@@ -3016,6 +3043,8 @@ def keyless_stage(client: ChatClient, spec: Any, probes: list, intensity: int, *
                 if len(ids) > MAX_MODELS:
                     ev.append(E("deployment.available_models_capped", f"first {MAX_MODELS} of {len(ids)} stored", 0.9,
                                 "keyless:GET /models", f"sanity cap of {MAX_MODELS} model ids"))
+                elif paged(data):                       # v0.70.0
+                    ev.append(E("deployment.available_models_capped", PAGED_NOTE, 0.9, "keyless:GET /models"))
             ev += listings.evidence(data, client.model, None, client.api_key)
     return ev, details
 

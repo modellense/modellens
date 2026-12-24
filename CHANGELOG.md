@@ -2,6 +2,9 @@
 
 All notable changes to ModelLens (core) are listed here. Plugins keep their own changelogs under `plugins/`.
 
+## [0.70.0] - 2026-12-24
+- Drift reports changes in what an endpoint lists about a model, the watchlist drops ids an endpoint no longer lists, and fixes.
+
 ## [0.69.1] - 2026-12-24
 - Safer handling of API keys in REST, Python and `mll serve`, and fixes.
 

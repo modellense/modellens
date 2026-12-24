@@ -69,6 +69,8 @@ TARGET_SOURCE = "target:model"
 # v0.41.0: the ids an endpoint lists (`deployment.available_models`, any source) as a
 # listing-level signal: at most one item per category per endpoint profile, evidence only ("listed by this endpoint")
 LISTED_FIELD = "deployment.available_models"
+READ_FIELD = "deployment.listing_read"        # v0.70.0: when a `/models` list was read
+MODELS_SOURCES = ("endpoint:GET /models", "keyless:GET /models")
 LISTED_CONFIDENCE = 0.45       # below every name confidence (reported's shipped one is 0.5)
 LISTED_SHOWN = 10
 LISTED_MAX = 1000             # endpoint.MAX_MODELS: the stored cap
@@ -576,6 +578,45 @@ def rows(profiles: Iterable[ModelProfile], rules: dict, category: str | None = N
     return _order(out + endpoint_rows(profiles, rules, category, ks, runs, cache), lambda r: (r["id"] is None, r["id"] or r["name"])), unlisted
 
 
+def _lists_of(p: ModelProfile, ks: tuple) -> list[tuple]:
+    """(ids, time, source, profile, timed, complete, protected) of the id lists one profile holds. v0.70.0:
+    once a `/models` list has a read time, each list is taken by its own source with its own time and cap; before that,
+    the merged value dated by the profile's `updated_at`, as before. A user's list is the only one and is protected."""
+    r = p.fields.get(LISTED_FIELD)
+    if r is None or not isinstance(r.value, list):
+        return []
+
+    def ids(v: list) -> list[str]:
+        return list(dict.fromkeys(x for x in v[:LISTED_MAX] if isinstance(x, str) and x.strip()))
+    updated = str(p.updated_at or "")
+    read = {e.source: e.value for e in p.evidence if e.field == READ_FIELD and e.source in MODELS_SOURCES
+            and isinstance(e.value, str)}
+    user = "user" in (r.sources or [])
+    if user or not read:
+        return [(ids(r.value), updated, _list_source(p, ks), p, False, False, user)] if ids(r.value) else []
+    capped = {e.source for e in p.evidence if e.field == LISTED_FIELD + "_capped" and e.value}
+    last = {e.source: e for e in p.evidence if e.field == LISTED_FIELD and isinstance(e.value, list)
+            and not e.source.startswith("aimap:")}
+    return [(got, read.get(s, ""), clean(s, ks, SOURCE_CUT), p, s in read, s not in capped, False)
+            for s, e in last.items() if (got := ids(e.value))]
+
+
+def current_lists(ps: Iterable[ModelProfile], ks: tuple = ()) -> list[tuple]:
+    """v0.70.0: the id lists at one endpoint base that still count, as (ids, time, source, profile), newest
+    first. A complete `/models` list with a read time supersedes every older or untimed list of at most twice its size
+    (a list without a read time was stored before 0.70.0, so it is older); a much shorter one (one id, a limited key),
+    a capped, imported or catalogue list supersedes nothing (neither has a read time, so a complete list counts as newer), and a user's list always counts."""
+    every = [x for p in ps for x in _lists_of(p, ks)]
+    every.sort(key=lambda x: (x[4], x[1], x[3].id), reverse=True)           # timed first, then newest
+    out, longest = [], 0
+    for x in every:
+        if x[6] or 2 * longest < len(x[0]):
+            out.append(x[:4])
+        if x[4] and x[5]:
+            longest = max(longest, len(x[0]))
+    return out
+
+
 def endpoint_rows(profiles: Iterable[ModelProfile], rules: dict, category: str | None = None,
                   keys: Iterable[str | None] = (), runs: list | None = None, cache: dict | None = None) -> list[dict]:
     """v0.63.0: one row per endpoint base whose stored lists (`deployment.available_models` of every
@@ -583,7 +624,8 @@ def endpoint_rows(profiles: Iterable[ModelProfile], rules: dict, category: str |
     `name` = `endpoint` = the base (`endpoint.base_of` of the newest listing profile's location, cleaned), `profiles` = the
     stored endpoint profiles at that base. Per category, the date and source are those of the newest profile that lists a
     matching id. The ids any of them probed or names are left out (their own rows say it). United, not the newest list
-    alone: one profile's list can be short (seen in a real store: the newest OpenRouter profile held 1 id)."""
+    alone: one profile's list can be short (seen in a real store: the newest OpenRouter profile held 1 id). v0.70.0: a
+    newer complete list supersedes older ones (`current_lists`), so an id the endpoint stopped listing leaves."""
     from .detectors.endpoint import base_key, base_of
     ks = tuple(keys)
     runs = compile_rules(rules) if runs is None else runs
@@ -597,19 +639,17 @@ def endpoint_rows(profiles: Iterable[ModelProfile], rules: dict, category: str |
             groups.setdefault(k, []).append(p)
     out = []
     for k, ps in groups.items():
-        with_list = [p for p in ps if isinstance(p.get(LISTED_FIELD), list) and p.get(LISTED_FIELD)]
-        if not with_list:
+        lists = current_lists(ps, ks)
+        if not lists:
             continue
-        with_list.sort(key=lambda p: (str(p.updated_at or ""), p.id), reverse=True)
-        newest = with_list[0]
         named: set[str] = set()
         for p in ps:
             named |= _named(p)
-        first: dict[str, ModelProfile] = {}           # id -> the newest profile listing it
-        for p in with_list:
-            for i in p.get(LISTED_FIELD)[:LISTED_MAX]:
-                if isinstance(i, str) and i.strip() and i not in first:
-                    first[i] = p
+        first: dict[str, tuple] = {}                  # id -> the newest list holding it
+        for x in lists:
+            for i in x[0]:
+                if i not in first:
+                    first[i] = x
         hits: dict[str, list[str]] = {}
         for i in first:
             if i in named:
@@ -622,9 +662,10 @@ def endpoint_rows(profiles: Iterable[ModelProfile], rules: dict, category: str |
         items = []
         for cid in CATEGORIES:
             if cid in hits:
-                p = first[hits[cid][0]]                # ids are in newest-first order
-                items.append(_listed_item(cid, hits[cid], len(first), _list_source(p, ks), _day(p.updated_at), ks))
-        base = clean(base_of(newest.target.location), ks, NAME_CUT)
+                _, at, source, p, *_ = first[hits[cid][0]]      # ids are in newest-first order
+                at = at or str(p.updated_at or "")           # a list without a read time beside a timed one
+                items.append(_listed_item(cid, hits[cid], len(first), source, _day(at), ks))
+        base = clean(base_of(lists[0][3].target.location), ks, NAME_CUT)
         out.append(_row(None, base, "endpoint", items, endpoint={"endpoint": base, "profiles": len(ps)}))
     return out
 

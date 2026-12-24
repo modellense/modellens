@@ -107,6 +107,8 @@ def comparable(p):
             return [{**x, "date": "<save time>"} for x in e.value]
         if e.source == "measure:timing" and isinstance(e.value, dict):     # v0.32.0: its run's time, not a result
             return {**e.value, "measured_at": "<run time>"}
+        if e.field == "deployment.listing_read":                           # v0.70.0: its run's time, not a result
+            return "<run time>"
         return e.value
     return [(e.field, json.dumps(value(e), sort_keys=True, default=str), e.confidence, e.source, e.note)
             for e in p.evidence]
@@ -236,7 +238,8 @@ def test_4_without_keyless_evidence_stores_what_0230_stores(tmp_path):
         lz.close()
     new, old = out
     assert comparable(new) == comparable(old)
-    untimed = lambda p: {f: field(p, f) for f in p.fields if f != "deployment.timing"}   # noqa: E731 (run time)
+    untimed = lambda p: {f: field(p, f) for f in p.fields
+                         if f not in ("deployment.timing", "deployment.listing_read")}   # noqa: E731 (run time)
     assert untimed(new) == untimed(old)
     assert field(new, "identity.family") == ("my-family", 1.0)
     assert field(new, "toypack.tokenizer.verdict") == ("asked 4", 0.6)

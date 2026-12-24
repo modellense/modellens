@@ -57,6 +57,16 @@ NO_ORG = "(no organisation)"
 CERT_SEVERAL_NOTE = "certificate: not compared (this run's connections showed more than one certificate)"
 DECIDED_CHECK = ("answered", "refused")     # the anonymous check results that decide (0.54.0 keep rule)
 SEVERITY.update({CERT_ISSUER: "minor", CERT_SUBJECT: "major", EXPOSURE: "major"})
+# v0.70.0: what the listing says about the model under test, profile-level like the two above. Signal ->
+# evidence field; "(none)" is a value only for the fields OpenRouter's entries carry as null
+LISTING_SIGNALS = {"listed context": "deployment.context_length", "listed tokenizer": "deployment.listed_tokenizer",
+                   "alias target": "deployment.alias_target", "listed expiry": "deployment.expiration_date"}
+NONE_IS_A_VALUE = ("alias target", "listed expiry")
+NOT_STATED = "(none)"
+NOKEY_LISTED = "listed (no key)"           # the model id in the list a request without credentials got (probes only)
+KEYLESS_LISTING = "keyless:GET /models"
+SEVERITY.update({"listed context": "minor", "listed expiry": "minor", "listed tokenizer": "major",
+                 "alias target": "major", NOKEY_LISTED: "major"})
 FAIL_ON = ("any", "major")
 MINOR_ONLY_LINE = "minor changes only (exit 0 under --fail-on major)"
 
@@ -113,7 +123,73 @@ def profile_signals(p: Any) -> dict[str, str]:
     if st is not None:
         out[EXPOSURE] = st
     out.update(cert_values(p.get(tlsinfo.FIELD)))
+    out.update(listing_signals(p.evidence, p.target.model_hint))
     return out
+
+
+def listing_signals(ev: list[Evidence], model: str | None) -> dict[str, Any]:
+    """v0.70.0: the listing signals this evidence holds, from the listing's own items only (never a merged
+    field or a correction). Nothing without the model's entry; a value the reader dropped is absent, not "(none)"."""
+    from . import listings
+    out: dict[str, Any] = {}
+    items = listings.entry_items(ev)
+    if items:
+        vals = {e.field: e.value for e in items}
+        dropped = listings.dropped_fields(ev)
+        for sig, f in LISTING_SIGNALS.items():
+            if f in vals:
+                out[sig] = vals[f]
+            elif sig in NONE_IS_A_VALUE and items[-1].source == "listing:openrouter" and f not in dropped:
+                out[sig] = NOT_STATED
+    ids = _latest(ev, "deployment.available_models", KEYLESS_LISTING)
+    if model and isinstance(ids, list) and ids and not _latest(ev, "deployment.available_models_capped", KEYLESS_LISTING):
+        out[NOKEY_LISTED] = model in ids
+    return out
+
+
+def own_entry(profile: ModelProfile | None, rows: Any, ev: list[Evidence], ids: list[Evidence]) -> list[Evidence]:
+    """v0.70.0: `find_entry` falls back to the served id (an alias the list does not name). Once a
+    listing has named this model and this run's (`ids`) does not, that entry is another model's: left out, so it is
+    neither compared nor stored. `rows`: a callable giving the history, read only in that case."""
+    from . import listings
+    model = profile.target.model_hint if profile is not None else None
+    if not model or not listings.entry_items(ev) or listings.names_model(ids, model) is not False:
+        return ev
+    if listings.names_model(profile.evidence, model) or any(listings.names_model(p.evidence, model) for _, p in rows()):
+        return listings.without_entry(ev)
+    return ev
+
+
+def compare_listing(profile: ModelProfile, rows: list, new_ev: list[Evidence], key: str | None, measured_at: str,
+                    out: "Comparison") -> list[str]:
+    """This run's listing signals against the profile's, else the newest history row's that holds one (as
+    `exposure_baseline`). Returns the signals compared."""
+    model, done = profile.target.model_hint, []
+    old = listing_signals(profile.evidence, model)
+    for sig, b in listing_signals(new_ev, model).items():
+        a = old.get(sig)
+        if a is None:
+            a = next((v for _, p in reversed(rows)
+                      if (v := listing_signals(p.evidence, model).get(sig)) is not None), None)
+        if a is None:
+            continue
+        done.append(sig)
+        if a == b:
+            out.unchanged.append(sig)
+        else:
+            out.changes.append(_profile_change(rows, "listing", sig, a, b, key, measured_at))
+    return done
+
+
+def price_note(old: list[Evidence], new: list[Evidence], key: str | None) -> str | None:
+    """a moved listed price is information only (a router's price follows its top provider)."""
+    a, b = (_latest(ev, "deployment.listed_price", "listing:") for ev in (old, new))
+    if not isinstance(a, dict) or not isinstance(b, dict) or a == b:
+        return None
+
+    def text(d: dict) -> str:
+        return f"{d.get('prompt')} in, {d.get('completion')} out"
+    return _shown(f"listed price: {text(a)} -> {text(b)} ({b.get('unit')}; information only)", key)
 
 
 def profile_since(rows: list, sig: str, value: Any) -> str | None:
@@ -433,7 +509,7 @@ def replace_stages(profile: ModelProfile, now: dict[str, list[Evidence] | None])
     listed = lp.has_models(now.get("listing") or [])
     kept = [e for e in profile.evidence if stage_of(e.source) not in ran and (
         not e.source.startswith("derived:") or e.source == "derived:indicators")     # v0.29.0: its first-seen dates
-        and not (listed and lp.models_source(e.source))]
+        and not (listed and (lp.models_source(e.source) or e.source == KEYLESS_LISTING))]    # v0.70.0 (B1)
     profile.evidence = kept + [e for s in STAGES if now.get(s) for e in now[s]]
 
 
@@ -508,6 +584,7 @@ class Measurement:
     timings: list = field(default_factory=list)   # v0.32.0: the run's timed chat replies (never a signal)
     cost: list = field(default_factory=list)      # v0.54.0: `deployment.reported_cost` (never a signal)
     tls: dict | None = None                       # v0.55.0 (C2): the TLS facts this run's client kept (base origin)
+    listing_ev: list = field(default_factory=list)   # v0.70.0 (L4): `listing:*` items of this run's keyed listing
     tls_seen: int = 0                             # distinct leaf certificates seen by this run's connections
 
 
@@ -759,6 +836,7 @@ def measure(lens, prep: Prepared, *, transport=None, progress=None, prog=None, m
                  listing_share=listing_share)
     keys = [prep.key, os.environ.get("MODELLENS_API_KEY")]
     m.now = {k: scrub_evidence(v, keys) if isinstance(v, list) else v for k, v in m.now.items()}
+    m.listing_ev = scrub_evidence(m.listing_ev, keys)
     return m
 
 
@@ -800,6 +878,14 @@ def _measure(lens, prep: Prepared, *, transport=None, progress=None, prog=None, 
     m.now = now
     if stage_failed("listing", now["listing"], client):
         now["listing"] = None
+    else:                                          # v0.70.0 (L4, W1): the entry this listing holds, and when it was read
+        from . import listings
+        served = next((e.value for e in meta if e.field == "identity.name" and e.source == "endpoint:response.model"),
+                      None)
+        ids = now["listing"] + ([Evidence(field="deployment.available_models_capped", value=client.models_capped,
+                                          confidence=0.9, source="endpoint:GET /models")] if client.models_capped else [])
+        m.listing_ev = own_entry(prep.profile, lambda: prep.rows, ep._listing_evidence(client, served), ids)
+        now["listing"] = now["listing"] + listings.read_time(now["listing"], m.measured_at)
     step("service probes")
     sp_ev, spd = sp.run(client, n_int, spec)
     now["service"] = [e for e in sp_ev if stage_of(e.source) == "service"]
@@ -862,12 +948,15 @@ def _compare(prep: Prepared, m: Measurement) -> tuple[Comparison, list[str]]:
     cmp = compare(prep.profile, prep.rows, cmp_now, prep.profile.target.model_hint, prep.n_int, prep.key,
                   m.measured_at)
     compare_certificate(prep.profile, prep.rows, m.tls, m.tls_seen, prep.key, m.measured_at, cmp)   # v0.55.0 (C1)
+    compare_listing(prep.profile, prep.rows, m.listing_ev, prep.key, m.measured_at, cmp)            # v0.70.0 (L1)
+    if (pn := price_note(prep.profile.evidence, m.listing_ev, prep.key)) is not None:
+        cmp.notes.append(pn)
     return cmp, notes
 
 
 def store(lens, prep: Prepared, m: Measurement) -> Result:
     """Compare one run with the baseline and store it (the single-run rule, unchanged since v0.27.0)."""
-    from . import routing
+    from . import listings, routing
     profile, pid = prep.profile, prep.pid
     base = exposure_baseline(profile, prep.rows) if check_decided(prep) else None   # v0.55.0 (E1, M4): before the run
     if prep.check_only:                            # v0.54.0 (M4): the check's evidence only, never a drift run
@@ -916,6 +1005,7 @@ def store(lens, prep: Prepared, m: Measurement) -> Result:
     if now.get("service") is not None:
         now["service"] = m.stored_service
     replace_stages(profile, now)
+    profile.evidence = listings.refresh(profile.evidence, m.listing_ev)      # v0.70.0 (L4)
     profile.evidence = routing.replace_stored(profile.evidence, prep.resolved)
     eff = prep.eff
     if prep.gen or m.gnotes or prep.pref_changed:  # v0.27.0: this run's routing findings replace the earlier ones
@@ -1141,7 +1231,8 @@ def store_repeated(lens, prep: Prepared, ms: list[Measurement]) -> Result:
             counts.setdefault(sig, [0, 0])[1] += 1
     if len(served) < n:
         counts["model status"] = [n - len(served), n]
-    order = [s for sigs in SIGNALS.values() for s in sigs] + [s for s in CERT_SIGNALS if s in counts] + ["model status"]
+    order = [s for sigs in SIGNALS.values() for s in sigs] + [
+        s for s in (*CERT_SIGNALS, *LISTING_SIGNALS) if s in counts] + ["model status"]       # v0.70.0 (M4)
     sig_info = {s: {"changed": counts[s][0], "compared": counts[s][1]} for s in order if s in counts}
     intermittent = {s: f"{v['changed']}/{v['compared']}" for s, v in sig_info.items() if 0 < v["changed"] < v["compared"]}
     total = sum(m.requests for m in ms)
@@ -1623,9 +1714,27 @@ def on_probe(lens, existing: ModelProfile | None, new_ev: list[Evidence], model:
         now = {s: (v if s in ran else None) for s, v in now.items()}
     at = _now()
     cmp = compare(existing, rows, now, model, intensity, key, at)
+    if ran is None or "listing" in ran:                # v0.70.0 (L5)
+        compare_listing(existing, rows, new_ev, key, at, cmp)
     if cmp.changes:
         out.append(Evidence(field="deployment.drift", value=cmp.changes, confidence=0.9, source=PROBE_SOURCE))
     return out
+
+
+def on_partial(lens, existing: ModelProfile, new_ev: list[Evidence], key: str | None) -> tuple[list[Evidence], list]:
+    """v0.70.0 (L5): a run without a key, or one stopped by a 401/403, compares what its listing says with what an
+    earlier listing said, nothing else. Returns (the `deployment.drift` item to store, or none; the changes). The record
+    keeps the entries of every signal this run did not compare."""
+    cmp = Comparison()
+    done = compare_listing(existing, _history(lens, existing.id), new_ev, key, _now(), cmp)
+    old = existing.get("deployment.drift")
+    if not done or (old is None and not cmp.changes):
+        return [], cmp.changes
+    kept = [c for c in old or [] if not (isinstance(c, dict) and c.get("signal") in done)]
+    value = kept + cmp.changes
+    if value == old:
+        return [], cmp.changes
+    return [Evidence(field="deployment.drift", value=value, confidence=0.9, source=PROBE_SOURCE)], cmp.changes
 
 
 def probe_exposure(lens, existing: ModelProfile | None, key: str | None, details: dict):

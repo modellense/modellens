@@ -49,6 +49,7 @@ LATEST_WINS = ("forensics.", "eval.", "behavior.", "security.", "analysis.",
                "deployment.reply_models",      # v0.43.0: what the latest probe's replies reported
                "deployment.external_scan",     # v0.49.0: the latest imported scan record
                "deployment.keyless_chat",      # v0.54.0: the latest anonymous check (chatcheck.merge)
+               "deployment.listing_read",      # v0.70.0: when the latest `/models` list was read
                "deployment.reported_cost")     # v0.54.0: the latest run's gateway usage cost field
 # v0.12.0: sources that are the same method asked again are correlated, not independent witnesses. Within a value,
 # evidence of one method group combines by max; different groups still combine by noisy-OR.
@@ -138,8 +139,9 @@ REPORTED_COST = "deployment.reported_cost"   # v0.54.0: from the replies' usage 
 OPAQUE_FIELDS = ("file.size_bytes", "file.sha256", "file.entropy", "file.opaque", "file.container")   # v0.58.0, +container v0.64.0: read, not claimed
 API_ROUTES = "deployment.api_routes"         # v0.59.0: measured by a probe; refine exits 2
 TEXT_PROVENANCE = "deployment.text_provenance"   # v0.59.0: measured from the probe's replies; refine exits 2
+LISTING_READ = "deployment.listing_read"     # v0.70.0: when an id list was read; refine exits 2
 MEASURED_ONLY = (LISTING_PATHS, REPLY_MODELS, EXTERNAL_SCAN, TLS, KEYLESS_CHAT, REPORTED_COST, API_ROUTES,
-                 TEXT_PROVENANCE) + OPAQUE_FIELDS
+                 TEXT_PROVENANCE, LISTING_READ) + OPAQUE_FIELDS
 MEASURED_ONLY_PREFIXES = ("custom.",)       # v0.44.0: answers to the user's prompt sets
 REPLY_IDS_NAMED = 5                          # model ids named in the routing indicator's text
 INDICATOR_KINDS = ("passthrough", "listing_contradiction", "price_below_reference", "routing", "exposure")

@@ -26,7 +26,8 @@ RULES: tuple[tuple[int, str, str], ...] = (
     (3, "price_below_reference", "the listed price is below half the creator's published price (reference data; a "
                                  "claim compared with a claim)"),                                     # v0.31.0
     (3, "drift (minor)", "the latest drift check found minor changes only (system fingerprint, host, server, sampling "
-                         "control or service probes)"),          # v0.51.0
+                         "control, service probes, or the listed context size "
+                         "or expiry date)"),                                                   # v0.51.0, v0.70.0
 )
 TIER = {kind: tier for tier, kind, _ in RULES}
 

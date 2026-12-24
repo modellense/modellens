@@ -18,7 +18,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from .detectors.endpoint import escape_control, parse_cutoff
+from .detectors.endpoint import LISTING_ENTRY_PAST_CAP, LISTING_TOO_LARGE, escape_control, parse_cutoff
 from .schemas import Evidence
 from .secrets import scrub
 
@@ -423,6 +423,95 @@ def with_findings(ev: list[Evidence]) -> list[Evidence]:
     items = have + contradictions(ev)
     rest = [e for e in ev if e.field != FINDINGS_FIELD]
     return rest + [findings_evidence(items)] if items else rest
+
+
+# ---------------------------------------------------------------- the stored entry (v0.70.0)
+
+# every field `_read` can take from the entry of the model under test, and every listing key it names in a "dropped" note
+ENTRY_FIELDS = ("deployment.context_length", "deployment.max_output_tokens", "deployment.listed_tokenizer",
+                "training.knowledge_cutoff", "identity.hf_repo", "deployment.alias_target", "deployment.expiration_date",
+                "deployment.listed_price", "deployment.capabilities", "deployment.upstream_providers")
+ENTRY_KEYS = {
+    "deployment.context_length": ("context_length", "metadata.context_length", "context_window", "max_input_tokens"),
+    "deployment.max_output_tokens": ("top_provider.max_completion_tokens", "metadata.max_tokens", "max_completion_tokens",
+                                     "max_tokens"),
+    "deployment.listed_tokenizer": ("architecture.tokenizer",),
+    "training.knowledge_cutoff": ("knowledge_cutoff",),
+    "identity.hf_repo": ("hugging_face_id",),
+    "deployment.expiration_date": ("expiration_date",),
+    "deployment.listed_price": ("pricing", "metadata.pricing"),
+}
+SHAPE_FIELD = "deployment.listing_shape"
+READ_FIELD = "deployment.listing_read"
+MODELS_SOURCES = ("endpoint:GET /models", "keyless:GET /models")
+
+
+def entry_items(ev: list[Evidence]) -> list[Evidence]:
+    """The items read from the model's own listing entry; empty when no entry was read (the shape and the data policy
+    are stored without one)."""
+    return [e for e in ev if e.source.startswith("listing:") and e.field in ENTRY_FIELDS]
+
+
+def _findings(ev: list[Evidence]) -> list[str]:
+    return [x for e in ev if e.field == FINDINGS_FIELD and isinstance(e.value, list) for x in e.value
+            if isinstance(x, str)]
+
+
+def dropped_fields(ev: list[Evidence]) -> set[str]:
+    """The entry fields whose listed value the reader refused ("dropped <key>: ..."): unknown, not "(none)"."""
+    texts = _findings(ev)
+    return {f for f, ks in ENTRY_KEYS.items() if any(t.startswith(f"dropped {k}: ") for t in texts for k in ks)}
+
+
+def is_entry_note(text: str) -> bool:
+    """A note of `evidence` about the entry or the shape (never the data policy's, the generation's or a finding)."""
+    return text in (LISTING_TOO_LARGE, LISTING_ENTRY_PAST_CAP) or text.startswith("listing matches two shapes (") or " providers listed; the first " in text or any(
+        text.startswith(f"dropped {k}: ") for ks in ENTRY_KEYS.values() for k in ks)
+
+
+def refresh(old: list[Evidence], new: list[Evidence]) -> list[Evidence]:
+    """`old` (a stored profile's evidence) with the listing entry of this run (`new`) in place of the stored one. The data
+    policy and every other finding stay; the contradictions are computed again over the result; a user's correction
+    stays last (latest wins). Without an entry in `new`: `old` as it is."""
+    fresh = entry_items(new)
+    if not fresh:
+        return old
+    fresh = [e for e in new if e.source.startswith("listing:") and e.field == SHAPE_FIELD] + fresh
+    gone = {id(e) for e in entry_items(old)}
+    user = [e for e in old if e.source == "user" and e.field in (*ENTRY_FIELDS, FINDINGS_FIELD)]
+    rest = [e for e in old if id(e) not in gone and e not in user and e.field != FINDINGS_FIELD
+            and not (e.source.startswith("listing:") and e.field == SHAPE_FIELD)]
+    merged = rest + fresh + user
+    items = [t for t in _findings([e for e in old if e.source != "user"]) if not is_contradiction(t) and not is_entry_note(t)]
+    items += [t for t in _findings(new) if not is_contradiction(t)]
+    items += contradictions(merged)
+    return rest + fresh + ([findings_evidence(items)] if items else []) + user
+
+
+def names_model(ev: list[Evidence], model: str | None) -> bool | None:
+    """Whether a `/models` id list in `ev` names the model; None without a list, or when only a cut one lacks it."""
+    lists = [e for e in ev if e.field == "deployment.available_models" and e.source in MODELS_SOURCES
+             and isinstance(e.value, list) and e.value]
+    if any(model in e.value for e in lists):
+        return True
+    cut = any(e.field == "deployment.available_models_capped" and e.source in MODELS_SOURCES for e in ev)
+    return None if cut or not lists else False
+
+
+def without_entry(ev: list[Evidence]) -> list[Evidence]:
+    """`ev` without the listing entry it holds: the entry of another model (`drift.own_entry`)."""
+    rest = [e for e in ev if not (e.source.startswith("listing:") and e.field in ENTRY_FIELDS)
+            and e.field != FINDINGS_FIELD]
+    items = [t for t in _findings(ev) if not is_contradiction(t) and not is_entry_note(t)] + contradictions(rest)
+    return rest + [findings_evidence(items)] if items else rest
+
+
+def read_time(ev: list[Evidence], at: str) -> list[Evidence]:
+    """W1: when this run read each `/models` id list it stores, under the list's own source, so every rule that keeps
+    or replaces the list by source moves its time with it (`updated_at` also moves on saves that read no list)."""
+    srcs = [s for s in MODELS_SOURCES if any(e.field == "deployment.available_models" and e.source == s and e.value
+                                             for e in ev)]
+    return [Evidence(field=READ_FIELD, value=at, confidence=0.9, source=s) for s in srcs]
 
 
 # ---------------------------------------------------------------- data policy (v0.27.0)

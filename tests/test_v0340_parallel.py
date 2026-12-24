@@ -122,7 +122,7 @@ def test_AT1_parallel_equals_serial(tmp_path, monkeypatch):
     def ev(lz, pid):
         out = []
         for e in lz.get(pid).evidence:
-            if e.field == "deployment.drift_checked_at":
+            if e.field in ("deployment.drift_checked_at", "deployment.listing_read"):
                 continue
             v = [{k: x for k, x in c.items() if k != "measured_at"} for c in e.value] \
                 if e.field == "deployment.drift" else e.value

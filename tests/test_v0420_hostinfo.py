@@ -404,7 +404,7 @@ def _chat():
 
 def _norm(p):
     return sorted((e.field, e.source, json.dumps(e.value, sort_keys=True, default=str)) for e in p.evidence
-                  if e.field != "deployment.timing")
+                  if e.field not in ("deployment.timing", "deployment.listing_read"))
 
 
 def test_at6_probe_runs_host_details_last(env, monkeypatch):
