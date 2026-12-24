@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.59.0] - 2026-12-24
+- Maintenance release. Requires modellens 0.66.0.
+
 ## [0.58.0] - 2026-12-24
 - Endpoint statistics fixes. Requires modellens 0.66.0.
 
