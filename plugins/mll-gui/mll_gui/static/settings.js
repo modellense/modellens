@@ -226,16 +226,12 @@
   }
   function toggle() { if (isOpen()) close(true); else open(); }
 
-  function paintNoPlan(on) { const c = $("noplan"); if (c) c.hidden = on !== false; }
-
   function init(doc, win) {
     st.doc = doc || document;
     const w = win || window, p = $("settings"), btn = $("settings-btn");
     if (!p || !btn) return;
     btn.addEventListener("click", toggle);
     $("settings-close").addEventListener("click", () => close(true));
-    $("noplan").addEventListener("click", () => open("running"));
-    if (M.runButton) { M.runButton.onPlanFirstChange(paintNoPlan); paintNoPlan(M.runButton.current()); }
     if (M.skins) {
       M.skins.onChoose((id, scope) => { if (isOpen() && st.section === "look") paintSkin(scope); });
       // a skin that arrives while the panel is open is listed at once, and focus stays where it was
@@ -261,9 +257,16 @@
       ev.preventDefault(); ev.stopPropagation();
       pick(tabs[i].id.slice("set-tab-".length));
     });
+    // Esc closes an open panel from the header's switches too, not the console; focus stays on the switch
+    for (const id of ["top-theme", "top-planfirst"]) if ($(id)) $(id).addEventListener("keydown", (ev) => {
+      if (ev.key !== "Escape" || ev.ctrlKey || ev.metaKey || ev.altKey || !isOpen()) return;
+      ev.preventDefault(); ev.stopPropagation();
+      close(false);
+    });
     p.addEventListener("click", (ev) => { if (ev.target.closest && ev.target.closest("a[href]")) close(false); });
     st.doc.addEventListener("pointerdown", (ev) => {
-      if (isOpen() && !p.contains(ev.target) && !btn.contains(ev.target) && !$("noplan").contains(ev.target)) close(false);
+      // the header's two switches show in the panel too, so a press on one leaves it open
+      if (isOpen() && ![p, btn, $("top-theme"), $("top-planfirst")].some((n) => n && n.contains(ev.target))) close(false);
     }, true);
     w.addEventListener("hashchange", () => close(false));
     w.addEventListener("resize", () => { if (isOpen()) place(); });

@@ -60,9 +60,10 @@
     let current = applyTheme(doc.documentElement, readTheme(storage()));
 
     const systemDark = () => Boolean(mq && mq.matches);
+    // the header's switch and the one in Settings → Look show and change the same choice
+    const switches = () => ["top-theme", "theme-switch"].map((id) => doc.getElementById(id)).filter(Boolean);
     const sync = () => {
-      const sw = doc.getElementById("theme-switch");
-      if (sw) sw.setAttribute("aria-checked", effectiveTheme(current, systemDark()) === "dark" ? "true" : "false");
+      for (const sw of switches()) sw.setAttribute("aria-checked", effectiveTheme(current, systemDark()) === "dark" ? "true" : "false");
     };
     // persist = a toggle by this page's user: stored and announced (the polite live region #theme-status); page load,
     // system changes and other tabs' changes stay silent
@@ -83,8 +84,7 @@
     out.currentTheme = () => current;
 
     doc.addEventListener("DOMContentLoaded", () => {
-      const sw = doc.getElementById("theme-switch");
-      if (sw) sw.addEventListener("click", () => out.toggleTheme());     // a native button: Space and Enter click
+      for (const sw of switches()) sw.addEventListener("click", () => out.toggleTheme());     // native buttons: Space and Enter click
       sync();
     });
     if (mq) {

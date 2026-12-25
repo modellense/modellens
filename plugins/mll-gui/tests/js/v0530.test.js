@@ -184,7 +184,7 @@ test("choosing: a late answer to an older choice changes nothing, a guard that f
 test("New analysis listens for a late skin; the header's words go before its button leaves the window", () => {
   assert.match(fs.readFileSync(path.join(STATIC, "newanalysis.js"), "utf8"), /M\.skins\.onRegister\(skinArrived\)/);
   const css = fs.readFileSync(path.join(STATIC, "app.css"), "utf8");
-  assert.match(css, /@media \(max-width: 960px\) \{\n  header#top \.wordmark, header#top \.hright \.wide \{ display: none; \}/);
+  assert.match(css, /@media \(max-width: 1220px\) \{\n  header#top \.wordmark, header#top \.hright \.wide \{ display: none; \}/);
   assert.match(css, /\n\.set-row \.tiny-btn \{ margin: -8px 0 -8px /);
   assert.match(css, /header#top::before \{ content: ""; order: 1; flex: 0 0 100%; \}/);
 });

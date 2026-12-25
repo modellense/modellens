@@ -54,7 +54,7 @@ interactive shell.
 - **Settings (0.53.0):** the hex bolt at the top right of every view, or `,`. **Look**: theme and skin. **Running**: Plan first and
   the default probe intensity (kept in this browser). **3D probe**: that skin's own options. **Plugins**: one entry per plugin that
   declares settings (needs modellens 0.67.0; kept in `$MODELLENS_HOME/plugin-settings.json`). It also links to Commands, Prompt
-  sets and Status. Esc closes it. With Plan first off, the header shows **Plan first off**.
+  sets and Status. Esc closes it. The **Dark** and **Plan first** switches are in the header too: the same choices, always in step.
 - **Skins of the whole app (0.55.0):** Settings → Look → Whole app. **Classic** stays the default; **Bench** shows one model as a
   ring of what is measured, only claimed or unknown, **Loom** compares the whole catalogue, **Rounds** walks the triage list one
   finding at a time, **Wire** shows the proxy's sessions live. Anyone can make a skin: a folder in `$MODELLENS_HOME/skins/`, with a

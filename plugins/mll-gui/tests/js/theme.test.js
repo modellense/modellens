@@ -115,12 +115,13 @@ function page(stored, opts) {
   const html = fakeEl();
   const sw = Object.assign(fakeEl(), { handlers: {}, addEventListener(t, f) { this.handlers[t] = f; } });
   sw.setAttribute("aria-checked", "false");
+  const top = Object.assign(fakeEl(), { handlers: {}, addEventListener(t, f) { this.handlers[t] = f; } });
   const status = { textContent: "" };
   const doc = {
     documentElement: html,
     addEventListener(t, f) { (listeners.doc[t] = listeners.doc[t] || []).push(f); },
     querySelectorAll() { return []; },
-    getElementById(id) { return id === "theme-switch" ? sw : id === "theme-status" ? status : null; },
+    getElementById(id) { return id === "theme-switch" ? sw : id === "top-theme" ? top : id === "theme-status" ? status : null; },
   };
   const saved = { window: globalThis.window, document: globalThis.document };
   globalThis.window = win; globalThis.document = doc;
@@ -132,7 +133,7 @@ function page(stored, opts) {
   }
   const ready = () => (listeners.doc.DOMContentLoaded || []).forEach((f) => f());
   const checked = () => sw.getAttribute("aria-checked");
-  return { win, doc, html, sw, checked, status, ls, mq, listeners, ready, T: win.MLL };
+  return { win, doc, html, sw, top, checked, status, ls, mq, listeners, ready, T: win.MLL };
 }
 
 test("the stored choice is applied at load, before DOMContentLoaded", () => {
@@ -169,6 +170,21 @@ test("A2: a click toggles: stores the opposite of the theme in effect and applie
   assert.strictEqual(p.html.getAttribute("data-theme"), null);
   assert.strictEqual(p.ls.data.has("mll-gui.theme"), false);
   assert.strictEqual(p.checked(), "true");
+});
+
+test("the header's switch and the one in Settings show and change one choice", () => {
+  const p = page(undefined, { dark: false });
+  p.ready();
+  const both = () => [p.top, p.sw].map((s) => s.getAttribute("aria-checked"));
+  assert.deepStrictEqual(both(), ["false", "false"]);
+  p.top.handlers.click();
+  assert.deepStrictEqual([both(), p.ls.data.get("mll-gui.theme")], [["true", "true"], "dark"]);
+  p.sw.handlers.click();
+  assert.deepStrictEqual(both(), ["false", "false"]);
+  p.T.toggleTheme();
+  assert.deepStrictEqual(both(), ["true", "true"]);
+  p.listeners.win.storage.forEach((f) => f({ key: "mll-gui.theme", newValue: "light" }));      // another tab
+  assert.deepStrictEqual(both(), ["false", "false"]);
 });
 
 test("A2: toggleTheme (the t key) toggles and keeps the choice when the write fails", () => {

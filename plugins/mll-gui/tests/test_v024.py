@@ -53,8 +53,8 @@ def test_a2_one_theme_switch():
     # 0.23.0: the Options menu button joins; the switch stays in the header as before
     # 0.25.0: the Models view's Map | List radios (role="radio" buttons, not a theme switch) sit before it
     # 0.26.0: the Plan first switch right after it (same markup; not a theme control)
-    assert re.findall(r'<button\b[^>]*\bid="([^"]+)"', header) == ["brand-replay", "ms-map", "ms-list", "noplan", "settings-btn"]
-    # 0.53.0: the switches moved into the Settings panel, same markup
+    assert re.findall(r'<button\b[^>]*\bid="([^"]+)"', header) == ["brand-replay", "ms-map", "ms-list", "top-theme", "top-planfirst", "settings-btn"]
+    # 0.53.0: the switches are in the Settings panel: and in the header again, same markup
     panel = re.search(r'<section id="settings"(.*?)</section>', html, re.S).group(1)
     sw = re.findall(r'<button\b[^>]*role="switch"[^>]*>', panel)
     assert len(sw) == 2 and 'id="planfirst-switch"' in sw[1]

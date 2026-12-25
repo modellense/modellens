@@ -149,7 +149,9 @@
     }
   }
 
-  // the header switch (D5): same markup and keys as the Dark switch; the warning colour when off
+  // the Plan first switches (D5), in the header and in Settings → Running: one choice, same markup and keys as the Dark
+  // switches; the warning colour when off
+  const switches = () => (HAS_DOM ? ["top-planfirst", "planfirst-switch"].map((id) => document.getElementById(id)).filter(Boolean) : []);
   let planFirst = true, serverDefault;
   const listeners = [];
   function storage() { try { return root.localStorage; } catch (e) { return null; } }
@@ -162,12 +164,12 @@
   }
   function onPlanFirstChange(f) { if (typeof f === "function" && !listeners.includes(f)) listeners.push(f); }
   function paintSwitch() {
-    const sw = HAS_DOM ? document.getElementById("planfirst-switch") : null;
-    if (!sw) return;
-    sw.setAttribute("aria-checked", planFirst ? "true" : "false");
-    sw.setAttribute("data-off", planFirst ? "false" : "true");
-    sw.title = planFirst ? "Plan first: on. Plan shows what would be sent; Run sends it."
-      : "Plan first: off. Run now plans and runs in one click; it still stops at the plan on any warning.";
+    for (const sw of switches()) {
+      sw.setAttribute("aria-checked", planFirst ? "true" : "false");
+      sw.setAttribute("data-off", planFirst ? "false" : "true");
+      sw.title = planFirst ? "Plan first: on. Plan shows what would be sent; Run sends it."
+        : "Plan first: off. Run now plans and runs in one click; it still stops at the plan on any warning.";
+    }
   }
   function setPlanFirst(on, save) {
     planFirst = Boolean(on);
@@ -181,10 +183,9 @@
   }
   function init() {
     if (!HAS_DOM) return;
-    const sw = document.getElementById("planfirst-switch");
     planFirst = readPlanFirst(storage(), serverDefault);
     paintSwitch();
-    if (sw) sw.addEventListener("click", () => setPlanFirst(!planFirst, true));
+    for (const sw of switches()) sw.addEventListener("click", () => setPlanFirst(!planFirst, true));
   }
 
   // 0.37.0: the page's one storage handle for the run switches (Plan first; Probe all's Use my key,

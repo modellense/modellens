@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.60.0] - 2026-12-25
+- The Dark and Plan first switches are back in the header. Requires modellens 0.66.0.
+
 ## [0.59.0] - 2026-12-24
 - Maintenance release. Requires modellens 0.66.0.
 

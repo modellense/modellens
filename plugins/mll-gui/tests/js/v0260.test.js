@@ -110,6 +110,39 @@ test("AT2: readPlanFirst: on/off stored, else the server default; unknown = on (
   assert.strictEqual(R.writePlanFirst({ setItem: () => { throw new Error("full"); } }, true), false);
 });
 
+test("the header's Plan first switch and the one in Settings show and change one choice", () => {
+  const el = () => ({ attrs: {}, on: {}, setAttribute(k, v) { this.attrs[k] = v; }, addEventListener(t, f) { this.on[t] = f; } });
+  const els = { "top-planfirst": el(), "planfirst-switch": el() }, file = path.join(STATIC, "runbutton.js");
+  const saved = { document: globalThis.document, MLL: globalThis.MLL };
+  globalThis.document = { getElementById: (id) => els[id] || null };
+  globalThis.MLL = {};
+  delete require.cache[require.resolve(file)];
+  try {
+    const S = require(file), seen = [];
+    S.onPlanFirstChange((on) => seen.push(on));
+    S.init();
+    const both = () => Object.values(els).map((e) => [e.attrs["aria-checked"], e.attrs["data-off"]].join());
+    assert.deepStrictEqual(both(), ["true,false", "true,false"]);
+    els["top-planfirst"].on.click();
+    assert.deepStrictEqual(both(), ["false,true", "false,true"]);
+    assert.ok(els["top-planfirst"].title.startsWith("Plan first: off") && els["top-planfirst"].title === els["planfirst-switch"].title);
+    els["planfirst-switch"].on.click();
+    assert.deepStrictEqual([both(), seen], [["true,false", "true,false"], [false, true]]);
+  } finally {
+    for (const k of ["document", "MLL"]) if (saved[k] === undefined) delete globalThis[k]; else globalThis[k] = saved[k];
+    delete require.cache[require.resolve(file)];
+  }
+});
+
+test("the Status page's Plan first line follows the switch", () => {
+  const A = require(path.join(STATIC, "advanced.js")), p = {};
+  A.paintPlanFirst(false, p);
+  assert.ok(p.className === "warn" && p.textContent.startsWith("Plan first: off in this browser."));
+  A.paintPlanFirst(true, p);
+  assert.ok(p.className === "muted" && p.textContent.startsWith("Plan first: on."));
+  A.paintPlanFirst(true, null);                          // another page is shown
+});
+
 // ---------------------------------------------------------------- AT5 static
 const read = (f) => fs.readFileSync(path.join(STATIC, f), "utf8");
 

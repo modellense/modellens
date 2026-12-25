@@ -81,12 +81,15 @@ def test_one_header_on_every_view():
     html = (STATIC / "index.html").read_text()
     head, rest = re.search(r'<header id="top">(.*?)</header>(.*)', html, re.S).groups()
     right = head[head.index('<div class="hright">'):]
-    assert re.findall(r'\bid="(noplan|nav-new|key-set|settings-btn|[a-z-]+-switch)"', right) == ["noplan", "nav-new", "key-set", "settings-btn"]
+    assert re.findall(r'\bid="(top-[a-z]+|nav-new|key-set|settings-btn|[a-z-]+-switch)"', right) == ["top-theme", "top-planfirst", "nav-new", "key-set", "settings-btn"]
     btn = re.search(r'<button[^>]*id="settings-btn"[^>]*>(.*?)</button>', right, re.S)
     assert "<svg" in btn[1] and 'aria-label="Settings"' in btn[0] and 'aria-expanded="false"' in btn[0] and 'aria-controls="settings"' in btn[0]
-    assert re.search(r'<button[^>]*id="noplan"[^>]* hidden>', right)
-    for i in ("theme-switch", "planfirst-switch"):                # moved into the panel, once
-        assert html.count(f'id="{i}"') == 1 and f'id="{i}"' in rest and f'id="{i}"' not in head
+    # Dark and Plan first are in the header and in the panel, each with one name for a screen reader
+    for top, panel, name in (("top-theme", "theme-switch", "Dark theme"), ("top-planfirst", "planfirst-switch", "Plan first")):
+        for i, part in ((top, right), (panel, rest)):
+            assert html.count(f'id="{i}"') == 1
+            tag = re.search(rf'<button[^>]*id="{i}"[^>]*>', part)[0]
+            assert 'role="switch"' in tag and f'aria-label="{name}"' in tag, tag
     assert 'id="umenu' not in html and "Options" not in html and "<dialog" not in html
     # the panel is a child of body, not of the header (a stacking context of its own, below the sub-tabs and map cards)
     assert re.match(r'\s*<section id="settings"[^>]*role="dialog"[^>]* hidden>', rest)

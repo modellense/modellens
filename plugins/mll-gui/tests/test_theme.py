@@ -158,11 +158,11 @@ def test_index_no_inline_script_or_style():
 
 
 def test_theme_switch_in_the_settings_panel():
-    """0.2.4: the three radios became one switch (test_v024 checks its attributes). 0.53.0: in Settings → Look, no longer in the header."""
+    """0.2.4: the three radios became one switch (test_v024 checks its attributes). 0.53.0: in Settings → Look: and in the header again."""
     html = index()
     header = re.search(r'<header id="top">(.*?)</header>', html, re.S).group(1)
     look = re.search(r'<div id="set-look"(.*?)<div id="set-running"', html, re.S).group(1)
-    assert 'id="theme-switch"' in look and 'role="switch"' not in header
+    assert 'id="theme-switch"' in look and 'id="top-theme"' in header
     assert "<fieldset" not in header and 'name="theme"' not in header
 
 

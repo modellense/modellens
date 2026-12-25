@@ -84,7 +84,7 @@ a.badge-local:hover { color: var(--fg); background: var(--hover); }
 a.badge-local .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--muted); box-sizing: content-box; }
 a.badge-local .dot.filled { background: var(--accent); border-color: var(--accent); }
 a.badge-local .dot.hollow { background: transparent; }
-/* 0.53.0: the settings button, a hex bolt round the mark's whorl, and the chip while Plan first is off */
+/* 0.53.0: the settings button, a hex bolt round the mark's whorl */
 button.settings-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0;
                       border-color: transparent; background: none; color: var(--fg); }
 .settings-btn svg { display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: rotate .25s ease-out; }
@@ -94,7 +94,8 @@ button.settings-btn { flex: none; display: inline-flex; align-items: center; jus
 .settings-btn:hover svg, .settings-btn[aria-expanded="true"] svg { rotate: 60deg; }
 .settings-btn[aria-expanded="true"] .hex, .settings-btn.active .hex { stroke: var(--brand-accent); }
 @media (prefers-reduced-motion: reduce) { .settings-btn svg { transition: none; } .settings-btn:hover svg, .settings-btn[aria-expanded="true"] svg { rotate: none; } }
-button.noplan { flex: none; padding: 2px var(--s2); border-radius: 999px; font-size: var(--fs-sm); white-space: nowrap; color: var(--badge-warn); border-color: var(--badge-warn); }
+/* the header's Dark and Plan first switches: the same choices as in the panel */
+header .hright button.switch { flex: none; white-space: nowrap; }
 /* the panel (settings.js): over every view, under the palette (10); the page stays usable and visible beside it */
 .settings { position: fixed; z-index: 9; top: 52px; right: 0; width: min(600px, 100vw); max-height: calc(100vh - 52px); overflow: auto;
             display: grid; grid-template-columns: 168px minmax(0, 1fr); background: var(--bg); border: 1px solid var(--line); border-top: 2px solid var(--brand-accent);
@@ -128,10 +129,10 @@ button.noplan { flex: none; padding: 2px var(--s2); border-radius: 999px; font-s
 .set-warn { margin: var(--s3) 0 0; }
 /* the header in a narrow window: first the words go, then the views stand on a second row (the break is the ::before), so
    the settings button is always inside the window and always at its right */
-@media (max-width: 960px) {
+@media (max-width: 1220px) {
   header#top .wordmark, header#top .hright .wide { display: none; }
 }
-@media (max-width: 760px) {
+@media (max-width: 920px) {
   header#top { flex-wrap: wrap; gap: 0 var(--s2); padding: 0 var(--s2); }
   header#top::before { content: ""; order: 1; flex: 0 0 100%; }
   header#top .hright { gap: var(--s2); min-height: 52px; }

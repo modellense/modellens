@@ -110,6 +110,15 @@ function navIntro(h, r) {
 // Its own full-width page at #/status (review M2: never inside the command layout, never writes the header badge, which
 // header.js paints). The /api/start reply comes through header.js's startShared: the splash's shared promise or one
 // in-flight call, never a second concurrent capture (429; review M1).
+// the page's Plan first line: drawn with the page, and again when a Plan first switch changes (the header's is on this page too)
+function paintPlanFirst(on, p) {
+  if (!p) return;
+  p.className = on ? "muted" : "warn";
+  p.textContent = on ? "Plan first: on. Plan shows what would be sent; Run sends it. The switch in the header or in Settings → Running turns it off for this browser."
+    : "Plan first: off in this browser. Run now plans and runs in one click (the plan is still logged in the console); " +
+      "it still stops at the plan on any warning, a plan that sends a key or can cost money, a plan of 100 or more requests or without a maximum " +
+      "(keyless listing reads for Update, or for one model, do not count), or more than one credential origin. Removal always stops at its dry run.";
+}
 async function showStatus(container) {
   clear(container);
   const page = el("div", { class: "status-page" }, el("h2", { text: "Status" }), M.loading(null, "status", { screen: true }));   // 0.28.0 (D10); 0.28.1: screen
@@ -131,12 +140,8 @@ async function showStatus(container) {
     "planned first: you see the stages, request counts, where credentials go and the cost estimate, and " +
     "nothing is sent until you press Run. ", el("a", { href: "#/commands", text: "Open Commands" })));
   // 0.26.0: what Plan first is in this browser, and the server's default
-  const pf = M.runButton ? M.runButton.current() : true;
-  page.append(el("p", { class: pf ? "muted" : "warn", id: "status-planfirst",
-    text: pf ? "Plan first: on. Plan shows what would be sent; Run sends it. Settings → Running turns it off for this browser."
-             : "Plan first: off in this browser. Run now plans and runs in one click (the plan is still logged in the console); " +
-               "it still stops at the plan on any warning, a plan that sends a key or can cost money, a plan of 100 or more requests or without a maximum " +
-               "(keyless listing reads for Update, or for one model, do not count), or more than one credential origin. Removal always stops at its dry run." }));
+  page.append(el("p", { id: "status-planfirst" }));
+  paintPlanFirst(M.runButton ? M.runButton.current() : true, page.lastChild);
   if (r && r.status === 200 && r.data && typeof r.data.plan_first === "boolean")    // the server's default too
     page.append(el("p", { class: "muted small", id: "status-planfirst-default",
       text: "Server default: Plan first " + (r.data.plan_first ? "on" : "off (started with --no-plan-step or MODELLENS_GUI_NO_PLAN_STEP=1)") + "." }));
@@ -593,7 +598,7 @@ function updateConfirm() {
   M.runButton.paint(c, st, () => { state.armed = true; updateConfirm(); });
   if (state.plan && !st.confirm && st.action === "show") setStatus(confirmState(state.plan, M.consoleState(), state.planEntry).hint);
 }
-if (M.runButton) M.runButton.onPlanFirstChange(() => { if (typeof document !== "undefined") updateConfirm(); });
+if (M.runButton) M.runButton.onPlanFirstChange((on) => { if (typeof document !== "undefined") { updateConfirm(); paintPlanFirst(on, $("status-planfirst")); } });
 
 // the one button's press (review M1: never a double click's second click or a held key's repeat)
 function runPress(ev) {
@@ -1108,6 +1113,6 @@ M.advanced = { ladderText, keysPanel, isProbeIntensity, tree, navSetAll, navStat
                 versionRows, confirmState, planEntryNodes, errorNodes, keylessNodes, dryRunNodes, ackInputs,
                 typedCountInput, planBody, watchJob, collect, keylessThenPlan, keySet, sweepShown, SWEEP_ONLY, REMOVE_COLS, FS_O3,
                 keylessStyle, withSkip,                                                         // 0.21.3; 0.26.0 withSkip
-                effectBlock, effectNodes, formContext, navIntro };                              // 0.30.1
+                effectBlock, effectNodes, formContext, navIntro, paintPlanFirst };                              // 0.30.1
 if (typeof module !== "undefined") module.exports = M.advanced;
 })(typeof window !== "undefined" ? window : globalThis);
