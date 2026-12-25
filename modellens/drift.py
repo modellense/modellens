@@ -63,7 +63,7 @@ LISTING_SIGNALS = {"listed context": "deployment.context_length", "listed tokeni
                    "alias target": "deployment.alias_target", "listed expiry": "deployment.expiration_date"}
 NONE_IS_A_VALUE = ("alias target", "listed expiry")
 NOT_STATED = "(none)"
-NOKEY_LISTED = "listed (no key)"           # the model id in the list a request without credentials got (probes only)
+NOKEY_LISTED = "listed (no key)"           # the model id in the list a request without credentials got
 KEYLESS_LISTING = "keyless:GET /models"
 SEVERITY.update({"listed context": "minor", "listed expiry": "minor", "listed tokenizer": "major",
                  "alias target": "major", NOKEY_LISTED: "major"})
@@ -559,6 +559,7 @@ class Prepared:
     stages: list
     listed_price: dict | None
     nokey: bool = False                 # v0.34.0 (C3): no key and a remote host: the models stage only, never stored
+    anon: bool = False                  # v0.71.0 (K1): of those, a profile first probed without a key: its listing counts
     # v0.54.0: `drift --every` adds the anonymous check (one per run, after the drift
     # stages, on the same host worker); `check_only` = a keyless-only profile: the check alone, no drift stage, no key
     chat: bool = False
@@ -625,8 +626,9 @@ def ladder_key(profile: ModelProfile, ladder: dict | None, api_key: str | None) 
 
 
 def prepare(lens, pid: str, *, intensity: int | None = None, api_key: str | None = None,
-            auth_header: str | None = None, route_pref: list[str] | None = None, ladder: dict | None = None
-            ) -> Prepared:
+            auth_header: str | None = None, route_pref: list[str] | None = None, ladder: dict | None = None,
+            spec: Any = None) -> Prepared:
+    """`spec` (v0.71.0): the service-probe file a sweep has already read (one read per sweep, not one per profile)."""
     from . import routing
     from . import service_probes as sp
     profile = lens.get(pid)
@@ -649,7 +651,7 @@ def prepare(lens, pid: str, *, intensity: int | None = None, api_key: str | None
     prev_int = profile.get("deployment.sigprobe_intensity")
     n_int = intensity if intensity is not None else (prev_int if isinstance(prev_int, int) else 0)
     n_int = ep.checks_level(n_int)        # v0.60.0: every level runs every check; an older stored level reads as full
-    spec = sp.load()
+    spec = sp.load() if spec is None else spec
     n_sp = len(sp.select(spec, n_int, style, []))
     rows = _history(lens, pid)
     lp = profile.get("deployment.listed_price")
@@ -661,6 +663,7 @@ def prepare(lens, pid: str, *, intensity: int | None = None, api_key: str | None
     return Prepared(pid, profile, style, resolved, eff, pref_changed, gen, plan_pref, key, n_int, spec, rows,
                     auth_header, stages,
                     {**lp, "as_of": str(profile.updated_at)[:10]} if isinstance(lp, dict) else None, nokey,
+                    anon=nokey and ep.keyless_profile(profile),
                     keyed=picked, key_note=keys.withheld_note(profile, auth_option=False)
                     if ladder is None and not api_key else None)
 
@@ -699,6 +702,74 @@ NOKEY_ROW = "(no key: anonymous checks only)"      # on every no-key sweep row
 NOKEY_NOTE = ("no key: anonymous checks only (stored); the listing, sampling and service not compared (an "
               "anonymous listing is never stored, and the others need a key: `mll keys`)")
 ANON_SIGNALS = (EXPOSURE, *CERT_SIGNALS)
+# v0.71.0: a profile first probed without a key holds an anonymous listing: like is compared with like, and stored
+NOKEY_LISTING_ROW = "(no key: public listing and anonymous checks)"
+NOKEY_LISTING_NOTE = ("no key: only the public listing and the anonymous checks are compared (and stored); sampling and "
+                      "service need a key (this profile was first probed without one)")
+NOKEY_NO_LIST = "public listing: no list came back, so it was not compared; the stored one stays"
+LISTING_DUE = 23 * 3600                    # K4: `--every` reads such a listing about once a day (an hour of slack, so `--every 1d` does)
+
+
+def nokey_row(notes: list) -> str | None:
+    """The text a no-key sweep row ends with; None for a keyed run."""
+    return NOKEY_LISTING_ROW if NOKEY_LISTING_NOTE in notes else NOKEY_ROW if NOKEY_NOTE in notes else None
+
+
+def anonymous_list(p: ModelProfile) -> bool:
+    return any(e.source == KEYLESS_LISTING and e.field == "deployment.available_models" and e.value for e in p.evidence)
+
+
+def listing_due(p: ModelProfile, now: float) -> bool:
+    """K4: the stored anonymous list has no read time, or was read LISTING_DUE ago or more (a clock moved back: due)."""
+    from . import chatcheck, listings
+    t = chatcheck.parse_at(_latest(p.evidence, listings.READ_FIELD, KEYLESS_LISTING))
+    return t is None or not 0 <= now - t < LISTING_DUE
+
+
+def listings_due(profiles: list, now: float, tried: dict) -> set:
+    """K4: the IDs whose public listing an `--every` run reads. All profiles at a base are read
+    together (one request), once any of them is due; `tried` (base -> time, kept by the loop) holds back a base whose
+    listing was asked for less than LISTING_DUE ago, so one that fails is not asked again on every run."""
+    bases: dict = {}
+    for p in profiles:
+        bases.setdefault(ep.base_key(p.target.location), []).append(p)
+    out: set = set()
+    for base, ps in bases.items():
+        if base in tried and 0 <= now - tried[base] < LISTING_DUE:
+            continue
+        if any(listing_due(p, now) for p in ps):
+            tried[base] = now
+            out |= {p.id for p in ps}
+    return out
+
+
+def anonymous_listing(prep: "Prepared", client: Any, ids: list, measured_at: str) -> list[Evidence]:
+    """K1: what this run's listing, read without a credential, says: the ids and their read time under the source a
+    keyless probe uses, and the entry of the profile's own model id."""
+    from . import listings
+    client.model = prep.profile.target.model_hint          # `listing_only` takes the first id when there is none
+    ev = [e.model_copy(update={"source": KEYLESS_LISTING, **({"value": [i for i in e.value if isinstance(i, str)]}
+                               if isinstance(e.value, list) else {})}) for e in ids]
+    ev += listings.read_time(ev, measured_at)
+    return ev + own_entry(prep.profile, lambda: prep.rows, ep._listing_evidence(client, None), ev)
+
+
+def store_anonymous(profile: ModelProfile, new: list[Evidence]) -> None:
+    """K1: `new` (`anonymous_listing`) in place of the stored anonymous list and entry; a list where the stored auth says
+    otherwise makes it a public listing."""
+    from . import listings
+    ids = [e for e in new if e.source == KEYLESS_LISTING]
+    if not ids:
+        return
+    from . import families
+    family = families.is_family(profile.target.api_style)      # 0.48.0 (D8): a keyless request there teaches no auth
+    fields = ("deployment.available_models", "deployment.available_models_capped", listings.READ_FIELD)
+    kept = [e for e in profile.evidence if not (e.source == KEYLESS_LISTING and e.field in fields)]
+    if not family and _latest(kept, "deployment.auth", ep.AUTH_FIELD_SOURCE) != "public listing":
+        kept = [e for e in kept if e.source != ep.AUTH_FIELD_SOURCE]
+        ids.append(Evidence(field="deployment.auth", value="public listing", confidence=0.9, source=ep.AUTH_FIELD_SOURCE,
+                            note="GET /models without credentials: a list of model ids"))
+    profile.evidence = listings.refresh(ids + kept, new)
 
 
 def chat_due(lens, prep: Prepared, now: float) -> bool:
@@ -864,6 +935,10 @@ def _measure(lens, prep: Prepared, *, transport=None, progress=None, prog=None, 
         step("models")
         lev = ep.listing_only(client)
         m.now = {"listing": None if stage_failed("listing", lev, client) else lev}
+        if prep.anon and lev and m.now["listing"] is not None:
+            m.listing_ev = anonymous_listing(prep, client, lev, m.measured_at)
+        elif prep.anon:
+            m.run_notes.append(NOKEY_NO_LIST)
         m.requests = client.http_requests
         m.tls, m.tls_seen = client.tls, len(client.tls_seen)
         return m
@@ -958,7 +1033,8 @@ def store(lens, prep: Prepared, m: Measurement) -> Result:
     """Compare one run with the baseline and store it (the single-run rule, unchanged since v0.27.0)."""
     from . import listings, routing
     profile, pid = prep.profile, prep.pid
-    base = exposure_baseline(profile, prep.rows) if check_decided(prep) else None   # v0.55.0 (E1, M4): before the run
+    base = (exposure_baseline(profile, prep.rows) if check_decided(prep) or (prep.anon and m.listing_ev)
+            else None)                             # v0.55.0 (E1, M4): before the run; v0.71.0 (M3): a public list decides too
     if prep.check_only:                            # v0.54.0 (M4): the check's evidence only, never a drift run
         _apply_chat(prep, profile)
         ex = Comparison()
@@ -985,6 +1061,10 @@ def store(lens, prep: Prepared, m: Measurement) -> Result:
             cmp.unchanged = [u for u in cmp.unchanged if u != "listed"]
             if "listed" not in cmp.not_compared:
                 cmp.not_compared.insert(0, "listed")
+        if prep.anon:
+            if NOKEY_LISTED in cmp.unchanged or any(c.get("signal") == NOKEY_LISTED for c in cmp.changes):
+                cmp.not_compared = [s for s in cmp.not_compared if s != "listed"]        # the same question, answered
+            store_anonymous(profile, m.listing_ev)               # before the exposure comparison
         _apply_chat(prep, profile)
         if base is not None:
             compare_exposure(base, _rebuilt_copy(profile), prep.rows, None, measured_at, cmp)
@@ -992,7 +1072,13 @@ def store(lens, prep: Prepared, m: Measurement) -> Result:
         extra = [Evidence(field="deployment.drift_checked_at", value=measured_at, confidence=0.9, source=SOURCE)]
         if isinstance(m.tls, dict):
             extra += tls_evidence(m.tls, m.tls_seen, measured_at)
-        if anon or any(u in ANON_SIGNALS for u in cmp.unchanged):
+        if prep.anon:                              # v0.71.0 (K1, K2): the entries of signals not compared here stay
+            old = profile.get("deployment.drift")
+            done = {c["signal"] for c in cmp.changes} | set(cmp.unchanged)
+            if cmp.changes or old is not None:
+                kept = [c for c in old or [] if not (isinstance(c, dict) and c.get("signal") in done)]
+                extra.append(Evidence(field="deployment.drift", value=kept + cmp.changes, confidence=0.9, source=SOURCE))
+        elif anon or any(u in ANON_SIGNALS for u in cmp.unchanged):
             extra.append(Evidence(field="deployment.drift", value=anon, confidence=0.9, source=SOURCE))
         measured = bool(cmp.changes or cmp.unchanged or prep.chat_applied or isinstance(m.tls, dict)
                         or now.get("listing") is not None)       # a listing that answered is a measurement
@@ -1001,7 +1087,7 @@ def store(lens, prep: Prepared, m: Measurement) -> Result:
             lens.store.save(rebuild(profile))
         code = EXIT_DRIFT if cmp.changes else EXIT_OK if measured else EXIT_ERROR
         return Result(pid, code, cmp.changes, cmp.unchanged, cmp.not_compared, cmp.listing_info, None, m.requests,
-                      notes=run_notes + cmp.notes + [NOKEY_NOTE])
+                      notes=run_notes + cmp.notes + [NOKEY_LISTING_NOTE if prep.anon else NOKEY_NOTE])
     if now.get("service") is not None:
         now["service"] = m.stored_service
     replace_stages(profile, now)
@@ -1177,8 +1263,8 @@ class SweepRow:
             inter = [f"{s} {v['changed']}/{v['compared']}" for s, v in rep.items() if 0 < v["changed"] < v["compared"]]
             if inter:
                 return f"{head}  drift (intermittent): {', '.join(inter)}"
-            tail = f" {NOKEY_ROW}" if NOKEY_NOTE in self.result.notes else ""
-            return f"{head}  drift: {', '.join(sigs) or 'model status'}{tail}"
+            tail = nokey_row(self.result.notes)
+            return f"{head}  drift: {', '.join(sigs) or 'model status'}{f' {tail}' if tail else ''}"
         if self.status == "error":
             if not self.error and self.result is not None:    # v0.60.0 (field trial): a run with nothing to compare
                 return f"{head}  error: {NOTHING_COMPARED}"
@@ -1186,8 +1272,8 @@ class SweepRow:
         if self.status == "stopped":
             n = self.requests_sent
             return f"{head}  stopped ({n} request{'' if n == 1 else 's'} sent)"
-        if self.result is not None and NOKEY_NOTE in self.result.notes:
-            return f"{head}  {self.status} {NOKEY_ROW}"
+        if self.result is not None and (tail := nokey_row(self.result.notes)):
+            return f"{head}  {self.status} {tail}"
         return f"{head}  {self.status}"
 
     @property
@@ -1232,7 +1318,7 @@ def store_repeated(lens, prep: Prepared, ms: list[Measurement]) -> Result:
     if len(served) < n:
         counts["model status"] = [n - len(served), n]
     order = [s for sigs in SIGNALS.values() for s in sigs] + [
-        s for s in (*CERT_SIGNALS, *LISTING_SIGNALS) if s in counts] + ["model status"]       # v0.70.0 (M4)
+        s for s in (*CERT_SIGNALS, *LISTING_SIGNALS, NOKEY_LISTED) if s in counts] + ["model status"]       # v0.70.0 (M4)
     sig_info = {s: {"changed": counts[s][0], "compared": counts[s][1]} for s in order if s in counts}
     intermittent = {s: f"{v['changed']}/{v['compared']}" for s, v in sig_info.items() if 0 < v["changed"] < v["compared"]}
     total = sum(m.requests for m in ms)
@@ -1279,7 +1365,7 @@ def store_repeated(lens, prep: Prepared, ms: list[Measurement]) -> Result:
     res.requests = total
     if prep.nokey and stored == "intermittent":    # minor: reported only, like every no-key run
         stored = "not stored (no key)"
-        res.notes = [*res.notes, NOKEY_NOTE]
+        res.notes = [*res.notes, NOKEY_LISTING_NOTE if prep.anon else NOKEY_NOTE]
     res.repeat = {"runs": n, "signals": sig_info, "stored": stored}
     return res
 
@@ -1392,7 +1478,8 @@ def run_many(lens, pids: list[str], *, intensity: int | None = None, transport=N
         for pid in pids:
             try:
                 preps.append(prepare(lens, pid, intensity=intensity, api_key=api_key,
-                                     auth_header=auth_header, route_pref=route_pref, ladder=ladder))
+                                     auth_header=auth_header, route_pref=route_pref, ladder=ladder,
+                                     spec=preps[0].spec if preps else None))
             except Exception as exc:  # noqa: BLE001 — no request scope is open here; the row says why
                 if strict:
                     raise

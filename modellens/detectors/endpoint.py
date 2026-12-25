@@ -526,14 +526,29 @@ IMPORTED_PROFILE_REASON = "an imported profile mll never measured"           # v
 KEYLESS_PROFILE_REASON = "this profile was first probed without a key"      # v0.52.1
 
 
+# sources only a request with a credential writes (v0.41.0: keyed listing paths)
+KEYED_SOURCES = ("endpoint:", "probe:", "measure:", "sigprobe:", "catalogue:paths:key")
+
+
+def keyed_source(source: str) -> bool:
+    """v0.71.0: `measure:tls` is no proof of a key: a drift without one stores the certificate too."""
+    return source.startswith(KEYED_SOURCES) and source != "measure:tls"
+
+
 def keyless_profile(profile: Any) -> bool:
     """v0.52.1: a stored profile whose recon is keyless (`deployment.recon` = keyless, kept while no keyed
     probe stage ran) and that is not stored `auth: none` (its own rule and reason). No command acting on such a stored
     profile sends the key (chat, evaluate, compare, route suggest, canary); probing its URL with the
-    key set is how a key is added. `drift.keyless_only` is this rule."""
-    if profile is None:
+    key set is how a key is added. `drift.keyless_only` is this rule.
+    v0.71.0: a profile that lost the marker to an anonymous drift (before 0.71.0, `measure:tls` dropped
+    it) is known by its evidence: keyless items and none of a keyed stage. A user's own `deployment.recon` decides."""
+    if profile is None or stored_auth_header(profile) == NO_AUTH:
         return False
-    return profile.get("deployment.recon") == "keyless" and stored_auth_header(profile) != NO_AUTH
+    recon = profile.get("deployment.recon")
+    if recon is not None:
+        return recon == "keyless"
+    sources = [str(e.source) for e in getattr(profile, "evidence", None) or []]
+    return any(s.startswith("keyless:") for s in sources) and not any(map(keyed_source, sources))
 
 
 def effective_auth_header(style: str, auth_header: str | None = None, profile: Any = None) -> str | None:

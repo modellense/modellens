@@ -10,7 +10,7 @@ import json
 import pytest
 from click.testing import CliRunner
 
-from modellens import cli, keys
+from modellens import cli, drift, keys
 from modellens.detectors import endpoint as ep
 from modellens.refine import build_profile
 from modellens.schemas import Evidence, Target
@@ -142,7 +142,7 @@ def test_anonymous_drift_of_a_keyless_profile_is_stored_and_never_keyed(tmp_path
     assert r.exit_code in (0, 3), r.output
     assert f.log and auths(f) == {None}                                    # keyless-only: never the key
     doc = json.loads(r.stdout)
-    assert any("anonymous checks only (stored)" in n for n in doc["notes"])
+    assert drift.NOKEY_LISTING_NOTE in doc["notes"]                          # v0.71.0: its public listing counts too
     (p2,) = profiles(tmp_path)
     assert p2.get("deployment.drift_checked_at") is not None
     lz = ModelLens(tmp_path / "db.sqlite", tmp_path / "out")

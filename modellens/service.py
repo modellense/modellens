@@ -1804,15 +1804,12 @@ class ModelLens:
             Evidence(field=md.FIELD, value=merged, confidence=0.9, source=md.SOURCE)]
         return evidence, (lambda e: False)
 
-    KEYED_STAGES = ("endpoint:", "probe:", "measure:", "sigprobe:",
-                    "catalogue:paths:key")                                       # v0.41.0: keyed listing paths
-
     @classmethod
     def _recon_scoped(cls, evidence: list[Evidence]) -> list[Evidence]:
         """Work review F3: `deployment.recon = keyless` ("keyless findings only") is kept only while the profile holds
         no evidence of a keyed stage (a request that carried the key: listing, sampling check, probes,
         service probes). A keyless look at a measured profile, or a key sent later (a 401 run), drops it."""
-        if any(e.source.startswith(cls.KEYED_STAGES) for e in evidence):
+        if any(ep.keyed_source(e.source) for e in evidence):
             return [e for e in evidence if e.source != "keyless:recon"]
         return list(evidence)
 
@@ -1966,12 +1963,15 @@ class ModelLens:
                    on_row=None, state: dict | None = None, strict: bool = False, parallel: int = 1, on_note=None,
                    chat: dict | None = None, ladder: dict | None = None):
         """v0.30.0: drift over several endpoint profiles and/or `repeat` runs each, guarded once as parts of one
-        command (exact IDs; the CLI resolves prefixes). Returns one `drift.SweepRow` per profile."""
-        return drift_mod.run_many(self, list(pids), intensity=intensity, transport=transport,
-                                  api_key=api_key, auth_header=auth_header, route_pref=route_pref, repeat=repeat,
-                                  jitter=jitter, host_interval=host_interval, progress=progress, on_row=on_row,
-                                  state=state, strict=strict, parallel=parallel, on_note=on_note, chat=chat,
-                                  ladder=ladder)
+        command (exact IDs; the CLI resolves prefixes). Returns one `drift.SweepRow` per profile. v0.71.0: the known
+        endpoints are read once per sweep, not on every save."""
+        from .providers import endpoints_once
+        with endpoints_once():
+            return drift_mod.run_many(self, list(pids), intensity=intensity, transport=transport,
+                                      api_key=api_key, auth_header=auth_header, route_pref=route_pref, repeat=repeat,
+                                      jitter=jitter, host_interval=host_interval, progress=progress, on_row=on_row,
+                                      state=state, strict=strict, parallel=parallel, on_note=on_note, chat=chat,
+                                      ladder=ladder)
 
     def drift_prune(self, pid: str, keep: int, *, dry_run: bool = False) -> dict:
         """v0.30.0: keep the newest `keep` history rows plus every change row, its predecessor and each stage's

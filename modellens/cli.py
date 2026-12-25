@@ -1400,7 +1400,8 @@ def _probe_targets(lens, base_url, targets, model, style, no_key, auth_header, l
     "Network: each profile's endpoint (your key is sent unless the profile is stored as `auth: "
     "none`); --every also sends the anonymous check, one anonymous POST (no key or other authorization) per "
     "profile due, at most 50, once a day "
-    "each (--no-chat-check: none); with --notify, each named target gets the alert; none with --history, --prune or "
+    "each (--no-chat-check: none); a profile first probed without a key: its public listing without a key, one GET per "
+    "endpoint (--every: about once a day); with --notify, each named target gets the alert; none with --history, --prune or "
     "--schedules\n"
     "Example: mll drift 3f2a9c1b\n"
     "Example: mll drift --all --plan-only\n"
@@ -1477,7 +1478,8 @@ def drift(ctx, pid, intensity, show_history, limit, as_json, auth_header, route_
     Re-measures the cheap signals (models listing, sampling
     check, service probes) and compares them with the previous ones; it also compares the certificate's
     issuer and subject organisation, and (in --every runs, through the anonymous check) whether the endpoint answers
-    without a key. Exit status: 0 no drift, 3 drift, 4 the
+    without a key. For a profile first probed without a key it compares the public listing: whether the model is still
+    listed, alias target, tokenizer, context size and expiry. Exit status: 0 no drift, 3 drift, 4 the
     model id is no longer served, 1 error (also when nothing could be compared); a sweep (--all, --provider) exits with
     the worst of 1 > 4 > 3 > 0, 130 when interrupted. Each change is graded major or minor; `--fail-on major` exits 0
     when every change is minor."""
@@ -1671,7 +1673,7 @@ def sweep_key_hosts(lens, pids, auth_header=None) -> dict:
     return origins
 
 
-def _sweep_checks(lens, provider, auth_header, same_key, as_json=False, *, auth="auto", every=False
+def _sweep_checks(lens, provider, auth_header, same_key, as_json=False, *, auth="auto", every=False, state=None
                   ) -> tuple[list[str], bool, dict]:
     """The checks every sweep repeats before it plans (v0.53.0: each `--every` run too): the profiles
     (ClickException when the provider is gone), the imported/keyless skips (notes), the same-key rule (UsageError) and
@@ -1686,9 +1688,20 @@ def _sweep_checks(lens, provider, auth_header, same_key, as_json=False, *, auth=
                    f"{imported[0]}", err=True)
     keyless = [p for p in pids if (pr := lens.store.get(p)) is not None and dm.keyless_only(pr)] if every else []
     if keyless:                               # v0.52.0 (plan U): --every gives them the anonymous check only
-        pids = [p for p in pids if p not in set(keyless)]
-        click.echo(f"note: {_n(len(keyless), 'keyless-only profile')} not swept (first probed without a key): "
-                   f"{dm.KEYLESS_PROBE_FIRST}, e.g. {keyless[0]}", err=True)
+        import time as _time                  # v0.71.0 (K4): and, about once a day, the public listing they hold
+        state = {} if state is None else state
+        listed = [p for p in keyless if hooks_host_remote((pr := lens.store.get(p)).target.location)
+                  and dm.anonymous_list(pr)]
+        due = dm.listings_due([lens.store.get(p) for p in listed], (state.get("clock") or _time.time)(),
+                              state.setdefault("listing_tried", {}))
+        rest = [p for p in keyless if p not in set(listed)]
+        pids = [p for p in pids if p in due or p not in set(keyless)]
+        if len(due) < len(listed):
+            click.echo(f"note: {_n(len(listed) - len(due), 'profile')} first probed without a key: public listing asked for "
+                       f"less than a day ago, not asked again", err=True)
+        if rest:
+            click.echo(f"note: {_n(len(rest), 'keyless-only profile')} not swept (first probed without a key): "
+                       f"{dm.KEYLESS_PROBE_FIRST}, e.g. {rest[0]}", err=True)
     ladder = sweep_ladder(lens, pids, auth, same_key, as_json)
     del escape_control
     if pids and auth_header is not None:      # v0.43.2 (A1): the option applies to the others; the skipped are named
@@ -1775,8 +1788,8 @@ def _chat_selection(lens, provider, pids, loop_state, as_json) -> dict:
 
     from . import chatcheck
     from . import drift as dm
-    check_only = [p for p in _sweep_pids(lens, provider)
-                  if (pr := lens.store.get(p)) is not None and dm.keyless_only(pr) and dm.chat_candidate(pr)]
+    check_only = [p for p in _sweep_pids(lens, provider) if p not in set(pids)
+                  and (pr := lens.store.get(p)) is not None and dm.keyless_only(pr) and dm.chat_candidate(pr)]
     now = ((loop_state or {}).get("clock") or _time.time)()
     chosen, only, deferred = dm.chat_targets(lens, pids, check_only, now)
     if deferred and not as_json:
@@ -1817,7 +1830,8 @@ def _drift_sweep(lens, provider, intensity, as_json, auth_header, route_pref, re
     from . import hooks
     from . import notify as nt
     from .detectors.endpoint import escape_control
-    pids, imported, ladder = _sweep_checks(lens, provider, auth_header, same_key, as_json, auth=auth, every=every)
+    pids, imported, ladder = _sweep_checks(lens, provider, auth_header, same_key, as_json, auth=auth, every=every,
+                                           state=loop_state)
     chat = None
     if chat_check:                            # v0.60.0 (D1): every sweep, not only --every (remote hosts, once a day)
         chat = (_chat_selection(lens, provider, pids, loop_state, as_json) if every

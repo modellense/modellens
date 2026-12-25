@@ -2,6 +2,9 @@
 
 All notable changes to ModelLens (core) are listed here. Plugins keep their own changelogs under `plugins/`.
 
+## [0.71.0] - 2026-12-25
+- Drift sweeps are faster and compare the public listing of models first probed without a key, and safer handling of API keys.
+
 ## [0.70.0] - 2026-12-24
 - Drift reports changes in what an endpoint lists about a model, the watchlist drops ids an endpoint no longer lists, and fixes.
 
